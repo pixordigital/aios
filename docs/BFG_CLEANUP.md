@@ -8,10 +8,10 @@ O repositório **pixordigital/aios** está **PUBLIC** (`gh repo view --json isPr
 
 | Secret | Valor antigo (vazado) | Valor novo (rotacionado) |
 |--------|----------------------|-------------------------|
-| `POSTGRES_PASSWORD` | `[REDACTED]...` | `[REDACTED]` |
-| `REDIS_PASSWORD` | `[REDACTED]...` | `[REDACTED]` |
-| `JWT_SECRET` | `[REDACTED]...` | `[REDACTED]` |
-| `ADMIN_MASTER_KEY` | (vazado) | `[REDACTED]399db3461d35875e7b207e0b3eb61f2f040cc1544d8ca74d02b6d902` |
+| `POSTGRES_PASSWORD` | [REDACTED — rotate] | [REDACTED — rotate] |
+| `REDIS_PASSWORD` | [REDACTED — rotate] | [REDACTED — rotate] |
+| `JWT_SECRET` | [REDACTED — rotate] | [REDACTED — rotate] |
+| `ADMIN_MASTER_KEY` | [REDACTED — rotate] | [REDACTED — rotate] |
 
 **Commit seguro base:** `f328da5` (primeiro commit sem secrets no código atual)
 
@@ -35,7 +35,7 @@ alias bfg="java -jar ~/bfg-1.14.0.jar"
 [REDACTED]
 [REDACTED]
 [REDACTED]
-[REDACTED]399db3461d35875e7b207e0b3eb61f2f040cc1544d8ca74d02b6d902
+[REDACTED]
 [REDACTED]
 ```
 
