@@ -1006,6 +1006,8 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Agent truth audit: corrected public/docs/dashboard claims — no public signup, billing default-off with real routes, Swagger only in debug, ARVO health-only + flags false, costs explicitly estimated, WhatsApp risk monitored/manual pause, no fake SLA/latency/price/DSAR/100% autonomy. Grep clean for the false strings listed.
 - Final integrated verification: `251 passed, 208 warnings in 467.11s`, output `/tmp/opencode/fix-integrated4.out`, isolated `AIOS_TEST_DB_PATH=/tmp/opencode/fix-integrated4.db`. Includes all prior fix modules plus agent-pack install/API/dashboard root tests.
 - Remaining blockers unchanged: F5 legal/privacy decision; F6/F8 exact CLI contract + exec trust boundary. No approval/consent/ownership fabricated. `tests/test_context_cache.py` and `tests/test_dead_letter.py` dirty from another session; not staged here.
+- Commit `58de61aad45ce226c58f8ebed38f2f6ef21c077f` pushed `a148572..58de61a` (19 files). Coolify deploy `m6cp45pkr9st02rsrzi97vyv` status `finished` at `2026-11-28T16:04:34Z`, commit `58de61a`, log ended `New container started`.
+- Final post-deploy smoke: `/health/live` `200 {"status":"live"}`; `/health/ready` `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/` and `/dashboard/login` `200`; `/dashboard/register` and `POST /api/auth/register` `404`; `/api/analytics/usage/teams` and `/api/capabilities/seats` `401` unauthenticated (routes present).
 
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
