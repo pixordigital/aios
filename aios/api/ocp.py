@@ -39,6 +39,18 @@ from aios.governance.ocp import (
 router = APIRouter(prefix="/api/ocp", tags=["ocp"])
 
 
+async def _dispatch_task_if_agent(task: SharedTask, org_id: str) -> None:
+    """Hand a ready agent-owned task to the worker. Humans keep their own tasks."""
+    if task.status != "ready" or task.owner_type == "human":
+        return
+    from aios.tasks.queue import enqueue_task
+
+    await enqueue_task(
+        "aios.tasks.jobs.run_shared_task_job",
+        {"task_id": task.id, "org_id": org_id},
+    )
+
+
 def _is_founder(user, org) -> bool:
     if user is None or org is None:
         return False
@@ -623,7 +635,26 @@ async def transition(
                      payload={"from": task.audit_history[-1]["from"] if task.audit_history else None,
                               "to": task.status, "reason": body.get("reason", "")})
     await db.commit()
+    await _dispatch_task_if_agent(task, org_id)
     return _task(task)
+
+
+@router.post("/tasks/{task_id}/run")
+async def run_task(
+    task_id: str,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    """Coordinator-triggered dispatch of a ready task; no self-approval here."""
+    task = await db.get(SharedTask, task_id)
+    await verify_org_access_async(org_id, task, db=db, actor_id=user.id, source="api.ocp.run_task")
+    if task.status != "ready":
+        raise HTTPException(400, f"task must be ready, got {task.status}")
+    if task.owner_type == "human":
+        raise HTTPException(400, "task is owned by a human")
+    await _dispatch_task_if_agent(task, org_id)
+    return {"queued": True, "task_id": task.id}
 
 
 @router.get("/tasks/{task_id}/approval-links")
