@@ -187,7 +187,7 @@ async def test_tool_engine_actor_resolver_used_when_unresolved(monkeypatch):
 
     engine = ToolEngine([], org_id="org-1", agent_id="agent-1", actor_resolver=resolver)
     engine.tools["dummy_actor_resolver"] = DummyTool()
-    out = await engine.execute("dummy_actor_resolver", "{}")
+    out = await engine.execute("dummy_actor_resolver", "{}", approved=True)
     import json
     data = json.loads(out)
     assert data["actor_user_id"] == "u-res"
@@ -236,7 +236,7 @@ async def test_tool_engine_execute_stamps_actor_context(monkeypatch):
     monkeypatch.setattr(tools_mod, "_ALLOWED_MODULES", set(tools_mod._ALLOWED_MODULES) | {"aios.tools.calculator"})
 
     engine.set_actor_context(actor_user_id="u-9", actor_departments={"ops"}, granted_record_ids={"kr9"})
-    out = await engine.execute("dummy_actor_tool", "{}")
+    out = await engine.execute("dummy_actor_tool", "{}", approved=True)
     import json
     data = json.loads(out)
     assert data["actor_user_id"] == "u-9"

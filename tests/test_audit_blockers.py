@@ -508,8 +508,29 @@ class TestNonIdempotentToolsAreNotRetried:
         engine.tools = {"send_email": _SendEmail()}
         monkeypatch.setattr(tools_mod, "_TOOL_TIMEOUT", 5.0)
         with pytest.raises(tools_mod.ToolExecutionError):
-            await engine.execute("send_email", json.dumps({"to": "a@b.c"}))
+            await engine.execute("send_email", json.dumps({"to": "a@b.c"}), approved=True)
         assert len(calls) == 1, f"send_email ran {len(calls)} times"
+
+    async def test_send_whatsapp_runs_once(self, monkeypatch):
+        from aios.core import tools as tools_mod
+
+        calls = []
+
+        class _SendWhatsApp:
+            async def run(self, **kw):
+                calls.append(kw)
+                raise RuntimeError("connection reset after send")
+
+        engine = tools_mod.ToolEngine([], org_id="o1")
+        engine.tools = {"send_whatsapp": _SendWhatsApp()}
+        monkeypatch.setattr(tools_mod, "_TOOL_TIMEOUT", 5.0)
+        with pytest.raises(tools_mod.ToolExecutionError):
+            await engine.execute(
+                "send_whatsapp",
+                json.dumps({"to": "15551234567", "text": "hi"}),
+                approved=True,
+            )
+        assert len(calls) == 1, f"send_whatsapp ran {len(calls)} times"
 
     async def test_a_read_only_tool_is_still_retried(self, monkeypatch):
         from aios.core import tools as tools_mod

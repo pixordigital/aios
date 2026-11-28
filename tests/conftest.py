@@ -1,5 +1,6 @@
 """Test configuration and fixtures."""
 
+import logging
 import os
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -10,6 +11,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aios.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # Shared file-backed SQLite for tests. Set BEFORE importing engine/main: those
@@ -90,8 +93,19 @@ async def test_engine():
 @pytest_asyncio.fixture(loop_scope="function")
 async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
     """Create test database session on the shared engine."""
-    async with async_session() as session:
+    session = async_session()
+    try:
         yield session
+    finally:
+        try:
+            if session.in_transaction():
+                await session.rollback()
+        except Exception:
+            logger.warning("test session rollback failed; ignoring", exc_info=True)
+        try:
+            await session.close()
+        except Exception:
+            logger.warning("test session close failed; ignoring", exc_info=True)
 
 
 @pytest_asyncio.fixture(loop_scope="function")

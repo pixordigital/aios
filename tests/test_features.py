@@ -143,7 +143,7 @@ def _hitl_runtime(
 
     executed = []
 
-    async def _execute(name, args):
+    async def _execute(name, args, **kwargs):
         executed.append((name, args))
         return "ok"
 
@@ -359,19 +359,24 @@ def test_hitl_dynamic_tool_requires_approval(monkeypatch):
     assert rt._hitl_tool_reason(name, '{"payload": "hello"}')
 
 
-def test_hitl_dynamic_tool_disabled_has_no_reason(monkeypatch):
+def test_hitl_dynamic_tool_disabled_still_fail_closed(monkeypatch):
     from aios.tools.registry import TOOL_REGISTRY
 
     name = "gap_dynamic_probe_off"
     monkeypatch.setitem(TOOL_REGISTRY, name, {"dynamic": True})
     rt, _ = _hitl_runtime({"hitl_enabled": False, "hitl_value_threshold": 5000})
-    assert rt._hitl_tool_reason(name, {"payload": "hello"}) == ""
+    reason = rt._hitl_tool_reason(name, {"payload": "hello"})
+    assert "dynamic tool" in reason
+    assert "requires approval" in reason
 
 
-def test_hitl_destructive_payload_in_common_keys():
+def test_hitl_unregistered_tool_fail_closed():
     rt, _ = _hitl_runtime({"hitl_enabled": True})
-    assert rt._hitl_tool_reason("gap_unregistered_tool", {"sql": "DROP TABLE x"})
-    assert rt._hitl_tool_reason("gap_unregistered_tool", {"script": "echo hi"}) == ""
+    destructive = rt._hitl_tool_reason("gap_unregistered_tool", {"sql": "DROP TABLE x"})
+    benign = rt._hitl_tool_reason("gap_unregistered_tool", {"script": "echo hi"})
+    assert "unknown side-effecting tool" in destructive
+    assert "requires approval" in benign
+    assert "fail-closed" in benign
 
 
 # ─── Rubric scoring ───

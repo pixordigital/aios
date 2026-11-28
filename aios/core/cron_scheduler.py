@@ -6,6 +6,8 @@ import subprocess
 import pathlib
 from datetime import datetime, timezone
 
+from aios.db.rls import bind_session_rls, reset_rls_org_id
+
 logger = logging.getLogger(__name__)
 
 _last_backup_day: str | None = None
@@ -16,7 +18,6 @@ _lock_sess = None
 async def _tick():
     from aios.db.engine import async_session
     from aios.db.models import AutomationTrigger, Workflow, WorkflowRun
-    from aios.db.rls import bind_session_rls, reset_rls_org_id
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
     try:

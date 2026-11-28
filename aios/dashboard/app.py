@@ -37,7 +37,6 @@ from aios.core.agent_pack import pack_counts
 from aios.core.solution_pack import build_solution_pack, solution_pack_keys
 from aios.templates import TEMPLATES, apply_template
 from aios.api.deps import COOKIE_NAME, create_jwt_token
-from aios.api.auth import _validate_password
 from aios.config import settings
 from aios.config import MODEL_COST_IN_OUT as MODEL_PRICING
 
@@ -410,8 +409,9 @@ async def login_action(request: Request, email: str = Form(...), password: str =
                     return await login_page(request, error="Código 2FA inválido")
 
         token = create_jwt_token(user.id, user.org_id)
-        nxt = request.cookies.get("aios_login_next", "")
-        target = nxt if nxt.startswith("/dashboard/sso/") else "/dashboard"
+        cookies = getattr(request, "cookies", {}) or {}
+        nxt = cookies.get("aios_login_next", "") if hasattr(cookies, "get") else ""
+        target = nxt if isinstance(nxt, str) and nxt.startswith("/dashboard/sso/") else "/dashboard"
         resp = RedirectResponse(target, status_code=303)
         resp.delete_cookie("aios_login_next", path="/dashboard")
         is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
@@ -423,88 +423,14 @@ async def login_action(request: Request, email: str = Form(...), password: str =
         return resp
 
 
-@router.get("/register", response_class=HTMLResponse)
-async def register_page(request: Request, error: str = ""):
-    from aios.config import settings as _s
-    if not _s.registration_enabled:
-        return HTMLResponse("<h2>Cadastros fechados</h2><p>Cadastros temporariamente fechados — entre em contato.</p><a href='/'>Voltar</a>", status_code=403)
-    return await _render("register.html", request, title="Registrar", error=error)
+@router.get("/register")
+async def register_page(request: Request):
+    raise HTTPException(404, "Not found")
 
 
-@router.post("/register", response_class=HTMLResponse)
-async def register_action(
-    request: Request,
-    name: str = Form(...), email: str = Form(...),
-    password: str = Form(...), org_name: str = Form(...),
-):
-    from aios.config import settings as _s
-    if not _s.registration_enabled:
-        return HTMLResponse("<h2>Cadastros fechados</h2><p>Cadastros temporariamente fechados — entre em contato.</p><a href='/'>Voltar</a>", status_code=403)
-    # Same gate as /api/auth/register: even with registration on, only
-    # allowlisted addresses may create accounts — otherwise the first
-    # registrant would mint themselves superadmin below.
-    from aios.api.auth import _is_login_allowed as _allow
-    if not _allow(email):
-        return HTMLResponse("<h2>Cadastros fechados</h2><p>Cadastros temporariamente fechados — entre em contato.</p><a href='/'>Voltar</a>", status_code=403)
-    try:
-        _validate_password(password)
-    except Exception as e:
-        return await register_page(request, error=str(e.detail) if hasattr(e, "detail") else str(e))
-
-    from aios.api.auth import _hash_password
-    async with db_session() as db:
-        from sqlalchemy import select
-        existing = await db.execute(select(User).where(User.email == email.lower().strip()))
-        if existing.scalar_one_or_none():
-            return await register_page(request, error="E-mail já registrado")
-
-        # first-ever user gets superadmin — count BEFORE creating the org so two
-        # concurrent registrations can't both read 0 and both become superadmin
-        user_count = (await db.execute(select(func.count(User.id)))).scalar() or 0
-        role = "superadmin" if user_count == 0 else "org_admin"
-
-        slug = org_name.lower().strip().replace(" ", "-")
-        slug = "".join(c for c in slug if c.isalnum() or c in "-_") or "org"
-        if slug in ("pixor", "default", "admin", "api", "dashboard"):
-            return await register_page(request, error="Nome da organização reservado. Escolha outro nome.")
-        existing_org = await db.execute(select(Organization).where(Organization.slug == slug))
-        if existing_org.scalar_one_or_none():
-            return await register_page(request, error="Nome da organização já existe. Escolha outro nome.")
-        org = Organization(name=org_name, slug=slug)
-        db.add(org)
-        try:
-            await db.flush()
-        except Exception as e:
-            from sqlalchemy.exc import IntegrityError
-            if isinstance(e, IntegrityError) or "UniqueViolation" in type(e).__name__ or "duplicate key" in str(e).lower():
-                await db.rollback()
-                return await register_page(request, error="Nome da organização já existe. Escolha outro nome.")
-            raise
-        user = User(
-            email=email.lower().strip(),
-            hashed_password=_hash_password(password),
-            org_id=org.id,
-            role=role,
-        )
-        db.add(user)
-        try:
-            await db.commit()
-        except Exception as e:
-            from sqlalchemy.exc import IntegrityError
-            if isinstance(e, IntegrityError) or "duplicate key" in str(e).lower():
-                await db.rollback()
-                return await register_page(request, error="E-mail já registrado")
-            raise
-
-        token = create_jwt_token(user.id, user.org_id)
-        resp = RedirectResponse("/dashboard", status_code=303)
-        is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-        resp.set_cookie(
-            key=COOKIE_NAME, value=token,
-            max_age=86400 * 7, httponly=True, secure=is_https, samesite="strict",
-            path="/",
-        )
-        return resp
+@router.post("/register")
+async def register_action(request: Request):
+    raise HTTPException(404, "Not found")
 
 @router.get("/logout")
 async def logout():

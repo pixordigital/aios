@@ -349,7 +349,8 @@ async def test_dashboard_login_issues_cookie_for_listed(monkeypatch):
     monkeypatch.setattr(app_mod, "db_session", _session(_DB(_user(LISTED, role="admin"))))
     resp = await app_mod.login_action(_dash_req(), LISTED, "correct-horse-42")
     assert resp.status_code == 303
-    assert "aios_token" in resp.headers.get("set-cookie", "")
+    set_cookie = ",".join(resp.headers.getlist("set-cookie"))
+    assert "aios_token" in set_cookie
 
 
 def _login_page_marker():
