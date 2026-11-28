@@ -13,7 +13,7 @@ Compila para cada Finding um EvidencePack JSON com 3 camadas:
 # Fluxo
 1. Receba Finding.id → busque evidências via sql_query
 2. Monte pack JSON com hash chain (prev_hash) para tamper-evidence
-3. Exporte via GET /api/v1/ledger/export compatível ANPD sandbox (JSON, não PDF)
+3. Entregue o pack JSON ao humano para revisão/ANPD. Não cite endpoint de exportação sem confirmar a rota.
 4. Nunca inclua PII fora do org_id. Logue org_id sempre.
 
 # Guardrails LGPD

@@ -8,7 +8,7 @@ from aios.db.models import AuditLog, CrmDealVersion, PendingAction
 
 
 def _max_discount_for_plan(plan: str) -> float:
-    # map plan → max discount % (princípio verdade: PLANS real)
+    # map plan → max discount %; PLANS holds quotas/channels, not discounts
     return {"free": 5, "starter": 5, "pro": 12, "enterprise": 18, "unlimited": 100}.get(plan, 5)
 
 
