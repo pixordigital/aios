@@ -88,10 +88,12 @@ async def test_cache_preserves_tool_calls_that_the_db_replay_drops():
 async def test_agent_reads_the_cache_when_it_is_not_stale(monkeypatch, tmp_path):
     """_build_context must consult load(); that is what makes save() live."""
     import inspect
+    import linecache
 
-    from aios.core.agent import AgentRuntime
+    import aios.core.agent as agent_mod
 
-    src = inspect.getsource(AgentRuntime._build_context)
+    linecache.checkcache(agent_mod.__file__)
+    src = inspect.getsource(agent_mod.AgentRuntime._build_context)
     assert "context_manager.load(" in src, (
         "the context cache is still write-only: nothing reads what save() stored"
     )

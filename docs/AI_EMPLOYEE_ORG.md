@@ -45,6 +45,26 @@ This document records what is enforced in code and what still needs human setup.
 Grant expiry: pass `--grant-days N` for time-bounded authority (default: no
 expiry). Revocation remains available through `DELETE /api/ocp/grants/{id}`.
 
+## Author your own org from one file
+
+`examples/org_pack.example.json` is the template. Define departments, agent
+employees (role/title/prompt/tools/grant level), and shared company documents.
+Apply it with:
+
+```
+python3 scripts/apply_org_pack.py --file my_org.json          # dry-run
+python3 scripts/apply_org_pack.py --file my_org.json --apply
+```
+
+What it does: creates missing agents as `active`, adds `notify_human` + HITL,
+creates OCP departments/memberships/employee grants + coordinator grant, turns
+on `strict_default_deny`, and upserts curated context documents. Re-running is
+idempotent by name/slug/content hash. Existing prompts are never overwritten.
+
+How context reaches work: `aios/core/shared_task_work.py` injects agent-scoped
+and org-scoped documents into the task instruction before the agent runs.
+Agent-scoped docs win on duplicate content.
+
 ## Boundaries / still human-gated
 
 - **Not unattended.** External side effects (payment, CRM writeback, email,
