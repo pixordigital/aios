@@ -51,6 +51,14 @@ async def test_dlq_list_requires_admin_key(async_client):
 
 
 async def test_dlq_empty(async_client):
+    from aios.db.backend import db_session
+    from aios.db.models import DeadLetter
+    from sqlalchemy import delete
+
+    async with db_session() as db:
+        await db.execute(delete(DeadLetter))
+        await db.commit()
+
     r = await async_client.get("/api/admin/dlq", headers=await _admin_headers())
     assert r.status_code == 200
     assert r.json()["entries"] == []

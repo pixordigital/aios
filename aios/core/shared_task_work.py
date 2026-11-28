@@ -8,12 +8,13 @@ and anything it cannot do goes back to the human coordinator as `blocked`.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
 
-from aios.db.models import Agent, Conversation, Message, Organization
+from aios.db.models import Agent, AgentKnowledge, Conversation, Message, Organization
 from aios.governance.ocp import (
     AuthorityGrant,
     DepartmentMember,
@@ -76,7 +77,44 @@ async def may_work(db, task: SharedTask, agent: Agent) -> tuple[bool, str]:
     )
 
 
-def render_instruction(task: SharedTask) -> str:
+async def load_org_context(db, task: SharedTask, agent: Agent, limit: int = 3) -> list[str]:
+    """Curated org-pack docs the agent may see. Agent scope beats org scope."""
+    rows = (await db.execute(
+        select(AgentKnowledge).where(
+            AgentKnowledge.org_id == task.org_id,
+            AgentKnowledge.knowledge_type == "internal_document",
+        )
+    )).scalars().all()
+    agent_docs, org_docs = [], []
+    for row in rows:
+        meta = row.extra_data if isinstance(row.extra_data, dict) else {}
+        if meta.get("kind") != "internal_document":
+            continue
+        scope = str(meta.get("scope") or "")
+        if scope == "agent":
+            if str(meta.get("target_agent_id") or "") == agent.id:
+                agent_docs.append(row)
+        elif scope == "org":
+            allowed = meta.get("allowed_agents") or []
+            if not allowed or agent.id in allowed:
+                org_docs.append(row)
+    lines, seen = [], set()
+    for row in agent_docs + org_docs:
+        meta = row.extra_data or {}
+        digest = str(meta.get("content_hash") or hashlib.sha256(
+            str(row.value or "").encode()).hexdigest())
+        if digest in seen:
+            continue
+        seen.add(digest)
+        title = str(meta.get("title") or row.key)
+        version = str(meta.get("version") or "1")
+        lines.append(f"- {title} v{version}: {str(row.value or '')[:500]}")
+        if len(lines) >= max(1, limit):
+            break
+    return lines
+
+
+async def render_instruction(db, task: SharedTask, agent: Agent) -> str:
     parts = [
         f"Task: {task.title}",
         f"Objective: {task.objective or task.title}",
@@ -85,6 +123,9 @@ def render_instruction(task: SharedTask) -> str:
         "your scope, call notify_human with the context and options instead of "
         "guessing or committing anything.",
     ]
+    context = await load_org_context(db, task, agent)
+    if context:
+        parts.append("Company context:\n" + "\n".join(context))
     if task.inputs:
         parts.append("Context: " + str(task.inputs)[:2000])
     return "\n\n".join(parts)
@@ -189,7 +230,7 @@ async def run_shared_task(db, task_id: str) -> dict:
     _record(db, task, "task.dispatched", agent.id, {"agent_id": agent.id})
 
     conv = await _conversation(db, task, agent)
-    instruction = render_instruction(task)
+    instruction = await render_instruction(db, task, agent)
     db.add(Message(
         conversation_id=conv.id,
         org_id=task.org_id,

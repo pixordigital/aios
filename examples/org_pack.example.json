@@ -1,0 +1,37 @@
+{
+  "org_slug": "pixor",
+  "version": "1",
+  "coordinator_user_id": "",
+  "grant_days": 0,
+  "departments": [
+    {"slug": "executive-secretary", "name": "Executive secretary", "mission": "Coordinate the org and escalate to the owner"},
+    {"slug": "commercial", "name": "Commercial", "mission": "Qualify leads and follow up"}
+  ],
+  "agents": [
+    {
+      "name": "sales-sdr",
+      "department": "commercial",
+      "title": "Sales development rep",
+      "system_prompt": "You qualify inbound leads. Never send external messages without approval.",
+      "tools": ["notify_human"],
+      "actions": ["task:transition", "task:create", "decision:propose", "task:read"],
+      "max_decision_level": 1
+    }
+  ],
+  "documents": [
+    {
+      "scope": "org",
+      "title": "Company rules",
+      "content": "Never send, pay, publish or delete anything without human approval. Out-of-scope work goes to notify_human.",
+      "owner": "founder",
+      "version": "1"
+    },
+    {
+      "scope": "agent",
+      "agent": "sales-sdr",
+      "title": "Lead qualification SOP",
+      "content": "Qualify fit, budget, timing and owner. Return a short note. Escalate discounts and external sends.",
+      "version": "1"
+    }
+  ]
+}

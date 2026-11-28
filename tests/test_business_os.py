@@ -36,12 +36,12 @@ async def test_record_decision(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_second_brain_includes_decisions(monkeypatch):
+async def test_second_brain_curated_only_excludes_decisions(monkeypatch):
     fake = _FakeAgentDB()
-    fake.knowledge = [SimpleNamespace(value="ship v2 Friday")]
+    fake.knowledge = [SimpleNamespace(knowledge_type="decision", value="ship v2 Friday", extra_data={})]
     monkeypatch.setattr(second_brain, "agent_db", fake)
     out = await second_brain.get_second_brain_injections("a1", "org-1", "q")
-    assert any("Decisão" in m["content"] or "Decisão" in (m["content"] or "") for m in out)
+    assert out == []
 
 
 def test_scaffold_returns_six_dirs_and_files_exist(tmp_path):
