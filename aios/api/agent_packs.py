@@ -280,7 +280,7 @@ async def install_agent_pack(
     return {"pack": _pack_summary(pack), "version": _version_summary(ver)}
 
 
-_INSTALL_TARGETS = ("claude_code", "codex", "opencode", "openclaw", "openbot")
+_INSTALL_TARGETS = ("claude_code", "codex", "opencode")
 
 
 def _apply_design_bundle(

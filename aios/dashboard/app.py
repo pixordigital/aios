@@ -4231,7 +4231,7 @@ async def automations_cred_delete(request: Request, cid: str):
 
 # ─── Agent Packs (read-only catalog + safe export) ───
 
-_AGENT_PACK_EXPORT_TARGETS = ("claude_code", "codex", "opencode", "openclaw", "openbot")
+_AGENT_PACK_EXPORT_TARGETS = ("claude_code", "codex", "opencode")
 
 
 def _agent_pack_version_label(version: AgentPackVersion | None) -> str | None:
@@ -4413,7 +4413,7 @@ async def agent_pack_detail(request: Request, pack_id: str):
 
 
 @router.get("/agent-packs/{pack_id}/versions/{version_id}/export")
-async def agent_pack_export(request: Request, pack_id: str, version_id: str, target: str = "openbot"):
+async def agent_pack_export(request: Request, pack_id: str, version_id: str, target: str = "codex"):
     org_id = await _org_filter(request)
     target = (target or "").strip()
     if target not in _AGENT_PACK_EXPORT_TARGETS:

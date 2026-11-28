@@ -126,10 +126,10 @@ async def test_design_agent_pack_from_base_solution(test_db_session, auth_client
 
     r = await auth_client.post(
         "/api/agent-packs/design",
-        json={"base_key": "vender", "vertical": "clinica de estetica", "addon": "Voce e o time comercial da clinica.", "runtime_target": "openbot"},
+        json={"base_key": "vender", "vertical": "clinica de estetica", "addon": "Voce e o time comercial da clinica.", "runtime_target": "codex"},
     )
     assert r.status_code == 200, r.text
-    assert r.json()["manifest"]["runtime_targets"][0]["target"] == "openbot"
+    assert r.json()["manifest"]["runtime_targets"][0]["target"] == "codex"
 
     r = await auth_client.post("/api/agent-packs/design", json={"base_key": "nope", "vertical": "x", "addon": "y"})
     assert r.status_code == 400
@@ -139,27 +139,27 @@ async def test_design_agent_pack_from_base_solution(test_db_session, auth_client
 async def test_design_install_publishes_version(test_db_session, auth_client):
     r = await auth_client.post(
         "/api/agent-packs/design/install",
-        json={"base_key": "vender", "vertical": "clinica de estetica", "addon": "Voce e o time comercial da clinica.", "runtime_target": "openbot"},
+        json={"base_key": "vender", "vertical": "clinica de estetica", "addon": "Voce e o time comercial da clinica.", "runtime_target": "codex"},
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["design"]["runtime_target"] == "openbot"
+    assert body["design"]["runtime_target"] == "codex"
     assert body["version"]["version_semver"] == "1.0.0"
 
 
 @pytest.mark.asyncio
-async def test_design_install_apply_local_openbot_bundle(test_db_session, auth_client, tmp_path, monkeypatch):
+async def test_design_install_apply_local_codex_bundle(test_db_session, auth_client, tmp_path, monkeypatch):
     from aios.config import settings
 
     monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(tmp_path))
-    target_root = tmp_path / "openbot"
+    target_root = tmp_path / "codex"
     r = await auth_client.post(
         "/api/agent-packs/design/install",
         json={
             "base_key": "vender",
             "vertical": "clinica de estetica",
             "addon": "Voce e o time comercial da clinica.",
-            "runtime_target": "openbot",
+            "runtime_target": "codex",
             "execute_install": True,
             "consent_phrase": "UNSIGNED_RISK_ACCEPTED install into test dir",
             "accept_capability_loss": True,
@@ -171,15 +171,15 @@ async def test_design_install_apply_local_openbot_bundle(test_db_session, auth_c
     assert r.status_code == 200, r.text
     local = r.json()["local_install"]
     assert local["ok"] is True
-    assert local["target"] == "openbot"
+    assert local["target"] == "codex"
     assert local["target_root"] == str(target_root.resolve())
-    assert (target_root / "openbot" / "agent.bundle.json").is_file()
+    assert (target_root / "codex" / "agent.json").is_file()
 
     r = await auth_client.post(
         "/api/agent-packs/design/install",
         json={
             "base_key": "vender", "vertical": "clinica", "addon": "x",
-            "runtime_target": "openbot", "execute_install": True,
+            "runtime_target": "codex", "execute_install": True,
         },
     )
     assert r.status_code == 422
@@ -198,7 +198,7 @@ async def test_design_install_arbitrary_root_is_4xx_without_write(test_db_sessio
         "base_key": "vender",
         "vertical": "clinica de estetica",
         "addon": "x",
-        "runtime_target": "openbot",
+        "runtime_target": "codex",
         "execute_install": True,
         "consent_phrase": "UNSIGNED_RISK_ACCEPTED install into test dir",
         "accept_capability_loss": True,

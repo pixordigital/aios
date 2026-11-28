@@ -20,7 +20,7 @@ from aios.core.agent_pack_install import (
     plan_install,
 )
 
-_TARGETS = ("claude_code", "codex", "opencode", "openclaw", "openbot")
+_TARGETS = ("claude_code", "codex", "opencode")
 
 
 def _jprint(data: Any) -> None:
