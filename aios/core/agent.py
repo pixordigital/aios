@@ -22,7 +22,7 @@ from aios.core.providers import (
     STREAM_TOKEN, STREAM_DONE, STREAM_ERROR, STREAM_TOOL_CALL,
 )
 from aios.core import router
-from aios.core.action_policy import classify_tool_action
+from aios.core.action_policy import ActionClass, classify_tool_action
 from aios.core.router import floor_from_extra, route, should_escalate, model_runtime_eligible
 from aios.core.scheduler import scheduler
 from aios.core.syscalls import (
@@ -1147,8 +1147,10 @@ class AgentRuntime:
         if decision.requires_approval:
             # If operator disabled HITL globally, preserve legacy behavior only for
             # non-fail-closed, non-destructive classes; still block fail-closed/unknown.
-            if not self._hitl_enabled and not decision.fail_closed and decision.action_class.value not in {
-                "destructive", "prod_publish", "unknown_side_effect", "pii_legal",
+            if not self._hitl_enabled and not decision.fail_closed and decision.action_class not in {
+                ActionClass.DESTRUCTIVE, ActionClass.PROD_PUBLISH,
+                ActionClass.UNKNOWN_SIDE_EFFECT, ActionClass.PII_LEGAL,
+                ActionClass.EXTERNAL_COMMITMENT, ActionClass.MONEY, ActionClass.BULK_COMMS,
             }:
                 return ""
             return decision.reason or f"{decision.action_class.value} requires approval"
@@ -1161,9 +1163,19 @@ class AgentRuntime:
         shared = self._icm_execution_shared(conversation_id)
         stage.enforce_execution(shared, action=fn_name)
 
-    async def _spawn_subagent(self, task_prompt: str, timeout: float = 120.0) -> str:
-        """Spawn an isolated subprocess agent. Returns result output."""
+    async def _spawn_subagent(self, task_prompt: str, timeout: float = 120.0, *,
+                              user_id: str | None = None) -> str:
+        """Spawn a subagent with the agent's effective model and actor identity.
+
+        Uses the runtime's existing actor context when set; without it identity
+        stays unset and seat-gated orgs fail closed. Never derived from webhook
+        or contact data.
+        """
         from aios.core.subagent import SubagentSpawnError, subagent_pool
+        model = str((self.agent.llm_config or {}).get("model") or "") or None
+        tool_engine = getattr(self, "tool_engine", None)
+        actor_user_id = getattr(tool_engine, "actor_user_id", "") or ""
+        user_id = str(user_id or actor_user_id or "").strip() or None
         try:
             result = await subagent_pool.spawn(
                 agent_config={
@@ -1177,6 +1189,8 @@ class AgentRuntime:
                 },
                 task_prompt=task_prompt,
                 timeout=timeout,
+                user_id=user_id,
+                model=model,
             )
         except SubagentSpawnError as exc:
             return f"Subagent denied: {exc}"

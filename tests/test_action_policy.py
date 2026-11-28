@@ -20,6 +20,13 @@ def test_unknown_tool_fail_closed():
     assert d.fail_closed is True
 
 
+def test_send_whatsapp_is_explicit_external_commitment():
+    d = classify_tool_action("send_whatsapp", {"to": "15551234567", "text": "oi"})
+    assert d.action_class == ActionClass.EXTERNAL_COMMITMENT
+    assert d.requires_approval is True
+    assert d.fail_closed is False
+
+
 def test_dynamic_tool_requires_approval(monkeypatch):
     TOOL_REGISTRY["dyn_test_policy"] = {
         "code_reference": "aios.tools.dynamic.dyn_test_policy",

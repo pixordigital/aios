@@ -280,13 +280,14 @@ async def test_send_whatsapp_accepts_active_owned_instances(test_db_session, tes
     tool = SendWhatsAppTool()
     tool._org_id = test_org.id
     out = await tool.run(to="+15551234567", text="oi", instance="wa-instance")
-    named = await tool.run(to="15551234567", text="oi", instance="wa-name")
+    # Distinct contacts: the real guard blocks identical text to the same number.
+    named = await tool.run(to="15551234568", text="oi", instance="wa-name")
 
     assert out == {"ok": True, "to": "15551234567", "instance": "wa-instance"}
-    assert named["ok"] is True, named
+    assert named == {"ok": True, "to": "15551234568", "instance": "wa-name"}, named
     assert calls == [
         ("wa-instance", "15551234567", "oi"),
-        ("wa-name", "15551234567", "oi"),
+        ("wa-name", "15551234568", "oi"),
     ]
 
 

@@ -79,6 +79,56 @@ async def test_dlq_insert_and_list(async_client):
     assert e["payload"]["args"][0] == "ch1"
 
 
+async def test_dlq_insert_retry_uses_org_bound_session(async_client):
+    """Primary commit failure must retry via db_session(org_id=...), never a raw
+    engine session that bypasses RLS/backend abstraction."""
+    from contextlib import asynccontextmanager
+
+    import aios.core.dead_letter as dlq_mod
+
+    seen_org_ids = []
+    seen_ids = []
+
+    class FakeBackend:
+        def __init__(self, fail_commit):
+            self.fail_commit = fail_commit
+
+        def add(self, obj):
+            seen_ids.append(obj.id)
+
+        async def commit(self):
+            if self.fail_commit:
+                raise RuntimeError("simulated commit failure")
+
+        async def rollback(self):
+            pass
+
+    real = dlq_mod.db_session
+
+    @asynccontextmanager
+    async def fake_db_session(org_id=None):
+        seen_org_ids.append(org_id)
+        yield FakeBackend(fail_commit=len(seen_org_ids) == 1)
+
+    dlq_mod.db_session = fake_db_session
+    try:
+        eid = await dlq_mod.write_dlq(
+            direction="outbound",
+            channel_type="x",
+            job_name="j",
+            payload={},
+            error="boom",
+            org_id="org-rls",
+        )
+    finally:
+        dlq_mod.db_session = real
+
+    assert seen_org_ids == ["org-rls", "org-rls"]
+    # Retry must reuse the same id, otherwise an ambiguous commit duplicates rows.
+    assert len(seen_ids) == 2 and seen_ids[0] == seen_ids[1]
+    assert eid == seen_ids[0]
+
+
 async def test_dlq_retry_missing_returns_404(async_client):
     r = await async_client.post("/api/admin/dlq/nope/retry", headers=await _admin_headers())
     assert r.status_code == 404

@@ -92,6 +92,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "crm_create_deal": ActionClass.MONEY,  # may carry value; refined by args
     # external commitment / comms
     "send_email": ActionClass.EXTERNAL_COMMITMENT,
+    "send_whatsapp": ActionClass.EXTERNAL_COMMITMENT,
     "http_request": ActionClass.EXTERNAL_COMMITMENT,
     "notify_human": ActionClass.EXTERNAL_COMMITMENT,
     "whatsapp_template": ActionClass.EXTERNAL_COMMITMENT,

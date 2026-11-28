@@ -238,7 +238,7 @@ async def test_hitl_gate_executes_approved_tool(monkeypatch):
 
 
 @pytest.mark.asyncio(loop_scope="function")
-async def test_hitl_disabled_does_not_gate_tool(monkeypatch):
+async def test_hitl_disabled_still_gates_money(monkeypatch):
     from aios.core import approval as approval_module
 
     seen = []
@@ -253,7 +253,10 @@ async def test_hitl_disabled_does_not_gate_tool(monkeypatch):
     })
     [ev async for ev in rt.run_stream("c-hitl-off", "update deal")]
 
-    assert seen == []
+    # MONEY is never bypassed by a global HITL-off switch; approval is requested
+    # before the deal write runs.
+    assert len(seen) == 1
+    assert seen[0]["tool_name"] == "crm_update_deal"
     assert executed == [("crm_update_deal", '{"value": 9000}')]
 
 

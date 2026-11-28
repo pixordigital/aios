@@ -969,6 +969,19 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Commit `32b4fa14b8092b0c5be12a6d4705fe8854b2d0fd` pushed `6d7dadb..32b4fa1` (21 files, no `graphify-out/`). Coolify deploy `fwc3xv9aw5usoke6mks5ytbb` on app `38908ddf-a875-4105-a93f-a4570513911f` reached `finished` at `2026-11-28T13:05:41Z`.
 - Post-deploy smoke: `/health/ready` attempt 8 → `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/health/live`, `/`, `/dashboard/login` all `200`. Human gates unchanged; no approval/ownership/LGPD/credentials fabricated.
 
+### 2026-11-28 — agent validation wave + fixes (pending ship)
+
+- Validation agents found real defects; no approval/consent was fabricated. Fixes applied:
+  - `send_whatsapp`: reuse channel `guard_send` + quarantine, strict 10-15 digit recipient, safe instance regex + URL quoting, fail closed on guard error.
+  - HITL: `external_commitment`, `money`, `bulk_comms` added to never-bypass set in `_hitl_tool_reason`; `ActionClass` enum used instead of string literals.
+  - OAuth: auto-create of `User`/`Organization` removed; unknown identity denied 403; stale `/api/auth/register` docs removed.
+  - DLQ: stable uuid id reused on fresh-session retry; ambiguous commit no longer duplicates rows.
+  - Subagent seat gate: `user_id`/`model` threaded from API endpoint and runtime actor context; missing identity denied only for seat-gated orgs (legacy unchanged).
+  - `action_policy`: explicit `send_whatsapp` → `EXTERNAL_COMMITMENT` classification.
+- Verification: integrated focused suite `121 passed, 44 warnings in 137.53s` (`AIOS_TEST_DB_PATH=/tmp/opencode/fix-integrated2.db`); `test_action_policy.py` `9 passed`; per-fix suites 17/30/4/3/2/10/9 passed. `git diff --check` clean.
+- Other sessions' unrelated dirty files (`graphify-out/*`, ICM tests, `test_router.py`) intentionally NOT staged. Full 2743-test suite still not green-validated: earlier runs hit slow-SQLite setup timeouts; no full run after these fixes yet.
+- Known open after fixes: F3 team-level cost, F5 ingest caller (LGPD decision), F6/F8 install-exec into host (human consent decision), stale actor context denies subagent spawns in seat-gated orgs until caller sets it. No human gate closed by this wave.
+
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
 - Created `docs/BUSINESS_READINESS_STATUS.md` (factual, no overclaim): verdict not fully/safely/autonomously business-ready; uncommitted wave summary (billing fail-closed, action policy/HITL evidence, durable idempotency/fail-closed/TTL, finance SOR schema/service/read API/posting skeleton, provider sandbox stubs, RLS/audit/DR/LGPD/KMS scaffolds, side-effect guards); reported evidence (finance 19, exec 36+1, idempotency controlled 15, adapters/stubs 46/15/29, side-effect 22, mcp 4, approval replay 8, rls+audit 16, restore drill 3, migration chain upgrade/downgrade ok); known gaps (3 WhatsApp approval hardening failures under fix; SQLite env flakiness); blockers/missing (real rails/creds, money movement/reconciliation, real contract/e-sign/payroll/tax/fiscal, Postgres RLS enable+verify, WORM audit sink, DR/oncall/KMS/LGPD DPO signoff, DSAR execution evidence, full green suite); human-gated decisions; safe rollout order.
