@@ -28,8 +28,6 @@ RuntimeTarget = Literal[
     "k8s",
     "wasm",
     "remote_http",
-    "openclaw",
-    "openbot",
     "claude_code",
     "codex",
     "opencode",

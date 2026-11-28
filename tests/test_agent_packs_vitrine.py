@@ -36,7 +36,7 @@ def _manifest() -> dict:
         },
         "runtime_targets": [
             {"target": "local_proc", "entrypoint": "main:run", "image": None, "resources": {}},
-            {"target": "openbot", "entrypoint": "main:run", "image": None, "resources": {}},
+            {"target": "codex", "entrypoint": "main:run", "image": None, "resources": {}},
         ],
         "changelog": [{"version": "1.0.0", "date": "2026-11-26", "summary": "init", "author": "pixor"}],
         "provenance": {

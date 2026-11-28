@@ -155,9 +155,11 @@ class TestScientistIsAnalysisNotModeling:
         import pathlib
         html = (pathlib.Path(__file__).resolve().parents[1]
                 / "aios/dashboard/templates/agent_form.html").read_text("utf-8")
-        i = html.index("'scientist':")
-        import json
-        return json.JSONDecoder().raw_decode(html[i + len("'scientist':"):])[0]
+        m = re.search(r"'scientist':\s*'([^']+)'", html)
+        assert m, "dashboard must map scientist to a blueprint key"
+        key = m.group(1)
+        assert key in TEMPLATES, f"dashboard scientist maps to unknown blueprint: {key}"
+        return TEMPLATES[key]["system_prompt"]
 
     # Terms the scientist must never be sold as. They may appear, but only in a
     # passage that refuses them -- naming the tool is how a prohibition reads.
