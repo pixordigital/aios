@@ -12,12 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from aios.core.agent_pack import AgentPackValidationError, load_agent_pack
-from aios.core.agent_pack_exec import (
-    BLOCKED_REASON,
-    EXEC_TARGETS,
-    exec_preview,
-    load_exec_contract,
-)
 from aios.core.agent_pack_export import export_agent_pack
 from aios.core.agent_pack_install import (
     InstallConsent,
@@ -157,19 +151,6 @@ def cmd_install(args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
-def cmd_install_exec(args: argparse.Namespace) -> int:
-    contract = load_exec_contract(args.exec_contract, target=args.target)
-    _jprint(exec_preview(contract))
-    if args.confirm_exec:
-        _eprint(
-            f"{BLOCKED_REASON}: preview contract is not approval; real exec remains "
-            "blocked until the operator-supplied exact contract is approved by a "
-            "second approver; no command was executed"
-        )
-        return 2
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aios pack", description="Agent Pack export/install/inspect")
     sub = parser.add_subparsers(dest="pack_cmd", required=True)
@@ -201,16 +182,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_install.add_argument("--timestamp", help="ISO8601 consent timestamp (default: now UTC)")
     p_install.add_argument("--json", action="store_true", help="JSON output")
     p_install.set_defaults(func=cmd_install)
-
-    p_exec = sub.add_parser(
-        "install-exec",
-        aliases=["plan-exec"],
-        help="PREVIEW ONLY: validate operator exec contract; real exec blocked",
-    )
-    p_exec.add_argument("--target", required=True, choices=list(EXEC_TARGETS))
-    p_exec.add_argument("--exec-contract", required=True, help="Absolute path to operator JSON contract")
-    p_exec.add_argument("--confirm-exec", action="store_true", help="Still blocked: requires contract + second approver")
-    p_exec.set_defaults(func=cmd_install_exec)
 
     return parser
 
