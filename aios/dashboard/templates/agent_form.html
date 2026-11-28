@@ -219,11 +219,12 @@ async function verifyFromDetail(btn){
                     <label class="flex-center" style="gap:0.5rem;cursor:pointer">
                         <input type="checkbox" name="autonomous" id="autonomous-toggle" value="1" {% if agent is none or agent.governance_config.get('autonomous', True) %}checked{% endif %} style="accent-color:var(--accent);width:1.1rem;height:1.1rem" onchange="toggleAutonomous(this.checked)">
                         <span style="font-size:0.8125rem;font-weight:600">Ativo</span>
+                        <span id="autonomy-status" class="text-xs text-tertiary"></span>
                     </label>
                 </div>
                 <div id="autonomous-fields" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem">
-                    <div>
-                        <label>Max trials <span class="text-xs text-tertiary">1-5</span></label>
+                    <div id="autonomy-field-trials">
+                        <label><span id="autonomy-label-trials">Max trials</span> <span class="text-xs text-tertiary">1-5</span></label>
                         <input type="number" name="max_trials" id="max-trials" min="1" max="5" value="{{ agent.governance_config.get('max_trials', 3) if agent and agent.governance_config else 3 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Tentativas com reflexão</p>
                     </div>
@@ -233,7 +234,7 @@ async function verifyFromDetail(btn){
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">≥R$ dispara HITL</p>
                     </div>
                     <div id="autonomy-field-discount">
-                        <label>HITL desconto (%) <span class="text-xs text-tertiary">pede humano</span></label>
+                        <label><span id="autonomy-label-discount">HITL desconto (%)</span> <span class="text-xs text-tertiary">pede humano</span></label>
                         <input type="number" name="hitl_discount_threshold" id="hitl-discount" min="0" max="100" value="{{ agent.governance_config.get('hitl_discount_threshold', 10) if agent and agent.governance_config else 10 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">≥% desconto → HITL</p>
                     </div>
@@ -585,11 +586,38 @@ async function verifyFromDetail(btn){
         'performance_watcher': {'title':'📈 Performance Watcher', 'badge':'Somente alerta', 'note':'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.', 'autonomous':false, 'fields':[]},
         'human_auditor': {'title':'👤 Human Auditor', 'badge':'Triagem humana', 'note':'Prepara contexto e recomendação; a decisão final é humana.', 'autonomous':false, 'fields':[]}
     };
+    var AUTONOMY_PROFILES = {
+        'engineering': {'badge':'Engenharia', 'note':'Foco em código, testes e deploy. Sem aprovação de preço ou desconto.', 'fields':['max_trials']},
+        'data': {'badge':'Dados', 'note':'Analisa dados e produz evidência. Não negocia valor nem desconto.', 'fields':['max_trials']},
+        'support': {'badge':'Suporte', 'note':'Resolve dúvidas e escala casos sensíveis. Sem teto de desconto.', 'fields':['max_trials']},
+        'prospecting': {'badge':'Prospecção', 'note':'Qualifica leads e agenda. Não fecha negócio nem aplica desconto.', 'fields':['max_trials']},
+        'closing': {'badge':'Fechamento', 'note':'Negocia dentro da política configurada; desvios viram HITL.', 'fields':['max_trials','value','discount']},
+        'sales_management': {'badge':'Gestão comercial', 'note':'Coordena pipeline e metas; usa limites de valor e desconto quando configurados.', 'fields':['max_trials','value','discount']},
+        'marketing': {'badge':'Marketing', 'note':'Cria e distribui conteúdo. Sem decisão financeira.', 'fields':['max_trials']},
+        'management': {'badge':'Gestão', 'note':'Coordena pessoas e processos; escala decisões sensíveis ao humano.', 'fields':['max_trials']},
+        'orchestration': {'badge':'Orquestração', 'note':'Coordena agentes e ferramentas; não define preço sozinho.', 'fields':['max_trials']}
+    };
+    var ROLE_PROFILE = {
+        'orchestrator':'orchestration', 'orchestrator_business':'orchestration',
+        'manager':'management', 'gerente':'management',
+        'manager_sales':'sales_management', 'manager_revops':'sales_management', 'revops':'sales_management',
+        'manager_dev':'engineering', 'manager_red':'engineering', 'manager_blue':'engineering',
+        'frontend':'engineering', 'backend':'engineering', 'red':'engineering', 'blue':'engineering',
+        'manager_data':'data', 'data_analyst':'data', 'data_scientist':'data', 'analyst':'data', 'scientist':'data',
+        'sdr':'prospecting', 'lead_finder':'prospecting',
+        'closer':'closing', 'car_dealership_us_lead_capture':'closing', 'car_dealership_us_lead_follow_up':'closing',
+        'support':'support', 'customer_success':'support', 'manager_cs':'support',
+        'media_manager':'marketing', 'market_intelligence':'marketing', 'content_strategist':'marketing', 'content_producer':'marketing', 'marketing':'marketing'
+    };
     var AUTONOMY_DEFAULT_NOTE = (document.getElementById('autonomy-note')||{}).textContent || '';
     function applyRoleAutonomy(agentType, resetValues){
         var key = AGENT_TYPE_TO_TEMPLATE[agentType] || agentType;
         var gov = ROLE_GOVERNANCE[key] || {};
         var role = ROLE_AUTONOMY[key] || null;
+        if(!role){
+            var profile = ROLE_PROFILE[agentType] || ROLE_PROFILE[key] || null;
+            role = profile ? AUTONOMY_PROFILES[profile] : null;
+        }
         var fields = role ? (role.fields || []) : ['max_trials','value','discount'];
         var locked = role ? role.autonomous === false : false;
         var title = document.getElementById('autonomy-title');
@@ -597,7 +625,7 @@ async function verifyFromDetail(btn){
         var note = document.getElementById('autonomy-note');
         var sel = document.getElementById('agent_type');
         var label = sel && sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : agentType;
-        if(title) title.textContent = role ? window.aiosI18n.t(role.title) : window.aiosI18n.t('🤖 Autônomo') + ' · ' + label;
+        if(title) title.textContent = role && role.title ? window.aiosI18n.t(role.title) : window.aiosI18n.t('🤖 Autônomo') + ' · ' + label;
         if(badge) badge.textContent = role ? window.aiosI18n.t(role.badge) : window.aiosI18n.t('100% + HITL');
         if(note) note.textContent = role ? window.aiosI18n.t(role.note) : AUTONOMY_DEFAULT_NOTE;
         function showField(wrapId, inputId, show){
@@ -623,7 +651,7 @@ async function verifyFromDetail(btn){
         if(!resetValues) return;
         if(tog && !locked){
             if('autonomous' in gov) tog.checked = !!gov.autonomous;
-            else if(!role) tog.checked = true;
+            else tog.checked = true;
             try{ toggleAutonomous(tog.checked); }catch(e){}
         }
         var mt = document.getElementById('max-trials');
@@ -1260,6 +1288,9 @@ window.aiosI18n.register({
     'Triagem humana': 'Triaje humano',
     'Prepara contexto e recomendação; a decisão final é humana.': 'Prepara contexto y recomendación; la decisión final es humana.',
     'Ativo': 'Activo',
+    '· bloqueado': '· bloqueado',
+    'Bloqueado pela política do cargo': 'Bloqueado por la política del rol',
+    'Teto de desconto (%)': 'Límite de descuento (%)',
     'Max trials': 'Intentos máx.',
     'Tentativas com reflexão': 'Intentos con reflexión',
     'HITL valor (R$)': 'Valor HITL (R$)',
