@@ -966,6 +966,8 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Full suite under shared default `test.db.main` hung because other sessions have stale pytest processes running for 9+ days on the same file (`ps` showed `test_weekly_sales_report.py`, `test_sales_funnels.py`, `tests`). Killed only our own orphan `pytest -q --tb=short -rf`; did not touch other sessions' processes.
 - Focused verification with isolated DB: `AIOS_TEST_DB_PATH=/tmp/opencode/aios-test-wave.db pytest -q --timeout=180` on 11 affected test files → `231 passed, 70 warnings in 406.27s`.
 - Full suite rerun with xdist worker-isolated DBs and `-x --timeout=180` (shell `sh_2220795c6001c22YARUI5dE8vW`, output `/tmp/opencode/pytest_xdist.out`) → `241 passed, 4 errors in 3166s`; all 4 errors were `--timeout=180` at fixture setup inside SQLite `create_all` (slow shared filesystem, e.g. one index took 7.1s), not assertion failures or code defects. Earlier `-n 4` run's single `F` was not reproducible in the 231-test focused run or the 241-test full run. No gate weakened to hide it; `--timeout` kept enabled.
+- Commit `32b4fa14b8092b0c5be12a6d4705fe8854b2d0fd` pushed `6d7dadb..32b4fa1` (21 files, no `graphify-out/`). Coolify deploy `fwc3xv9aw5usoke6mks5ytbb` on app `38908ddf-a875-4105-a93f-a4570513911f` reached `finished` at `2026-11-28T13:05:41Z`.
+- Post-deploy smoke: `/health/ready` attempt 8 → `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/health/live`, `/`, `/dashboard/login` all `200`. Human gates unchanged; no approval/ownership/LGPD/credentials fabricated.
 
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
