@@ -1162,13 +1162,13 @@ async def totp_backup_codes(request: Request, db: DatabaseBackend = Depends(get_
     return {"backup_codes": user.totp_backup_codes or [], "remaining": len(user.totp_backup_codes or [])}
 
 async def _oauth_login_or_register(db: DatabaseBackend, provider: str, provider_user_id: str, email: str, name: str) -> TokenResponse:
-    """Find existing OAuth account or create user + OAuth account."""
-    # OAuth is a login path like any other: a Google/GitHub identity whose
-    # email is not allowlisted gets nothing, and no account row is created or
-    # linked for it. Without this, any Google account could obtain tokens.
+    """Log in an operator-provisioned identity; never create accounts here."""
+    # OAuth is a login path, not a signup path. Every denial uses the same
+    # message so an unknown identity is indistinguishable from a disallowed one.
+    denied = HTTPException(403, "Acesso restrito — entre em contato com o administrador")
     if not _is_login_allowed(email):
         logger.warning("oauth (%s) rejected for non-allowlisted address", provider)
-        raise HTTPException(403, "Acesso restrito — entre em contato com o administrador")
+        raise denied
     from aios.db.models import OAuthAccount
 
     result = await db.execute(
@@ -1191,23 +1191,8 @@ async def _oauth_login_or_register(db: DatabaseBackend, provider: str, provider_
     user = result.scalar_one_or_none()
 
     if not user:
-        if not settings.registration_enabled:
-            raise HTTPException(403, "Cadastros temporariamente fechados — entre em contato")
-        # Create new org + user
-        org = Organization(name=name, slug=email.split("@")[0])
-        db.add(org)
-        await db.flush()
-        user = User(
-            email=email,
-            hashed_password="",  # OAuth users have no password
-            org_id=org.id,
-            role="admin",
-            email_verified=True,
-        )
-        db.add(user)
-        await db.flush()
-        await log_audit(db, org.id, "user.register_oauth", "user", user_id=user.id,
-                        details={"provider": provider, "email": email})
+        logger.warning("oauth (%s) rejected for unprovisioned identity", provider)
+        raise denied
 
     oa = OAuthAccount(user_id=user.id, provider=provider, provider_user_id=provider_user_id)
     db.add(oa)

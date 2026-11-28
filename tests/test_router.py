@@ -588,12 +588,17 @@ def test_a_recorded_floor_can_never_demote_an_agent():
     assert floor_from_extra(kept) == TIERS[2]
 
 
-def _tool_burning_runtime():
+def _tool_burning_runtime(monkeypatch):
     """An agent whose every turn requests a tool, so the iteration budget is
     what actually runs out. An empty *text* response does not reach that branch:
     it hits the empty-response repair instead, which deliberately does not
     persist a floor (one blank answer is usually a transient glitch, not a
     capability problem worth remembering for a week)."""
+    from aios.core.action_policy import ActionClass, TOOL_ACTION_CLASSES
+
+    # Stub tool: unknown names fail closed into a 300s approval wait.
+    monkeypatch.setitem(TOOL_ACTION_CLASSES, "noop", ActionClass.READ_INTERNAL)
+
     # configured on a mid tier: that is the reachable case. An agent already
     # on the strongest tier which runs out of budget has nowhere to be promoted
     # to, so there is nothing to learn and nothing to record.
@@ -625,13 +630,13 @@ def _tool_burning_runtime():
 
 
 @pytest.mark.asyncio
-async def test_an_exhausted_run_leaves_a_durable_floor():
+async def test_an_exhausted_run_leaves_a_durable_floor(monkeypatch):
     """The gap: the floor was in-memory only, so every worker and every restart
     rediscovered the same failure — a cheap call, an escalation and a wasted
     answer, repeated forever."""
     from aios.core.router import floor_from_extra
 
-    rt, _ = _tool_burning_runtime()
+    rt, _ = _tool_burning_runtime(monkeypatch)
     await _drain(rt)
     assert floor_from_extra(rt.agent.extra_data) == TIERS[2], (
         "the next run would rediscover this failure from scratch"
@@ -639,12 +644,12 @@ async def test_an_exhausted_run_leaves_a_durable_floor():
 
 
 @pytest.mark.asyncio
-async def test_an_agent_already_on_the_strongest_tier_learns_nothing():
+async def test_an_agent_already_on_the_strongest_tier_learns_nothing(monkeypatch):
     """Ran out of budget on the top tier: there is no stronger model, so
     recording a floor would be a fiction."""
     from aios.core.router import floor_from_extra
 
-    rt, _ = _tool_burning_runtime()
+    rt, _ = _tool_burning_runtime(monkeypatch)
     rt.agent.llm_config["model"] = TIERS[-1]
     await _drain(rt)
     assert floor_from_extra(rt.agent.extra_data) is None

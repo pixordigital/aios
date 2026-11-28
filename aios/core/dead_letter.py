@@ -6,8 +6,10 @@ Admin re-enqueues entries via ARQ for manual recovery.
 """
 
 import logging
+import uuid
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from aios.db.backend import db_session
 from aios.db.models import DeadLetter, _now
@@ -44,8 +46,10 @@ async def write_dlq(
     conversation_id: str | None = None,
 ) -> str | None:
     """Persist a failed message to the dead-letter queue. Returns entry id."""
+    entry_id = str(uuid.uuid4())
     async with db_session(org_id=org_id) as db:
         entry = DeadLetter(
+            id=entry_id,
             org_id=org_id,
             channel_type=channel_type,
             channel_connection_id=channel_connection_id,
@@ -70,6 +74,7 @@ async def write_dlq(
             try:
                 async with db_session(org_id=org_id) as fresh:
                     retry_entry = DeadLetter(
+                        id=entry_id,
                         org_id=org_id,
                         channel_type=channel_type,
                         channel_connection_id=channel_connection_id,
@@ -80,7 +85,14 @@ async def write_dlq(
                         error=error[:2000],
                     )
                     fresh.add(retry_entry)
-                    await fresh.commit()
+                    try:
+                        await fresh.commit()
+                    except IntegrityError:
+                        await fresh.rollback()
+                        existing = await fresh.get(DeadLetter, entry_id)
+                        if existing:
+                            return existing.id
+                        raise
                     return retry_entry.id
             except Exception:
                 logger.exception("DLQ insert retry failed")

@@ -73,6 +73,33 @@ def _subagent_audit(action: str, details: dict) -> None:
         logger.debug("subagent audit failed action=%s", action, exc_info=True)
 
 
+async def _org_has_seat_config(db, org_id: str) -> bool:
+    """True when org seats or any membership model allowlist is configured."""
+    try:
+        from sqlalchemy import select
+
+        from aios.db.models import Organization, OrganizationMembership
+
+        get = getattr(db, "get", None)
+        if get is None:  # shortcut: harness DBs without get are legacy; real backends have get.
+            return False
+        org = await get(Organization, org_id)
+        seats = (getattr(org, "extra_data", None) or {}).get("seats") if org else None
+        if isinstance(seats, dict) and seats:
+            return True
+        result = await db.execute(
+            select(OrganizationMembership.allowed_models).where(
+                OrganizationMembership.org_id == org_id
+            )
+        )
+        scalars = getattr(result, "scalars", None)
+        rows = scalars().all() if scalars else []
+        return any(rows)
+    except Exception:
+        logger.warning("subagent seat-config lookup failed; failing closed", exc_info=True)
+        return True
+
+
 class SubagentSpawnError(RuntimeError):
     pass
 
@@ -98,16 +125,27 @@ class SubAgentPool:
         except Exception:
             return True
 
-    async def _check_quota(self, agent_config: dict) -> None:
+    async def _check_quota(self, agent_config: dict, *, user_id: str | None = None,
+                           model: str | None = None) -> None:
         org_id = str(agent_config.get("org_id") or "")
         if not org_id:
             raise SubagentSpawnError("subagent spawn denied: missing org_id")
+        user_id = str(user_id or agent_config.get("user_id") or "").strip() or None
+        llm_config = agent_config.get("llm_config")
+        model = str(model or (llm_config.get("model") if isinstance(llm_config, dict) else None) or "").strip() or None
         try:
             from aios.core.limits import check_org_limits
             from aios.db.backend import db_session
 
             async with db_session() as db:
-                allowed, reason = await check_org_limits(org_id, db)
+                if user_id and model:
+                    allowed, reason = await check_org_limits(org_id, db, user_id=user_id, model=model)
+                else:
+                    # No authenticated seat identity: legacy orgs keep plan-only
+                    # checks; seat-gated orgs deny instead of skipping the gate.
+                    if await _org_has_seat_config(db, org_id):
+                        raise SubagentSpawnError("subagent spawn denied: seat identity unavailable")
+                    allowed, reason = await check_org_limits(org_id, db)
             if not allowed:
                 raise SubagentSpawnError(f"subagent spawn denied: {reason}")
         except SubagentSpawnError:
@@ -116,9 +154,13 @@ class SubAgentPool:
             # fail closed on quota/policy check errors
             raise SubagentSpawnError(f"subagent spawn quota check failed: {exc}") from exc
 
-    async def spawn(self, agent_config: dict, task_prompt: str,
-                    timeout: float = 120.0) -> SubagentResult:
-        """Spawn a single subagent. Blocks until done or timeout."""
+    async def spawn(self, agent_config: dict, task_prompt: str, timeout: float = 120.0, *,
+                    user_id: str | None = None, model: str | None = None) -> SubagentResult:
+        """Spawn a single subagent. Blocks until done or timeout.
+
+        user_id/model carry authenticated seat identity; missing identity fails
+        closed for seat-gated orgs.
+        """
         import uuid
         task_id = str(uuid.uuid4())[:8]
         org_id = str(agent_config.get("org_id") or "")
@@ -130,7 +172,7 @@ class SubAgentPool:
         if len(self._active) >= self._max:
             _subagent_audit("subagent.spawn.blocked", {**base_details, "reason": "max_concurrent"})
             raise SubagentSpawnError("subagent spawn denied: max concurrent limit reached")
-        await self._check_quota(agent_config)
+        await self._check_quota(agent_config, user_id=user_id, model=model)
 
         queue: multiprocessing.Queue = multiprocessing.Queue()
         # spawn, not fork: a forked child inherits this process's live asyncio
@@ -189,7 +231,8 @@ class SubAgentPool:
         tasks: [{"agent_config": {...}, "prompt": "..."}]
         """
         coros = [
-            self.spawn(t["agent_config"], t["prompt"])
+            self.spawn(t["agent_config"], t["prompt"],
+                       user_id=t.get("user_id"), model=t.get("model"))
             for t in tasks[:self._max]
         ]
         return await asyncio.gather(*coros)

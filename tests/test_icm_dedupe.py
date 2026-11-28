@@ -159,7 +159,7 @@ def test_unique_race_resolves_by_run_id():
         def execute(self, *args, **kwargs):
             if "pending_actions" in str(args[0] if args else ""):
                 return SimpleNamespace(
-                    scalar_one_or_none=lambda: SimpleNamespace(decided_by="user-1")
+                    scalar_one_or_none=lambda: SimpleNamespace(decided_by="user-1", tool_name="send_email")
                 )
             row = None
             if self.rolled_back:
@@ -192,7 +192,7 @@ def test_store_error_fails_closed():
         def execute(self, *args, **kwargs):
             if "pending_actions" in str(args[0] if args else ""):
                 return SimpleNamespace(
-                    scalar_one_or_none=lambda: SimpleNamespace(decided_by="user-1")
+                    scalar_one_or_none=lambda: SimpleNamespace(decided_by="user-1", tool_name="send_email")
                 )
             raise SQLAlchemyError("down")
 

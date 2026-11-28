@@ -235,6 +235,8 @@ def test_adapter_accepts_db_row_approved_by_different_user(tmp_path):
 @pytest.mark.parametrize(
     ("row_tool", "accepted"),
     [
+        ("", False),
+        ("   ", False),
         ("routine_side_effect_approve", False),
         ("crm_update_deal", False),
         ("company_lookup", True),

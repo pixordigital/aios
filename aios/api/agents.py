@@ -551,6 +551,9 @@ async def spawn_subagent(
         raise HTTPException(400, "prompt is required")
 
     timeout = body.get("timeout", 120.0)
+    # Same effective model convention as conversations._turn_model for an
+    # agent-backed turn; this endpoint only spawns by agent_id.
+    model = str((agent.llm_config or {}).get("model") or "") or None
     from aios.core.subagent import SubagentSpawnError, subagent_pool
     try:
         result = await subagent_pool.spawn(
@@ -565,6 +568,8 @@ async def spawn_subagent(
             },
             task_prompt=task_prompt,
             timeout=timeout,
+            user_id=user.id,
+            model=model,
         )
     except SubagentSpawnError as exc:
         raise HTTPException(403, str(exc)) from exc
