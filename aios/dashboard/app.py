@@ -2762,13 +2762,29 @@ async def channel_delete(request: Request, cid: str):
 @router.get("/members", response_class=HTMLResponse)
 async def member_list(request: Request):
     org_id = await _org_filter(request)
+    from aios.core.limits import org_has_legacy_seats
+    from aios.api.deps import get_dashboard_user
+
     async with db_session() as db:
+        org = await db.get(Organization, org_id)
         users = (await db.execute(select(User).where(User.org_id == org_id).order_by(User.created_at))).scalars().all()
         invites = (await db.execute(
             select(Invitation).where(Invitation.org_id == org_id, Invitation.accepted == False).order_by(Invitation.created_at.desc())
         )).scalars().all()
+        memberships = (await db.execute(select(OrganizationMembership).where(OrganizationMembership.org_id == org_id))).scalars().all()
+    membership_by_user = {m.user_id: m for m in memberships}
     current_email = getattr(request.state, "user_email", "")
-    return await _render("members.html", request, title="Membros", users=users, invites=invites, current_user_email=current_email)
+    current_user_id = getattr(request.state, "user_id", "")
+    actor = await get_dashboard_user(request)
+    is_admin = bool(actor and actor.role in ("admin", "org_admin", "superadmin"))
+    return await _render(
+        "members.html", request, title="Membros",
+        users=users, invites=invites, current_user_email=current_email,
+        current_user_id=current_user_id,
+        membership_by_user=membership_by_user,
+        legacy_seats_warning=org_has_legacy_seats(org),
+        is_admin=is_admin,
+    )
 
 
 # Roles an invitation may grant. Previously `role` came straight off the form
@@ -2816,9 +2832,49 @@ async def member_invite_revoke(request: Request, inv_id: str):
     return RedirectResponse("/dashboard/members", status_code=303)
 
 
+@router.post("/members/{uid}/seat-config")
+async def member_seat_config(request: Request, uid: str, allowed_models: str = Form("")):
+    org_id = await _org_filter(request)
+    from aios.api.deps import get_dashboard_user
+    from aios.core.limits import normalize_allowed_models
+
+    actor = await get_dashboard_user(request)
+    if not actor or actor.role not in ("admin", "org_admin", "superadmin"):
+        return RedirectResponse("/dashboard/members?error=forbidden", status_code=303)
+
+    from aios.db.models import OrganizationMembership
+
+    models = normalize_allowed_models(allowed_models)
+    async with db_session() as db:
+        target = await db.get(User, uid)
+        if not target or target.org_id != org_id:
+            return RedirectResponse("/dashboard/members?error=not-found", status_code=303)
+        membership = (
+            await db.execute(
+                select(OrganizationMembership).where(
+                    OrganizationMembership.org_id == org_id,
+                    OrganizationMembership.user_id == uid,
+                )
+            )
+        ).scalar_one_or_none()
+        if membership is None:
+            membership = OrganizationMembership(
+                org_id=org_id, user_id=uid, role=target.role or "member"
+            )
+            db.add(membership)
+        membership.allowed_models = models
+        await db.commit()
+    return RedirectResponse("/dashboard/members?saved=1", status_code=303)
+
+
 @router.get("/members/{uid}/remove")
 async def member_remove(request: Request, uid: str):
     org_id = await _org_filter(request)
+    from aios.api.deps import get_dashboard_user
+
+    actor = await get_dashboard_user(request)
+    if not actor or actor.role not in ("admin", "org_admin", "superadmin"):
+        return RedirectResponse("/dashboard/members?error=forbidden", status_code=303)
     async with db_session() as db:
         user = await db.get(User, uid)
         if user and user.org_id == org_id and user.role != "superadmin":
@@ -3360,11 +3416,14 @@ async def billing_page(request: Request):
     current_plan = org.extra_data.get("plan", "free") if org else "free"
     plan_limits = PLANS.get(current_plan, PLANS["free"])
 
-    from aios.core.limits import get_usage_summary, get_monthly_usage, get_agent_usage_breakdown
+    from aios.core.limits import (
+        get_usage_summary, get_monthly_usage, get_agent_usage_breakdown, get_team_usage_breakdown,
+    )
     async with db_session() as db:
         usage = await get_usage_summary(org_id, db)
         monthly = await get_monthly_usage(org_id, db)
         agent_breakdown = await get_agent_usage_breakdown(org_id, db)
+        team_usage = await get_team_usage_breakdown(org_id, db)
         # model breakdown inline
         from sqlalchemy import select as _select
         from aios.db.models import AgentMetric, Agent as _Agent
@@ -3417,6 +3476,7 @@ async def billing_page(request: Request):
                    current_plan=current_plan, plan_limits=plan_limits,
                    agent_count=agent_count, team_count=team_count,
                    daily_msgs=daily_msgs, monthly=monthly, agent_breakdown=agent_breakdown, model_breakdown=model_breakdown, plans=PLANS,
+                   team_usage=team_usage,
                    org_id=org_id, stripe_prices=json.dumps(stripe_prices),
                    subscription_id=org.extra_data.get("stripe_subscription_id") if org else None,
                    budgets=budgets, budget_forecast=budget_forecast)

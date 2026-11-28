@@ -5,6 +5,13 @@
     <button class="btn btn-primary" onclick="document.getElementById('invite-modal').showModal()">+ Convidar</button>
 </div>
 
+{% if legacy_seats_warning %}
+<div class="card mb-4" style="border-left:3px solid var(--amber);background:var(--amber-subtle)">
+    <strong style="font-size:0.8125rem">Aviso: configuração legada de assentos detectada</strong>
+    <p class="text-sm text-secondary mt-1"><code>org.extra_data.seats</code> ainda existe e tem precedência sobre o allowlist por membro. Este painel não edita essa chave para evitar shadowing silencioso. Migre/remova os assentos legados antes de depender apenas do allowlist por membro.</p>
+</div>
+{% endif %}
+
 <dialog id="invite-modal" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:1.5rem;max-width:400px;width:90%">
     <form method="POST" action="/dashboard/members/invite" style="display:flex;flex-direction:column;gap:1rem">
         <h2 style="font-size:1rem">Convidar membro</h2>
@@ -29,7 +36,7 @@
 
 <div class="table-wrap">
     <table>
-        <thead><tr><th>E-mail</th><th>Função</th><th>Ingressou</th><th></th></tr></thead>
+        <thead><tr><th>E-mail</th><th>Função</th><th>Modelos permitidos</th><th>Ingressou</th><th></th></tr></thead>
         <tbody>
             {% for u in users %}
             <tr>
@@ -41,9 +48,22 @@
                         {{ u.role }}
                     </span>
                 </td>
+                <td>
+                    {% set mem = membership_by_user.get(u.id) %}
+                    {% set models = (mem.allowed_models if mem and mem.allowed_models else []) %}
+                    {% if is_admin %}
+                    <form method="POST" action="/dashboard/members/{{ u.id }}/seat-config" style="display:flex;gap:0.375rem;align-items:center;flex-wrap:wrap">
+                        <input name="allowed_models" class="input" style="min-width:220px;font-size:0.75rem;padding:0.3rem 0.45rem" value="{{ models|join(', ') }}" placeholder="openai/gpt-4o-mini, anthropic/...">
+                        <button type="submit" class="btn btn-ghost btn-sm">Salvar</button>
+                    </form>
+                    <div class="text-xs text-tertiary" style="margin-top:0.2rem">vazio = plano governa; separado por vírgula</div>
+                    {% else %}
+                    <span class="text-xs text-tertiary">{{ models|join(', ') if models else 'Plano governa' }}</span>
+                    {% endif %}
+                </td>
                 <td><span class="text-sm text-tertiary">{{ u.created_at.strftime('%b %d') if u.created_at else '—' }}</span></td>
                 <td style="text-align:right">
-                    {% if u.role != 'superadmin' and u.email != current_user_email %}
+                    {% if is_admin and u.role != 'superadmin' and u.email != current_user_email %}
                     <a href="/dashboard/members/{{ u.id }}/remove" class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="return confirm({{ ('Remover ' ~ u.email ~ ' da organização?')|tojson|forceescape }})">Remover</a>
                     {% endif %}
                 </td>
@@ -91,7 +111,12 @@ window.aiosI18n.register({
     'da organização?': 'de la organización?',
     'Revogar': 'Revocar',
     'Convites pendentes': 'Invitaciones pendientes',
-    'Sem convites pendentes': 'Sin invitaciones pendientes'
+    'Sem convites pendentes': 'Sin invitaciones pendientes',
+    'Modelos permitidos': 'Modelos permitidos',
+    'Salvar': 'Guardar',
+    'vazio = plano governa; separado por vírgula': 'vacío = el plan gobierna; separado por coma',
+    'Plano governa': 'El plan gobierna',
+    'Aviso: configuração legada de assentos detectada': 'Aviso: configuración heredada de asientos detectada'
 });
 </script>
 {% endblock %}

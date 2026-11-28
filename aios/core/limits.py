@@ -46,6 +46,46 @@ async def _is_sqlite(db) -> bool:
         return False
 
 
+MAX_ALLOWED_MODELS = 32
+MAX_ALLOWED_MODEL_LEN = 200
+
+
+def normalize_allowed_models(raw: Any) -> list[str] | None:
+    """Normalize per-user model allowlist. Empty/None -> None (plan governs).
+
+    Accepts list or comma-separated string. Dedupes preserving order, strips,
+    drops empties, caps count+length. No silent shadowing semantics here.
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        items = raw.split(",")
+    elif isinstance(raw, (list, tuple, set)):
+        items = list(raw)
+    else:
+        return None
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        model = str(item or "").strip()
+        if not model:
+            continue
+        if len(model) > MAX_ALLOWED_MODEL_LEN:
+            model = model[:MAX_ALLOWED_MODEL_LEN]
+        if model in seen:
+            continue
+        seen.add(model)
+        out.append(model)
+        if len(out) >= MAX_ALLOWED_MODELS:
+            break
+    return out or None
+
+
+def org_has_legacy_seats(org: Any | None) -> bool:
+    seats = (org.extra_data or {}).get("seats") if org else None
+    return isinstance(seats, dict) and bool(seats)
+
+
 def seat_allows_model(
     org: Any | None,
     user_id: str | None,
@@ -582,3 +622,138 @@ async def get_agent_usage_breakdown(org_id: str, db) -> list[dict]:
             v["name"] = name_map.get(aid, aid[:8])
             v["cost"] = round(v["cost"], 4)
     return sorted(agg.values(), key=lambda x: x["tokens"], reverse=True)
+
+
+async def get_team_usage_breakdown(org_id: str, db) -> dict:
+    """Estimated team cost rollup from agent metrics + team membership.
+
+    TRUTHFUL ESTIMATE ONLY: values come from agent_metrics token counts priced
+    via estimate_cost (same heuristic as per-agent breakdown), allocated by
+    team_agents membership. A shared agent is counted in each team that includes
+    it; callers must not sum teams as invoice/real spend.
+    """
+    from aios.db.models import AgentMetric, Team, team_agents
+    from aios.core.tracing import estimate_cost
+    import datetime as _dt
+
+    today = _dt.date.today()
+    start_month = today.replace(day=1).isoformat().replace("-", "-")[:7]
+
+    # Current-month agent metric estimate, org-scoped.
+    metric_rows = (
+        await db.execute(
+            select(AgentMetric).where(
+                AgentMetric.org_id == org_id, AgentMetric.hour >= start_month
+            )
+        )
+    ).scalars().all()
+    agent_totals: dict[str, dict] = {}
+    for r in metric_rows:
+        a = agent_totals.setdefault(
+            r.agent_id,
+            {"agent_id": r.agent_id, "tokens": 0, "messages": 0, "cost": 0.0},
+        )
+        a["tokens"] += r.tokens
+        a["messages"] += r.messages
+        a["cost"] += estimate_cost("openai/gpt-4o-mini", r.tokens)
+
+    # Agent names, org-scoped.
+    agent_name_map: dict[str, str] = {}
+    if agent_totals:
+        aid_list = list(agent_totals.keys())
+        agents = (
+            await db.execute(
+                select(Agent).where(Agent.org_id == org_id, Agent.id.in_(aid_list))
+            )
+        ).scalars().all()
+        agent_name_map = {a.id: a.name for a in agents}
+
+    # Team membership, org-scoped on both Team and Agent.
+    teams = (
+        await db.execute(select(Team).where(Team.org_id == org_id).order_by(Team.name))
+    ).scalars().all()
+    team_rows: list[dict] = []
+    assigned: set[str] = set()
+    for team in teams:
+        member_rows = (
+            await db.execute(
+                select(Agent.id, Agent.name)
+                .select_from(team_agents.join(Agent, team_agents.c.agent_id == Agent.id))
+                .where(team_agents.c.team_id == team.id, Agent.org_id == org_id)
+            )
+        ).all()
+        members = []
+        totals = {"tokens": 0, "messages": 0, "cost": 0.0}
+        for aid, aname in member_rows:
+            assigned.add(str(aid))
+            m = agent_totals.get(str(aid), {"tokens": 0, "messages": 0, "cost": 0.0})
+            members.append(
+                {
+                    "agent_id": str(aid),
+                    "name": aname or str(aid)[:8],
+                    "tokens": int(m["tokens"]),
+                    "messages": int(m["messages"]),
+                    "cost": round(float(m["cost"]), 4),
+                }
+            )
+            totals["tokens"] += int(m["tokens"])
+            totals["messages"] += int(m["messages"])
+            totals["cost"] += float(m["cost"])
+        team_rows.append(
+            {
+                "team_id": team.id,
+                "name": team.name,
+                "tokens": totals["tokens"],
+                "messages": totals["messages"],
+                "cost": round(totals["cost"], 4),
+                "agent_count": len(members),
+                "agents": members,
+            }
+        )
+
+    # Unassigned: org agents with usage not in any org team membership.
+    unassigned_agents = []
+    unassigned_totals = {"tokens": 0, "messages": 0, "cost": 0.0}
+    for aid, m in agent_totals.items():
+        if aid in assigned:
+            continue
+        name = agent_name_map.get(aid)
+        if name is None:
+            # Agent may have metrics but be outside org filter/name map; keep org-safe label.
+            name = aid[:8]
+        unassigned_agents.append(
+            {
+                "agent_id": aid,
+                "name": name,
+                "tokens": int(m["tokens"]),
+                "messages": int(m["messages"]),
+                "cost": round(float(m["cost"]), 4),
+            }
+        )
+        unassigned_totals["tokens"] += int(m["tokens"])
+        unassigned_totals["messages"] += int(m["messages"])
+        unassigned_totals["cost"] += float(m["cost"])
+
+    team_rows.append(
+        {
+            "team_id": None,
+            "name": "unassigned",
+            "tokens": unassigned_totals["tokens"],
+            "messages": unassigned_totals["messages"],
+            "cost": round(unassigned_totals["cost"], 4),
+            "agent_count": len(unassigned_agents),
+            "agents": unassigned_agents,
+            "unassigned": True,
+        }
+    )
+
+    return {
+        "items": team_rows,
+        "estimated": True,
+        "source": "agent_metrics.estimate_cost+team_agents",
+        "shared_agent_double_counted": True,
+        "notes": (
+            "Estimate only; not invoice/real spend. Shared agents are counted in "
+            "each team that includes them; do not sum team costs as total."
+        ),
+    }

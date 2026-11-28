@@ -607,6 +607,13 @@ async def usage_agents(db: DatabaseBackend = Depends(get_db_backend), org_id: st
     return await get_agent_usage_breakdown(org_id, db)
 
 
+@router.get("/usage/teams")
+async def usage_teams(db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
+    from aios.core.limits import get_team_usage_breakdown
+
+    return await get_team_usage_breakdown(org_id, db)
+
+
 @router.get("/usage/models")
 async def usage_models(db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
     from sqlalchemy import select

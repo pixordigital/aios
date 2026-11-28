@@ -405,7 +405,7 @@ async def _process_inbound_once(
             if not reply_text and len(available) > 1:
                 for agent in available:
                     try:
-                        runtime = AgentRuntime(agent)
+                        runtime = AgentRuntime(agent, actor_user_id=seat_user_id or "")
                         reply_text = await runtime.run(conv.id, text, db)
                         if reply_text:
                             break
@@ -417,6 +417,8 @@ async def _process_inbound_once(
             if is_autonomous:
                 from aios.core.autonomous_agent import AutonomousAgent
                 auto = AutonomousAgent(agent_or_team)
+                if seat_user_id:
+                    auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
                 reply_text = await auto.run(conv.id, text, db)
                 # Se HITL, reply_text já contém ⏸️ [HITL] — não tenta team failover
                 if reply_text and "⏸️ [HITL]" in reply_text:
@@ -434,7 +436,7 @@ async def _process_inbound_once(
                     return
             else:
                 from aios.core.agent import AgentRuntime
-                runtime = AgentRuntime(agent_or_team)
+                runtime = AgentRuntime(agent_or_team, actor_user_id=seat_user_id or "")
                 reply_text = await runtime.run(conv.id, text, db)
 
         if reply_text:
@@ -674,6 +676,7 @@ async def conversation_turn_job(ctx, payload: dict):
     conversation_id = payload.get("conversation_id", "")
     text = payload.get("text", "")
     org_id = payload.get("org_id", "")
+    user_id = str(payload.get("user_id") or "").strip()
 
     async with db_session(org_id=org_id or None) as db:
         msg = await db.get(Message, message_id)
@@ -702,7 +705,9 @@ async def conversation_turn_job(ctx, payload: dict):
                             # team must not cost the customer an answer.
                             for agent in available:
                                 try:
-                                    reply_text = await AgentRuntime(agent).run(
+                                    reply_text = await AgentRuntime(
+                                        agent, actor_user_id=user_id
+                                    ).run(
                                         conversation_id, text, db
                                     )
                                     if reply_text:
@@ -713,7 +718,9 @@ async def conversation_turn_job(ctx, payload: dict):
             elif conv.agent_id:
                 agent_model = await db.get(Agent, conv.agent_id)
                 if agent_model:
-                    reply_text = await AgentRuntime(agent_model).run(
+                    reply_text = await AgentRuntime(
+                        agent_model, actor_user_id=user_id
+                    ).run(
                         conversation_id, text, db
                     )
                     agent_or_team = agent_model

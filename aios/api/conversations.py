@@ -313,6 +313,7 @@ async def send_message(
         "conversation_id": conversation_id,
         "text": body.content,
         "org_id": org_id,
+        "user_id": user.id,
     }
     job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn)
     if job is None:
@@ -376,7 +377,7 @@ async def send_message_stream(
             elif conv.agent_id:
                 agent_model = await db.get(Agent, conv.agent_id)
                 if agent_model:
-                    runtime = AgentRuntime(agent_model)
+                    runtime = AgentRuntime(agent_model, actor_user_id=user.id)
                     toks = 0
                     async for ev in runtime.run_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):

@@ -161,7 +161,7 @@ class AgentRuntime:
 
     MAX_ITERATIONS = 10
 
-    def __init__(self, agent: AgentModel, db_session_factory=None):
+    def __init__(self, agent: AgentModel, db_session_factory=None, actor_user_id: str = ""):
         """`db_session_factory` is accepted and unused.
 
         It used to be stored on `self._db_factory` and never read, so callers
@@ -169,6 +169,10 @@ class AgentRuntime:
         is how runs ended up with no conversation history. Anything that needs a
         session now opens one where it needs it (see `MemoryManager.get_recent`).
         Kept in the signature because a dozen call sites pass it.
+
+        `actor_user_id` is the verified authenticated actor for this run. When
+        non-empty it overrides static agent actor hints; when empty, seat-gated
+        orgs fail closed on runtime spawn.
         """
         self.agent = agent
         model = agent.llm_config.get("model", "openai/gpt-4o")
@@ -194,6 +198,9 @@ class AgentRuntime:
 
             self.llm = OpenRouterProvider()
         actor_ctx = self._actor_context_from_agent(agent)
+        actor_user_id = str(actor_user_id or "").strip()
+        if actor_user_id:
+            actor_ctx["actor_user_id"] = actor_user_id
         self.tool_engine = ToolEngine(
             agent.tools or [],
             org_id=getattr(agent, "org_id", "") or "",

@@ -188,6 +188,20 @@
     </div>
 </div>
 
+<div class="card mb-4">
+    <div class="flex-between mb-3"><h2>Por equipe (estimativa, base por membership)</h2><span class="text-xs text-tertiary">não é fatura/ gasto real</span></div>
+    <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:0.75rem">Estimativa calculada a partir de <span class="font-mono">agent_metrics</span> + associação em <span class="font-mono">team_agents</span>. Agentes compartilhados contam em cada equipe; não some equipes como total faturado.</div>
+    {% for t in (team_usage.get('items', []) if team_usage else [])[:8] %}
+    <div style="display:flex;gap:0.5rem;align-items:center;padding:0.5rem;background:var(--bg);border:1px solid var(--border);border-radius:4px;margin-bottom:0.375rem">
+        <div style="flex:1">
+            <div style="font-weight:500;font-size:0.8125rem">{{ t.name }}{% if t.unassigned %} <span class="badge" style="font-size:0.625rem">sem equipe</span>{% endif %}</div>
+            <div style="font-size:0.6875rem;color:var(--text-tertiary)">{{t.tokens}} tokens • {{t.messages}} msgs • {{t.agent_count}} agente(s)</div>
+        </div>
+        <div style="text-align:right"><div style="font-weight:600;font-size:0.8125rem">R$ {{"%.2f"|format((t.cost or 0)*5.5)}}</div><div style="font-size:0.625rem;color:var(--text-tertiary)">estimativa</div></div>
+    </div>
+    {% else %}<div class="text-sm text-tertiary">Sem métricas por equipe ainda</div>{% endfor %}
+</div>
+
 {% if internal_mode %}
 <div class="card mb-4" style="border-left:3px solid var(--accent);background:var(--accent-subtle)">
     <h2 class="mb-3">Ferramenta interna — sem cobrança</h2>
@@ -373,6 +387,14 @@ window.aiosI18n.register({
     'Sem métricas por agente ainda': 'Sin métricas por agente aún',
     'Por modelo': 'Por modelo',
     'Sem dados por modelo': 'Sin datos por modelo',
+    'Por equipe (estimativa, base por membership)': 'Por equipo (estimación, basada en membresía)',
+    'não é fatura/ gasto real': 'no es factura/gasto real',
+    'Estimativa calculada a partir de': 'Estimación calculada a partir de',
+    'associação em': 'asociación en',
+    'Agentes compartilhados contam em cada equipe; não some equipes como total faturado.': 'Los agentes compartidos cuentan en cada equipo; no sume equipos como total facturado.',
+    'sem equipe': 'sin equipo',
+    'estimativa': 'estimación',
+    'Sem métricas por equipe ainda': 'Sin métricas por equipo aún',
     'Como custo é calculado?': '¿Cómo se calcula el costo?',
     'Custo = tokens × preço por 1M. Ex: gpt-4o R$13,75/R$55,00, gpt-4o-mini R$0,82/R$3,30, claude-sonnet R$16,50/R$82,50 (câmbio 5,5). Atualizado em': 'Costo = tokens × precio por 1M. Ej: gpt-4o R$13,75/R$55,00, gpt-4o-mini R$0,82/R$3,30, claude-sonnet R$16,50/R$82,50 (cambio 5,5). Actualizado en',
     'aios/core/tracing.py': 'aios/core/tracing.py',

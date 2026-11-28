@@ -1,9 +1,13 @@
 """Capability registry + deterministic Solution-Fit API (brief §2.3, §12)."""
 
+from pydantic import BaseModel, Field
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 
 from aios.api.deps import get_current_user, get_org_id
+from aios.core.limits import normalize_allowed_models, org_has_legacy_seats
+from aios.db.models import Organization, OrganizationMembership, User
 from aios.governance.security import record_cross_tenant_block_if_mismatch
 from aios.db.backend import DatabaseBackend, get_db_backend
 from aios.governance.capability_registry import (
@@ -19,6 +23,27 @@ from aios.governance.capability_registry import (
 from aios.governance.innovation import TRACK_AUTONOMOUS_MODES
 
 router = APIRouter(prefix="/api/capabilities", tags=["capabilities"])
+_ADMIN_ROLES = {"admin", "org_admin", "superadmin"}
+
+
+class SeatConfigUpdate(BaseModel):
+    allowed_models: list[str] | str | None = Field(default=None)
+
+
+async def _require_org_admin(user, org_id: str, db: DatabaseBackend) -> None:
+    role = str(getattr(user, "role", "") or "").strip().lower()
+    if role not in _ADMIN_ROLES:
+        raise HTTPException(403, "Admin privileges required")
+    target_org = str(getattr(user, "org_id", "") or "")
+    if target_org != str(org_id):
+        raise HTTPException(403, "Forbidden")
+
+
+async def _load_target_user(db: DatabaseBackend, org_id: str, user_id: str) -> User:
+    target = await db.get(User, user_id)
+    if not target or str(target.org_id) != str(org_id):
+        raise HTTPException(404, "User not found")
+    return target
 
 
 def _cap_track_c_autonomous(body: dict) -> tuple[str | None, bool]:
@@ -330,4 +355,75 @@ async def list_assessments(db: DatabaseBackend = Depends(get_db_backend), org_id
             }
             for a in rows
         ]
+    }
+
+
+@router.get("/seats")
+async def list_seat_configs(
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    await _require_org_admin(user, org_id, db)
+    org = await db.get(Organization, org_id)
+    users = (
+        await db.execute(select(User).where(User.org_id == org_id).order_by(User.created_at))
+    ).scalars().all()
+    memberships = (
+        await db.execute(select(OrganizationMembership).where(OrganizationMembership.org_id == org_id))
+    ).scalars().all()
+    by_user = {m.user_id: m for m in memberships}
+    items = []
+    for u in users:
+        m = by_user.get(u.id)
+        items.append(
+            {
+                "user_id": u.id,
+                "email": u.email,
+                "role": u.role,
+                "allowed_models": list(m.allowed_models or []) if m and m.allowed_models else [],
+            }
+        )
+    return {
+        "items": items,
+        "legacy_seats_present": org_has_legacy_seats(org),
+        "legacy_seats_precedence": True,
+    }
+
+
+@router.put("/seats/{user_id}")
+async def update_seat_config(
+    user_id: str,
+    body: SeatConfigUpdate,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    await _require_org_admin(user, org_id, db)
+    target = await _load_target_user(db, org_id, user_id)
+    models = normalize_allowed_models(body.allowed_models)
+    membership = (
+        await db.execute(
+            select(OrganizationMembership).where(
+                OrganizationMembership.org_id == org_id,
+                OrganizationMembership.user_id == user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        membership = OrganizationMembership(
+            org_id=org_id,
+            user_id=user_id,
+            role=str(getattr(target, "role", "member") or "member"),
+        )
+        db.add(membership)
+    membership.allowed_models = models
+    await db.commit()
+    await db.refresh(membership)
+    org = await db.get(Organization, org_id)
+    return {
+        "user_id": user_id,
+        "allowed_models": list(membership.allowed_models or []) if membership.allowed_models else [],
+        "legacy_seats_present": org_has_legacy_seats(org),
+        "legacy_seats_precedence": True,
     }
