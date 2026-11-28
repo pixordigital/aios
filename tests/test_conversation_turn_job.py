@@ -63,12 +63,18 @@ async def test_send_message_enqueues_instead_of_running(auth_client, monkeypatch
     assert seen["name"] == "aios.tasks.jobs.conversation_turn_job"
     assert seen["payload"]["conversation_id"] == conv_id
     assert seen["payload"]["text"] == "Hello"
+    assert seen["payload"]["user_id"]
+
 
 
 def _fake_runtime(persists: bool, reply: str = "hi there"):
     class _Runtime:
+        instances = []
+
         def __init__(self, agent, *a, **kw):
             self.agent = agent
+            self.actor_user_id = kw.get("actor_user_id", "")
+            self.__class__.instances.append(self)
 
         async def run(self, conversation_id, text, db=None):
             if persists:
@@ -87,7 +93,7 @@ def _fake_runtime(persists: bool, reply: str = "hi there"):
     return _Runtime
 
 
-async def _run_turn(session, agent, conv, msg):
+async def _run_turn(session, agent, conv, msg, user_id="u1"):
     from aios.tasks.jobs import conversation_turn_job
 
     return await conversation_turn_job(
@@ -97,6 +103,7 @@ async def _run_turn(session, agent, conv, msg):
             "conversation_id": conv.id,
             "text": msg.content,
             "org_id": agent.org_id,
+            "user_id": user_id,
         },
     )
 
@@ -141,3 +148,19 @@ async def test_turn_writes_reply_when_runtime_did_not(
         )
     ).scalars().all()
     assert [r.content for r in rows] == ["hi there"]
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_turn_passes_actor_user_id_to_runtime(
+    test_db_session, test_org, agent_conv, monkeypatch
+):
+    agent, conv = agent_conv
+    rt = _fake_runtime(persists=True)
+    rt.instances.clear()
+    monkeypatch.setattr("aios.core.agent.AgentRuntime", rt)
+    msg = await _user_message(test_db_session, conv, test_org.id)
+
+    assert await _run_turn(test_db_session, agent, conv, msg, user_id="user-42") == {"ok": True}
+
+    assert rt.instances
+    assert rt.instances[0].actor_user_id == "user-42"

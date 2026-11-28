@@ -1,7 +1,9 @@
 """Phase 7 slice: per-seat allowed models (org.extra_data.seats)."""
 from types import SimpleNamespace
 
-from aios.core.limits import seat_allows_model
+import pytest
+
+from aios.core.limits import normalize_allowed_models, seat_allows_model
 
 
 def _org(extra: dict) -> SimpleNamespace:
@@ -44,6 +46,58 @@ def test_org_seats_override_membership():
 def test_missing_model_never_enforces_seat():
     org = _org({"seats": {"u1": ["openai/gpt-4o-mini"]}})
     assert seat_allows_model(org, "u1", None) is True
+
+
+def test_normalize_allowed_models_dedupes_and_clears():
+    assert normalize_allowed_models("openai/gpt-4o-mini, openai/gpt-4o-mini, , anthropic/claude-sonnet-4") == [
+        "openai/gpt-4o-mini",
+        "anthropic/claude-sonnet-4",
+    ]
+    assert normalize_allowed_models([" a ", "a", "b "]) == ["a", "b"]
+    assert normalize_allowed_models(" , ,, ") is None
+    assert normalize_allowed_models([]) is None
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_seat_config_admin_save_non_admin_cross_org_and_empty_clears(auth_client, async_client, test_db_session, test_org, test_user, second_org):
+    # admin save
+    r = await auth_client.put(
+        f"/api/capabilities/seats/{test_user.id}",
+        json={"allowed_models": ["openai/gpt-4o-mini", "openai/gpt-4o-mini"]},
+    )
+    assert r.status_code == 200
+    assert r.json()["allowed_models"] == ["openai/gpt-4o-mini"]
+
+    # empty clears
+    r = await auth_client.put(f"/api/capabilities/seats/{test_user.id}", json={"allowed_models": ""})
+    assert r.status_code == 200
+    assert r.json()["allowed_models"] == []
+
+    # non-admin denied
+    from aios.api.auth import _hash_password
+    from aios.db.models import User
+    import jwt
+    from datetime import datetime, timedelta, timezone
+
+    member = User(email="seat-member@example.com", hashed_password=_hash_password("testpass123"), org_id=test_org.id, role="member")
+    test_db_session.add(member)
+    await test_db_session.commit()
+    await test_db_session.refresh(member)
+    token = jwt.encode({"sub": member.id, "org": test_org.id, "type": "access", "iat": datetime.now(timezone.utc), "exp": datetime.now(timezone.utc) + timedelta(minutes=60)}, "test-secret", algorithm="HS256")
+    prev_auth = async_client.headers.get("Authorization")
+    async_client.headers.update({"Authorization": f"Bearer {token}"})
+    r = await async_client.put(f"/api/capabilities/seats/{test_user.id}", json={"allowed_models": ["openai/gpt-4o"]})
+    assert r.status_code == 403
+    if prev_auth:
+        async_client.headers["Authorization"] = prev_auth
+
+    # cross-org/user denied
+    other = User(email="seat-other@example.com", hashed_password=_hash_password("testpass123"), org_id=second_org.id, role="member")
+    test_db_session.add(other)
+    await test_db_session.commit()
+    await test_db_session.refresh(other)
+    r = await auth_client.put(f"/api/capabilities/seats/{other.id}", json={"allowed_models": ["openai/gpt-4o-mini"]})
+    assert r.status_code == 404
 
 
 def test_check_org_limits_denies_membership_model_mismatch():

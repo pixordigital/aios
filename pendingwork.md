@@ -979,8 +979,23 @@ No prod deploy, no signed delivery verification, no cutover claim.
   - Subagent seat gate: `user_id`/`model` threaded from API endpoint and runtime actor context; missing identity denied only for seat-gated orgs (legacy unchanged).
   - `action_policy`: explicit `send_whatsapp` → `EXTERNAL_COMMITMENT` classification.
 - Verification: integrated focused suite `121 passed, 44 warnings in 137.53s` (`AIOS_TEST_DB_PATH=/tmp/opencode/fix-integrated2.db`); `test_action_policy.py` `9 passed`; per-fix suites 17/30/4/3/2/10/9 passed. `git diff --check` clean.
-- Other sessions' unrelated dirty files (`graphify-out/*`, ICM tests, `test_router.py`) intentionally NOT staged. Full 2743-test suite still not green-validated: earlier runs hit slow-SQLite setup timeouts; no full run after these fixes yet.
+- Excluded from commit: `graphify-out/*` (other session). ICM/router tests were re-verified (`86 passed, 1 warning`) and included. Full suite rerun after fixes launched as shell `sh_2229054c0001aIPMVLYmESYTD1`, output `/tmp/opencode/final-full.out`; stopped by us at ~7% after 14m17s (exit `143`, zero `FAILED`/`ERROR` observed) because slow SQLite setup made it non-actionable; no full green result.
 - Known open after fixes: F3 team-level cost, F5 ingest caller (LGPD decision), F6/F8 install-exec into host (human consent decision), stale actor context denies subagent spawns in seat-gated orgs until caller sets it. No human gate closed by this wave.
+- Commit `42babf8f5df0e17d7e773fdc55ce47f09fec0418` pushed `6fa2271..42babf8`. Coolify MCP unavailable; deploy triggered via REST `POST /api/v1/deploy?uuid=...&force=true` → `tt79i8obqppfrzrkfch3smys`, status `finished` at `2026-11-28T14:28:19Z`, commit `42babf8`, log ended `New container started`.
+- Post-deploy smoke: `/health/live` `200 {"status":"live"}`; `/health/ready` `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/` and `/dashboard/login` `200`; `/dashboard/register` and `POST /api/auth/register` `404`. No human approval, consent, ownership or credentials fabricated.
+
+### 2026-11-28 — second agent wave: analysis + safe fixes (in progress)
+
+- Read-only analyses completed for F3/F5/F6/F8 and seats:
+  - F3: data exists in `AgentMetric` hardcoded `estimate_cost`; no team rollup. Labeled estimate possible without migration; real team invoice spend needs schema/attribution decision.
+  - F5: `second_brain.ingest_conversation` has no consent, purpose, retention, PII redaction, dedupe, audit, and current read path does not consume it. Automatic caller blocked on legal/product decision (LGPD).
+  - F6/F8: no OpenBot/OpenClaw CLI argv contract in repo; `InstallConsent` covers file `plan_hash` only; exec needs fixed profiles, `ExecConsent`, allowlisted binary/root, second approval for web. Also `target_root` accepts arbitrary absolute path — allowlist decision required.
+  - Seats: no writer for `allowed_models`; dashboard member-removal route lacked admin gate; runtime spawn lacked verified actor.
+- Implementation wave (agents, disjoint scopes, no git):
+  - Actor propagation: `AgentRuntime(actor_user_id=...)`, SSE/worker/websocket pass authenticated or membership-verified user; empty actor still denies seat-gated orgs. Tests `15 passed, 4 warnings` (`/tmp/opencode/fix-actor.db`). Unpropagated event/scheduled jobs remain fail-closed (no verified human actor).
+  - Seats config + F3 estimate rollup: admin-only `allowed_models` writer (dashboard + always-mounted API), admin gate added to member removal, legacy `org.extra_data.seats` read-only warning, `GET /api/analytics/usage/teams` + billing card explicitly labeled estimate/membership-based. Tests `25 passed, 27 warnings` (`/tmp/opencode/fix-seats-f3.db`).
+- Integrated verification of all changed modules: `204 passed, 170 warnings in 468.67s` with isolated `AIOS_TEST_DB_PATH=/tmp/opencode/fix-integrated3.db`; output `/tmp/opencode/fix-integrated3.out`. Includes first-wave fixes, seats/F3/actor paths, conversations, billing, capabilities, limits and auth/features regressions.
+- Do NOT claim F5/F6/F8 done. Need human decisions: legal basis/notice/retention for conversation memory, exact CLI contract and exec trust boundary, target_root allowlist, second approver policy.
 
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
