@@ -12,6 +12,7 @@ from .billing import router as billing_router
 from .files import router as files_router
 from .admin_api import router as admin_api_router
 from .business_execution import router as business_execution_router
+from .business_runs import router as business_runs_router
 from .finance_sor import router as finance_sor_router
 from .ws import router as ws_router
 from .approvals import router as approvals_router
@@ -96,6 +97,7 @@ if settings.billing_enabled:
 api_router.include_router(files_router)
 api_router.include_router(admin_api_router)
 api_router.include_router(business_execution_router)
+api_router.include_router(business_runs_router)
 api_router.include_router(finance_sor_router)
 api_router.include_router(ws_router)
 api_router.include_router(approvals_router)

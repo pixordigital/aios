@@ -1,0 +1,603 @@
+"""Founder-coordinated business runs.
+
+An approved plan becomes real SharedTasks and controlled business effects. No
+step runs before a human decision is approved; no effect bypasses the controlled
+registry. Durability lives in the parent task inputs, not in memory.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import uuid
+from collections import deque
+from contextlib import nullcontext
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from aios.core.business_execution_service import (
+    ExecutionDenied,
+    execute_controlled_business_action,
+)
+from aios.db.models import Agent, Organization
+from aios.governance.ocp import (
+    DECISION_PROTOCOL_FIELDS,
+    TASK_TRANSITIONS,
+    DecisionRecord,
+    Department,
+    OrgGoal,
+    SharedTask,
+    TransitionError,
+    decision_level,
+    record_org_event,
+    transition_task,
+)
+
+CHANGE_TYPE = "execute_approved_process"
+_PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
+
+
+class BusinessStep(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["agent", "business"]
+    name: str = Field(min_length=1, max_length=120)
+
+    # agent step: agent.name slug, Department.slug
+    agent: str | None = None
+    department: str | None = None
+    instruction: str = ""
+    expected_deliverable: str = ""
+
+    # business step: controlled registry adapter/action
+    adapter: str | None = None
+    action: str | None = None
+    payload: dict = Field(default_factory=dict)
+
+
+class BusinessRunSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    org_slug: str
+    title: str
+    goal_id: str | None = None
+    version: str = "1"
+    steps: list[BusinessStep] = Field(min_length=1, max_length=20)
+
+
+def plan_hash(spec: BusinessRunSpec) -> str:
+    """Canonical hash of the approved plan. Same plan always hashes the same."""
+    canonical = json.dumps(
+        spec.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _fail(reason: str) -> dict[str, Any]:
+    return {"ok": False, "status": "blocked", "reason": reason}
+
+
+def _read_ctx(db):
+    """Reads must not autoflush pending steps before a side effect claim.
+
+    A flush inside a SQLite request would hold the write lock while the
+    idempotency store (separate connection) tries to claim the same file.
+    """
+    session = getattr(db, "_session", None)
+    if session is None and hasattr(db, "no_autoflush"):
+        return db.no_autoflush
+    return session.no_autoflush if session is not None else nullcontext()
+
+
+def _brief(value: Any, limit: int = 300) -> str:
+    return str(value or "")[:limit]
+
+
+def _transition_to(
+    task: SharedTask,
+    target: str,
+    *,
+    actor_type: str,
+    actor_id: str,
+    reason: str,
+) -> None:
+    """Walk the legal OCP transition graph; never force an illegal state."""
+    if task.status == target:
+        return
+    queue: deque[list[str]] = deque([[task.status]])
+    seen = {task.status}
+    path: list[str] | None = None
+    while queue and path is None:
+        current = queue.popleft()
+        for nxt in TASK_TRANSITIONS.get(current[-1], ()):
+            if nxt == target:
+                path = current + [nxt]
+                break
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append(current + [nxt])
+    if path is None:
+        raise TransitionError(f"illegal transition {task.status} -> {target}")
+    for nxt in path[1:]:
+        transition_task(task, nxt, actor_type, actor_id, reason)
+
+
+def _justification(
+    spec: BusinessRunSpec,
+    *,
+    plan_hash_value: str,
+    objective: str,
+    run_task_id: str,
+) -> dict[str, Any]:
+    """Minimal, source-derived protocol entries. No invented metrics."""
+    agent_steps = [s.name for s in spec.steps if s.kind == "agent"]
+    business_steps = [f"{s.adapter}.{s.action}" for s in spec.steps if s.kind == "business"]
+    fields: dict[str, Any] = {
+        "proposal": f"Execute approved business run {spec.title!r} (v{spec.version}, {len(spec.steps)} steps).",
+        "necessity": f"Advance the approved plan {plan_hash_value[:8]} with recorded step state.",
+        "business_value": objective or spec.title,
+        "lawful_compliance": [
+            "Business effects only through the controlled registry",
+            "Idempotency key required per side effect",
+        ],
+        "process_improvement": f"Step states and receipts recorded on run task {run_task_id}.",
+        "expected_gains": agent_steps + business_steps,
+        "costs": ["Costs not stated in the plan; only already provisioned agents are used"],
+        "risks": ["Side effect denial blocks the run and notifies the owner"],
+        "alternatives": ["Keep the plan unexecuted until a human starts each step"],
+        "implementation": [f"{i + 1}. {s.name} ({s.kind})" for i, s in enumerate(spec.steps)],
+        "success_criteria": [s.expected_deliverable for s in spec.steps if s.expected_deliverable]
+        or [f"controlled execution of {len(business_steps)} side effect(s)"],
+        "recommendation": f"Proceed only after approval of plan {plan_hash_value[:8]}.",
+    }
+    # Trust the code's field tuple as the source of truth; do not invent extras.
+    return {field: fields[field] for field in DECISION_PROTOCOL_FIELDS}
+
+
+async def _resolve_plan(db, spec: BusinessRunSpec) -> tuple[Organization, OrgGoal | None, dict[int, Agent], dict[int, Department]]:
+    org = (
+        await db.execute(select(Organization).where(Organization.slug == spec.org_slug))
+    ).scalars().first()
+    if org is None:
+        raise ValueError(f"unknown organization slug: {spec.org_slug!r}")
+
+    goal: OrgGoal | None = None
+    if spec.goal_id:
+        goal = await db.get(OrgGoal, spec.goal_id)
+        if goal is None or goal.org_id != org.id:
+            raise ValueError("goal does not belong to the organization")
+
+    agents: dict[int, Agent] = {}
+    departments: dict[int, Department] = {}
+    for index, step in enumerate(spec.steps):
+        if step.kind == "agent":
+            if not (step.agent or "").strip():
+                raise ValueError(f"step {index}: agent slug required")
+            agent = (
+                await db.execute(
+                    select(Agent).where(Agent.org_id == org.id, Agent.name == step.agent)
+                )
+            ).scalars().first()
+            if agent is None:
+                raise ValueError(f"step {index}: unknown agent {step.agent!r}")
+            agents[index] = agent
+        if step.department:
+            dept = (
+                await db.execute(
+                    select(Department).where(
+                        Department.org_id == org.id, Department.slug == step.department
+                    )
+                )
+            ).scalars().first()
+            if dept is None:
+                raise ValueError(f"step {index}: unknown department {step.department!r}")
+            departments[index] = dept
+        if step.kind == "business" and (not (step.adapter or "").strip() or not (step.action or "").strip()):
+            raise ValueError(f"step {index}: adapter and action required")
+    return org, goal, agents, departments
+
+
+async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[str, Any]:
+    """Create the run task and its proposed decision. Caller commits."""
+    org, goal, _agents, _departments = await _resolve_plan(db, spec)
+    digest = plan_hash(spec)
+    objective = goal.description if goal and goal.description else spec.title
+
+    parent = SharedTask(
+        org_id=org.id,
+        title=spec.title,
+        objective=objective,
+        status="new",
+        owner_type="human",
+        owner_id=actor_id,
+        inputs={
+            "business_run": {
+                "spec": spec.model_dump(mode="json"),
+                "plan_hash": digest,
+                "step_states": [],
+                "receipts": [],
+                "decision_id": None,
+            }
+        },
+    )
+    db.add(parent)
+    await db.flush()
+
+    decision = DecisionRecord(
+        org_id=org.id,
+        level=decision_level(CHANGE_TYPE),
+        change_type=CHANGE_TYPE,
+        title=spec.title,
+        requested_by_type="human",
+        requested_by_id=actor_id,
+        linked_task_ids=[parent.id],
+        justification=_justification(
+            spec,
+            plan_hash_value=digest,
+            objective=objective,
+            run_task_id=parent.id,
+        ),
+        evidence={"plan_hash": digest, "goal_id": spec.goal_id, "run_task_id": parent.id},
+    )
+    db.add(decision)
+    await db.flush()
+
+    # Replace the JSON value so SQLAlchemy detects the change after flush.
+    parent.inputs = {
+        **parent.inputs,
+        "business_run": {**parent.inputs["business_run"], "decision_id": decision.id},
+    }
+    record_org_event(
+        db,
+        org_id=org.id,
+        event_type="run.created",
+        actor_type="human",
+        actor_id=actor_id,
+        entity_type="shared_task",
+        entity_id=parent.id,
+        payload={"plan_hash": digest, "steps": len(spec.steps), "decision_id": decision.id},
+    )
+    record_org_event(
+        db,
+        org_id=org.id,
+        event_type="decision.proposed",
+        actor_type="human",
+        actor_id=actor_id,
+        entity_type="decision_record",
+        entity_id=decision.id,
+        payload={"plan_hash": digest, "level": decision.level, "run_task_id": parent.id},
+    )
+    return {"run_task_id": parent.id, "decision_id": decision.id, "plan_hash": digest}
+
+
+def _deliverable(raw: Any) -> str:
+    """Accept ocp_last_run as a string or a dict without ever raising."""
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, dict):
+        for key in ("deliverable", "output", "result", "text", "content"):
+            value = raw.get(key)
+            if isinstance(value, str) and value.strip():
+                return value
+            if isinstance(value, (dict, list)):
+                return json.dumps(value, ensure_ascii=False)
+    return ""
+
+
+def _interpolate(value: Any, context: dict[str, str]) -> Any:
+    if isinstance(value, str):
+        return _PLACEHOLDER.sub(lambda m: context.get(m.group(1).strip(), ""), value)
+    if isinstance(value, dict):
+        return {k: _interpolate(v, context) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_interpolate(v, context) for v in value]
+    return value
+
+
+async def _run_context(db, task: SharedTask, spec: BusinessRunSpec, states: list[dict]) -> dict[str, str]:
+    context: dict[str, str] = {}
+    with _read_ctx(db):
+        if spec.goal_id:
+            goal = await db.get(OrgGoal, spec.goal_id)
+            if goal is not None and goal.org_id == task.org_id:
+                context["goal.title"] = str(goal.title or "")
+                context["goal.description"] = str(goal.description or "")
+        for state in states:
+            if not isinstance(state, dict):
+                continue
+            try:
+                index = int(state.get("index"))
+            except (TypeError, ValueError):
+                continue
+            task_id = state.get("task_id")
+            if not task_id:
+                continue
+            child = await db.get(SharedTask, str(task_id))
+            if child is None or child.org_id != task.org_id:
+                continue
+            last_run = (child.inputs or {}).get("ocp_last_run")
+            context[f"steps.{index}.deliverable"] = _deliverable(last_run)
+    return context
+
+
+def _safe_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
+    """Explicit allowlist: payloads and secrets never enter a receipt."""
+    return {
+        "index": receipt.get("index"),
+        "adapter": _brief(receipt.get("adapter"), 120),
+        "action": _brief(receipt.get("action"), 120),
+        "idempotency_key": _brief(receipt.get("idempotency_key"), 160),
+        "status": _brief(receipt.get("status"), 60),
+        "detail": _brief(receipt.get("detail"), 300),
+        "ok": bool(receipt.get("ok")),
+    }
+
+
+async def _load_run(db, run_task_id: str) -> tuple[SharedTask | None, BusinessRunSpec | None, dict, DecisionRecord | None]:
+    with _read_ctx(db):
+        task = await db.get(SharedTask, run_task_id)
+        if task is None:
+            return None, None, {}, None
+        run = (task.inputs or {}).get("business_run")
+        if not isinstance(run, dict) or not run.get("plan_hash") or not run.get("spec"):
+            return task, None, run if isinstance(run, dict) else {}, None
+        decision = None
+        decision_id = run.get("decision_id")
+        if decision_id:
+            decision = await db.get(DecisionRecord, str(decision_id))
+    try:
+        spec = BusinessRunSpec.model_validate(run["spec"])
+    except Exception:
+        spec = None
+    return task, spec, run, decision
+
+
+async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str, Any]:
+    """Advance exactly one step. Fail closed before any write."""
+    task, spec, run, decision = await _load_run(db, run_task_id)
+    if task is None or spec is None:
+        return _fail("invalid business run task")
+    digest = str(run.get("plan_hash") or "")
+    if plan_hash(spec) != digest:
+        return _fail("plan hash mismatch")
+    if decision is None or decision.org_id != task.org_id:
+        return _fail("decision missing or organization mismatch")
+    if str(decision.id) != str(run.get("decision_id")):
+        return _fail("decision id mismatch")
+    if str(decision.change_type) != CHANGE_TYPE:
+        return _fail("decision change type mismatch")
+    if decision.status != "approved" or not str(decision.decided_by or "").strip():
+        return _fail("business run not approved by a human")
+    evidence = decision.evidence or {}
+    if evidence.get("plan_hash") != digest:
+        return _fail("approved plan hash mismatch")
+    if str(evidence.get("run_task_id")) != str(task.id):
+        return _fail("approved run task mismatch")
+
+    states = [s for s in (run.get("step_states") or []) if isinstance(s, dict)]
+    receipts = [r for r in (run.get("receipts") or []) if isinstance(r, dict)]
+    done = {
+        int(s["index"])
+        for s in states
+        if str(s.get("status")) in {"dispatched", "done", "completed"}
+        and str(s.get("index", "")).isdigit()
+    }
+
+    def _persist(*, new_states: list[dict], new_receipts: list[dict]) -> None:
+        task.inputs = {
+            **task.inputs,
+            "business_run": {
+                **run,
+                "spec": spec.model_dump(mode="json"),
+                "step_states": new_states,
+                "receipts": [_safe_receipt(r) for r in new_receipts],
+            },
+        }
+
+    next_index = next((i for i in range(len(spec.steps)) if i not in done), None)
+    if next_index is None:
+        _transition_to(
+            task, "review", actor_type="human", actor_id=actor_id,
+            reason="business run completed",
+        )
+        record_org_event(
+            db, org_id=task.org_id, event_type="business_run.completed",
+            actor_type="human", actor_id=actor_id, entity_type="shared_task",
+            entity_id=task.id, payload={"plan_hash": digest, "steps": len(spec.steps)},
+        )
+        return {"ok": True, "status": "completed"}
+
+    context = await _run_context(db, task, spec, states)
+    step = spec.steps[next_index]
+
+    if step.kind == "agent":
+        with _read_ctx(db):
+            agent = (
+                await db.execute(
+                    select(Agent).where(Agent.org_id == task.org_id, Agent.name == step.agent)
+                )
+            ).scalars().first()
+            dept = None
+            if step.department:
+                dept = (
+                    await db.execute(
+                        select(Department).where(
+                            Department.org_id == task.org_id, Department.slug == step.department
+                        )
+                    )
+                ).scalars().first()
+        if agent is None:
+            return _fail(f"step {next_index}: agent no longer available")
+        if step.department and dept is None:
+            return _fail(f"step {next_index}: department no longer available")
+        child = SharedTask(
+            id=str(uuid.uuid4()),
+            org_id=task.org_id,
+            title=f"{spec.title} / {step.name}",
+            objective=_interpolate(step.instruction, context),
+            status="triage",
+            responsible_department_id=dept.id if dept else None,
+            owner_type="agent",
+            owner_id=agent.id,
+            expected_deliverable=_interpolate(step.expected_deliverable, context),
+            inputs={"business_run_id": str(task.id), "step_index": next_index},
+        )
+        db.add(child)
+        transition_task(child, "ready", "human", actor_id, "business run step")
+        record_org_event(
+            db, org_id=task.org_id, event_type="business_run.step_dispatched",
+            actor_type="human", actor_id=actor_id, entity_type="shared_task",
+            entity_id=child.id,
+            payload={"run_task_id": str(task.id), "step": next_index, "kind": "agent"},
+        )
+        # Imported here so the dispatch seam stays monkeypatchable.
+        from aios.api.ocp import _dispatch_task_if_agent
+
+        await _dispatch_task_if_agent(child, task.org_id)
+        _persist(
+            new_states=states + [
+                {
+                    "index": next_index,
+                    "kind": "agent",
+                    "task_id": child.id,
+                    "status": "dispatched",
+                }
+            ],
+            new_receipts=receipts,
+        )
+        _transition_to(
+            task, "in_progress", actor_type="human", actor_id=actor_id,
+            reason="business run step dispatched",
+        )
+        return {
+            "ok": True,
+            "step": next_index,
+            "status": "dispatched",
+            "task_id": child.id,
+        }
+
+    key = f"business-run:{task.id}:{next_index}:{digest[:8]}"
+    payload = _interpolate(dict(step.payload or {}), context)
+    payload["org_id"] = task.org_id  # org scope cannot come from the plan
+    receipt = {
+        "index": next_index,
+        "adapter": step.adapter,
+        "action": step.action,
+        "idempotency_key": key,
+        "status": "",
+        "detail": "",
+        "ok": False,
+    }
+
+    async def _block(reason: str) -> dict[str, Any]:
+        blocked_reason = f"business step {next_index} blocked: {reason}"
+        _transition_to(
+            task, "blocked", actor_type="human", actor_id=actor_id, reason=blocked_reason
+        )
+        record_org_event(
+            db, org_id=task.org_id, event_type="business_run.blocked",
+            actor_type="human", actor_id=actor_id, entity_type="shared_task",
+            entity_id=task.id,
+            payload={"run_task_id": str(task.id), "step": next_index, "reason": _brief(reason, 200)},
+        )
+        _persist(
+            new_states=states + [
+                {"index": next_index, "kind": "business", "status": "blocked"}
+            ],
+            new_receipts=receipts + [{**receipt, "status": "denied", "detail": _brief(reason, 300)}],
+        )
+        try:
+            from aios.core.owner_notify import deliver_owner
+
+            await deliver_owner(
+                task.org_id,
+                f"Business run {task.id} blocked at step {next_index}: {_brief(reason, 200)}",
+                urgency="blocker",
+                requires_ack=True,
+            )
+        except Exception:
+            pass
+        return {"ok": False, "status": "blocked", "step": next_index, "reason": blocked_reason}
+
+    try:
+        result = execute_controlled_business_action(
+            adapter=step.adapter or "",
+            action=step.action or "",
+            payload=payload,
+            idempotency_key=key,
+            db=db,
+            settings=None,
+        )
+        if not bool(getattr(result, "ok", False)):
+            raise ExecutionDenied(f"side effect not executed ({getattr(result, 'status', 'unknown')})")
+    except Exception as exc:
+        reason = f"{type(exc).__name__}: {_brief(exc, 300)}"
+        return await _block(reason)
+
+    receipt.update(
+        {
+            "status": str(getattr(result, "status", "") or ""),
+            "detail": str(getattr(result, "detail", "") or ""),
+            "ok": True,
+        }
+    )
+    new_states = states + [
+        {"index": next_index, "kind": "business", "status": "done"}
+    ]
+    all_done = {
+        int(s["index"])
+        for s in new_states
+        if str(s.get("index", "")).isdigit()
+    } >= set(range(len(spec.steps)))
+    if all_done:
+        _transition_to(
+            task, "review", actor_type="human", actor_id=actor_id,
+            reason="business run completed",
+        )
+        record_org_event(
+            db, org_id=task.org_id, event_type="business_run.completed",
+            actor_type="human", actor_id=actor_id, entity_type="shared_task",
+            entity_id=task.id, payload={"plan_hash": digest, "steps": len(spec.steps)},
+        )
+    else:
+        record_org_event(
+            db, org_id=task.org_id, event_type="business_run.step_executed",
+            actor_type="human", actor_id=actor_id, entity_type="shared_task",
+            entity_id=task.id,
+            payload={"run_task_id": str(task.id), "step": next_index, "adapter": step.adapter},
+        )
+    _persist(new_states=new_states, new_receipts=receipts + [receipt])
+    return {
+        "ok": True,
+        "step": next_index,
+        "status": "completed" if all_done else "done",
+        "receipt": _safe_receipt(receipt),
+    }
+
+
+async def run_business_run(db, run_task_id: str, actor_id: str) -> dict[str, Any]:
+    """Coordinator-triggered loop over steps; approval and HITL stay intact."""
+    cap = 2
+    with _read_ctx(db):
+        task = await db.get(SharedTask, run_task_id)
+    if task is not None:
+        raw = (task.inputs or {}).get("business_run")
+        if isinstance(raw, dict) and raw.get("spec"):
+            try:
+                cap = len(BusinessRunSpec.model_validate(raw["spec"]).steps) + 2
+            except Exception:
+                pass
+    last: dict[str, Any] = _fail("business run did not start")
+    steps_run = 0
+    for _ in range(cap):
+        last = await advance_business_run(db, run_task_id, actor_id)
+        if last.get("ok") is False or last.get("status") in {"waiting", "blocked", "completed"}:
+            break
+        steps_run += 1
+    return {**last, "steps_run": steps_run}

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
-from aios.api.deps import get_org_id
+from aios.api.deps import get_current_user, get_org_id
 from aios.db.backend import DatabaseBackend, get_db_backend
 from aios.db.models import DeadLetter, OwnerNotification, PendingAction
 from aios.governance.ocp import DecisionRecord, SharedTask
@@ -36,6 +36,10 @@ async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> 
             "tool_name": r.tool_name,
             "context_summary": r.context_summary,
             "created_at": _iso(r.created_at),
+            "actions": {
+                "approve": f"/api/operator-inbox/approvals/{r.id}/approve",
+                "reject": f"/api/operator-inbox/approvals/{r.id}/reject",
+            },
         }
         for r in pending_rows
     ]
@@ -145,3 +149,25 @@ async def operator_inbox(
     org_id: str = Depends(get_org_id),
 ):
     return await build_operator_inbox(db, org_id, limit)
+
+
+@router.post("/approvals/{action_id}/approve")
+async def operator_approve_action(
+    action_id: str,
+    db: DatabaseBackend = Depends(get_db_backend),
+    user=Depends(get_current_user),
+):
+    from aios.api.approvals import approve_action
+
+    return await approve_action(action_id, db=db, user=user)
+
+
+@router.post("/approvals/{action_id}/reject")
+async def operator_reject_action(
+    action_id: str,
+    db: DatabaseBackend = Depends(get_db_backend),
+    user=Depends(get_current_user),
+):
+    from aios.api.approvals import reject_action
+
+    return await reject_action(action_id, db=db, user=user)

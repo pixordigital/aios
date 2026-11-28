@@ -1,0 +1,36 @@
+{
+  "org_slug": "pixor",
+  "title": "Run: Qualify inbound and record internal activity",
+  "goal_id": null,
+  "version": "1",
+  "steps": [
+    {
+      "kind": "agent",
+      "name": "Sales: Qualify inbound leads",
+      "agent": "sales-sdr",
+      "department": "sales",
+      "instruction": "Goal: Qualify inbound leads. Description: Review supplied records and identify fit. Metric: qualified_leads; target: not set; current: not set. Deliverable: a written result with evidence tied to the metric above. Escalate out-of-scope work to notify_human; never send/pay/publish externally without approval.",
+      "expected_deliverable": "Internal qualification note with evidence."
+    },
+    {
+      "kind": "agent",
+      "name": "CS: Prepare retention note",
+      "agent": "cs-owner",
+      "department": "cs",
+      "instruction": "Goal: Qualify inbound leads. Description: Review supplied records and identify fit. Metric: qualified_leads; target: not set; current: not set. Deliverable: a written result with evidence tied to the metric above. Escalate out-of-scope work to notify_human; never send/pay/publish externally without approval.",
+      "expected_deliverable": "Internal retention note with evidence."
+    },
+    {
+      "kind": "business",
+      "name": "Record: add_activity",
+      "adapter": "crm_internal",
+      "action": "add_activity",
+      "payload": {
+        "summary": "Internal qualification note recorded by run",
+        "source": "business_run_example"
+      },
+      "instruction": "Only the explicitly approved crm_internal/add_activity call. Escalate out-of-scope work to notify_human; never send/pay/publish externally without approval.",
+      "expected_deliverable": "Adapter receipt in the run record."
+    }
+  ]
+}
