@@ -148,7 +148,10 @@ async def test_design_install_publishes_version(test_db_session, auth_client):
 
 
 @pytest.mark.asyncio
-async def test_design_install_apply_local_openbot_bundle(test_db_session, auth_client, tmp_path):
+async def test_design_install_apply_local_openbot_bundle(test_db_session, auth_client, tmp_path, monkeypatch):
+    from aios.config import settings
+
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(tmp_path))
     target_root = tmp_path / "openbot"
     r = await auth_client.post(
         "/api/agent-packs/design/install",
@@ -180,6 +183,34 @@ async def test_design_install_apply_local_openbot_bundle(test_db_session, auth_c
         },
     )
     assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["target_root", "records_dir"])
+async def test_design_install_arbitrary_root_is_4xx_without_write(test_db_session, auth_client, tmp_path, monkeypatch, field):
+    from aios.config import settings
+
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    evil = tmp_path.parent / f"evil-api-{field}-{tmp_path.name}"
+    body = {
+        "base_key": "vender",
+        "vertical": "clinica de estetica",
+        "addon": "x",
+        "runtime_target": "openbot",
+        "execute_install": True,
+        "consent_phrase": "UNSIGNED_RISK_ACCEPTED install into test dir",
+        "accept_capability_loss": True,
+        "allow_unsigned": True,
+        "target_root": str(allowed / "target"),
+        "records_dir": str(allowed / "records"),
+    }
+    body[field] = str(evil)
+
+    r = await auth_client.post("/api/agent-packs/design/install", json=body)
+    assert 400 <= r.status_code < 500, r.text
+    assert not evil.exists()
 
 
 @pytest.mark.asyncio

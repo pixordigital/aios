@@ -7,7 +7,10 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from aios.config import settings
+from aios.core import agent_pack_install as install
 from aios.core.agent_pack import AgentPackValidationError, validate_agent_pack
+from aios.core.agent_pack_cli import main as cli_main
 from aios.core.agent_pack_export import export_agent_pack
 from aios.core.agent_pack_install import (
     InstallConsent,
@@ -18,6 +21,12 @@ from aios.core.agent_pack_install import (
     rollback_install,
     uninstall,
 )
+
+
+@pytest.fixture(autouse=True)
+def _agent_pack_allowed_roots(monkeypatch, tmp_path):
+    # Existing tests install into tmp_path; that must be an explicit operator root.
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(tmp_path))
 
 
 def _manifest():
@@ -656,3 +665,184 @@ def test_trust_log_appended_when_env_set(tmp_path: Path, monkeypatch: pytest.Mon
     assert rows
     assert any(r.get("key_id") == "k-log" and r.get("trust") == "trusted" for r in rows)
     assert all("bundle_sha256" in r and "fingerprint" in r and "ts" in r for r in rows)
+
+
+def test_arbitrary_target_root_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    evil = tmp_path.parent / f"evil-target-{tmp_path.name}"
+
+    with pytest.raises(AgentPackValidationError):
+        plan_install(bundle, "codex", target_root=evil, records_dir=allowed / "records")
+    assert not evil.exists()
+
+
+def test_arbitrary_records_dir_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    evil = tmp_path.parent / f"evil-records-{tmp_path.name}"
+
+    with pytest.raises(AgentPackValidationError):
+        plan_install(bundle, "codex", target_root=allowed / "target", records_dir=evil)
+    assert not evil.exists()
+
+
+def test_configured_root_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    target = allowed / "target"
+    records = allowed / "records"
+
+    plan = plan_install(bundle, "codex", target_root=target, records_dir=records)
+    res = apply_install(
+        plan,
+        consent=_consent(plan, phrase="I CONSENT UNSIGNED_RISK_ACCEPTED", allow_unsigned=True),
+        records_dir=records,
+        audit_log_path=records / "audit.jsonl",
+    )
+    assert res.ok, res.errors
+    assert (target / "AGENTS.md").is_file()
+
+
+def test_nested_path_under_allowed_root_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    target = allowed / "deep" / "nested" / "target"
+    records = allowed / "deep" / "nested" / "records"
+
+    plan = plan_install(bundle, "codex", target_root=target, records_dir=records)
+    res = apply_install(
+        plan,
+        consent=_consent(plan, phrase="I CONSENT UNSIGNED_RISK_ACCEPTED", allow_unsigned=True),
+        records_dir=records,
+        audit_log_path=records / "audit.jsonl",
+    )
+    assert res.ok, res.errors
+    assert (target / "AGENTS.md").is_file()
+
+
+def test_default_canonical_roots_accepted_without_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", "")
+    defaults = tmp_path / "defaults"
+    monkeypatch.setattr(install, "_DEFAULT_TARGET_ROOTS", {t: defaults / t for t in install._TARGETS})
+    monkeypatch.setattr(install, "_DEFAULT_RECORD_DIR", defaults / "records")
+
+    for target in install._TARGETS:
+        assert install._target_root_for(target, None) == (defaults / target).resolve()
+        assert install._target_root_for(target, defaults / target) == (defaults / target).resolve()
+    assert install._records_root_for(None) == (defaults / "records").resolve()
+    assert install._audit_path_for(None, defaults / "records") == (defaults / "records" / "audit.jsonl").resolve()
+
+
+@pytest.mark.parametrize("value", ["/tmp/ok,,/tmp/x", "relative/path"])
+def test_invalid_configured_root_entries_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str):
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", value)
+    with pytest.raises(AgentPackValidationError):
+        install._target_root_for("codex", tmp_path / "target")
+
+
+def test_symlink_target_root_still_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    link = allowed / "link"
+    link.symlink_to(allowed, target_is_directory=True)
+
+    with pytest.raises(AgentPackValidationError):
+        install._target_root_for("codex", link)
+
+
+def test_arbitrary_audit_log_path_rejected_no_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    target = allowed / "target"
+    records = allowed / "records"
+    evil_dir = tmp_path.parent / f"evil-audit-{tmp_path.name}"
+    plan = plan_install(bundle, "codex", target_root=target, records_dir=records)
+
+    with pytest.raises(AgentPackValidationError):
+        apply_install(
+            plan,
+            consent=_consent(plan, phrase="I CONSENT UNSIGNED_RISK_ACCEPTED", allow_unsigned=True),
+            records_dir=records,
+            audit_log_path=evil_dir / "audit.jsonl",
+        )
+    assert not evil_dir.exists()
+
+
+def test_symlink_audit_log_path_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    link = allowed / "audit-link.jsonl"
+    link.symlink_to(allowed / "real.jsonl")
+
+    with pytest.raises(AgentPackValidationError):
+        install._audit_path_for(link, allowed)
+
+
+def test_cli_arbitrary_audit_log_rejected_no_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    evil_dir = tmp_path.parent / f"evil-cli-audit-{tmp_path.name}"
+
+    code = cli_main([
+        "install", str(bundle),
+        "--target", "codex",
+        "--actor", "tester",
+        "--consent", "I CONSENT UNSIGNED_RISK_ACCEPTED",
+        "--accept-capability-loss",
+        "--allow-unsigned",
+        "--confirm-install",
+        "--target-root", str(allowed / "target"),
+        "--records-dir", str(allowed / "records"),
+        "--audit-log", str(evil_dir / "audit.jsonl"),
+    ])
+    assert code == 2
+    assert not evil_dir.exists()
+
+
+def test_rollback_uninstall_reject_arbitrary_audit_log_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    bundle = _export_bundle(tmp_path, "codex")
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setattr(settings, "agent_pack_allowed_roots", str(allowed))
+    target = allowed / "target"
+    records = allowed / "records"
+    plan = plan_install(bundle, "codex", target_root=target, records_dir=records)
+    res = apply_install(
+        plan,
+        consent=_consent(plan, phrase="I CONSENT UNSIGNED_RISK_ACCEPTED", allow_unsigned=True),
+        records_dir=records,
+        audit_log_path=records / "audit.jsonl",
+    )
+    assert res.ok, res.errors
+    evil_dir = tmp_path.parent / f"evil-rollback-audit-{tmp_path.name}"
+
+    with pytest.raises(AgentPackValidationError):
+        rollback_install(
+            res.install_record_path,
+            consent=_consent(plan, phrase="I CONSENT ROLLBACK", allow_unsigned=True, force=True),
+            records_dir=records,
+            audit_log_path=evil_dir / "audit.jsonl",
+        )
+    with pytest.raises(AgentPackValidationError):
+        uninstall(
+            res.install_record_path,
+            consent=_consent(plan, phrase="I CONSENT UNINSTALL", allow_unsigned=True, force=True),
+            records_dir=records,
+            audit_log_path=evil_dir / "audit.jsonl",
+        )
+    assert not evil_dir.exists()

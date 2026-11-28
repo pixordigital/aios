@@ -9,7 +9,7 @@
   </form>
 </section>
 <div class="flex-between mb-4">
-  <div><h1>CRM IA — Monitoramento de Agentes</h1><p class="text-sm text-secondary">Pipeline operado 100% por agentes • você monitora e aprova (HITL) • upsell R$97</p></div>
+  <div><h1>CRM IA — Monitoramento de Agentes</h1><p class="text-sm text-secondary">Pipeline assistido por agentes com HITL (prioridade heurística) • flag interna, sem cobrança</p></div>
   <div style="display:flex;gap:0.5rem">
     <button class="btn btn-ghost btn-sm" onclick="location.href='/dashboard/crm?sync=hubspot'">↻ Sincronizar HubSpot</button>
     <a class="btn btn-ghost btn-sm" href="/dashboard/crm/import">Importar CRM (CSV/JSON)</a>
@@ -35,8 +35,8 @@
   <h2>🔒 CRM IA está desativado nesta organização</h2><p class="text-sm text-secondary">Ferramenta interna — sem cobrança. Ative para os agentes operarem o pipeline com HITL.</p>
   <form method="POST" action="/dashboard/crm/enable" style="margin-top:0.5rem"><button class="btn btn-primary btn-sm">Ativar CRM IA</button></form>
   {% else %}
-  <h2>🔒 CRM IA é upsell privado</h2><p class="text-sm text-secondary">Seu plano atual não inclui o CRM. Ative por R$97/mês e deixe os agentes operarem 100% com HITL.</p>
-  <form method="POST" action="/dashboard/crm/enable" style="margin-top:0.5rem"><button class="btn btn-primary btn-sm">Ativar CRM IA — R$97/mês</button></form>
+  <h2>🔒 CRM IA — flag interna desativada</h2><p class="text-sm text-secondary">Ativar muda apenas o flag interno de CRM nesta organização; não há cobrança por este recurso. Agentes operam com HITL e prioridade heurística.</p>
+  <form method="POST" action="/dashboard/crm/enable" style="margin-top:0.5rem"><button class="btn btn-primary btn-sm">Ativar CRM IA (flag interna, sem cobrança)</button></form>
   {% endif %}
 </div>
 {% else %}
@@ -238,7 +238,7 @@ window.aiosI18n.register({
   'Meta mensal (R$)': 'Meta mensual (R$)',
   'Salvar meta': 'Guardar meta',
   'CRM IA — Monitoramento de Agentes': 'CRM IA — Monitoreo de Agentes',
-  'Pipeline operado 100% por agentes • você monitora e aprova (HITL) • upsell R$97': 'Pipeline operado 100% por agentes • tú supervisas y apruebas (HITL) • upsell R$97',
+  'Pipeline assistido por agentes com HITL (prioridade heurística) • flag interna, sem cobrança': 'Pipeline asistido por agentes con HITL (prioridad heurística) • flag interno, sin cobro',
   '+ Negócio': '+ Negocio',
   'CRM 360 (mínimo, sem mudança de schema)': 'CRM 360 (mínimo, sin cambio de schema)',
   'Account/Contact/Timeline expostos via API e visíveis no deal detail. CS workspace, Revenue Intelligence completa e Command Center: indisponíveis neste track.': 'Account/Contact/Timeline expuestos vía API y visibles en deal detail. CS workspace, Revenue Intelligence completa y Command Center: no disponibles en este track.',
@@ -246,9 +246,9 @@ window.aiosI18n.register({
   '🔒 CRM IA está desativado nesta organização': '🔒 CRM IA está desactivado en esta organización',
   'Ferramenta interna — sem cobrança. Ative para os agentes operarem o pipeline com HITL.': 'Herramienta interna — sin cobro. Actívalo para que los agentes operen el pipeline con HITL.',
   'Ativar CRM IA': 'Activar CRM IA',
-  '🔒 CRM IA é upsell privado': '🔒 CRM IA es upsell privado',
-  'Seu plano atual não inclui o CRM. Ative por R$97/mês e deixe os agentes operarem 100% com HITL.': 'Tu plan actual no incluye el CRM. Actívalo por R$97/més y deja que los agentes operen 100% con HITL.',
-  'Ativar CRM IA — R$97/mês': 'Activar CRM IA — R$97/més',
+  '🔒 CRM IA — flag interna desativada': '🔒 CRM IA — flag interno desactivado',
+  'Ativar muda apenas o flag interno de CRM nesta organização; não há cobrança por este recurso. Agentes operam com HITL e prioridade heurística.': 'Activar solo cambia el flag interno de CRM en esta organización; no hay cobro por este recurso. Los agentes operan con HITL y prioridad heurística.',
+  'Ativar CRM IA (flag interna, sem cobrança)': 'Activar CRM IA (flag interno, sin cobro)',
   'Total de negócios': 'Total de negocios',
   'Custo IA': 'Costo IA',
   'Taxa': 'Tasa',

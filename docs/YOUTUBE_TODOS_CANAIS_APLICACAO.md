@@ -1,8 +1,8 @@
-# YouTube — Todos os Canais: Agentes Autônomos → Aplicação AIOS 100% Autônomo + HITL
+# YouTube — Todos os Canais: loops ReAct/Reflexion + HITL → aplicação alvo no AIOS
 
 **Canais pesquisados (15):** AI Engineer, Rafael Melgaço, Andrej Karpathy, Anwar Hermuche, Ben AI, Jake Van Clief, Brendan Jowett, Jack Roberts, Anthropic, OpenAI, Liam Evans, Liam Ottley, Leadgenman, Rafael Milagre, Tyler AI  
 **Data:** 2026-09-12  
-**Requisito guardado:** `docs/REQUISITO_AGENTES_100_AUTONOMOS_HITL.md` — todos os agentes 100% autônomos, HITL se necessário
+**Requisito guardado (alvo de arquitetura, não deployado):** `docs/REQUISITO_AGENTES_100_AUTONOMOS_HITL.md` — loop ReAct/Reflexion com HITL por risco; efeitos externos gated (`docs/BUSINESS_READINESS_STATUS.md`)
 
 ---
 
@@ -186,7 +186,7 @@
 
 ---
 
-## Síntese — Como todos convergem para AIOS 100% autônomo + HITL
+## Síntese — Convergência para loop ReAct/Reflexion + HITL (alvo, não estado deployado)
 
 | Padrão (todos os 15 canais) | AIOS como aplicar (já está) |
 |------------------------------|------------------------------|
@@ -206,8 +206,8 @@
 | **6h Autônomo** (Rafael Milagre) | `AutonomousAgent` 3 trials |
 | **Mem0 + Control Plane** (Tyler) | `MemoryArena` + `Control Plane` license |
 
-**Todos validam requisito guardado:** `autonomous:true` default + HITL `>R$5k`/`delete`/`confidence<0.4`.
+**Requisito guardado como alvo:** `autonomous:true` default + HITL `>R$5k`/`delete`/`confidence<0.4`; efeitos externos permanecem gated — aprovação, idempotência e adapter configurado (`docs/BUSINESS_READINESS_STATUS.md`).
 
 ---
 
-**Próximo:** Testar SDR autônomo com "tá caro" ao vivo?
+**Próximo:** Validar SDR em loop ReAct/Reflexion com "tá caro" em ambiente controlado, sem efeito externo não aprovado?

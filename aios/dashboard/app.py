@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse, FileResponse
 from starlette.background import BackgroundTask
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import case, delete as _sa_delete, func, select
 from sqlalchemy.orm import selectinload
@@ -4547,6 +4548,9 @@ async def agent_pack_design_create(
                 "installed": result["local_install"]["ok"],
                 "install_root": result["local_install"]["target_root"],
             }
+        except StarletteHTTPException:
+            # Path/consent errors are HTTP decisions, not renderable form errors.
+            raise
         except Exception as e:
             error = str(e)
     else:
