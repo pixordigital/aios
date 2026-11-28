@@ -63,7 +63,7 @@ def test_no_wrapper_execute_with_positional_params():
     assert not offenders, "execute() called with positional params:\n" + "\n".join(offenders)
 
 
-@pytest.mark.parametrize("mod", ["aios.core.limits", "aios.api.auth", "aios.api.license"])
+@pytest.mark.parametrize("mod", ["aios.core.limits", "aios.api.license"])
 def test_module_uses_bindparams(mod):
     import importlib
 

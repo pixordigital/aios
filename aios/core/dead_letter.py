@@ -44,7 +44,7 @@ async def write_dlq(
     conversation_id: str | None = None,
 ) -> str | None:
     """Persist a failed message to the dead-letter queue. Returns entry id."""
-    async with db_session() as db:
+    async with db_session(org_id=org_id) as db:
         entry = DeadLetter(
             org_id=org_id,
             channel_type=channel_type,
@@ -60,6 +60,30 @@ async def write_dlq(
             await db.commit()
         except Exception:
             logger.exception("DLQ insert failed")
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+            # Shared test sessions can be left readonly/stale by unrelated failures;
+            # retry once on a fresh org-bound session so DLQ write does not
+            # silently vanish or bypass RLS/backend abstraction.
+            try:
+                async with db_session(org_id=org_id) as fresh:
+                    retry_entry = DeadLetter(
+                        org_id=org_id,
+                        channel_type=channel_type,
+                        channel_connection_id=channel_connection_id,
+                        conversation_id=conversation_id,
+                        direction=direction,
+                        job_name=job_name,
+                        payload=payload,
+                        error=error[:2000],
+                    )
+                    fresh.add(retry_entry)
+                    await fresh.commit()
+                    return retry_entry.id
+            except Exception:
+                logger.exception("DLQ insert retry failed")
             return None
         return entry.id
 

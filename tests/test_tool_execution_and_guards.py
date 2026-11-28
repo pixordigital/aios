@@ -59,7 +59,7 @@ async def test_customer_authored_dynamic_tool_runs():
     )
     try:
         eng = ToolEngine(["t_dyn_probe"], org_id="o", agent_id="a")
-        out = json.loads(await eng.execute("t_dyn_probe", json.dumps({"n": 21})))
+        out = json.loads(await eng.execute("t_dyn_probe", json.dumps({"n": 21}), approved=True))
         assert out == {"doubled": 42}, out
     finally:
         # Clean up dynamic tool to not pollute global registry for other tests
@@ -249,3 +249,129 @@ async def test_read_file_does_not_wait_for_a_session_nobody_injects():
     src = inspect.getsource(ReadFileTool)
     assert 'getattr(self, "_db"' not in src
     assert "db_session" in src
+
+
+# ─── send_whatsapp may only use an instance owned by the running org ────────
+
+def _record_send(monkeypatch, calls):
+    async def _send(instance, number, text):
+        calls.append((instance, number, text))
+        return {"ok": True}
+
+    monkeypatch.setattr("aios.core.evolution_api.evo_send_text", _send)
+
+
+@pytest.mark.asyncio
+async def test_send_whatsapp_accepts_active_owned_instances(test_db_session, test_org, monkeypatch):
+    """Both Evolution connection shapes must work: config.instance and config.name."""
+    from aios.db.models import ChannelConnection
+    from aios.tools.send_whatsapp import SendWhatsAppTool
+
+    test_db_session.add_all(
+        [
+            ChannelConnection(org_id=test_org.id, channel_type="evolution", config={"instance": "wa-instance"}, is_active=True),
+            ChannelConnection(org_id=test_org.id, channel_type="whatsapp", config={"name": "wa-name"}, is_active=True),
+        ]
+    )
+    await test_db_session.commit()
+    calls = []
+    _record_send(monkeypatch, calls)
+
+    tool = SendWhatsAppTool()
+    tool._org_id = test_org.id
+    out = await tool.run(to="+15551234567", text="oi", instance="wa-instance")
+    named = await tool.run(to="15551234567", text="oi", instance="wa-name")
+
+    assert out == {"ok": True, "to": "15551234567", "instance": "wa-instance"}
+    assert named["ok"] is True, named
+    assert calls == [
+        ("wa-instance", "15551234567", "oi"),
+        ("wa-name", "15551234567", "oi"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_send_whatsapp_rejects_unowned_instance_even_when_explicit(
+    test_db_session, test_org, second_org, monkeypatch
+):
+    """An explicit model-supplied instance must not bypass org ownership."""
+    from aios.db.models import ChannelConnection
+    from aios.tools.send_whatsapp import SendWhatsAppTool
+
+    test_db_session.add_all(
+        [
+            ChannelConnection(org_id=test_org.id, channel_type="evolution", config={"instance": "wa-owned"}, is_active=True),
+            ChannelConnection(org_id=second_org.id, channel_type="evolution", config={"instance": "wa-foreign"}, is_active=True),
+        ]
+    )
+    await test_db_session.commit()
+    calls = []
+    _record_send(monkeypatch, calls)
+
+    tool = SendWhatsAppTool()
+    tool._org_id = test_org.id
+    tool._instance = "wa-owned"
+    out = await tool.run(to="15551234567", text="oi", instance="wa-foreign")
+
+    assert out["ok"] is False and "organization" in out["error"], out
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_send_whatsapp_without_org_context_fails_closed(test_db_session, test_org, monkeypatch):
+    from aios.db.models import ChannelConnection
+    from aios.tools.send_whatsapp import SendWhatsAppTool
+
+    test_db_session.add(
+        ChannelConnection(org_id=test_org.id, channel_type="evolution", config={"instance": "wa-owned"}, is_active=True)
+    )
+    await test_db_session.commit()
+    calls = []
+    _record_send(monkeypatch, calls)
+
+    tool = SendWhatsAppTool()
+    tool._org_id = ""
+    tool._instance = "wa-owned"
+    out = await tool.run(to="15551234567", text="oi")
+
+    assert out["ok"] is False and "org context" in out["error"], out
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_send_whatsapp_rejects_inactive_owned_instance(test_db_session, test_org, monkeypatch):
+    from aios.db.models import ChannelConnection
+    from aios.tools.send_whatsapp import SendWhatsAppTool
+
+    test_db_session.add(
+        ChannelConnection(org_id=test_org.id, channel_type="evolution", config={"instance": "wa-stopped"}, is_active=False)
+    )
+    await test_db_session.commit()
+    calls = []
+    _record_send(monkeypatch, calls)
+
+    tool = SendWhatsAppTool()
+    tool._org_id = test_org.id
+    out = await tool.run(to="15551234567", text="oi", instance="wa-stopped")
+
+    assert out["ok"] is False and "organization" in out["error"], out
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_send_whatsapp_fails_closed_if_ownership_check_errors(test_org, monkeypatch):
+    from aios.tools import send_whatsapp as wa_tool
+
+    async def _broken(*_args):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(wa_tool, "_instance_is_owned", _broken)
+    calls = []
+    _record_send(monkeypatch, calls)
+
+    tool = wa_tool.SendWhatsAppTool()
+    tool._org_id = test_org.id
+    out = await tool.run(to="15551234567", text="oi", instance="wa-any")
+
+    assert out["ok"] is False and "could not be verified" in out["error"], out
+    assert calls == []

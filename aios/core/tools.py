@@ -16,6 +16,7 @@ _ALLOWED_MODULES = {
     "aios.tools.calculator",
     "aios.tools.web_search",
     "aios.tools.send_email",
+    "aios.tools.send_whatsapp",
     "aios.tools.read_file",
     "aios.tools.current_datetime",
     "aios.tools.http_get",
@@ -58,6 +59,7 @@ _TOOL_MAX_RETRIES = 2
 # is free and correct.
 _TOOL_NON_IDEMPOTENT = {
     "send_email",
+    "send_whatsapp",
     "notify_human",
     "ask_team_manager",
     "crm_create_deal",

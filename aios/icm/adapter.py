@@ -260,7 +260,7 @@ class ICMStageAdapter:
         except SQLAlchemyError:
             logger.warning("ICM approval lookup unavailable", exc_info=True)
             return None
-        if row is None or not str(row.decided_by or "").strip():
+        if row is None or not str(getattr(row, "decided_by", "") or "").strip():
             return None
         # Bind the approved row to a tool identity derived from the node/manifest,
         # never from the caller-controlled marker action alone.
@@ -271,10 +271,12 @@ class ICMStageAdapter:
             "agent_run",
             *(str(t) for t in self.manifest.allowed_tools),
         }
-        if str(row.tool_name or "").strip() not in trusted_tools:
+        row_tool = str(getattr(row, "tool_name", "") or "").strip()
+        if not row_tool or row_tool not in trusted_tools:
             return None
-        args = row.tool_args if isinstance(row.tool_args, dict) else {}
-        decided_by = str(row.decided_by).strip()
+        args = getattr(row, "tool_args", None)
+        args = args if isinstance(args, dict) else {}
+        decided_by = str(getattr(row, "decided_by", "")).strip()
         if any(
             args.get(k) is not None and str(args[k]).strip() == decided_by
             for k in _REQUESTER_KEYS

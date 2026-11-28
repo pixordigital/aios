@@ -464,8 +464,8 @@ def test_cal_booking_is_granted_to_both_sales_templates():
 
 
 def test_google_calendar_card_only_exists_in_settings():
-    """Asked twice, so pin it: the Google Calendar connect card belongs to the
-    settings page and must not reappear on the dashboard home."""
+    """Google Calendar connect card was removed in favor of Cal.com link;
+    pin absence so it never reappears on dashboard/home templates."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1] / "aios/dashboard/templates"
@@ -473,4 +473,4 @@ def test_google_calendar_card_only_exists_in_settings():
         p.name for p in root.glob("*.html")
         if "google/calendar/login" in p.read_text() or "Google Calendar — Agendamento" in p.read_text()
     ]
-    assert hits == ["settings.html"], f"calendar card leaked into {hits}"
+    assert hits == [], f"calendar card leaked into {hits}"

@@ -4,6 +4,8 @@ The provider call is stubbed only at the `probe_agent` seam (see conftest); the
 real function is exercised with a fake provider for the failure paths.
 """
 
+import pathlib
+
 import pytest
 from sqlalchemy import select
 from contextlib import asynccontextmanager
@@ -276,9 +278,14 @@ async def test_health_rows_are_org_scoped(test_db_session, test_org):
     [("postgresql", "aios.alembic_version_aios"), ("sqlite", "alembic_version")],
 )
 async def test_migration_state_reads_dialect_version_table(monkeypatch, dialect, table):
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
     from aios.core import deployment
     from aios.db import engine as db_engine
 
+    root = pathlib.Path(__file__).resolve().parents[1]
+    head = ScriptDirectory.from_config(Config(str(root / "alembic.ini"))).get_current_head()
     seen = {}
 
     class FakeDB:
@@ -287,7 +294,7 @@ async def test_migration_state_reads_dialect_version_table(monkeypatch, dialect,
 
         async def execute(self, stmt):
             seen["sql"] = str(stmt)
-            return SimpleNamespace(scalar=lambda: "e1f2a3b4c5d6")
+            return SimpleNamespace(scalar=lambda: head)
 
     @asynccontextmanager
     async def fake_session():

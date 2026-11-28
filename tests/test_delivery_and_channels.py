@@ -171,7 +171,10 @@ def test_workflow_reads_org_before_building_the_tool_engine():
     from aios.core.workflow import WorkflowEngine
 
     src = inspect.getsource(WorkflowEngine)
-    assert src.index('org = shared.get("org_id")') < src.index("ToolEngine([node.tool_name]")
+    org_at = src.index('org = shared.get("org_id")')
+    engine_at = src.index("ToolEngine(")
+    tool_at = src.index("[node.tool_name]", engine_at)
+    assert org_at < engine_at < tool_at
 
 
 # ─── guard deferrals could loop forever ───────────────────────────────────

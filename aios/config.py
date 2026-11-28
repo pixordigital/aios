@@ -245,14 +245,12 @@ class Settings(BaseSettings):
     execution_adapter_contract_esign_approved: bool = False
     execution_adapter_payroll_provider_approved: bool = False
     execution_adapter_tax_fiscal_approved: bool = False
-    execution_adapter_accounting_erp_approved: bool = False
-    execution_adapter_fiscal_provider_approved: bool = False
     # Resend (email execution adapter)
     resend_api_key: str = ""  # env AIOS_RESEND_API_KEY
     resend_from_email: str = ""  # env AIOS_RESEND_FROM_EMAIL
     # Stripe billing/payments adapter stub (sandbox-only; never real calls)
     stripe_sandbox_mode: bool = False  # env AIOS_STRIPE_SANDBOX_MODE
-    # Accounting/ERP adapter stub (sandbox-only; no real sync/money movement)
+    # Accounting/ERP adapter stub (sandbox-only; never real sync/money movement)
     accounting_erp_api_key: str = ""  # env AIOS_ACCOUNTING_ERP_API_KEY
     accounting_erp_base_url: str = ""  # env AIOS_ACCOUNTING_ERP_BASE_URL
     accounting_erp_sandbox_mode: bool = False  # env AIOS_ACCOUNTING_ERP_SANDBOX_MODE
@@ -269,14 +267,6 @@ class Settings(BaseSettings):
     # Tax/fiscal adapter stub (sandbox-only; no real provider calls/tax calc)
     tax_fiscal_api_key: str = ""  # env AIOS_TAX_FISCAL_API_KEY
     tax_fiscal_sandbox_mode: bool = False  # env AIOS_TAX_FISCAL_SANDBOX_MODE
-    # Accounting/ERP adapter stub (sandbox-only; never real sync/money movement)
-    accounting_erp_api_key: str = ""  # env AIOS_ACCOUNTING_ERP_API_KEY
-    accounting_erp_base_url: str = ""  # env AIOS_ACCOUNTING_ERP_BASE_URL
-    accounting_erp_sandbox_mode: bool = False  # env AIOS_ACCOUNTING_ERP_SANDBOX_MODE
-    # Fiscal/NF-e/tax provider adapter stub (sandbox-only; never real emission/tax calc)
-    fiscal_provider_api_key: str = ""  # env AIOS_FISCAL_PROVIDER_API_KEY
-    fiscal_provider_base_url: str = ""  # env AIOS_FISCAL_PROVIDER_BASE_URL
-    fiscal_provider_sandbox_mode: bool = False  # env AIOS_FISCAL_PROVIDER_SANDBOX_MODE
     # AIOS ↔ ARVO integration (Fase 1A — feature-flag off por padrão)
     arvo_integration_enabled: bool = False
     arvo_base_url: str = ""
