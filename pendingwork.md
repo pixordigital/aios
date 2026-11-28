@@ -1008,6 +1008,7 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Remaining blockers unchanged: F5 legal/privacy decision; F6/F8 exact CLI contract + exec trust boundary. No approval/consent/ownership fabricated. `tests/test_context_cache.py` and `tests/test_dead_letter.py` dirty from another session; not staged here.
 - Commit `58de61aad45ce226c58f8ebed38f2f6ef21c077f` pushed `a148572..58de61a` (19 files). Coolify deploy `m6cp45pkr9st02rsrzi97vyv` status `finished` at `2026-11-28T16:04:34Z`, commit `58de61a`, log ended `New container started`.
 - Final post-deploy smoke: `/health/live` `200 {"status":"live"}`; `/health/ready` `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/` and `/dashboard/login` `200`; `/dashboard/register` and `POST /api/auth/register` `404`; `/api/analytics/usage/teams` and `/api/capabilities/seats` `401` unauthenticated (routes present).
+- Live truth-check: `GET /` (98080 bytes) contains `custo estimado`, `Monitora sinais de risco`, `não validado E2E`; `GET /docs` (13863 bytes, title `Documentação — AIOS`) contains `/api/billing/create-checkout` and not `/api/billing/checkout` nor `/#pricing`; `debug=True`/`Swagger` appear only as qualification. `terms.html`/`privacy.html` are not routed on prod (404 on direct paths); no public nav links to them.
 
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
