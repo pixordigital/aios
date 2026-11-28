@@ -215,7 +215,7 @@ async function verifyFromDetail(btn){
 
             <div class="card" style="flex:0 0 auto;border-left:3px solid var(--accent)">
                 <div class="flex-between mb-3">
-                    <h2 style="margin:0">🤖 Autônomo <span class="badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent)">100% + HITL</span></h2>
+                    <h2 style="margin:0"><span id="autonomy-title">🤖 Autônomo</span> <span class="badge" id="autonomy-badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent)">100% + HITL</span></h2>
                     <label class="flex-center" style="gap:0.5rem;cursor:pointer">
                         <input type="checkbox" name="autonomous" id="autonomous-toggle" value="1" {% if agent is none or agent.governance_config.get('autonomous', True) %}checked{% endif %} style="accent-color:var(--accent);width:1.1rem;height:1.1rem" onchange="toggleAutonomous(this.checked)">
                         <span style="font-size:0.8125rem;font-weight:600">Ativo</span>
@@ -227,18 +227,18 @@ async function verifyFromDetail(btn){
                         <input type="number" name="max_trials" id="max-trials" min="1" max="5" value="{{ agent.governance_config.get('max_trials', 3) if agent and agent.governance_config else 3 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Tentativas com reflexão</p>
                     </div>
-                    <div>
+                    <div id="autonomy-field-value">
                         <label>HITL valor (R$) <span class="text-xs text-tertiary">pede humano</span></label>
                         <input type="number" name="hitl_threshold" id="hitl-threshold" min="0" step="100" value="{{ agent.governance_config.get('hitl_value_threshold', 5000) if agent and agent.governance_config else 5000 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">≥R$ dispara HITL</p>
                     </div>
-                    <div>
+                    <div id="autonomy-field-discount">
                         <label>HITL desconto (%) <span class="text-xs text-tertiary">pede humano</span></label>
                         <input type="number" name="hitl_discount_threshold" id="hitl-discount" min="0" max="100" value="{{ agent.governance_config.get('hitl_discount_threshold', 10) if agent and agent.governance_config else 10 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">≥% desconto → HITL</p>
                     </div>
                 </div>
-                <p class="text-xs text-secondary" style="margin:0.5rem 0 0;background:var(--bg-hover);padding:0.5rem;border-radius:4px">Loop: <code>Thought → Action → Observation → Evaluator → Reflection</code> até 3 trials. HITL só se <code>≥R$</code>, <code>≥% desconto</code>, <code>delete</code> ou <code>não consegue resolver</code>.</p>
+                <p id="autonomy-note" class="text-xs text-secondary" style="margin:0.5rem 0 0;background:var(--bg-hover);padding:0.5rem;border-radius:4px">Loop: <code>Thought → Action → Observation → Evaluator → Reflection</code> até 3 trials. HITL só se <code>≥R$</code>, <code>≥% desconto</code>, <code>delete</code> ou <code>não consegue resolver</code>.</p>
                 <script>function toggleAutonomous(v){ document.getElementById('autonomous-fields').style.opacity=v?1:0.4; document.getElementById('autonomous-fields').style.pointerEvents=v?'auto':'none'; }</script>
             </div>
 
@@ -593,6 +593,49 @@ async function verifyFromDetail(btn){
         'gerente':'gerente',
         'custom':'custom-structured'
     };
+    {% set ROLE_GOV = {} %}
+    {% for k, tpl in agent_templates.items() %}
+    {% if tpl.get('governance_config') %}{% set _ = ROLE_GOV.update({k: tpl.governance_config}) %}{% endif %}
+    {% endfor %}
+    var ROLE_GOVERNANCE = {{ ROLE_GOV | tojson }};
+    var ROLE_AUTONOMY = {
+        'deal_auditor': {'title':'🛡️ Deal Auditor', 'badge':'Auditoria financeira', 'note':'Somente leitura: valida CRM e proposta; desvio vira finding, não aprovação.', 'value':false, 'discount':false},
+        'pricing_guardian': {'title':'🛡️ Pricing Guardian', 'badge':'Trava de desconto', 'note':'Desconto acima do teto configurado vira PendingAction; nunca aprova sozinho.', 'value':false, 'discount':true},
+        'evidence_compiler': {'title':'📑 Evidence Compiler', 'badge':'Sem autonomia', 'note':'Compila evidência em 3 camadas com hash; não toma decisão de negócio.', 'value':false, 'discount':false},
+        'performance_watcher': {'title':'📈 Performance Watcher', 'badge':'Somente alerta', 'note':'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.', 'value':false, 'discount':false},
+        'human_auditor': {'title':'👤 Human Auditor', 'badge':'Triagem humana', 'note':'Prepara contexto e recomendação; a decisão final é humana.', 'value':false, 'discount':false}
+    };
+    var AUTONOMY_DEFAULT_NOTE = (document.getElementById('autonomy-note')||{}).textContent || '';
+    function applyRoleAutonomy(agentType, resetValues){
+        var key = AGENT_TYPE_TO_TEMPLATE[agentType] || agentType;
+        var gov = ROLE_GOVERNANCE[key] || {};
+        var role = ROLE_AUTONOMY[key] || null;
+        var title = document.getElementById('autonomy-title');
+        var badge = document.getElementById('autonomy-badge');
+        var note = document.getElementById('autonomy-note');
+        var fv = document.getElementById('autonomy-field-value');
+        var fd = document.getElementById('autonomy-field-discount');
+        var sel = document.getElementById('agent_type');
+        var label = sel && sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : agentType;
+        if(title) title.textContent = role ? window.aiosI18n.t(role.title) : window.aiosI18n.t('🤖 Autônomo') + ' · ' + label;
+        if(badge) badge.textContent = role ? window.aiosI18n.t(role.badge) : window.aiosI18n.t('100% + HITL');
+        if(note) note.textContent = role ? window.aiosI18n.t(role.note) : AUTONOMY_DEFAULT_NOTE;
+        if(fv) fv.style.display = (role && !role.value) ? 'none' : '';
+        if(fd) fd.style.display = (role && !role.discount) ? 'none' : '';
+        if(!resetValues) return;
+        var tog = document.getElementById('autonomous-toggle');
+        if(tog && 'autonomous' in gov){ tog.checked = !!gov.autonomous; try{ toggleAutonomous(tog.checked); }catch(e){} }
+        var mt = document.getElementById('max-trials');
+        if(mt && gov.max_trials != null) mt.value = gov.max_trials;
+        var ht = document.getElementById('hitl-threshold');
+        if(ht && gov.hitl_value_threshold != null) ht.value = gov.hitl_value_threshold;
+        var hd = document.getElementById('hitl-discount');
+        if(hd && gov.hitl_discount_threshold != null) hd.value = gov.hitl_discount_threshold;
+    }
+    document.addEventListener('DOMContentLoaded', function(){
+        var sel = document.getElementById('agent_type');
+        if(sel) applyRoleAutonomy(sel.value, false);
+    });
     function autoLoadTemplate(agentType){
         var key=AGENT_TYPE_TO_TEMPLATE[agentType]||'custom-structured';
         var ta=window._lightTA||document.getElementById('prompt-input');
@@ -608,6 +651,7 @@ async function verifyFromDetail(btn){
         if(typeof _previewActive!=='undefined' && _previewActive) try{ updatePreview(); }catch(e){}
         try{ showToast('Template "'+(isAdv?key+' (12 tags)':key+' (6 tags)')+'" aplicado \u2713'); }catch(e){}
         try{ formatPrompt(); }catch(e){}
+        try{ applyRoleAutonomy(agentType, true); }catch(e){}
         // update advanced button text
         try{ var b=document.getElementById('advanced-toggle'); if(b) b.textContent=isAdv?'▼ Recolher (6 tags)':'▶ Expandir para 12 tags (Avançado)'; b.dataset.expanded=isAdv?'1':'0'; }catch(e){}
     }
@@ -1198,6 +1242,22 @@ window.aiosI18n.register({
     '**negrito**': '**negrita**',
     '. Preview ao lado • Auto-formata ao sair.': '. Preview al lado • Autoformatea al salir.',
     '🤖 Autônomo': '🤖 Autónomo',
+    '100% + HITL': '100% + HITL',
+    '🛡️ Deal Auditor': '🛡️ Deal Auditor',
+    'Auditoria financeira': 'Auditoría financiera',
+    'Somente leitura: valida CRM e proposta; desvio vira finding, não aprovação.': 'Solo lectura: valida CRM y propuesta; la desviación se convierte en finding, no en aprobación.',
+    '🛡️ Pricing Guardian': '🛡️ Pricing Guardian',
+    'Trava de desconto': 'Bloqueo de descuento',
+    'Desconto acima do teto configurado vira PendingAction; nunca aprova sozinho.': 'El descuento por encima del límite configurado se convierte en PendingAction; nunca aprueba por sí solo.',
+    '📑 Evidence Compiler': '📑 Evidence Compiler',
+    'Sem autonomia': 'Sin autonomía',
+    'Compila evidência em 3 camadas com hash; não toma decisão de negócio.': 'Compila evidencia en 3 capas con hash; no toma decisiones de negocio.',
+    '📈 Performance Watcher': '📈 Performance Watcher',
+    'Somente alerta': 'Solo alerta',
+    'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.': 'Detecta degradación y sugiere al humano; nunca cambia el modelo por sí solo.',
+    '👤 Human Auditor': '👤 Human Auditor',
+    'Triagem humana': 'Triaje humano',
+    'Prepara contexto e recomendação; a decisão final é humana.': 'Prepara contexto y recomendación; la decisión final es humana.',
     'Ativo': 'Activo',
     'Max trials': 'Intentos máx.',
     'Tentativas com reflexão': 'Intentos con reflexión',
