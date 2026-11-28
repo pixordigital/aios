@@ -111,19 +111,20 @@
 | **RAG** (Anwar) | `pgvector` + `chunk 800` | `RAG` como `Knowledge` em 12 tags (já) |
 | **Humanizado PT-BR** (Rafael Melgaço) | `Kokoro pf_dora` + `#ESTILO` PT-BR | Validado |
 
-**Conclusão:** Todos os canais validam que **agente 100% autônomo = LLM em loop + harness + memória + reflexão + HITL**. Não é hype — é engenharia. Nosso `AutonomousAgent` já implementa o loop, só precisa **ligar `autonomous:true` por padrão para todos os tipos** (já feito em `schemas/__init__.py`).
+**Conclusão:** Todos os canais validam o padrão **loop ReAct/Reflexion + harness + memória + HITL por threshold**. Não é hype — é engenharia. Nosso `AutonomousAgent` já implementa o loop e `autonomous:true` é default em `schemas/__init__.py`, mas **efeitos externos continuam gated** — ver `docs/BUSINESS_READINESS_STATUS.md`.
 
 ---
 
 ## 9. Requisito Guardado
 
-**Todos os agentes no AIOS são 100% autônomos com HITL se necessário** — já implementado e deployado (`e1cfeff`).
+**Requisito guardado (alvo de arquitetura, não estado deployado):** agentes usam loop ReAct/Reflexion com HITL por threshold. Código em `e1cfeff`; deploy não verificado. **Não são autônomos para compromissos externos sem gates** — `docs/BUSINESS_READINESS_STATUS.md`.
 
 - Flag `governance_config.autonomous=true` default
 - Max 3 trials, `hitl_enabled=true`, `hitl_value_threshold=5000`
 - HITL quando: `>R$5k`, `delete/drop`, `confidence<0.4` após 3 trials
+- Efeitos externos: exigem aprovação, idempotência e adapter configurado; fail-closed por default
 
-**Próximo:** Testar WhatsApp SDR autônomo com objeção "tá caro" → deve contornar em 2 trials sem humano.
+**Próximo:** Testar WhatsApp SDR com objeção "tá caro" em ambiente controlado → hipótese: contorno em até 2 trials, sem efeito externo não aprovado.
 
 ---
 

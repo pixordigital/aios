@@ -1,7 +1,7 @@
 """Guided local install for AgentPack export bundles.
 
 No remote push, no background/silent install, no network fetch, no shell execution
-from bundle, no parity claims. Stdlib only.
+from bundle, no parity claims. Bundle logic is stdlib-only; path policy reads app settings.
 """
 from __future__ import annotations
 
@@ -19,7 +19,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from aios.config import settings
 from aios.core.agent_pack import AgentPackValidationError
+from starlette.exceptions import HTTPException as _HTTPException
 
 try:
     from cryptography.hazmat.primitives import serialization
@@ -42,6 +44,16 @@ _DEFAULT_TARGET_ROOTS: dict[str, Path] = {
 }
 _DEFAULT_RECORD_DIR = Path.home() / ".local" / "share" / "aios" / "agent-pack-installs"
 _DEFAULT_AUDIT_LOG = _DEFAULT_RECORD_DIR / "audit.jsonl"
+
+
+class AgentPackPathValidationError(AgentPackValidationError, _HTTPException):
+    """Unsafe caller-supplied path. HTTP callers get 4xx; core callers still see AgentPackValidationError."""
+
+    def __init__(self, message: str, *, field: str):
+        detail = f"{field}: {message}" if field else message
+        AgentPackValidationError.__init__(self, message, field=field)
+        # HTTP status mapping lives here so route modules need no change.
+        _HTTPException.__init__(self, status_code=422, detail=detail)
 
 
 class InstallConsent(BaseModel):
@@ -845,19 +857,62 @@ def inspect_bundle(bundle_dir: str | Path) -> dict[str, Any]:
     }
 
 
+def _allowed_roots() -> tuple[Path, ...]:
+    roots = [p.resolve() for p in (*_DEFAULT_TARGET_ROOTS.values(), _DEFAULT_RECORD_DIR)]
+    raw_cfg = str(settings.agent_pack_allowed_roots or "")
+    if raw_cfg.strip():
+        for entry in raw_cfg.split(","):
+            item = entry.strip()
+            if not item:
+                raise AgentPackPathValidationError("empty allowed root entry", field="agent_pack_allowed_roots")
+            configured = Path(item)
+            if not configured.is_absolute():
+                raise AgentPackPathValidationError("allowed root must be absolute", field="agent_pack_allowed_roots")
+            if _lexists(configured) and configured.is_symlink():
+                raise AgentPackPathValidationError("allowed root must not be symlink", field="agent_pack_allowed_roots")
+            roots.append(configured.resolve())
+    return tuple(roots)
+
+
+def _root_is_allowed(root: Path, *, default: Path | None = None) -> bool:
+    if default is not None and root == default:
+        return True
+    return any(root.is_relative_to(allowed) for allowed in _allowed_roots())
+
+
 def _target_root_for(target: InstallTarget, target_root: str | Path | None) -> Path:
     if target not in _TARGETS:
         raise AgentPackValidationError(f"unknown install target: {target}", field="target")
-    root = Path(target_root) if target_root is not None else _DEFAULT_TARGET_ROOTS[target]
-    root = root.expanduser()
-    if not root.is_absolute():
-        root = root.resolve()
-    else:
-        root = root.resolve()
-    # must not be symlink
-    if _lexists(root) and root.is_symlink():
-        raise AgentPackValidationError("target_root must not be symlink", field="target_root")
+    raw = Path(target_root).expanduser() if target_root is not None else _DEFAULT_TARGET_ROOTS[target]
+    if _lexists(raw) and raw.is_symlink():
+        raise AgentPackPathValidationError("target_root must not be symlink", field="target_root")
+    root = raw.resolve()
+    default = _DEFAULT_TARGET_ROOTS[target].resolve()
+    if not _root_is_allowed(root, default=default):
+        raise AgentPackPathValidationError("target_root outside allowed roots", field="target_root")
     return root
+
+
+def _records_root_for(records_dir: str | Path | None) -> Path:
+    raw = Path(records_dir).expanduser() if records_dir is not None else _DEFAULT_RECORD_DIR
+    if _lexists(raw) and raw.is_symlink():
+        raise AgentPackPathValidationError("records_dir must not be symlink", field="records_dir")
+    root = raw.resolve()
+    if not _root_is_allowed(root, default=_DEFAULT_RECORD_DIR.resolve()):
+        raise AgentPackPathValidationError("records_dir outside allowed roots", field="records_dir")
+    return root
+
+
+def _audit_path_for(audit_log_path: str | Path | None, records_root: Path) -> Path:
+    if audit_log_path is None:
+        return _audit_record_path(records_root)
+    raw = Path(audit_log_path).expanduser()
+    if _lexists(raw) and raw.is_symlink():
+        raise AgentPackPathValidationError("audit_log_path must not be symlink", field="audit_log_path")
+    audit_path = raw.resolve()
+    if not _root_is_allowed(audit_path.parent, default=_DEFAULT_RECORD_DIR.resolve()):
+        raise AgentPackPathValidationError("audit_log_path outside allowed roots", field="audit_log_path")
+    return audit_path
 
 
 def _installable_files(bundle_manifest: dict[str, Any], bundle_dir: Path, file_map: dict[str, Path]) -> list[tuple[str, Path]]:
@@ -892,7 +947,7 @@ def plan_install(
 
     bundle_manifest, provenance, loss_items, file_map = _load_bundle_files(bdir)
     root = _target_root_for(target, target_root)
-    records_root = Path(records_dir).expanduser().resolve() if records_dir is not None else _DEFAULT_RECORD_DIR.resolve()
+    records_root = _records_root_for(records_dir)
     root.mkdir(parents=True, exist_ok=True)
     records_root.mkdir(parents=True, exist_ok=True)
     if root.is_symlink() or records_root.is_symlink():
@@ -1086,12 +1141,6 @@ def _rollback_applied(applied: list[dict[str, Any]], *, target_root: Path) -> li
     return errors
 
 
-def _target_root_allowed(target_root: Path, records_dir: Path) -> None:
-    # No writes outside target root and records dir: enforced by explicit root resolution and record paths.
-    if (_lexists(target_root) and target_root.is_symlink()) or (_lexists(records_dir) and records_dir.is_symlink()):
-        raise AgentPackValidationError("symlink root rejected", field="target_root")
-
-
 def apply_install(
     plan: InstallPlan | dict[str, Any],
     *,
@@ -1101,8 +1150,8 @@ def apply_install(
 ) -> InstallResult:
     plan_obj = plan if isinstance(plan, InstallPlan) else InstallPlan.model_validate(plan)
     consent_obj = consent if isinstance(consent, InstallConsent) else InstallConsent.model_validate(consent)
-    records_root = Path(records_dir).expanduser().resolve() if records_dir is not None else _DEFAULT_RECORD_DIR.resolve()
-    audit_path = Path(audit_log_path).expanduser().resolve() if audit_log_path is not None else _audit_record_path(records_root)
+    records_root = _records_root_for(records_dir)
+    audit_path = _audit_path_for(audit_log_path, records_root)
     records_root.mkdir(parents=True, exist_ok=True)
     audit_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1149,10 +1198,9 @@ def apply_install(
     except Exception as exc:
         warnings.append(f"trust log evaluation failed: {exc}")
 
-    target_root = Path(plan_obj.target_root).resolve()
-    _target_root_allowed(target_root, records_root)
-    if not target_root.is_relative_to(Path(target_root.anchor)) :
-        pass
+    # Revalidate plan-supplied root at apply time: a forged/edited plan must not
+    # bypass the allowlist even if planning happened elsewhere.
+    target_root = _target_root_for(plan_obj.target, plan_obj.target_root)
 
     install_record_path: Path | None = None
     if errors:
@@ -1310,8 +1358,8 @@ def rollback_install(
 ) -> InstallResult:
     consent_obj = consent if isinstance(consent, InstallConsent) else InstallConsent.model_validate(consent)
     record = _load_install_record(install_record_path)
-    records_root = Path(records_dir).expanduser().resolve() if records_dir is not None else _DEFAULT_RECORD_DIR.resolve()
-    audit_path = Path(audit_log_path).expanduser().resolve() if audit_log_path is not None else _audit_record_path(records_root)
+    records_root = _records_root_for(records_dir)
+    audit_path = _audit_path_for(audit_log_path, records_root)
     errors = _verify_record_consent(record, consent_obj, action="rollback")
     warnings: list[str] = []
     drifts = _detect_drift(record)
@@ -1364,8 +1412,8 @@ def uninstall(
         # let rollback add its token? easier: create a modified consent not possible (frozen). validate directly.
         pass
     record = _load_install_record(install_record_path)
-    records_root = Path(records_dir).expanduser().resolve() if records_dir is not None else _DEFAULT_RECORD_DIR.resolve()
-    audit_path = Path(audit_log_path).expanduser().resolve() if audit_log_path is not None else _audit_record_path(records_root)
+    records_root = _records_root_for(records_dir)
+    audit_path = _audit_path_for(audit_log_path, records_root)
     base_errors = _verify_record_consent(record, consent_obj, action="uninstall")
     warnings: list[str] = []
     drifts = _detect_drift(record)

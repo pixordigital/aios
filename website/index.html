@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AIOS + ARVO — Agentes de IA e Revenue para vendas e atendimento</title>
-    <meta name="description" content="AIOS reúne agentes de IA para vendas e atendimento e o ARVO para acompanhar decisões de receita: sinais de risco, aprovação humana, execução registrada e verificação, com histórico auditável. Uso interno por convite.">
+    <meta name="description" content="AIOS reúne agentes de IA para vendas e atendimento. ARVO é módulo de revenue com integração assinada verificada em health check; fluxos de negócio dependem de flags padrão false e não foram validados ponta a ponta neste repositório. Uso interno por convite.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -306,7 +306,7 @@
                 <span class="mono">✓ Agentes de IA + controle de receita em uma plataforma</span>
             </div>
             <h1>AIOS + ARVO: agentes de IA para<br><span class="accent">vendas, atendimento e receita.</span></h1>
-            <p><strong>O que é:</strong> uma plataforma interna com dois módulos: <strong>AIOS</strong>, para criar assistentes de IA, e <strong>ARVO</strong>, para controle de receita. <strong>O que fazem:</strong> o AIOS responde clientes, captura oportunidades e executa tarefas repetitivas; o ARVO recebe sinais de risco em negócios, encaminha para aprovação humana e registra execução e verificação — a integração operou na versão implantada anteriormente (verificado em 2026-11-22); as correções desta rodada de integração foram deployadas em par, e a entrega assinada foi verificada em 2026-11-25. <strong>Para quem:</strong> equipes de vendas e atendimento que querem menos trabalho manual, com decisão humana e histórico auditável. <a href="#suite-arvo" class="mono" style="color:var(--cyan);border:1px solid var(--cyan);padding:4px 8px;border-radius:99px;font-size:11px;font-weight:700">Conheça o ARVO →</a></p>
+            <p><strong>O que é:</strong> uma plataforma interna com dois módulos: <strong>AIOS</strong>, para criar assistentes de IA, e <strong>ARVO</strong>, para controle de receita. <strong>O que fazem:</strong> o AIOS responde clientes, captura oportunidades e executa tarefas repetitivas; o ARVO tem integração com health check assinado verificado. Fluxos de negócio (sinais, aprovação humana, execução/verificação) exigem flags de integração desativadas por padrão (<span class="mono">false</span>) e não foram validados ponta a ponta neste repositório. <strong>Para quem:</strong> equipes de vendas e atendimento que querem menos trabalho manual, com decisão humana e histórico auditável quando habilitado/validado. <a href="#suite-arvo" class="mono" style="color:var(--cyan);border:1px solid var(--cyan);padding:4px 8px;border-radius:99px;font-size:11px;font-weight:700">Conheça o ARVO →</a></p>
             <div style="display:inline-flex;align-items:center;gap:0.5rem;background:var(--cyan-dim);border:1px solid var(--cyan);border-radius:99px;padding:0.375rem 0.75rem;font-size:0.75rem;margin-bottom:1rem"><span style="background:var(--cyan);color:#000;padding:0.125rem 0.375rem;border-radius:99px;font-weight:700">🛡️ Você no controle</span> A equipe aprova decisões importantes antes que avancem</div>
             <div class="hero-actions">
                 <a href="#agentes" class="btn-primary">Veja o que sua equipe pode automatizar →</a>
@@ -472,8 +472,8 @@
     <div class="inner">
         <div class="section-label">03 / AIOS + ARVO</div>
         <h2 class="section-title">Do atendimento à decisão de receita,<br>com <span style="color:var(--cyan)">registro de cada passo</span></h2>
-        <p class="section-desc">O AIOS cuida das conversas e das tarefas repetitivas. O ARVO entra quando uma negociação precisa de atenção: registra o sinal, encaminha para aprovação, guarda a execução e a verificação. Depois, a equipe consulta o que aconteceu e o que mudou no negócio.</p>
-        <p class="mono" style="display:inline-block;font-size:12px;color:var(--amber);border:1px solid var(--amber);border-radius:99px;padding:4px 10px;margin-bottom:24px">INTEGRAÇÃO NA VERSÃO IMPLANTADA ANTERIOR · verificado em 2026-11-22 · correções desta rodada de integração foram deployadas · entrega assinada verificada em 2026-11-25</p>
+        <p class="section-desc">O AIOS cuida das conversas e das tarefas repetitivas. O ARVO foi projetado para apoiar sinais, aprovação humana, execução e verificação de receita quando as integrações estiverem habilitadas e validadas. Neste repositório: health check assinado verificado; fluxos de negócio exigem flags padrão <span class="mono">false</span> e não foram validados ponta a ponta.</p>
+        <p class="mono" style="display:inline-block;font-size:12px;color:var(--amber);border:1px solid var(--amber);border-radius:99px;padding:4px 10px;margin-bottom:24px">HEALTH CHECK ASSINADO VERIFICADO · FLUXOS DE NEGÓCIO: FLAGS PADRÃO FALSE · NÃO VALIDADO E2E NESTE REPO</p>
 
         <div class="g2" style="gap:24px;margin-bottom:32px">
             <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:32px">
@@ -484,7 +484,7 @@
                 <p style="color:var(--text-dim);font-size:14px;line-height:1.7">
                     • Atende clientes e organiza oportunidades.<br>
                     • Encaminha situações fora do padrão para uma pessoa.<br>
-                    • Envia sinais de negócios e mudanças de etapa do CRM ao ARVO.<br>
+                    • Pode enviar sinais de negócios e mudanças de etapa do CRM ao ARVO quando integração estiver habilitada (<span class="mono">AIOS_ARVO_INTEGRATION_ENABLED=false</span> por padrão).<br>
                     • Mantém o histórico de decisões da equipe.
                 </p>
             </div>
@@ -494,10 +494,9 @@
                     <h3 style="font-size:18px;font-weight:600">ARVO — Revenue / Control Center</h3>
                 </div>
                 <p style="color:var(--text-dim);font-size:14px;line-height:1.7">
-                    • Recebe sinais de risco e oportunidades do AIOS.<br>
-                    • Mostra ações pendentes para aprovação humana.<br>
-                    • Registra a ação aprovada e sua verificação.<br>
-                    • Devolve o resultado ao AIOS para registro; com <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>), negócios compartilhados continuam no CRM do AIOS (sem sync bidirecional); com as flags desligadas, ficam no CRUD local do ARVO.
+                    • Projetado para receber sinais de risco/oportunidades, apoiar aprovação humana e registrar execução/verificação.<br>
+                    • Fluxos de negócio exigem <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>) e validação operacional.<br>
+                    • Com flags desligadas, negócios ficam no CRUD local do ARVO; com flags ligadas, modelo pretendido é CRM do AIOS como fonte compartilhada (sem sync bidirecional) — não validado E2E neste repo.
                 </p>
             </div>
         </div>
@@ -530,7 +529,7 @@
                         <span style="font-size:20px">3️⃣</span>
                         <strong style="font-size:14px">A equipe aprova e verifica</strong>
                     </div>
-                    <p style="font-size:13px;color:var(--text-dim);line-height:1.6">Depois da aprovação, a ação é registrada e verificada. Com <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>), o resultado volta ao AIOS e fica no histórico, e o CRM do AIOS segue como fonte do negócio; com as flags desligadas, o negócio fica no CRUD local do ARVO.</p>
+                    <p style="font-size:13px;color:var(--text-dim);line-height:1.6">Fluxo alvo quando habilitado/validado: após aprovação, ação registrada e verificada; com <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>), resultado volta ao AIOS e CRM do AIOS segue como fonte. Com flags desligadas, negócio fica no CRUD local do ARVO. Não validado ponta a ponta neste repositório.</p>
                 </div>
             </div>
             <div style="margin-top:20px;padding:16px;background:var(--cyan-dim);border:1px solid var(--cyan);border-radius:8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -579,7 +578,7 @@
     <div class="inner">
         <div class="section-label">05 / Plataforma</div>
         <h2 class="section-title">Automatize com <span style="color:var(--cyan)">visibilidade e limites</span></h2>
-        <p class="section-desc">Acompanhe o que foi feito, quanto cada atividade custou e quando a equipe precisou intervir. Defina quais tarefas podem seguir automaticamente e quais devem esperar por uma pessoa.</p>
+        <p class="section-desc">Acompanhe o que foi feito, custo estimado por atividade (USD×5,5; não é fatura/gasto real) e quando a equipe precisou intervir. Defina quais tarefas podem seguir automaticamente e quais devem esperar por uma pessoa.</p>
 
         <div class="feature-grid">
             <div class="feature-card fade-in">
@@ -600,12 +599,12 @@
             <div class="feature-card fade-in">
                 <div class="feature-icon">📊</div>
                 <div class="feature-title">Acompanhamento do trabalho</div>
-                <div class="feature-desc">Veja atividades, custos, atrasos e erros para entender o que está funcionando e o que precisa de atenção.</div>
+                <div class="feature-desc">Veja atividades, custos estimados (USD×5,5; não é fatura/gasto real), atrasos e erros para entender o que está funcionando e o que precisa de atenção.</div>
             </div>
             <div class="feature-card fade-in">
                 <div class="feature-icon">💳</div>
                 <div class="feature-title">Custos visíveis</div>
-                <div class="feature-desc">Consulte os custos por assistente digital ou equipe e acompanhe o uso da plataforma.</div>
+                <div class="feature-desc">Consulte custos estimados (USD×5,5; não é fatura/gasto real) por assistente digital ou equipe e acompanhe o uso da plataforma.</div>
             </div>
             <div class="feature-card fade-in">
                 <div class="feature-icon">🤝</div>
@@ -663,7 +662,7 @@
                 <h4 style="font-size:13px;font-weight:600;margin-bottom:8px">🛡️ Uso responsável</h4>
                     <ul style="font-size:13px;color:var(--text-dim);list-style:none;padding:0;line-height:1.8">
                         <li>✓ Acompanha sinais de risco no número</li>
-                        <li>✓ Pode pausar atividades quando há sinais de risco</li>
+                        <li>✓ Monitora sinais de risco no número; pausa é manual pelos canais configurados</li>
                         <li>✓ Mantém as configurações após reinicializações</li>
                     </ul>
                 </div>
@@ -728,7 +727,7 @@
             </p>
             <div class="g3" style="gap:16px">
                 <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px"><h4 style="font-size:13px;font-weight:600;margin-bottom:6px">🔔 Alertas</h4><p style="font-size:13px;color:var(--text-dim)">Receba avisos quando uma ação precisar de revisão.</p></div>
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px"><h4 style="font-size:13px;font-weight:600;margin-bottom:6px">💰 Custos sob controle</h4><p style="font-size:13px;color:var(--text-dim)">Acompanhe os gastos por equipe e por assistente digital.</p></div>
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px"><h4 style="font-size:13px;font-weight:600;margin-bottom:6px">💰 Custos sob controle</h4><p style="font-size:13px;color:var(--text-dim)">Acompanhe custos estimados (USD×5,5; não é fatura/gasto real) por equipe e por assistente digital.</p></div>
                 <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px"><h4 style="font-size:13px;font-weight:600;margin-bottom:6px">📊 Visão da operação</h4><p style="font-size:13px;color:var(--text-dim)">Consulte pendências, resultados e intervenções da equipe.</p></div>
             </div>
         </div>
@@ -844,7 +843,7 @@
 <script>
 const I18N = {
   'AIOS + ARVO — Agentes de IA e Revenue para vendas e atendimento': 'AIOS + ARVO — Agentes de IA y Revenue para ventas y atención',
-  'AIOS reúne agentes de IA para vendas e atendimento e o ARVO para acompanhar decisões de receita: sinais de risco, aprovação humana, execução registrada e verificação, com histórico auditável. Uso interno por convite.': 'AIOS reúne agentes de IA para ventas y atención y ARVO para seguir decisiones de ingresos: señales de riesgo, aprobación humana, ejecución registrada y verificación, con historial auditable. Uso interno por invitación.',
+  'AIOS reúne agentes de IA para vendas e atendimento. ARVO é módulo de revenue com integração assinada verificada em health check; fluxos de negócio dependem de flags padrão false e não foram validados ponta a ponta neste repositório. Uso interno por convite.': 'AIOS reúne agentes de IA para ventas y atención. ARVO es un módulo de revenue con integración firmada verificada en health check; los flujos de negocio dependen de flags por defecto false y no fueron validados de punta a punta en este repositorio. Uso interno por invitación.',
   'O que automatizar': 'Qué automatizar',
   'Do seu jeito': 'A tu manera',
   'Exemplos': 'Ejemplos',
@@ -858,7 +857,7 @@ const I18N = {
   ', para criar assistentes de IA, e': ', para crear asistentes de IA, y',
   ', para controle de receita.': ', para control de ingresos.',
   'O que fazem:': 'Qué hacen:',
-  'o AIOS responde clientes, captura oportunidades e executa tarefas repetitivas; o ARVO recebe sinais de risco em negócios, encaminha para aprovação humana e registra execução e verificação — a integração operou na versão implantada anteriormente (verificado em 2026-11-22); as correções desta rodada de integração foram deployadas em par, e a entrega assinada foi verificada em 2026-11-25.': 'o AIOS responde clientes, captura oportunidades y ejecuta tareas repetitivas; ARVO recibe señales de riesgo en negocios, las deriva para aprobación humana y registra ejecución y verificación — la integración operó en la versión implantada anteriormente (verificado el 2026-11-22); las correcciones de esta ronda de integración fueron deployadas y la entrega firmada se verificó en 2026-11-25.',
+  'o AIOS responde clientes, captura oportunidades e executa tarefas repetitivas; o ARVO tem integração com health check assinado verificado. Fluxos de negócio (sinais, aprovação humana, execução/verificação) exigem flags de integração desativadas por padrão (<span class="mono">false</span>) e não foram validados ponta a ponta neste repositório.': 'AIOS responde clientes, captura oportunidades y ejecuta tareas repetitivas; ARVO tiene integración con health check firmado verificado. Los flujos de negocio (señales, aprobación humana, ejecución/verificación) exigen flags de integración desactivadas por defecto (<span class="mono">false</span>) y no fueron validados de punta a punta en este repositorio.',
   'Para quem:': 'Para quién:',
   'equipes de vendas e atendimento que querem menos trabalho manual, com decisão humana e histórico auditável.': 'equipos de ventas y atención que quieren menos trabajo manual, con decisión humana e historial auditable.',
   'Conheça o ARVO →': 'Conoce ARVO →',
@@ -938,12 +937,12 @@ const I18N = {
   'Do atendimento à decisão de receita,': 'De la atención a la decisión de ingresos,',
   'com': 'con',
   'registro de cada passo': 'registro de cada paso',
-  'O AIOS cuida das conversas e das tarefas repetitivas. O ARVO entra quando uma negociação precisa de atenção: registra o sinal, encaminha para aprovação, guarda a execução e a verificação. Depois, a equipe consulta o que aconteceu e o que mudou no negócio.': 'AIOS se encarga de las conversaciones y las tareas repetitivas. ARVO interviene cuando una negociación necesita atención: registra la señal, la deriva para aprobación, guarda la ejecución y la verificación. Después, el equipo consulta qué ocurrió y qué cambió en el negocio.',
-  'INTEGRAÇÃO NA VERSÃO IMPLANTADA ANTERIOR · verificado em 2026-11-22 · correções desta rodada de integração foram deployadas · entrega assinada verificada em 2026-11-25': 'INTEGRACIÓN EN LA VERSIÓN IMPLANTADA ANTERIOR · verificado el 2026-11-22 · correcciones de esta ronda de integración fueron deployadas · entrega firmada verificada en 2026-11-25',
+  'O AIOS cuida das conversas e das tarefas repetitivas. O ARVO foi projetado para apoiar sinais, aprovação humana, execução e verificação de receita quando as integrações estiverem habilitadas e validadas. Neste repositório: health check assinado verificado; fluxos de negócio exigem flags padrão <span class="mono">false</span> e não foram validados ponta a ponta.': 'AIOS se encarga de las conversaciones y las tareas repetitivas. ARVO fue diseñado para apoyar señales, aprobación humana, ejecución y verificación de ingresos cuando las integraciones estén habilitadas y validadas. En este repositorio: health check firmado verificado; los flujos de negocio exigen flags por defecto <span class="mono">false</span> y no fueron validados de punta a punta.',
+  'HEALTH CHECK ASSINADO VERIFICADO · FLUXOS DE NEGÓCIO: FLAGS PADRÃO FALSE · NÃO VALIDADO E2E NESTE REPO': 'HEALTH CHECK FIRMADO VERIFICADO · FLUJOS DE NEGOCIO: FLAGS POR DEFECTO FALSE · NO VALIDADO E2E EN ESTE REPO',
   'AIOS — Agentes e rotinas': 'AIOS — Agentes y rutinas',
   '• Atende clientes e organiza oportunidades.': '• Atiende clientes y organiza oportunidades.',
   '• Encaminha situações fora do padrão para uma pessoa.': '• Deriva situaciones fuera de lo habitual a una persona.',
-  '• Envia sinais de negócios e mudanças de etapa do CRM ao ARVO.': '• Envía señales de negocios y cambios de etapa del CRM a ARVO.',
+  '• Pode enviar sinais de negócios e mudanças de etapa do CRM ao ARVO quando integração estiver habilitada (<span class="mono">AIOS_ARVO_INTEGRATION_ENABLED=false</span> por padrão).': '• Puede enviar señales de negocios y cambios de etapa del CRM a ARVO cuando la integración esté habilitada (<span class="mono">AIOS_ARVO_INTEGRATION_ENABLED=false</span> por defecto).',
   '• Mantém o histórico de decisões da equipe.': '• Mantiene el historial de decisiones del equipo.',
   '• Recebe sinais de risco e oportunidades do AIOS.': '• Recibe señales de riesgo y oportunidades de AIOS.',
   '• Mostra ações pendentes para aprovação humana.': '• Muestra acciones pendientes de aprobación humana.',
@@ -951,7 +950,9 @@ const I18N = {
   '• Devolve o resultado ao AIOS para registro; com': '• Devuelve el resultado a AIOS para registro; con',
   'e': 'y',
   'ligadas (padrão': 'activadas (predeterminado',
-  '), negócios compartilhados continuam no CRM do AIOS (sem sync bidirecional); com as flags desligadas, ficam no CRUD local do ARVO.': '), los negocios compartidos siguen en el CRM de AIOS (sin sincronización bidireccional); con las banderas desactivadas, quedan en el CRUD local de ARVO.',
+  '• Projetado para receber sinais de risco/oportunidades, apoiar aprovação humana e registrar execução/verificação.': '• Diseñado para recibir señales de riesgo/oportunidades, apoyar aprobación humana y registrar ejecución/verificación.',
+  '• Fluxos de negócio exigem <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>) e validação operacional.': '• Los flujos de negocio exigen <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> y <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> activadas (por defecto <span class="mono">false</span>) y validación operativa.',
+  '• Com flags desligadas, negócios ficam no CRUD local do ARVO; com flags ligadas, modelo pretendido é CRM do AIOS como fonte compartilhada (sem sync bidirecional) — não validado E2E neste repo.': '• Con flags desactivadas, los negocios quedan en el CRUD local de ARVO; con flags activadas, el modelo previsto es el CRM de AIOS como fuente compartida (sin sincronización bidireccional) — no validado E2E en este repo.',
   'Como agentes e revenue trabalham juntos': 'Cómo trabajan juntos los agentes y revenue',
   'REGISTRO AUDITÁVEL': 'REGISTRO AUDITABLE',
   'O AIOS detecta': 'AIOS detecta',
@@ -959,8 +960,7 @@ const I18N = {
   'O ARVO registra e pede avaliação': 'ARVO registra y pide evaluación',
   'O sinal vira um registro para revisão. Ações fora do padrão esperam a aprovação de uma pessoa.': 'La señal se convierte en un registro para revisión. Las acciones fuera de lo habitual esperan la aprobación de una persona.',
   'A equipe aprova e verifica': 'El equipo aprueba y verifica',
-  'Depois da aprovação, a ação é registrada e verificada. Com': 'Tras la aprobación, la acción se registra y verifica. Con',
-  '), o resultado volta ao AIOS e fica no histórico, e o CRM do AIOS segue como fonte do negócio; com as flags desligadas, o negócio fica no CRUD local do ARVO.': '), el resultado vuelve a AIOS y queda en el historial, y el CRM de AIOS sigue como fuente del negocio; con las banderas desactivadas, el negocio queda en el CRUD local de ARVO.',
+  'Fluxo alvo quando habilitado/validado: após aprovação, ação registrada e verificada; com <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> e <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> ligadas (padrão <span class="mono">false</span>), resultado volta ao AIOS e CRM do AIOS segue como fonte. Com flags desligadas, negócio fica no CRUD local do ARVO. Não validado ponta a ponta neste repositório.': 'Flujo objetivo cuando esté habilitado/validado: tras aprobación, acción registrada y verificada; con <span class="mono">AIOS_ARVO_INTEGRATION_ENABLED</span> y <span class="mono">ARVO_AIOS_INTEGRATION_ENABLED</span> activadas (por defecto <span class="mono">false</span>), el resultado vuelve a AIOS y el CRM de AIOS sigue como fuente. Con flags desactivadas, el negocio queda en el CRUD local de ARVO. No validado de punta a punta en este repositorio.',
   'Aprovação humana': 'Aprobación humana',
   'Ações importantes esperam a decisão da equipe.': 'Las acciones importantes esperan la decisión del equipo.',
   'Sem duplicidade': 'Sin duplicados',
@@ -981,7 +981,7 @@ const I18N = {
   'Saiba como acessar →': 'Descubre cómo acceder →',
   'Automatize com': 'Automatiza con',
   'visibilidade e limites': 'visibilidad y límites',
-  'Acompanhe o que foi feito, quanto cada atividade custou e quando a equipe precisou intervir. Defina quais tarefas podem seguir automaticamente e quais devem esperar por uma pessoa.': 'Sigue lo que se hizo, cuánto costó cada actividad y cuándo el equipo tuvo que intervenir. Define qué tareas pueden seguir automáticamente y cuáles deben esperar a una persona.',
+  'Acompanhe o que foi feito, custo estimado por atividade (USD×5,5; não é fatura/gasto real) e quando a equipe precisou intervir. Defina quais tarefas podem seguir automaticamente e quais devem esperar por uma pessoa.': 'Sigue lo que se hizo, el coste estimado por actividad (USD×5,5; no es factura/gasto real) y cuándo el equipo tuvo que intervenir. Define qué tareas pueden seguir automáticamente y cuáles deben esperar a una persona.',
   'Cada equipe no seu espaço': 'Cada equipo en su espacio',
   'Separe informações, assistentes digitais e canais por equipe, com acesso controlado.': 'Separa información, asistentes digitales y canales por equipo, con acceso controlado.',
   'Regras claras': 'Reglas claras',
@@ -989,9 +989,9 @@ const I18N = {
   'Menos tarefas esquecidas': 'Menos tareas olvidadas',
   'As solicitações seguem um fluxo acompanhado, com tentativas automáticas quando uma etapa falha.': 'Las solicitudes siguen un flujo supervisado, con reintentos automáticos cuando una etapa falla.',
   'Acompanhamento do trabalho': 'Seguimiento del trabajo',
-  'Veja atividades, custos, atrasos e erros para entender o que está funcionando e o que precisa de atenção.': 'Ve actividades, costes, retrasos y errores para entender qué funciona y qué necesita atención.',
+  'Veja atividades, custos estimados (USD×5,5; não é fatura/gasto real), atrasos e erros para entender o que está funcionando e o que precisa de atenção.': 'Ve actividades, costes estimados (USD×5,5; no es factura/gasto real), retrasos y errores para entender qué funciona y qué necesita atención.',
   'Custos visíveis': 'Costes visibles',
-  'Consulte os custos por assistente digital ou equipe e acompanhe o uso da plataforma.': 'Consulta los costes por asistente digital o equipo y sigue el uso de la plataforma.',
+  'Consulte custos estimados (USD×5,5; não é fatura/gasto real) por assistente digital ou equipe e acompanhe o uso da plataforma.': 'Consulta costes estimados (USD×5,5; no es factura/gasto real) por asistente digital o equipo y sigue el uso de la plataforma.',
   'As equipes compartilham contexto': 'Los equipos comparten contexto',
   'Uma equipe pode pedir informações a outra e chamar uma pessoa quando a situação exigir julgamento humano.': 'Un equipo puede pedir información a otro y llamar a una persona cuando la situación exija juicio humano.',
   'Conectado às tarefas do dia a dia': 'Conectado a las tareas cotidianas',
@@ -1017,7 +1017,7 @@ const I18N = {
   '✓ Encaminhar situações para a equipe': '✓ Derivar situaciones al equipo',
   '🛡️ Uso responsável': '🛡️ Uso responsable',
   '✓ Acompanha sinais de risco no número': '✓ Supervisa señales de riesgo en el número',
-  '✓ Pode pausar atividades quando há sinais de risco': '✓ Puede pausar actividades cuando hay señales de riesgo',
+  '✓ Monitora sinais de risco no número; pausa é manual pelos canais configurados': '✓ Monitorea señales de riesgo en el número; la pausa es manual por los canales configurados',
   '✓ Mantém as configurações após reinicializações': '✓ Mantiene la configuración tras reinicios',
   '✓ Suporte a mais de um número da empresa': '✓ Compatibilidad con más de un número de la empresa',
   '✓ Tenta novamente se uma mensagem não for processada': '✓ Reintenta si un mensaje no se procesa',
@@ -1037,7 +1037,7 @@ const I18N = {
   'Defina quais descontos precisam ser revisados. Quando uma solicitação ultrapassar o limite, o AIOS avisa a equipe e aguarda a aprovação de um responsável. A decisão fica registrada para consulta posterior.': 'Define qué descuentos deben revisarse. Cuando una solicitud supere el límite, AIOS avisa al equipo y espera la aprobación de un responsable. La decisión queda registrada para consulta posterior.',
   'Receba avisos quando uma ação precisar de revisão.': 'Recibe avisos cuando una acción necesite revisión.',
   '💰 Custos sob controle': '💰 Costes bajo control',
-  'Acompanhe os gastos por equipe e por assistente digital.': 'Sigue los gastos por equipo y por asistente digital.',
+  'Acompanhe custos estimados (USD×5,5; não é fatura/gasto real) por equipe e por assistente digital.': 'Sigue costes estimados (USD×5,5; no es factura/gasto real) por equipo y por asistente digital.',
   '📊 Visão da operação': '📊 Visión de la operación',
   'Consulte pendências, resultados e intervenções da equipe.': 'Consulta pendientes, resultados e intervenciones del equipo.',
   '2 · Um novo contato recebe atenção e não fica esquecido': '2 · Un nuevo contacto recibe atención y no queda olvidado',

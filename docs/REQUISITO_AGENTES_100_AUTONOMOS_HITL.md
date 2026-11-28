@@ -1,16 +1,16 @@
-# Requisito: Todos os Agentes 100% Autônomos com HITL
+# Requisito (alvo): Agentes com loop ReAct/Reflexion + HITL por threshold
 
 **Data:** 2026-09-12  
-**Status:** GUARDADO — Requisito fixo do produto  
+**Status:** GUARDADO — requisito de arquitetura; não deployado, não autônomo para compromissos externos (`docs/BUSINESS_READINESS_STATUS.md`)
 **Origem:** Pesquisa YouTube (Nate Herk, Jack Roberts, Alan Nicolas, Nic Saraev) + Papers Reflexion/ReAct/ELL
 
-> **Decisão:** A partir de agora, **todo agente no AIOS é 100% autônomo** — loop `Thought → Action → Observation → Reflection → Retry` até completar objetivo. **HITL apenas quando necessário** (valor, risco, compliance).
+> **Decisão (alvo, não estado atual):** agente executa loop `Thought → Action → Observation → Reflection → Retry` até `done` verificado, com HITL obrigatório por valor/risco/compliance. **Efeitos externos permanecem gated** — aprovação, idempotência e adapter configurado; fail-closed por default.
 
 ---
 
-## 1. O que significa 100% autônomo no AIOS
+## 1. O que o alvo de autonomia significa no AIOS
 
-| Antes (chatbot+) | Agora (autônomo 100%) |
+| Antes (chatbot+) | Alvo (loop com HITL) |
 |------------------|------------------------|
 | 1 mensagem → 1 resposta, para | Objetivo → loop até `done` verificado |
 | Escolhe tool se mandar | Escolhe tool sozinho (ReAct) |
@@ -24,7 +24,7 @@
 - **Risco:** `DELETE/DROP`, `pg_*`, `DELETE` S3 sem versioning, `send_email` em massa >100
 - **Compliance:** fora da janela 24h WhatsApp sem template aprovado (erro 131047)
 - **Incerteza crítica:** `confidence < 0.4` após 3 trials — pede humano
-- **Nunca HITL por preguiça:** se for só "tá caro", ele contorna sozinho com ROI
+- **HITL por risco, não por preguiça:** objeção "tá caro" não dispara HITL por valor; ainda assim efeito externo depende dos gates acima (`docs/BUSINESS_READINESS_STATUS.md`)
 
 **Fonte:** Nate Herk — `n8n Guardrails` (agente só executa se dentro de guardrails, senão HITL). Jack Roberts — `Agentic OS self-improves` com skills + memory + cost tracking.
 
@@ -60,9 +60,11 @@
 
 **Exemplo: objeção "tá caro"**
 
+> Nota: trecho ilustra o loop (alvo). `send` via WhatsApp é efeito externo: exige aprovação HITL, idempotência e adapter configurado; sem isso não executa (`docs/BUSINESS_READINESS_STATUS.md`).
+
 ```
 Usuário (WhatsApp Evolution): "tá caro"
-  → Agente SDR autônomo (flag autonomous:true)
+  → Agente SDR autônomo (alvo; `send` gated — nota acima; flag autonomous:true)
     Trial 1: Thought "preciso contornar" → Action `lead_score` (70) → Observation score 70 → Thought "respondo preço" → Action `send` "R$249" → Evaluator: falha (sem ROI, sem SPIN)
     → Reflection: "Falei preço sem calcular ROI vs contratar SDR (R$8k). Próxima: usar calculator"
     → Memória episódica salva reflexão
@@ -91,6 +93,6 @@ Usuário (WhatsApp Evolution): "tá caro"
 
 ## 5. Próximo Passo
 
-> Quer que eu transforme **um agente WhatsApp real** (ex: SDR) em 100% autônomo com 3 trials + reflexão + HITL >R$5k para você testar "tá caro" ao vivo?
+> Validar **um agente WhatsApp real** (ex: SDR) em loop ReAct/Reflexion com 3 trials + HITL >R$5k, em ambiente controlado, para testar "tá caro" sem efeito externo não aprovado?
 
 Isso prova que não é chatbot.

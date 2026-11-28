@@ -107,7 +107,6 @@
         </a>
         <div class="links">
             <a href="/#features">Recursos</a>
-            <a href="/#pricing">Planos</a>
             <a href="/docs">Documentação</a>
         </div>
         <span class="btn-primary" style="opacity:0.45;pointer-events:none;cursor:not-allowed;filter:grayscale(0.3)" title="Acesso temporariamente fechado">Entrar</span>
@@ -118,7 +117,7 @@
     <div class="hero">
         <div class="section-label">Documentação da API</div>
         <h1>Referência da API<br><span class="accent">do AIOS</span></h1>
-        <p>Implante, gerencie e governe agentes de IA via API REST. Abaixo, os endpoints principais. Para uma referência interativa completa, acesse o <a href="/api/docs">Swagger UI</a>.</p>
+        <p>Implante, gerencie e governe agentes de IA via API REST. Abaixo, os endpoints principais. Referência interativa Swagger UI pode existir apenas em ambiente com <span class="mono">debug=True</span>; não assuma disponibilidade pública.</p>
     </div>
 
     <div class="section">
@@ -191,12 +190,19 @@
     <div class="section">
         <div class="section-label">06 / Cobrança</div>
         <div class="card">
-            <h3><span class="method get">GET</span><span class="endpoint">/api/billing</span></h3>
-            <p>Retorna o plano atual, o uso do período e o histórico de cobranças.</p>
+            <p><strong>Estado padrão:</strong> cobrança/Stripe desabilitada (<span class="mono">billing_enabled=false</span>). Rotas de billing só existem quando habilitadas pelo operador.</p>
         </div>
         <div class="card">
-            <h3><span class="method post">POST</span><span class="endpoint">/api/billing/checkout</span></h3>
-            <p>Cria uma sessão de checkout do Stripe para fazer upgrade do plano.</p>
+            <h3><span class="method get">GET</span><span class="endpoint">/api/billing/plans</span></h3>
+            <p>Lista planos disponíveis quando billing está habilitado.</p>
+        </div>
+        <div class="card">
+            <h3><span class="method get">GET</span><span class="endpoint">/api/billing/usage</span></h3>
+            <p>Retorna uso do período quando billing está habilitado.</p>
+        </div>
+        <div class="card">
+            <h3><span class="method post">POST</span><span class="endpoint">/api/billing/create-checkout</span></h3>
+            <p>Cria sessão de checkout quando billing/Stripe está habilitado e configurado pelo operador.</p>
         </div>
     </div>
 
@@ -244,7 +250,7 @@
 <footer>
     <div class="inner">
         <span>© 2026 AIOS. Todos os direitos reservados.</span>
-        <span class="mono" style="font-size: 12px;"><a href="/api/docs">Swagger UI →</a></span>
+        <span class="mono" style="font-size: 12px;">Referência interativa: somente em <span class="mono">debug=True</span></span>
     </div>
 </footer>
 
