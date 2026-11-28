@@ -657,6 +657,47 @@ async def agent_run(ctx, payload: dict):
         raise
 
 
+async def run_shared_task_job(ctx, payload: dict):
+    """Run one OCP shared task in the worker, with retry + DLQ.
+
+    The task claim itself is atomic in the DB; a retry after a claimed run must
+    not re-execute the agent, so `run_shared_task` skips non-ready tasks.
+    """
+    task_id = str(payload.get("task_id") or "")
+    org_id = str(payload.get("org_id") or "")
+    attempt = int(payload.get("attempt") or 1)
+    if not task_id:
+        return {"error": "task_id required"}
+    try:
+        from aios.core.shared_task_work import run_shared_task
+        from aios.db.backend import db_session
+
+        async with db_session(org_id=org_id or None) as db:
+            return await run_shared_task(db, task_id)
+    except Exception as exc:
+        if attempt < 3:
+            from aios.tasks.queue import get_redis_pool
+
+            try:
+                pool = await get_redis_pool()
+                await pool.enqueue_job(
+                    "aios.tasks.jobs.run_shared_task_job",
+                    {**payload, "attempt": attempt + 1},
+                    _defer_by=5 * (2 ** (attempt - 1)),
+                )
+            except Exception:
+                pass
+            else:
+                return {"ok": False, "error": str(exc)[:500], "requeued": True}
+        from aios.core.dead_letter import write_dlq
+        await write_dlq(
+            direction="outbound", channel_type="shared_task",
+            job_name="aios.tasks.jobs.run_shared_task_job",
+            payload=payload, error=str(exc), org_id=org_id or None,
+        )
+        raise
+
+
 async def conversation_turn_job(ctx, payload: dict):
     """Run one API-originated conversation turn in the worker.
 
@@ -2532,6 +2573,7 @@ FUNCTIONS = [
     process_inbound,
     deliver_message,
     agent_run,
+    run_shared_task_job,
     conversation_turn_job,
     workflow_run_job,
     quota_alert_job,

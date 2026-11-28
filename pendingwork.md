@@ -2,6 +2,19 @@
 
 Snapshot: 2026-11-25. Deployed AIOS `86714b6` (Coolify #819), ARVO `09249ba` last verified 2026-11-24; local AIOS `main` matched `origin/main` after push. Recheck `git status`/`git rev-parse HEAD origin/main` before any further push.
 
+### 2026-11-28 — AI employee org work loop (in progress)
+
+- Goal clarified by user: not unattended business. Human is coordinator; AI agents are role-bound employees with HITL/escalation back to the human.
+- Done: `aios/core/shared_task_work.py` (atomic ready→in_progress claim, resolves active agent owner or dept member, requires valid `task:transition` grant, runs existing AutonomousAgent/AgentRuntime, success→review, HITL/failure→blocked + owner notify, stores output in `inputs.ocp_last_run`, OrgEvents).
+- Done: `run_shared_task_job` in `aios/tasks/jobs.py` + registered in `FUNCTIONS`; retry/DLQ mirrors `agent_run`.
+- Done: `aios/api/ocp.py` — `POST /api/ocp/tasks/{id}/run` + auto-enqueue on transition to `ready`.
+- Done: `scripts/seed_ai_org.py` (dry-run default) — OCP departments, human/agent members, agent grants (level 1) + coordinator grant, `notify_human` tool, strict_default_deny.
+- Done: `docs/AI_EMPLOYEE_ORG.md` — setup steps + honest boundaries.
+- Done: `tests/test_shared_task_work.py` (6 tests) GREEN: 6 passed in 33s. Combined earlier run: 31 passed, 1 failed (missing `await` in test, since fixed); `tests/test_worker_registry.py` + `tests/test_ocp_api.py` green.
+- Done: `py_compile` + `git diff --check` clean; `graphify update .` done.
+- Left: authenticated browser check of task→ready dispatch; human gates (Slack 1:1 DM wiring, real credentials/approvals, legal/privacy, E2E pilot) unchanged. Known limit: task inserted directly as `ready` outside OCP API needs explicit `/run`; final commit failure after agent run can leave task `in_progress`.
+- Do not re-litigate: model = human coordinator + AI employees with HITL, NOT unattended business.
+
 ### 2026-11-27 — Phase 1 (agent pack vitrine counts) — IMPLEMENTED
 
 - Context: video follow-up wave — Alan Nicolas `28lKPCja5jk` ("Como Colocar uma Empresa Inteira para Rodar com IA (em 2027)", live 26/11/2026, 2h22) → transcript `/tmp/opencode/transcript_raw.txt`; roadmap "fases" 1-6 (vitrine+toggle, catálogo de times prontos, custo por agente/team, designer, gaps, install OpenClaw/OpenBot) — Phase 1 started.
@@ -1009,6 +1022,17 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Commit `58de61aad45ce226c58f8ebed38f2f6ef21c077f` pushed `a148572..58de61a` (19 files). Coolify deploy `m6cp45pkr9st02rsrzi97vyv` status `finished` at `2026-11-28T16:04:34Z`, commit `58de61a`, log ended `New container started`.
 - Final post-deploy smoke: `/health/live` `200 {"status":"live"}`; `/health/ready` `200 {"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`; `/` and `/dashboard/login` `200`; `/dashboard/register` and `POST /api/auth/register` `404`; `/api/analytics/usage/teams` and `/api/capabilities/seats` `401` unauthenticated (routes present).
 - Live truth-check: `GET /` (98080 bytes) contains `custo estimado`, `Monitora sinais de risco`, `não validado E2E`; `GET /docs` (13863 bytes, title `Documentação — AIOS`) contains `/api/billing/create-checkout` and not `/api/billing/checkout` nor `/#pricing`; `debug=True`/`Swagger` appear only as qualification. `terms.html`/`privacy.html` are not routed on prod (404 on direct paths); no public nav links to them.
+
+### 2026-11-28 — user decisions for remaining roadmap (do not re-litigate)
+
+- F5: `second_brain` is a curated internal knowledge base, NOT conversation memory. Use `AgentKnowledge` with a new `knowledge_type` and no migration. Curators: org admins + operator/owner. Read scope: org + agent, agent-specific priority. Retention: no expiration (`expires_at=None`), still removable via delete/DSAR. Curated content: SOPs, playbooks, policies, approved prices, product docs, business rules. `ingest_conversation` must not persist raw conversation text.
+- F6/F8: CLI-only, local, explicit; execution target is VPS per org. Web/API remains file-only. `install-exec` is preview-only until the user supplies exact `openclaw`/`openbot` bin, argv, version, env, timeout and network policy. No command comes from bundle. Real exec needs a separate `ExecConsent`, second approver and explicit contract; do not invent argv.
+- Suite full: do not use one 2743-test run as local gate. Split into DB-isolated shards (10 used in `/tmp/opencode/run_suite_shards.py`), `--timeout=600`, at most two parallel shards on this 4-CPU/~1 GB host. Green only if every shard exits 0 with no `F`/`ERROR`. CI dedicated runner remains canonical full gate. Never claim 2743 green from inference.
+- F6/F8 safe part implemented: `aios pack install-exec`/`plan-exec` validates operator JSON contract and prints preview only; `--confirm-exec` exits 2 with `EXEC_CONTRACT_REQUIRED`; no subprocess/exec/write; `openbot` added to CLI targets. Scoped tests `14 passed`; independent read-only review found no blocker. Low residual: path/metachar validation is not future-proof if real exec is ever unblocked; must tighten before unblocking.
+- F5 implementation fixed real FK issue found in review: org-scope docs anchor to a real `Agent`, never `User.id`; agent-scope validates target agent belongs to org; org with no agent fails closed. F5 scoped tests `18 passed` (`/tmp/opencode/f5-verify.db`).
+- Integrated verification after F5/F6: `283 passed, 223 warnings in 507.32s`, output `/tmp/opencode/f6-integrated.out`, isolated `AIOS_TEST_DB_PATH=/tmp/opencode/f6-integrated.db`. Includes all prior fix modules plus curated second brain and exec preview.
+- Independent F5 review found 3 real blockers: global-role bypass via `x-org-id` membership, `allowed_agents` widening on omitted field, and conversation-derived reflection/decision/learning still injected. Full-shard run started before the review was cancelled (`exit 143`, no result) so it is NOT evidence.
+- F5 blockers fixed and re-audited FIXED: async per-target-org curator check, ACL preserved on omitted field, curated-only injection, `consolidate_reflection` no-op, agent-specific same-hash priority. F5 targeted `23 passed`; integrated after fix `297 passed, 229 warnings in 515.58s` (`/tmp/opencode/f5-audit-integrated.out`).
 
 ### 2026-11-27 — business readiness consolidation (docs-only)
 
