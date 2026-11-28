@@ -52,6 +52,7 @@ from .slack import router as slack_router
 from .model_intelligence import router as models_router
 from .agent_packs import router as agent_packs_router
 from .second_brain import router as second_brain_router
+from .operator_inbox import router as operator_inbox_router
 
 api_router = APIRouter()
 api_router.include_router(whatsapp_router)
@@ -106,3 +107,4 @@ api_router.include_router(meta_router)
 api_router.include_router(meta_webhook_router)
 api_router.include_router(arvo_router)
 api_router.include_router(metrics_router)  # Expose /metrics endpoint
+api_router.include_router(operator_inbox_router)

@@ -160,6 +160,7 @@ class AgentPackManifest(_FrozenPackModel):
     runtime_targets: list[PackRuntimeTarget] = Field(min_length=1, max_length=8)
     changelog: list[PackChangelogEntry] = Field(default_factory=list, max_length=100)
     provenance: PackProvenance
+    org_pack: dict | None = None
 
     @model_validator(mode="after")
     def _validate_invariants(self) -> "AgentPackManifest":
@@ -198,6 +199,14 @@ def _canonical_payload(data: dict[str, Any]) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _fingerprint_payload(manifest: AgentPackManifest) -> dict[str, Any]:
+    data = manifest.model_dump(mode="json")
+    # org_pack postdates this contract; omit when unset so legacy checksums/fingerprints stay valid.
+    if data.get("org_pack") is None:
+        data.pop("org_pack", None)
+    return data
+
+
 def _checksum_fingerprint(manifest: AgentPackManifest) -> str:
     """Fingerprint for checksum verification.
 
@@ -205,7 +214,7 @@ def _checksum_fingerprint(manifest: AgentPackManifest) -> str:
     provenance.signature set to None, so checksum covers content/provenance metadata
     but not the checksum/signature envelope itself.
     """
-    data = manifest.model_dump(mode="json")
+    data = _fingerprint_payload(manifest)
     prov = data.get("provenance")
     if isinstance(prov, dict):
         prov["checksum_sha256"] = None
@@ -215,7 +224,7 @@ def _checksum_fingerprint(manifest: AgentPackManifest) -> str:
 
 def manifest_fingerprint(manifest: AgentPackManifest) -> str:
     """Stable SHA-256 of canonical manifest JSON."""
-    payload = _canonical_payload(manifest.model_dump(mode="json")).encode("utf-8")
+    payload = _canonical_payload(_fingerprint_payload(manifest)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
 
 

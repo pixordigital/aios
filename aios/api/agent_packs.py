@@ -21,9 +21,10 @@ from aios.core.agent_pack import (
     validate_agent_pack,
 )
 from aios.core.audit import log_audit
+from aios.core.org_pack import OrgPackSpec, apply_org_pack
 from aios.core.solution_pack import build_solution_pack_dict, design_team_pack, solution_pack_keys
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import AgentPack, AgentPackActivation, AgentPackVersion, PendingAction
+from aios.db.models import AgentPack, AgentPackActivation, AgentPackVersion, Organization, PendingAction
 from aios.governance.security import record_cross_tenant_block_if_mismatch
 
 from .deps import get_current_user, verify_org_access_async
@@ -694,6 +695,34 @@ async def apply_agent_pack_activation(db: DatabaseBackend, approval_action: Pend
         await db.commit()
         return {"ok": False, "reason": "checksum_mismatch", "activation_id": activation.id}
 
+    manifest = version.manifest_json if isinstance(version.manifest_json, dict) else {}
+    org_pack_raw = manifest.get("org_pack")
+    projection_report: dict[str, Any] | None = None
+    if org_pack_raw is not None:
+        failure_reason = "org_pack_projection_failed"
+        try:
+            spec = OrgPackSpec.model_validate(org_pack_raw)
+            org = await db.get(Organization, org_id)
+            if org is None or str(org.slug) != str(spec.org_slug):
+                failure_reason = "org_pack_org_mismatch"
+                raise ValueError(f"org_slug {spec.org_slug!r} does not match approval org")
+            projection = await apply_org_pack(db, spec)
+            projection_report = {
+                "org": projection.get("org"),
+                "departments_created": len(projection["departments"]["created"]),
+                "agents_created": len(projection["agents"]["created"]),
+                "memberships_created": projection["memberships_created"],
+                "grants_created": projection["grants_created"],
+                "documents_created": projection["documents"]["created"],
+            }
+        except Exception as exc:
+            await db.rollback()
+            activation.status = "failed"
+            activation.error = f"{failure_reason}: {str(exc)[:400]}"
+            activation.decided_at = _now()
+            await db.commit()
+            return {"ok": False, "reason": failure_reason, "activation_id": activation.id}
+
     now = _now()
     decided_by = approval_action.decided_by
 
@@ -711,6 +740,9 @@ async def apply_agent_pack_activation(db: DatabaseBackend, approval_action: Pend
         if fresh and fresh.status in {"active", "superseded", "rolled_back"}:
             return {"ok": True, "idempotent": True, "activation_id": activation.id, "status": fresh.status}
         return {"ok": False, "reason": "cas_failed", "activation_id": activation.id}
+
+    if projection_report is not None:
+        activation.extra_data = {**(activation.extra_data or {}), "org_pack_projection": projection_report}
 
     # Supersede prior active activations for same pack
     await db.execute(
@@ -737,6 +769,7 @@ async def apply_agent_pack_activation(db: DatabaseBackend, approval_action: Pend
             "from_version_id": activation.from_version_id,
             "to_version_id": activation.to_version_id,
             "approval_action_id": approval_action.id,
+            **({"org_pack_projection": projection_report} if projection_report is not None else {}),
         },
     )
     return {"ok": True, "idempotent": False, "activation_id": activation.id, "status": "active"}

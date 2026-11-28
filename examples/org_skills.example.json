@@ -1,0 +1,27 @@
+{
+  "org_slug": "pixor",
+  "version": "1",
+  "skills": [
+    {
+      "agent": "sales-sdr",
+      "name": "qualify-inbound-lead",
+      "description": "when qualifying an inbound lead",
+      "content": "Confirm fit, budget, timing and owner. Return a short qualification note. Escalate discounts and external sends to notify_human.",
+      "tags": ["commercial"]
+    },
+    {
+      "agent": "sales-sdr",
+      "name": "schedule-lead-follow-up",
+      "description": "when a lead asks for a callback or demo",
+      "content": "Propose two time slots, confirm the contact channel, then hand the scheduled slot to the owner. No external sends without approval.",
+      "tags": ["commercial"]
+    },
+    {
+      "agent": "sales-sdr",
+      "name": "escalate-out-of-scope-request",
+      "description": "when a lead requests pricing exceptions or off-scope work",
+      "content": "Summarize the request, name the risk, and call notify_human. Do not commit to terms or send external messages.",
+      "tags": ["commercial"]
+    }
+  ]
+}
