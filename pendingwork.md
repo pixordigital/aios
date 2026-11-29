@@ -257,6 +257,14 @@ Snapshot: 2026-11-28. AIOS `d741940` deployed; pilot loop executed and rolled ba
 - Reduction map (video/ICM → skills + fewer agents; keep value + HITL + autonomy): clusters sales(3), marketing/content(6), customer_success(3), dev(3), data(3), product(5), revops(2), + governance keep Deal Desk 5 + orchestrator + prospector + security + scratch(4). Persona→skill migration + trigger re-pointing needed.
 - Verdict: reduction possible in principle; **not executed** — can't verify references + can't prove value preserved; hard-to-undo policy. Need reference verification + approval. Reversible `PUT status=archived` preferable to `DELETE`; archived ≠ deleted.
 
+### 2026-11-29 — PROD FK checked via @coolify + prod DB; full reference map + `.md` drafts; NOT reducing
+
+- **PROD FK (read-only `pg_constraint` on `aios`, via Coolify token + prod tunnel 127.0.0.1:8778 + `AIOS_DATABASE_URL` creds, nothing printed):** **33 FK columns referencing `aios.agents`, ALL `confdeltype='a'`/`confupdtype='a'` = ON DELETE NO ACTION.** No CASCADE/SET NULL. Schemas `aios` + `public`.
+- Hard `DELETE` agent → FK violation (500). **Soft-archive safe.**
+- **Full reference check across all 33 + `extra_data` events: `unreferenced=[]`** — every agent has ≥1 referencing row. **Earlier "unreferenced" claims (blue/red-manager, Orchestrator Business) were WRONG**; API check was insufficient (`TeamOut` doesn't expose `orchestrator_agent_id`/`manager_agent_id`; `agent_versions`/`pending_actions`/`conversations` missed). `Orchestrator Business` in **9 teams.orchestrator_agent_id**. Corrected pendingwork.
+- **Real video reduction artifacts (NOT prod mutation):** `/tmp/opencode/video_reduction/reduction_map.json` (full map) + `/tmp/opencode/video_reduction/skills/*.md` (**37 draft `.md` skills** from real `system_prompt`; runtime/governance/HITL/autonomy kept separate).
+- Current safe state: `GET /api/agents` **35**; `include_archived`→37; blue-manager/red-manager archived + references intact. **No further reduction without re-pointing + value proof + approval + migration.** `.md` drafts not active runtime.
+
 ### 2026-11-29 — /api/teams + /api/automations FIXED + DEPLOYED; references VERIFIED on prod
 
 - Committed `5c416c6` `fix(api): robust /api/teams listing + add GET /api/automations` (5 files; pushed `7634514..5c416c6`; Coolify deploy `a6glrahxavoscilffe2865xn` `in_progress`→finished; prod re-tested).
