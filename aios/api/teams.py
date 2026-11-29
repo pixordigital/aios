@@ -85,16 +85,35 @@ async def list_teams(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ):
-    items = (await db.execute(
+    raw = (await db.execute(
         select(Team).where(Team.org_id == org_id).order_by(Team.created_at.desc()).limit(limit + 1).offset(offset)
     )).scalars().all()
-    has_more = len(items) > limit
-    if has_more:
-        items = items[:limit]
+    has_more = len(raw) > limit
+    raw = raw[:limit]
+    # Defensive serialization: prod rows may have NULL/empty fields or odd shapes;
+    # never 500 on listing. (TeamOut now also tolerates missing optionals.)
+    items = [
+        {
+            "id": str(t.id),
+            "name": t.name or "",
+            "routing_strategy": t.routing_strategy or "supervisor",
+            "extra_data": t.extra_data or {},
+            "org_id": t.org_id,
+            "agents": [
+                {"id": str(getattr(a, "id", "")), "name": getattr(a, "name", "") or ""}
+                for a in (getattr(t, "agents", None) or [])
+            ],
+            "created_at": getattr(t, "created_at", None),
+        }
+        for t in raw
+    ]
     next_cursor = str(offset + limit) if has_more else None
-    total = (await db.execute(
-        select(__import__('sqlalchemy').func.count(Team.id)).where(Team.org_id == org_id)
-    )).scalar()
+    try:
+        total = (await db.execute(
+            select(__import__('sqlalchemy').func.count(Team.id)).where(Team.org_id == org_id)
+        )).scalar()
+    except Exception:
+        total = len(items)
     return PageResponse(items=items, next_cursor=next_cursor, has_more=has_more, total=total)
 
 

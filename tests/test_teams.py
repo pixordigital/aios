@@ -179,3 +179,13 @@ class TestTeamTenantScope:
                 and e.source == source
                 for e in rows
             ), source
+
+class TestTeamListRobust:
+    """GET /api/teams must never 500; safe minimal shape."""
+
+    async def test_list_teams_returns_safe_shape(self, auth_client: AsyncClient):
+        resp = await auth_client.get("/api/teams")
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert set(("items", "next_cursor", "has_more", "total")).issubset(body.keys())
+        assert isinstance(body["items"], list)
