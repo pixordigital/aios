@@ -480,6 +480,20 @@ async def credential_events(cred_id: str, db: DatabaseBackend = Depends(get_db_b
         for e in res.scalars().all()
     ]
 
+@router.get("")
+async def list_automations(db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
+    """List automations (workflows) in the org. Safe minimal shape for reference checks."""
+    res = await db.execute(select(Workflow).where(Workflow.org_id == org_id).order_by(Workflow.created_at.desc()))
+    items = res.scalars().all()
+    return [
+        {
+            "id": w.id, "name": w.name or "", "description": w.description or "",
+            "status": w.status or "draft", "entry_node_id": w.entry_node_id,
+            "org_id": w.org_id, "created_at": w.created_at,
+        }
+        for w in items
+    ]
+
 @router.get("/executions")
 async def list_executions(db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id), limit: int = 20):
     res = await db.execute(select(WorkflowRun).where(WorkflowRun.org_id==org_id).order_by(WorkflowRun.created_at.desc()).limit(limit))

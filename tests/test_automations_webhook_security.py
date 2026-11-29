@@ -158,3 +158,15 @@ async def test_credential_rotation_endpoints_are_org_scoped(auth_client, test_db
     await test_db_session.refresh(cred)
     assert cred.version == 1
     assert decrypt_secret(cred.data_enc) == json.dumps({"token": "other-org-secret"})
+
+
+@pytest.mark.asyncio
+async def test_list_automations_returns_workflows(auth_client, test_db_session, test_org):
+    """GET /api/automations must exist and list org workflows safely."""
+    test_db_session.add(Workflow(org_id=test_org.id, name="wf-list", description="", timeout_seconds=30))
+    await test_db_session.commit()
+    resp = await auth_client.get("/api/automations")
+    assert resp.status_code == 200, resp.text
+    items = resp.json()
+    assert isinstance(items, list)
+    assert any(w["name"] == "wf-list" for w in items)

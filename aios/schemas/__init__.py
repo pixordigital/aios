@@ -244,10 +244,10 @@ class TeamCreate(BaseModel):
 
 class TeamOut(BaseModel):
     id: str
-    name: str
-    routing_strategy: str
-    extra_data: dict
-    org_id: str
+    name: str = ""
+    routing_strategy: str = "supervisor"
+    extra_data: dict = {}
+    org_id: str | None = None
     agents: list = []
     created_at: datetime | None = None
 
