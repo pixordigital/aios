@@ -260,11 +260,11 @@ Snapshot: 2026-11-28. AIOS `d741940` deployed; pilot loop executed and rolled ba
 ### 2026-11-29 — /api/teams + /api/automations FIXED + DEPLOYED; references VERIFIED on prod
 
 - Committed `5c416c6` `fix(api): robust /api/teams listing + add GET /api/automations` (5 files; pushed `7634514..5c416c6`; Coolify deploy `a6glrahxavoscilffe2865xn` `in_progress`→finished; prod re-tested).
-- `/api/teams` → **200** (was 500): defensive `list_teams` + tolerant `TeamOut`; safe `{id,name,routing_strategy,extra_data,org_id,agents:[{id,name}],created_at}`. 
-- `/api/automations` → **200** (was 404): added `GET /api/automations` (org workflows, safe minimal shape). (Automations **empty** in this org.) 
+- `/api/teams` → **200** (was 500): defensive `list_teams` + tolerant `TeamOut`; safe `{id,name,routing_strategy,extra_data,org_id,agents:[{id,name}],created_at}`.
+- `/api/automations` → **200** (was 404): added `GET /api/automations` (org workflows, safe minimal shape). (Automations **empty** in this org.)
 - `GET /api/workflows/{id}` returns `nodes[].agent_id`. Reference checking source = teams + routines + workflows + `team_agents`.
 - **PROD verified reference check:** 37 agents / **10 teams** (`product`, `Customer Success`, `Marketing`, `Receita e Operações`, `media`, `data`, `blue`, `red`, `dev`, `sales`) / **37 routines** / **0 workflows**. **34 referenced; 3 unreferenced:** `Orchestrator Business`(draft), `blue-manager`(archived), `red-manager`(archived).
-- Corrections to earlier claims: `blue-agent` + `red-agent` **ARE referenced** (scratch team + event-subscription routine) — can't safely delete; `blue-manager`/`red-manager` **not** referenced; **scratch not removable**. `security-manager` in 2 teams (blue+red) + routines. `Prospector de Leads` in `sales` team (not revops). 
+- Corrections to earlier claims: `blue-agent` + `red-agent` **ARE referenced** (scratch team + event-subscription routine) — can't safely delete; `blue-manager`/`red-manager` **not** referenced; **scratch not removable**. `security-manager` in 2 teams (blue+red) + routines. `Prospector de Leads` in `sales` team (not revops).
 - Safe reduction NOW verified: only unambiguous removal = `blue-manager` + `red-manager` (archived + unreferenced + backed up); full video reduction still needs value-preservation proof + `.md` migration + re-pointing + approval. No agents reduced yet.
 
 ### 2026-11-29 — "do it then" → NOTHING to build; video architecture already implemented in AIOS; no code change
