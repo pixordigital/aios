@@ -175,3 +175,26 @@ class TestAgents:
         """Test that unauthenticated requests fail."""
         response = await async_client.get("/api/agents")
         assert response.status_code == 401
+
+class TestAgentArchiveReduction:
+    """DELETE soft-archives (no FK break); list excludes archived by default."""
+
+    async def test_delete_archives_and_reduces_count(self, auth_client: AsyncClient):
+        created = await auth_client.post(
+            "/api/agents", json={"name": "Scratch Safe", "agent_type": "custom", "system_prompt": "x"}
+        )
+        agent_id = created.json()["id"]
+        before = (await auth_client.get("/api/agents")).json()["total"]
+
+        resp = await auth_client.delete(f"/api/agents/{agent_id}")
+        assert resp.status_code == 200, resp.text
+        assert resp.json().get("status") == "archived"
+
+        after = (await auth_client.get("/api/agents")).json()
+        assert after["total"] == before - 1
+        assert agent_id not in {i["id"] for i in after["items"]}
+
+        # Reversible + still present when include_archived=true
+        with_archived = (await auth_client.get("/api/agents?include_archived=true")).json()
+        assert with_archived["total"] == before
+        assert agent_id in {i["id"] for i in with_archived["items"]}

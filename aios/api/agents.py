@@ -134,16 +134,22 @@ async def list_agents(
     org_id: str = Depends(get_org_id),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    include_archived: bool = Query(False),
 ):
+    from sqlalchemy import or_
+    cond = [Agent.org_id == org_id]
+    if not include_archived:
+        # Soft-archived agents are hidden by default (reduce listed count); reversible.
+        cond.append(or_(Agent.status != "archived", Agent.status.is_(None)))
     items = (await db.execute(
-        select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at.desc()).limit(limit + 1).offset(offset)
+        select(Agent).where(*cond).order_by(Agent.created_at.desc()).limit(limit + 1).offset(offset)
     )).scalars().all()
     has_more = len(items) > limit
     if has_more:
         items = items[:limit]
     next_cursor = str(offset + limit) if has_more else None
     total = (await db.execute(
-        select(__import__('sqlalchemy').func.count(Agent.id)).where(Agent.org_id == org_id)
+        select(__import__('sqlalchemy').func.count(Agent.id)).where(*cond)
     )).scalar()
     return PageResponse(items=items, next_cursor=next_cursor, has_more=has_more, total=total)
 
@@ -196,6 +202,9 @@ async def get_agent(
         actor_type='human',
         source='agents.api.get_agent',
     )
+    if (agent.status or "") == "archived":
+        # Soft-archived agents are hidden from reads, same as not found.
+        raise HTTPException(404, "Agent not found")
     return agent
 
 
@@ -252,9 +261,12 @@ async def delete_agent(
         source='agents.api.delete_agent',
     )
     await log_audit(db, org_id, "agent.delete", "agent", user_id=user.id, resource_id=agent_id, details={"name": agent.name})
-    await db.delete(agent)
+    # Soft-archive instead of hard delete: hard delete breaks FK references
+    # (teams/routines/skills/conversations/events...), it 500s. Archived agents
+    # are hidden from list_agents; nothing is destroyed; reversible via PUT status.
+    agent.status = "archived"
     await db.commit()
-    return {"ok": True}
+    return {"ok": True, "status": "archived"}
 
 
 @router.post("/{agent_id}/deploy", response_model=AgentOut)
