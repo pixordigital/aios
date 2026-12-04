@@ -44,7 +44,7 @@ async def _raise_skill_not_found_or_cross_tenant(
 
 
 class SkillCreate(BaseModel):
-    agent_id: str
+    agent_id: str | None = None
     name: str = Field(min_length=1, max_length=255)
     description: str = ""
     skill_type: str = "tool_pattern"

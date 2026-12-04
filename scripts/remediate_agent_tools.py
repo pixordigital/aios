@@ -25,6 +25,7 @@ TOOL_ADDITIONS: dict[str, list[str]] = {
         "notify_human",
         "calculator",
         "whatsapp_template",
+        "sql_query",
     ],
     "sales-closer": [
         "lead_score",
@@ -32,10 +33,12 @@ TOOL_ADDITIONS: dict[str, list[str]] = {
         "notify_human",
         "cal_booking",
         "web_search",
+        "sql_query",
     ],
     "sales-manager": [
         "crm_pipeline_stats",
         "cal_booking",
+        "sql_query",
     ],
     "dev-frontend": [
         "ask_team_manager",
