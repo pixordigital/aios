@@ -1450,3 +1450,11 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Tests added: `tests/test_autonomy.py` (new, 8), `tests/test_ocp.py` (+3: grant level enforce, decide authority cap, delegation depth/escalation), `tests/test_operator_inbox.py` (+1 depth), `tests/test_tools.py` (+1 autonomy boundary).
 - Verification: py_compile OK on changed py; `git diff --check` clean; scoped runs green: prescribed `tests/test_approval_{governance,evidence,replay}.py tests/test_operator_inbox.py` → **22 passed**; extended governance/hitl/tools/ocp/safety/business-execution set → **122 passed, 0 failures** (`AIOS_TEST_DB_PATH=/tmp/opencode/b4c_check.db`, --timeout=300, -p no:cacheprovider).
 - Left open (not this slice, do not expand): dead safety/approval/observability quartet deletion (B4.3 remainder); standalone `/api/missions` approve endpoint; full-suite green re-run not claimed.
+
+### 2026-12-04 — Slack weekly digest (read-only, token from .env)
+
+- Found `SLACK_BOT_TOKEN`/`SLACK_USER_TOKEN` in `.env` (project root). Used read-only Slack API: `conversations.list` (public+private) + `conversations.history` (last 7d, cursor pagination).
+- Raw data: `/tmp/opencode/weekly_slack_raw.json`. Fetch script: `/tmp/opencode/weekly_slack_fetch.py`.
+- Result: 36 public channels; real signal = founder-office nightly `security_scan` asyncpg failure (daily, read-only, HITL required) + OCP task `4b9fb771-...` paused for approval; most dept/*/collab-*/org-* channels only have automated AIOS weekly reports (zeros, "gerente nao respondeu").
+- Digest not posted (chat.postMessage needs user confirm first).
+- Next: user confirms post; then security_scan asyncpg fix + OCP task approval handling.

@@ -56,7 +56,7 @@ def upgrade() -> None:
         if _has_column("pending_actions", name):
             continue
         with op.batch_alter_table("pending_actions") as batch_op:
-            batch_op.add_column(col_type, nullable=nullable)
+            batch_op.add_column(sa.Column(name, col_type, nullable=nullable))
 
     op.create_index(
         "ix_pending_actions_mission_id", "pending_actions", ["mission_id"], unique=False, if_not_exists=True
