@@ -65,6 +65,10 @@ async def create_conversation(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
+    allowed, reason = await check_org_limits(org_id, db)
+    if not allowed:
+        logger.warning("conversation creation blocked: %s", reason)
+        raise HTTPException(status_code=403, detail=reason)
     conv = Conversation(
         org_id=org_id,
         channel=body.channel or "web",

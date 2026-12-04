@@ -195,7 +195,13 @@ class ToolEngine:
         mission_id: str | None = None,
         autonomy_level: int = 0,
         financial_limit_brl: float = 0.0,
+        db=None,
     ) -> str:
+        if db is not None and self.org_id:
+            from aios.core.limits import check_org_limits
+            allowed, reason = await check_org_limits(self.org_id, db)
+            if not allowed:
+                raise ToolExecutionError(reason)
         tool = self.tools.get(name)
         if not tool:
             raise ToolExecutionError(f"Unknown tool: {name}")

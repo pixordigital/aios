@@ -291,6 +291,10 @@ async def _resolve_plan(db, spec: BusinessRunSpec) -> tuple[Organization, OrgGoa
 async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[str, Any]:
     """Create the run task and its proposed decision. Caller commits."""
     org, goal, _agents, _departments = await _resolve_plan(db, spec)
+    from aios.core.limits import check_org_limits
+    allowed, reason = await check_org_limits(org.id, db)
+    if not allowed:
+        raise ValueError(reason)
     digest = plan_hash(spec)
     objective = goal.description if goal and goal.description else spec.title
 

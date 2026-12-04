@@ -163,6 +163,28 @@ async def test_is_sqlite_awaits_and_reports_dialect():
 
 
 @pytest.mark.asyncio
+async def test_is_sqlite_accepts_raw_session_like_object():
+    """check_org_limits is called with raw sessions (core helpers/tests); _is_sqlite must handle both."""
+    class _RawDB:
+        def __init__(self, dialect_name):
+            self._dialect_name = dialect_name
+
+        def get_bind(self):
+            outer = self
+
+            class _Dialect:
+                name = outer._dialect_name
+
+            class _Bind:
+                dialect = _Dialect()
+
+            return _Bind()
+
+    assert await limits._is_sqlite(_RawDB("sqlite")) is True
+    assert await limits._is_sqlite(_RawDB("postgresql")) is False
+
+
+@pytest.mark.asyncio
 async def test_is_sqlite_returns_bool_not_coroutine():
     """A coroutine is truthy; if this ever returns one again the bug is back."""
     result = await limits._is_sqlite(_FakeDB("postgresql"))
