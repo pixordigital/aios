@@ -2,6 +2,14 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — B8 investigation round (4 parallel read-only agents)
+
+- B8 RLS scaffold rollout: scaffold migration `alembic/versions/h5i6j7k8l9m0_rls_scaffold_optional.py` (no-op unless `AIOS_APPLY_RLS_SCAFFOLD=1`; enables RLS+FORCE+org policy per org-scoped table). Prod already has RLS on `arvo` schema (18 tables, no FORCE) bypass via `request.jwt.claim.role = service_role`; `aios` schema RLS off (target). Gaps: arvo org-scoped tables missing RLS (conversations, deal_audit_jobs, messages, products); `app.current_org_id` wiring only for aios; probe needs `AIOS_RLS_CONTEXT_ENABLED=true` for LEAK/ISOLATED (conflicts with aios-off target).
+- B8 retention/export/delete: `GET /api/org/export` (aios/api/gdpr.py:83-167) works, messages_truncated disclosure; DSAR endpoints (aios/api/privacy.py) only scaffold (activities, request create); no subject lookup/verification, no subject-scoped export/erasure, no fulfillment state machine; `deletion_targets()` helpers exist unused; legal hold blocks delete; org DELETE wrong tool for DSAR.
+- B8 enforced billing plans: `check_org_limits` (aios/core/limits.py:112) called in subagent (`aios/core/subagent.py:142,148`), agent run guardrail (`aios/core/agent.py:649`), jobs (`aios/tasks/jobs.py:215,344`), conversations (`aios/api/conversations.py:291,356`). Gaps: `create_conversation` (aios/api/conversations.py:62), internal creators (ws.py:285, voice.py:121, meetings.py:201, shared_task_work.py:144, tools/team_collaboration.py:151), ToolEngine.execute (aios/core/tools.py:189), business run creation (aios/core/business_run.py:291) lack check; create_agent has count check only.
+- B8 alerting: in-app quota/budget alerts (aios/core/limits.py:252-273) + cron ticks; senders: email needs SMTP (empty in .env), Slack via channel bot_token (SLACK tokens present), Evolution delivery via proactive_alerts; external receiver URLs/secret (usage/siem/audit/cal) unset; Alertmanager scaffold receivers TODO.
+- All four: investigation only, no changes; human-gated (credentials/decisions needed).
+
 ### 2026-12-04 — deploy of skill-import commit f762d15 + prod DB verification
 
 - Commit `f762d15` (`feat(skills): import .md drafts as skill rows; Skill.agent_id nullable`) pushed; deploy `hfi0uasvdsjhuqad71k0ek5p` finished `2026-12-04T15:28:37Z`, commit match.
