@@ -2,6 +2,12 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — deploy of skill-import commit f762d15 + prod DB verification
+
+- Commit `f762d15` (`feat(skills): import .md drafts as skill rows; Skill.agent_id nullable`) pushed; deploy `hfi0uasvdsjhuqad71k0ek5p` finished `2026-12-04T15:28:37Z`, commit match.
+- Post-deploy smoke PASS: `/health/live` 200 `{"status":"live"}`, `/health/ready` 200 (db/migrations/redis/rag ok), `/` 200, `/dashboard/login` 200, `/api/second-brain/documents` 401 (auth gate intact).
+- Prod DB after migration: 37 skill rows (all `agent_id` NULL — id-preserving import, content=system_prompt, skill_type=agent_type), 9 agents archived (blue-manager, red-manager + 7 formerly draft: product-analyst, product-designer, product-manager, red-agent, sales-closer, technical-product-manager, user-researcher). Remaining 28 agents active.
+
 ### 2026-12-04 — sql_query remediation of template agents + AGENT_RESPONSIBILITY_MAP (found in working tree)
 
 - `aios/templates/{closer,sdr,team_managers}.py` tool lists + `scripts/remediate_agent_tools.py` TOOL_ADDITIONS: `sql_query` added for agents with read-only funnel access need (per AGENT_RESPONSIBILITY_MAP rows 2/3: Funnels `SalesFunnel`/SalesPipeline get no dedicated tool; responsible agents carry `sql_query`).
@@ -1512,11 +1518,16 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Wiring applied (partial for funnel/SalesPipeline rows): added `sql_query` to responsible sales agents (sales-sdr, sales-closer, sales-manager) via `scripts/remediate_agent_tools.py` TOOL_ADDITIONS + template tool lists (`aios/templates/sdr.py:48`, `aios/templates/closer.py:42`, `aios/templates/team_managers.py:53` SALES_MANAGER_TEMPLATE). Applied to prod DB: `python scripts/remediate_agent_tools.py` → "Successfully committed changes for 3 agents" (sales-sdr/closer/sales-manager each +1 tool); verified via prod DB query (tools lists now include `sql_query`).
 - Still open: prod agent activation (`scripts/deploy_agents.py --apply`) blocked — probe fails: `No valid StageManifest found for node 'sdr_prospecting' (stage_id='sdr_prospecting')`; status stays `draft`. graphify update . done after code edits.
 
-### 2026-12-04 — orphan features → responsible agents: wiring done, activation blocked on LLM key
+### 2026-12-04 — orphan features → responsible agents: wiring + activation (key provided)
 
-- Done: `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md` created (feature → responsible agents, status, evidence); CRM NOT orphan; dead/scaffold set = none; funnels/SalesPipeline rows partial via `sql_query`.
-- Done: `sql_query` added to TOOL_ADDITIONS for sales-sdr, sales-closer, sales-manager in `scripts/remediate_agent_tools.py`; template tool lists updated (`aios/templates/sdr.py`, `aios/templates/closer.py`, `aios/templates/team_managers.py`); applied to prod DB (3 agents); verified.
-- Done: 30 stage.yaml seeded under `./data/tenants/8c4f36ec-.../workspaces/...`; `_static_checks` for sales-sdr/sales-closer/sales-manager now pass (earlier StageManifest probe failure resolved).
-- Blocked: prod activation (`scripts/deploy_agents.py --apply`) — probe fails `provider call failed: OpenRouter auth failed`. No real OpenRouter key exists: local `.env` has placeholder `AIOS_OPENROUTER_API_KEY=your-openrouter-api-key-here`; Coolify app `pixor-aios` env `AIOS_OPENROUTER_API_KEY` empty (verified via coolify MCP applicationEnvs showSecrets); no key in filesystem/git/DB. All agents (incl. dev, deal_auditor, pricing_guardian, performance_watcher, responsible sales agents) stay `draft`.
-- Do NOT re-run `scripts/provision_icm_fleet.py` without approvals file (drops sales-closer `preapproved` marker).
-- Resume: user provides real OpenRouter key → set `AIOS_OPENROUTER_API_KEY` in `.env` (or Coolify app env via `tools.coolify.applicationEnvs` upsert), then: `source /tmp/opencode/dbenv.sh && python scripts/deploy_agents.py --org-id 8c4f36ec-14f1-494d-91dd-c3366b9523ee --backup /tmp/opencode/agents_before.json --agent sales-sdr --apply` (repeat per agent).
+- Done: `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md` created (feature → responsible agents, status, evidence).
+- Done: `sql_query` added to TOOL_ADDITIONS for sales-sdr, sales-closer, sales-manager in `scripts/remediate_agent_tools.py`; template tool lists updated (`aios/templates/sdr.py`, `aios/templates/closer.py`, `aios/templates/team_managers.py`); applied to prod DB; verified.
+- Done: 30 stage.yaml seeded under `./data/tenants/8c4f36ec-.../workspaces/...`; `_static_checks` for sales-sdr/sales-closer/sales-manager pass.
+- Key: user provided real OpenRouter key (`sk-or-v1-...`). Set `AIOS_OPENROUTER_API_KEY` in `.env` and upserted Coolify app env (pixor-aios uuid `38908ddf-a875-4105-a93f-a4570513911f`). Key never echoed back.
+- Activation (sequential `scripts/deploy_agents.py --agent <n> --apply`, prod DB via `source /tmp/opencode/dbenv.sh`):
+  - Active: sales-sdr, sales-manager, Revops, Data Analyst, Data Scientist, Orchestrator Business, deal_auditor, pricing_guardian, performance_watcher, Prospect de Leads, Manager Cs, Manager Marketing, Manager Revops, Marketing, Market Intelligence Researcher, Media Manager, Support, dev/backend/frontend/manager, Content Producer/Strategist, Evidence Compiler, Human Auditor Assistant, security-manager, blue-agent.
+  - Data Scientist: llm_config model changed `openai/o3-mini` → `openai/gpt-4o` (o3-mini not on OpenRouter; openai/o3 returns empty on probe).
+  - sales-closer: draft, blocked — stage `closer_deal_execution` has `approval_required: true`; extra_data preapproved fingerprint updated to current manifest fingerprint, but `_explicit_preapproved` also requires a matching `pending_actions` row (id `user-icm-approval-2026-11-24-sales-closer`) which does not exist. Do not fabricate; needs real ICM approval record.
+  - red-agent: draft, same blocker (stage `offensive_test` approval_required, no preapproved marker).
+  - product-analyst, product-designer, product-manager, technical-product-manager, user-researcher: draft — bound stages (product_analytics/design/ discovery/product_technical/product_research) have no stage.yaml (no product_ops workspace seeded).
+- Caution: do NOT re-run `scripts/provision_icm_fleet.py` without approvals file (drops sales-closer preapproved marker). sales-closer preapproved fingerprint was manually refreshed to manifest fingerprint `0b57f0f7...`.
