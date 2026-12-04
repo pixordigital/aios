@@ -114,6 +114,24 @@ Failure history (superseded by the clean run above):
 
 Honest boundaries: "full suite green" claim is valid for this clean run only; no commit/push/deploy was performed by this session.
 
+Run 4 table (2026-12-04, after video CEvIs9y1uog skill-import slice:
+`Skill.agent_id` nullable, `SkillStore.create`/`SkillCreate` accept `agent_id=None`,
+migration `c20f298909c0` id-preserving skill import + draft agents archived,
+new `tests/test_skill_agent_optional.py`):
+Output `/tmp/opencode/audit/shards/shard_*.out`; marker
+`/tmp/opencode/audit/ALLDONE` (`ALLDONE 2026-12-04T14:07:49Z`); all 10 shards
+`EXIT=0`.
+
+Run 4 table:
+
+| Result | Count |
+|---|---|
+| Passed | 2,942 |
+| Failed | 0 |
+| Skipped | 32 |
+| Total | 2,974 |
+| Wall time | ~50 min (10 shards, 4 parallel) |
+
 ## 4. What the repository can actually do today
 
 Verified capabilities (code + tests, not docs):

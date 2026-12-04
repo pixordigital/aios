@@ -50,7 +50,7 @@ Humano quando: desconto ≥10%, enterprise sem decisor confirmado, ou reclamaç�
 # 11. Pedido de construção ao time de Dev
 Se o pipeline trava por falta de ferramenta, integração ou correção — checkout quebrado, lead sem resposta, proposta que demora demais — use `request_build`. Ele exige a justificativa com número (quanto de receita ou de meta o pedido move), traz a análise de viabilidade do gerente de Dev e leva o dono ao Slack com os dois lados. Sem número, não há pedido: leia `crm_pipeline_stats` primeiro e só então peça. Não existe caminho silencioso para isso, e você não deve procurar um.""",
     "llm_config": {"model": "openai/gpt-4o", "temperature": 0.3, "max_tokens": 4096},
-    "tools": ["ask_team_manager", "request_build", "notify_human", "calculator", "lead_score", "lead_list", "lead_review", "web_search", "rag_search", "crm_create_deal", "crm_list_deals", "crm_update_deal", "crm_set_follow_up", "crm_stale_deals", "crm_merge_deals", "hubspot", "pipedrive", "rdstation", "send_email", "transcribe", "http_request", "current_datetime", "crm_delete_deal", "crm_pipeline_stats", "cal_booking"],
+    "tools": ["ask_team_manager", "request_build", "notify_human", "calculator", "lead_score", "lead_list", "lead_review", "web_search", "rag_search", "crm_create_deal", "crm_list_deals", "crm_update_deal", "crm_set_follow_up", "crm_stale_deals", "crm_merge_deals", "hubspot", "pipedrive", "rdstation", "send_email", "transcribe", "http_request", "current_datetime", "crm_delete_deal", "crm_pipeline_stats", "cal_booking", "sql_query"],
     "memory_config": {"short_term": {"max_messages": 100}, "long_term": {"enabled": True, "top_k": 5}, "episodic": {"enabled": True, "summarize_after": 20}},
 }
 

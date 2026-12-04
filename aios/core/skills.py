@@ -27,7 +27,7 @@ class SkillStore:
                 stmt = stmt.where(Skill.org_id == org_id)
             return (await db.execute(stmt.limit(1))).first() is not None
 
-    async def create(self, *, agent_id: str, org_id: str, name: str,
+    async def create(self, *, agent_id: str | None, org_id: str, name: str,
                      description: str = "", skill_type: str = "tool_pattern",
                      content: str = "", input_schema: dict | None = None,
                      tags: list[str] | None = None, source_conversation_id: str | None = None) -> Skill:

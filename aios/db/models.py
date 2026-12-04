@@ -506,10 +506,15 @@ class PendingAction(Base, TimestampMixin):
 
 
 class Skill(Base, TimestampMixin, OrgScopedMixin):
-    """Reusable skill patterns extracted from successful agent runs."""
+    """Reusable skill patterns extracted from successful agent runs.
+
+    agent_id is nullable: video CEvIs9y1uog reduction imports .md drafts as
+    standalone skill rows (id-preserving: skill.id = source agent.id), so a
+    skill can exist without an owning agent.
+    """
     __tablename__ = "skills"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id"), index=True)
+    agent_id: Mapped[str | None] = mapped_column(ForeignKey("agents.id"), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text, default="")
     skill_type: Mapped[str] = mapped_column(String(50), default="tool_pattern")

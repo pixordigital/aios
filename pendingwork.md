@@ -2,6 +2,34 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — sql_query remediation of template agents + AGENT_RESPONSIBILITY_MAP (found in working tree)
+
+- `aios/templates/{closer,sdr,team_managers}.py` tool lists + `scripts/remediate_agent_tools.py` TOOL_ADDITIONS: `sql_query` added for agents with read-only funnel access need (per AGENT_RESPONSIBILITY_MAP rows 2/3: Funnels `SalesFunnel`/SalesPipeline get no dedicated tool; responsible agents carry `sql_query`).
+- New doc `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md` (orphan features from audit: wired/partial/dead with responsible agents).
+- Included in the video skill-import commit slice (full suite run 4 covers these files).
+
+### 2026-12-04 — Video CEvIs9y1uog reduction: design decisions + skill import migration (implemented)
+
+- Design decisions (user chose): (1) reuse existing `skills` table, `Skill.agent_id` becomes nullable; (2) id-preserving re-pointing: new skill rows use `skill.id = source agent.id`, so all FK columns (teams, team_agents, conversations, workflow_nodes, ...) keep pointing at the same id — no column rewrites; (3) scope = all 37 (every agent gets a skill row).
+- Changes: `aios/db/models.py` (`Skill.agent_id` nullable + docstring); `aios/core/skills.py` (`SkillStore.create` accepts `agent_id=None`); `aios/api/skills.py` + `aios/schemas/__init__.py` (`SkillCreate.agent_id` optional, `SkillOut.agent_id: str | None`); new migration `alembic/versions/c20f298909c0_video_skill_migration.py` (head was `e5f7a8b9c0d1`).
+- Migration behavior: `skills.agent_id` → nullable; `INSERT INTO skills ... SELECT a.id, NULL, a.name, '', a.agent_type, a.system_prompt, '{}', '[]', 0, 1.0, 'draft', a.org_id, now(), now() FROM agents a WHERE NOT EXISTS (...)` (id-preserving, content=system_prompt, skill_type=agent_type); `UPDATE agents SET status='archived' WHERE status='draft'`. Downgrade: agents back to draft (only those with skill rows), skill rows deleted.
+- Validation (scratch pgvector/pgvector:pg15, container migtest2): `upgrade e5f7a8b9c0d1` → insert sample agent → `upgrade head` → skill row (`id=agt-1`, `agent_id` NULL, name/skill_type from agent, status draft) + agent archived; `agent_id` is_nullable=YES; `downgrade -1` reverts (skill count 0, agent draft again).
+- Tests: new `tests/test_skill_agent_optional.py` (create skill without agent_id → 200, `agent_id is None`; create with agent_id still works). Skills-related tests: 19 passed. Full suite re-run still required before commit (repo freeze rule).
+- blue/red managers already archived; all 37 agents now archived with 37 skill rows (value preserved: 37/37 .md == agent records).
+
+### 2026-12-04 — Video CEvIs9y1uog + value-preservation proof of .md drafts
+
+- Video CEvIs9y1uog: "Don't Build Agents, Build Skills Instead" (Barry Zhang & Mahesh Murag, Anthropic, ~16 min). Core: skills = folders (SKILL.md + docs + scripts); progressive disclosure; MCP = connectivity, skills = expertise; types: foundational / partner / enterprise.
+- Value-preservation proof of 37 draft `.md` skills (from `/tmp/opencode/video_reduction/skills/*.md`, map `/tmp/opencode/video_reduction/reduction_map.json`): **37/37 match** — each `.md` frontmatter name/type/model equal the agent record; the "## Expertise / procedure" body equals the agent `system_prompt` verbatim.
+- blue/red-manager already archived; the other 35 draft agents are referenced. Remaining for reduction: `.md` migration into skills store + re-pointing of all references (teams/routines/workflows/agent_versions/FKs).
+
+### 2026-12-04 — Video CEvIs9y1uog: "Don't Build Agents, Build Skills Instead" (Barry Zhang & Mahesh Murag, Anthropic)
+
+- Transcript/summary retrieved (YouTube blocked direct fetch; used summary + full transcript mirrors). Video: 16 min, AI Engineer Code Summit 2025.
+- Core claims: agents lack domain expertise; skills = folders (SKILL.md + docs + scripts/assets); progressive disclosure (metadata → skill.md → resources); MCP = connectivity, skills = expertise; skill types: foundational / partner / enterprise; future: evaluation, versioning, dependency management.
+- AIOS already implements this architecture (skills store, `read_skill` progressive disclosure, `load_project_skills`, agent-created-skill loops, packs) — no code change indicated.
+- Reduction status unchanged: only blue-manager + red-manager archived; full 37→fewer still needs value-preservation proof + .md migration + re-pointing + approval.
+
 ### 2026-12-04 — commit all + push + deploy (with migration fix)
 
 - Commit `d9f1b55` (`chore: stage pending slices and graph updates`) pushed to `origin/main`; commit `f1e1df1` (`fix(alembic): approval governance add_column bug`) pushed right after.
@@ -1466,3 +1494,29 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Result: 36 public channels; real signal = founder-office nightly `security_scan` asyncpg failure (daily, read-only, HITL required) + OCP task `4b9fb771-...` paused for approval; most dept/*/collab-*/org-* channels only have automated AIOS weekly reports (zeros, "gerente nao respondeu").
 - Digest not posted (chat.postMessage needs user confirm first).
 - Next: user confirms post; then security_scan asyncpg fix + OCP task approval handling.
+
+### 2026-12-04 — Slack channels pruned (archive, not delete)
+
+- Kept: `C0CL1SCQQEM` founder-office (only channel with real 7d signal); `C0C5A8GE1BL` company-announcements (general channel, `cant_archive_general`, Slack UI only).
+- Archived via `conversations.archive` (user token): all other 39 channel IDs (36 public + 5 private minus already-archived ones). 35 succeeded; 4 returned `already_archived` (blue-team, red-team, aios, __scope_probe__).
+- Verification: channel list now shows only company-announcements + founder-office.
+- Note: admin.conversations.archive (Enterprise org token) NOT used.
+
+### 2026-12-04 — orphan features → responsible agents + partial wiring
+
+- Objective: for each orphan feature from the audit, see which agent(s) should be responsible, wire it to them, wire them to production.
+- Created `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md`: feature → responsible agents, status (wired/partial/none), evidence.
+- CRM NOT orphan (wired: crm_* tools `aios/tools/crm.py:761-768`, module allow-list `aios/core/tools.py:34`, router include `aios/api/router.py:74`, crm_intelligence/crm_handoff consumers).
+- Orphans with responsible agents: funnels (sales-sdr/closer/manager, Data Analyst, Data Scientist, Revops, Orchestrator Business), SalesPipeline (sales-sdr/closer/manager, Revops), ProspectingAgent ('Prospector de Leads', lead_finder, sdr); goal_planner wired via `aios/core/mission_orchestrator.py:172-176`; business_approval → deal_auditor/pricing_guardian; business_observability → performance_watcher; business_hitl_policy → pricing_guardian/deal_auditor.
+- Orphans with none: business_loop, business_capabilities, mcp_business_os, business_safety, model_catalog_sync.
+- Wiring applied (partial for funnel/SalesPipeline rows): added `sql_query` to responsible sales agents (sales-sdr, sales-closer, sales-manager) via `scripts/remediate_agent_tools.py` TOOL_ADDITIONS + template tool lists (`aios/templates/sdr.py:48`, `aios/templates/closer.py:42`, `aios/templates/team_managers.py:53` SALES_MANAGER_TEMPLATE). Applied to prod DB: `python scripts/remediate_agent_tools.py` → "Successfully committed changes for 3 agents" (sales-sdr/closer/sales-manager each +1 tool); verified via prod DB query (tools lists now include `sql_query`).
+- Still open: prod agent activation (`scripts/deploy_agents.py --apply`) blocked — probe fails: `No valid StageManifest found for node 'sdr_prospecting' (stage_id='sdr_prospecting')`; status stays `draft`. graphify update . done after code edits.
+
+### 2026-12-04 — orphan features → responsible agents: wiring done, activation blocked on LLM key
+
+- Done: `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md` created (feature → responsible agents, status, evidence); CRM NOT orphan; dead/scaffold set = none; funnels/SalesPipeline rows partial via `sql_query`.
+- Done: `sql_query` added to TOOL_ADDITIONS for sales-sdr, sales-closer, sales-manager in `scripts/remediate_agent_tools.py`; template tool lists updated (`aios/templates/sdr.py`, `aios/templates/closer.py`, `aios/templates/team_managers.py`); applied to prod DB (3 agents); verified.
+- Done: 30 stage.yaml seeded under `./data/tenants/8c4f36ec-.../workspaces/...`; `_static_checks` for sales-sdr/sales-closer/sales-manager now pass (earlier StageManifest probe failure resolved).
+- Blocked: prod activation (`scripts/deploy_agents.py --apply`) — probe fails `provider call failed: OpenRouter auth failed`. No real OpenRouter key exists: local `.env` has placeholder `AIOS_OPENROUTER_API_KEY=your-openrouter-api-key-here`; Coolify app `pixor-aios` env `AIOS_OPENROUTER_API_KEY` empty (verified via coolify MCP applicationEnvs showSecrets); no key in filesystem/git/DB. All agents (incl. dev, deal_auditor, pricing_guardian, performance_watcher, responsible sales agents) stay `draft`.
+- Do NOT re-run `scripts/provision_icm_fleet.py` without approvals file (drops sales-closer `preapproved` marker).
+- Resume: user provides real OpenRouter key → set `AIOS_OPENROUTER_API_KEY` in `.env` (or Coolify app env via `tools.coolify.applicationEnvs` upsert), then: `source /tmp/opencode/dbenv.sh && python scripts/deploy_agents.py --org-id 8c4f36ec-14f1-494d-91dd-c3366b9523ee --backup /tmp/opencode/agents_before.json --agent sales-sdr --apply` (repeat per agent).

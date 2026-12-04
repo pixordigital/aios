@@ -354,7 +354,7 @@ class PendingActionOut(BaseModel):
 # --- Skill ---
 
 class SkillCreate(BaseModel):
-    agent_id: str
+    agent_id: str | None = None
     name: str = Field(min_length=1, max_length=255)
     description: str = ""
     skill_type: str = "tool_pattern"
@@ -365,7 +365,7 @@ class SkillCreate(BaseModel):
 
 class SkillOut(BaseModel):
     id: str
-    agent_id: str
+    agent_id: str | None
     name: str
     description: str
     skill_type: str
