@@ -1,3 +1,5 @@
+import pytest
+
 from aios.icm.checkpoint import record_stage_attempt, load_stage_attempts, bind_approval, invalidate_dependents, record_run_metrics
 
 
@@ -28,6 +30,19 @@ def test_bind_approval_records_fingerprint():
     bound = bind_approval(attempt, "appr-1")
     assert bound["approval_id"] == "appr-1"
     assert bound["approved_fingerprint"] == "fp1"
+
+
+def test_bind_approval_binds_to_artifact_version():
+    attempt = {"version": "1.2.3", "manifest_fingerprint": "fp1"}
+    bound = bind_approval(attempt, "appr-1", artifact_version="1.2.3")
+    assert bound["artifact_version"] == "1.2.3"
+    assert bound["approved_fingerprint"] == "fp1"
+
+
+def test_bind_approval_rejects_artifact_version_mismatch():
+    attempt = {"version": "1.2.3", "manifest_fingerprint": "fp1"}
+    with pytest.raises(ValueError, match="cannot bind artifact version"):
+        bind_approval(attempt, "appr-1", artifact_version="1.2.4")
 
 
 def test_invalidate_dependents_transitive():

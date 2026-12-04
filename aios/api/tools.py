@@ -286,9 +286,10 @@ async def test_tool(
         register_dynamic_tool(tool.name, tool.description, tool.code_reference[5:], tool.input_schema)
     reason = await _direct_tool_hitl_reason(db, user, org_id, tool.name, args)
     approval_consumed = False
+    approval_proof = None
 
     async def _consume(reason_text: str):
-        nonlocal approval_consumed
+        nonlocal approval_consumed, approval_proof
         if approval_consumed:
             return True, "ok"
         if not approval_action_id:
@@ -299,6 +300,7 @@ async def test_tool(
             approval_action_id=str(approval_action_id),
             expected_tool_name=str(tool.name),
             args_match=lambda tool_args: _approval_tool_args_match(tool_name=str(tool.name), args=args, tool_args=tool_args),
+            proof_args=args,
         )
         audit_details = {
             "reason": reason_text,
@@ -316,6 +318,7 @@ async def test_tool(
             await db.commit()
             return False, approval.reason
         approval_consumed = True
+        approval_proof = approval.proof
         await log_audit(
             db, org_id, "tools.test.approval_consumed", "tool",
             user_id=getattr(user, "id", None),
@@ -335,7 +338,7 @@ async def test_tool(
     actor = await _tool_actor_context(db, user)
     eng = ToolEngine([tool.name], org_id=org_id, **actor)
     try:
-        out = await eng.execute(tool.name, json.dumps(args), approved=bool(reason) or approval_consumed)
+        out = await eng.execute(tool.name, json.dumps(args), approval_proof=approval_proof)
         return {"ok": True, "output": out}
     except Exception as e:
         msg = str(e)
@@ -344,7 +347,7 @@ async def test_tool(
             if not ok:
                 return {"ok": False, "error": msg, "requires_approval": True, "approval_reason": approval_reason}
             try:
-                out = await eng.execute(tool.name, json.dumps(args), approved=True)
+                out = await eng.execute(tool.name, json.dumps(args), approval_proof=approval_proof)
                 return {"ok": True, "output": out}
             except Exception as e2:
                 return {"ok": False, "error": str(e2)}

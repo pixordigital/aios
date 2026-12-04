@@ -34,6 +34,15 @@ async def test_verify_and_consume_happy_path(test_db_session):
     )
     assert res.ok is True
     assert res.reason == "ok"
+    from aios.core.approval_evidence import approval_proof_matches
+
+    assert res.proof is not None
+    assert approval_proof_matches(
+        res.proof, org_id="org-1", tool_name="tool_x", args={"k": "v"}
+    )
+    assert not approval_proof_matches(
+        res.proof, org_id="org-1", tool_name="tool_x", args={"k": "other"}
+    )
     refreshed = await test_db_session.get(PendingAction, action.id)
     assert refreshed.status == "consumed"
     assert refreshed.consumed_at is not None

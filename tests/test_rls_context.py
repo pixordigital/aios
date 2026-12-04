@@ -1,6 +1,15 @@
-"""Optional Postgres RLS org-context wiring. Fail-safe defaults."""
+"""Optional Postgres RLS org-context wiring. Fail-safe defaults.
+
+SQLite (the test DB) cannot enforce RLS policies. These tests only prove that
+the org id reaches `apply_rls_org_context` / `set_config` on the Postgres path;
+they do NOT prove database-level tenant isolation.
+"""
+
+from types import SimpleNamespace
 
 import pytest
+from fastapi import Depends, FastAPI
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from aios.db.rls import (
@@ -33,6 +42,12 @@ class _FakeSession:
 
     async def execute(self, stmt, params=None):
         self.calls.append((stmt, params))
+        return None
+
+    async def commit(self):
+        return None
+
+    async def rollback(self):
         return None
 
 
@@ -188,3 +203,99 @@ async def test_sqlalchemy_backend_bind_org_applies(monkeypatch):
     assert len(session.calls) == 2
     assert session.calls[0][1] == {"org_id": "org-bound"}
     assert str(session.calls[1][0]) == "SELECT 1"
+
+
+@pytest.mark.asyncio
+async def test_sqlalchemy_backend_reapplies_after_commit(monkeypatch):
+    import aios.db.rls as rls
+    from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+
+    monkeypatch.setattr(rls.settings, "rls_context_enabled", True)
+    session = _FakeSession("postgresql")
+    backend = SQLAlchemyBackend(session=session, org_id="org-txn")
+    await backend.execute(text("SELECT 1"))
+    await backend.commit()
+    await backend.execute(text("SELECT 2"))
+
+    # set_config is transaction-local, so it must be re-issued after commit.
+    assert [str(c[0]) for c in session.calls] == [
+        "SELECT set_config('app.current_org_id', :org_id, true)",
+        "SELECT 1",
+        "SELECT set_config('app.current_org_id', :org_id, true)",
+        "SELECT 2",
+    ]
+    assert session.calls[2][1] == {"org_id": "org-txn"}
+
+
+def _request_app(backend, user):
+    """FastAPI app wired through the real get_org_id/get_db_backend deps."""
+    from aios.api.deps import get_current_user, get_org_id
+
+    app = FastAPI()
+    app.dependency_overrides[get_current_user] = lambda: user
+
+    @app.get("/whoami")
+    async def whoami(org_id: str = Depends(get_org_id)):
+        await backend.execute(text("SELECT 1"))
+        return {"org_id": org_id}
+
+    return app
+
+
+@pytest.mark.asyncio
+async def test_request_path_binds_org_and_applies_rls(monkeypatch):
+    import aios.db.backend as backend_mod
+    import aios.db.rls as rls
+    from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+
+    monkeypatch.setattr(rls.settings, "rls_context_enabled", True)
+    session = _FakeSession("postgresql")
+    backend = SQLAlchemyBackend(session=session)
+    monkeypatch.setattr(backend_mod, "_fresh_backend", lambda: backend)
+    user = SimpleNamespace(id="u-1", org_id="org-request", email="u@example.test")
+
+    async with AsyncClient(transport=ASGITransport(app=_request_app(backend, user)), base_url="http://test") as ac:
+        resp = await ac.get("/whoami")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"org_id": "org-request"}
+    assert "set_config('app.current_org_id'" in str(session.calls[0][0])
+    assert session.calls[0][1] == {"org_id": "org-request"}
+    assert str(session.calls[1][0]) == "SELECT 1"
+
+
+@pytest.mark.asyncio
+async def test_request_path_unchanged_when_flag_off(monkeypatch):
+    import aios.db.backend as backend_mod
+    import aios.db.rls as rls
+    from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+
+    monkeypatch.setattr(rls.settings, "rls_context_enabled", False)
+    session = _FakeSession("postgresql")
+    backend = SQLAlchemyBackend(session=session)
+    monkeypatch.setattr(backend_mod, "_fresh_backend", lambda: backend)
+    user = SimpleNamespace(id="u-1", org_id="org-request", email="u@example.test")
+
+    async with AsyncClient(transport=ASGITransport(app=_request_app(backend, user)), base_url="http://test") as ac:
+        resp = await ac.get("/whoami")
+
+    assert resp.status_code == 200
+    assert [str(c[0]) for c in session.calls] == ["SELECT 1"]
+
+
+@pytest.mark.asyncio
+async def test_request_path_fails_closed_when_org_missing_and_flag_on(monkeypatch):
+    import aios.db.backend as backend_mod
+    import aios.db.rls as rls
+    from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+
+    monkeypatch.setattr(rls.settings, "rls_context_enabled", True)
+    backend = SQLAlchemyBackend(session=_FakeSession("postgresql"))
+    monkeypatch.setattr(backend_mod, "_fresh_backend", lambda: backend)
+    user = SimpleNamespace(id="u-1", org_id=None, email="u@example.test")
+
+    async with AsyncClient(transport=ASGITransport(app=_request_app(backend, user)), base_url="http://test") as ac:
+        resp = await ac.get("/whoami")
+
+    assert resp.status_code == 403
+    assert "RLS enforced" in resp.text

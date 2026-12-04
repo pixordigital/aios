@@ -83,6 +83,14 @@ class EvolutionWhatsAppAdapter:
             return False
         return bool(url and key)
 
+    def health_check(self) -> dict[str, Any]:
+        """Batch 5.1 health: fail-closed config/approval probe. No network."""
+        if not self._configured():
+            return {"ok": False, "status": "not_configured", "reason": "missing Evolution url/key"}
+        if not self.approved:
+            return {"ok": False, "status": "denied", "reason": "whatsapp_evolution not approved"}
+        return {"ok": True, "status": "ok", "reason": None}
+
     def execute(
         self,
         *,
@@ -261,3 +269,60 @@ class EvolutionWhatsAppAdapter:
             },
         )
         return result
+
+
+def make_evolution_sender(
+    *,
+    server_url: str,
+    api_key: str,
+    instance: str = "default",
+    retries: int = 2,
+) -> Callable[..., dict]:
+    """Real Evolution sendText sender (Batch 5.1). Retry bounded; fail closed.
+
+    Wired through the execution registry only when the adapter is approved and
+    configured; sandbox callers keep injecting their own sender.
+    """
+
+    import time as _time
+
+    import httpx as _httpx
+
+    base = str(server_url or "").rstrip("/")
+
+    def sender(
+        *,
+        action: str,
+        payload: dict[str, Any],
+        idempotency_key: str,
+        recipient: str,
+        org_id: str,
+    ) -> dict:
+        text = str((payload or {}).get("text") or "")
+        if str(action) not in ("send_text", "send_template"):
+            return {"ok": False, "status": "denied", "error": f"unsupported action: {action}"}
+        if not text or not str(recipient or "").strip():
+            return {"ok": False, "status": "denied", "error": "evolution sender requires text + recipient"}
+        attempt = 0
+        while True:
+            try:
+                with _httpx.Client(timeout=15.0) as client:
+                    r = client.post(
+                        f"{base}/message/sendText/{instance}",
+                        headers={"apikey": str(api_key or ""), "Content-Type": "application/json"},
+                        json={"number": str(recipient).strip(), "textMessage": {"text": text}},
+                    )
+                if r.status_code in (200, 201):
+                    try:
+                        data = r.json()
+                    except Exception:
+                        data = {"raw": str(r.text)[:200]}
+                    return {"ok": True, "data": data}
+                return {"ok": False, "status": r.status_code, "error": str(r.text)[:500]}
+            except Exception as exc:
+                attempt += 1
+                if attempt > retries:
+                    return {"ok": False, "status": "error", "error": str(exc)}
+                _time.sleep(0.5 * (2 ** (attempt - 1)))
+
+    return sender

@@ -7,6 +7,15 @@ from aios.db.models import Organization
 
 router = APIRouter(prefix="/api/org/secrets", tags=["secrets"])
 
+_ADMIN_ROLES = {"owner", "admin", "org_admin", "founder", "superadmin"}
+
+
+def require_secret_admin(user=Depends(get_current_user)):
+    if str(getattr(user, "role", "") or "").lower() not in _ADMIN_ROLES:
+        raise HTTPException(403, detail="owner, admin or founder required")
+    return user
+
+
 _ALLOWED_KEYS = {
     "openai_api_key",
     "anthropic_api_key",
@@ -44,7 +53,7 @@ async def put_secret(
     body: dict,
     db: DatabaseBackend = Depends(get_db_backend),
     org_id: str = Depends(get_org_id),
-    user=Depends(get_current_user),
+    user=Depends(require_secret_admin),
 ):
     if key not in _ALLOWED_KEYS:
         raise HTTPException(400, detail=f"key not allowed: {key}")
@@ -64,7 +73,7 @@ async def delete_secret(
     key: str,
     db: DatabaseBackend = Depends(get_db_backend),
     org_id: str = Depends(get_org_id),
-    user=Depends(get_current_user),
+    user=Depends(require_secret_admin),
 ):
     org = await db.get(Organization, org_id)
     if not org:

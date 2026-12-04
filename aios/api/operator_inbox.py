@@ -19,6 +19,12 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def _escalation(r) -> bool:
+    """Pending side-effect actions at medium+ risk are escalated to the human."""
+    risk = str(getattr(r, "risk", "") or "").strip().lower()
+    return risk in {"medium", "high"}
+
+
 async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> dict:
     """Org-scoped reads only. No writes, no side effects, no job enqueue."""
     pending_rows = (
@@ -35,6 +41,10 @@ async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> 
             "agent_id": r.agent_id,
             "tool_name": r.tool_name,
             "context_summary": r.context_summary,
+            "risk": str(r.risk or ""),
+            "budget_impact": float(r.budget_impact or 0),
+            "action_fingerprint": str(r.action_fingerprint or ""),
+            "escalation": _escalation(r),
             "created_at": _iso(r.created_at),
             "actions": {
                 "approve": f"/api/operator-inbox/approvals/{r.id}/approve",

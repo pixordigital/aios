@@ -148,6 +148,7 @@ async def mcp_call(
                 approval_action_id=str(approval_action_id),
                 expected_tool_name=str(name),
                 args_match=lambda tool_args: _approval_tool_args_match(tool_name=str(name), args=args, tool_args=tool_args),
+                proof_args=args,
             )
             audit_details = {
                 "reason": msg,
@@ -172,7 +173,7 @@ async def mcp_call(
             )
             await db.commit()
             try:
-                out = await eng.execute(name, json.dumps(args), approved=True)
+                out = await eng.execute(name, json.dumps(args), approval_proof=approval.proof)
                 return {"ok": True, "output": out}
             except Exception as e2:
                 logger.exception("MCP approved tool call failed org=%s tool=%s", org_id, name)

@@ -47,6 +47,13 @@ fi
 wait_for_postgres
 wait_for_redis
 
+# app and worker share this entrypoint, so both would otherwise run alembic at
+# the same time. The wrapper serializes them with a Postgres advisory lock and
+# passes through unchanged on SQLite.
+alembic_locked() {
+  python3 -m aios.db.migration_lock "$@"
+}
+
 # NOTE: do NOT pipe alembic through `tee` here. In POSIX sh a pipeline's exit
 # status is that of its LAST command, and tee always succeeds, so the `if !`
 # guards below were unreachable: a failed migration was logged and then ignored,
@@ -58,18 +65,18 @@ wait_for_redis
 # is silent and the container restart-loops with no error in its logs.
 set +e
 echo "[entrypoint] alembic upgrade head..."
-alembic upgrade head > /tmp/alembic.log 2>&1
+alembic_locked upgrade head > /tmp/alembic.log 2>&1
 alembic_rc=$?
 if [ "$alembic_rc" -ne 0 ]; then
   echo "[entrypoint] alembic upgrade head FAILED (rc=$alembic_rc), trying heads..."
   cat /tmp/alembic.log
-  alembic upgrade heads > /tmp/alembic.log 2>&1
+  alembic_locked upgrade heads > /tmp/alembic.log 2>&1
   alembic_rc=$?
   if [ "$alembic_rc" -ne 0 ]; then
     echo "[entrypoint] alembic upgrade heads FAILED (rc=$alembic_rc), retrying once after 5s..."
     cat /tmp/alembic.log
     sleep 5
-    alembic upgrade heads > /tmp/alembic.log 2>&1
+    alembic_locked upgrade heads > /tmp/alembic.log 2>&1
     alembic_rc=$?
     if [ "$alembic_rc" -ne 0 ]; then
       # Reconcile, but ONLY for a genuinely un-stamped database.
@@ -88,7 +95,7 @@ if [ "$alembic_rc" -ne 0 ]; then
       # database has no alembic_version row (schema came from create_all).
       # No inline python here: a heredoc inside $( ) inside `set +e` is a
       # silent-failure shape, and this only has to distinguish empty from not.
-      _current=$(alembic current 2>/dev/null | tr -d '[:space:]')
+      _current=$(alembic_locked current 2>/dev/null | tr -d '[:space:]')
       # "a0deb8aa39f7(head)" -> "a0deb8aa39f7"; "(head)" -> ""
       _current=${_current%%(*}
       if [ -z "$_current" ]; then
@@ -99,7 +106,7 @@ if [ "$alembic_rc" -ne 0 ]; then
 
       if [ "$_has_version" = "0" ]; then
         echo "[entrypoint] no alembic_version row (schema came from create_all); stamping head."
-        alembic stamp head > /tmp/alembic_stamp.log 2>&1 || {
+        alembic_locked stamp head > /tmp/alembic_stamp.log 2>&1 || {
           echo "[entrypoint] FATAL: alembic stamp head failed."
           cat /tmp/alembic_stamp.log
           exit 1
@@ -111,7 +118,7 @@ if [ "$alembic_rc" -ne 0 ]; then
         cat /tmp/alembic.log
         exit 1
       fi
-      alembic upgrade head > /tmp/alembic.log 2>&1
+      alembic_locked upgrade head > /tmp/alembic.log 2>&1
       alembic_rc=$?
       if [ "$alembic_rc" -ne 0 ]; then
         echo "[entrypoint] FATAL: schema migration failed after stamp. Refusing to start."

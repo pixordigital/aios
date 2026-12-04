@@ -73,10 +73,14 @@ class SQLAlchemyBackend(DatabaseBackend):
     async def commit(self) -> None:
         s = await self._sess()
         await s.commit()
+        # set_config(..., true) is transaction-local; the next statement starts
+        # a new transaction, so re-apply the org context on next use.
+        self._rls_applied = False
 
     async def rollback(self) -> None:
         s = await self._sess()
         await s.rollback()
+        self._rls_applied = False
 
     async def delete(self, obj) -> None:
         s = await self._sess()
@@ -92,7 +96,12 @@ class SQLAlchemyBackend(DatabaseBackend):
 
     async def close(self) -> None:
         if self._session:
-            await self._session.close()
+            close = getattr(self._session, "close", None)
+            if close is not None:
+                res = close()
+                # support async close
+                if hasattr(res, "__await__"):
+                    await res
             self._session = None
 
     async def health(self) -> bool:

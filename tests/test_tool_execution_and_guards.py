@@ -46,10 +46,12 @@ async def test_code_tool_executes():
 
 
 @pytest.mark.asyncio
-async def test_customer_authored_dynamic_tool_runs():
+async def test_customer_authored_dynamic_tool_runs(test_db_session):
     """ToolEngine routed dynamic tools to a sandbox runner that imported
     asyncio (deny-listed) and referenced an undefined `tool_instance`, so
     100% of "write your own tool" tools failed."""
+    from aios.core.approval_evidence import verify_and_consume_approval
+    from aios.db.models import PendingAction
     from aios.tools.dynamic import register_dynamic_tool, TOOL_REGISTRY
 
     register_dynamic_tool(
@@ -58,8 +60,22 @@ async def test_customer_authored_dynamic_tool_runs():
         {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]},
     )
     try:
+        tool_args = {"n": 21}
+        row = PendingAction(
+            org_id="o", tool_name="t_dyn_probe", tool_args=tool_args,
+            status="approved", decided_by="human-1",
+        )
+        test_db_session.add(row)
+        await test_db_session.commit()
+        await test_db_session.refresh(row)
+        evidence = await verify_and_consume_approval(
+            test_db_session, org_id="o", approval_action_id=row.id,
+            expected_tool_name="t_dyn_probe", proof_args=tool_args,
+        )
+        assert evidence.ok, evidence.reason
+        await test_db_session.commit()
         eng = ToolEngine(["t_dyn_probe"], org_id="o", agent_id="a")
-        out = json.loads(await eng.execute("t_dyn_probe", json.dumps({"n": 21}), approved=True))
+        out = json.loads(await eng.execute("t_dyn_probe", json.dumps(tool_args), approval_proof=evidence.proof))
         assert out == {"doubled": 42}, out
     finally:
         # Clean up dynamic tool to not pollute global registry for other tests

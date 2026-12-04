@@ -27,7 +27,7 @@ from aios.core.events import (
     subscriptions_for,
 )
 from aios.db.engine import async_session
-from aios.db.models import Agent, Organization
+from aios.db.models import Agent, EventRule, Organization
 
 
 # ── matching ────────────────────────────────────────────────────────
@@ -163,6 +163,44 @@ async def test_dispatch_is_silent_when_nobody_subscribes(monkeypatch):
     await _mk_agent(o, ["crm.*"])
     monkeypatch.setattr("aios.tasks.queue.enqueue_job", lambda *a, **k: _noop())
     assert await dispatch_event(EventEnvelope("message.received", o, {"text": "hi"})) == []
+
+
+async def test_dispatch_suppressed_by_tenant_event_rule(monkeypatch):
+    """Batch 5.2: tenant event rule with policy=ignore suppresses dispatch."""
+    o = await _org("ev-ruled")
+    agent = await _mk_agent(o, ["crm.stage_changed.*"])
+
+    async with async_session() as sess:
+        sess.add(EventRule(org_id=o, event_type="crm.stage_changed.*", policy="ignore", priority=0, enabled=True))
+        await sess.commit()
+
+    enqueued: list[dict] = []
+
+    async def fake_enqueue(func, payload, **kw):
+        enqueued.append(payload)
+
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", fake_enqueue)
+    assert await dispatch_event(EventEnvelope("crm.stage_changed.closed_won", o, {"deal_id": "d1"})) == []
+    assert enqueued == []
+
+
+async def test_dispatch_respects_dispatch_policy_when_enabled(monkeypatch):
+    """Batch 5.2: tenant event rule with policy=dispatch still routes to subscriber."""
+    o = await _org("ev-ruled2")
+    agent = await _mk_agent(o, ["crm.stage_changed.*"])
+
+    async with async_session() as sess:
+        sess.add(EventRule(org_id=o, event_type="crm.stage_changed.closed_won", policy="dispatch", priority=5, enabled=True))
+        await sess.commit()
+
+    enqueued: list[dict] = []
+
+    async def fake_enqueue(func, payload, **kw):
+        enqueued.append(payload)
+
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", fake_enqueue)
+    assert await dispatch_event(EventEnvelope("crm.stage_changed.closed_won", o, {"deal_id": "d1"})) == [agent]
+    assert len(enqueued) == 1
 
 
 async def test_dispatch_survives_one_bad_subscriber(monkeypatch):

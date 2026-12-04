@@ -24,7 +24,7 @@ def replay_engines(monkeypatch):
             self.executed = []
             engines.append(self)
 
-        async def execute(self, name, args_json):
+        async def execute(self, name, args_json, **kwargs):
             self.executed.append((name, args_json))
             return "{}"
 
@@ -100,7 +100,7 @@ async def test_orphan_approval_replays_allowed_tool_once(replay_engines, tool_na
     }
 
     row = await _row(action_id)
-    assert row.status == "approved"
+    assert row.status == "consumed"
     assert row.decided_by == "user1"
 
     assert await am.approve(action_id, decided_by="user1", org_id="org1") is False

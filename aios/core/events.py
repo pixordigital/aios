@@ -308,7 +308,14 @@ async def dispatch_event(ev: EventEnvelope) -> list[str]:
     Raises if any enqueue failed, after every other subscriber was attempted.
     Without the raise the consumer XACKs the stream entry and the failed agent
     is never retried. The all-success return value is unchanged.
+
+    Batch 5.2: tenant-scoped event rules (policy/department/condition/dedupe)
+    gate dispatch before fan-out; a suppressed event dispatches to nobody.
     """
+    if not await _tenant_rules_gate(ev):
+        logger.info("event dispatch suppressed by tenant rules org=%s event=%s", ev.org_id, ev.event_type)
+        return []
+
     agents = await matching_agents(ev.org_id, ev.event_type)
     if not agents:
         logger.debug("no subscribers for %s org=%s", ev.event_type, ev.org_id)
@@ -355,7 +362,25 @@ async def dispatch_event(ev: EventEnvelope) -> list[str]:
     return dispatched
 
 
-async def _handle(fields: dict[str, str]) -> None:
+async def _tenant_rules_gate(ev: EventEnvelope) -> bool:
+    """Batch 5.2 tenant-scoped event rules gate. Deny on rules-lookup failure."""
+    from sqlalchemy import select
+
+    from aios.db.engine import async_session
+    from aios.db.models import EventRule as DbEventRule
+
+    from aios.governance.event_rules import EventRule as GovEventRule, active_rules, should_dispatch
+
+    async with async_session() as sess:
+        rows = (
+            await sess.execute(select(DbEventRule).where(DbEventRule.org_id == ev.org_id))
+        ).scalars().all()
+    rules = active_rules(org_id=str(ev.org_id), event_type=str(ev.event_type), rows=rows)
+    ok = should_dispatch(event=ev, rules=rules)
+    return ok
+
+
+async def _handle(fields: dict[str, str]) -> EventEnvelope | None:
     """Turn one stream entry into a dispatch.
 
     The envelope lives in the stream's own fields; only ``payload`` is nested
@@ -367,12 +392,13 @@ async def _handle(fields: dict[str, str]) -> None:
         payload = json.loads(raw)
     except Exception:
         logger.error("event payload not JSON, dropping: %.200s", raw)
-        return
+        return None
     ev = EventEnvelope.from_dict({**fields, "payload": payload})
     if not ev.event_type or not ev.org_id:
         logger.error("event missing type/org, dropping: %.200s", raw)
-        return
+        return None
     await dispatch_event(ev)
+    return ev
 
 
 async def consume_once(pool=None, block_ms: int = 1000, count: int = 10) -> int:

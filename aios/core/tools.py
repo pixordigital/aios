@@ -8,6 +8,7 @@ from typing import Any
 
 from aios.tools.registry import TOOL_REGISTRY
 from aios.core.action_policy import classify_tool_action
+from aios.core.approval_evidence import ApprovalProof, approval_proof_matches
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,16 @@ class ToolEngine:
             logger.debug("actor_resolver failed; keeping fail-closed actor context", exc_info=True)
             self._actor_resolved = True
 
-    async def execute(self, name: str, args_json: str, *, approved: bool = False) -> str:
+    async def execute(
+        self,
+        name: str,
+        args_json: str,
+        *,
+        approval_proof: ApprovalProof | None = None,
+        mission_id: str | None = None,
+        autonomy_level: int = 0,
+        financial_limit_brl: float = 0.0,
+    ) -> str:
         tool = self.tools.get(name)
         if not tool:
             raise ToolExecutionError(f"Unknown tool: {name}")
@@ -217,15 +227,50 @@ class ToolEngine:
             context={
                 "org_id": self.org_id,
                 "agent_id": self.agent_id,
-                "approved": approved,
             },
         )
-        if decision.requires_approval and not approved:
-            logger.warning(
-                "Action policy blocked tool=%s class=%s org=%s agent=%s reason=%s",
-                name, decision.action_class.value, self.org_id, self.agent_id, decision.reason,
+        if decision.requires_approval:
+            from aios.core.action_policy import ActionClass
+            from aios.governance.autonomy import evaluate_autonomy
+
+            if decision.action_class in (ActionClass.READ_INTERNAL, ActionClass.REVERSIBLE_INTERNAL):
+                _risk = "low"
+            elif decision.action_class in (ActionClass.ROUTINE_SIDE_EFFECT, ActionClass.UNKNOWN_SIDE_EFFECT):
+                _risk = "medium"
+            else:
+                _risk = "high"
+
+            verdict = evaluate_autonomy(
+                level=autonomy_level,
+                risk=_risk,
+                action_class=decision.action_class.value,
+                budget_impact_brl=0.0,
+                spent_brl=0.0,
+                financial_limit_brl=financial_limit_brl,
             )
-            raise ToolExecutionError(f"HITL/action policy: {decision.reason or 'approval required'}")
+            if approval_proof is None and verdict["decision"] == "allow":
+                # Deterministic autonomy policy permits autonomous execution here.
+                pass
+            elif approval_proof is None:
+                logger.warning(
+                    "Action policy blocked tool=%s class=%s org=%s agent=%s reason=%s autonomy=%s",
+                    name, decision.action_class.value, self.org_id, self.agent_id,
+                    decision.reason, verdict["reason"],
+                )
+                raise ToolExecutionError(
+                    f"HITL/action policy: {decision.reason or 'approval required'} (autonomy: {verdict['reason']})"
+                )
+            elif not approval_proof_matches(
+                approval_proof, org_id=self.org_id, tool_name=name, args=args, mission_id=mission_id or None
+            ):
+                logger.warning(
+                    "Action policy blocked tool=%s class=%s org=%s agent=%s reason=%s proof=%s",
+                    name, decision.action_class.value, self.org_id, self.agent_id,
+                    decision.reason, "invalid" if approval_proof is not None else "missing",
+                )
+                raise ToolExecutionError(
+                    f"HITL/action policy: {decision.reason or 'approval required'}"
+                )
 
         # audit tracking
         _TOOL_CALL_TRACKING[name] = _TOOL_CALL_TRACKING.get(name, 0) + 1

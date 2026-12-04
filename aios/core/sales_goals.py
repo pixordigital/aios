@@ -1,5 +1,10 @@
 """Monthly sales goals + pace tracking (internal tool).
 
+Projection (Batch 2.3): SalesGoal rows are a monthly revenue-target projection
+in metric namespace `sales.goals.monthly:<YYYY-MM>[:team:<team_id>]` (see
+`sales_goal_metric_key`). OrgGoal/KpiTarget may also reference sales metrics
+under the shared `sales.*` namespace; do not introduce a fourth model here.
+
 Progress = sum of closed_won deal values whose close_date (or updated_at
 fallback) falls in the month vs SalesGoal.target_brl.
 """
@@ -12,6 +17,12 @@ from sqlalchemy import func, or_, select
 
 def current_month() -> str:
     return date.today().strftime("%Y-%m")
+
+
+def sales_goal_metric_key(year_month: str, team_id: str | None = None) -> str:
+    """Shared metric namespace key for SalesGoal projections (sales.*)."""
+    base = f"sales.goals.monthly:{year_month}"
+    return f"{base}:team:{team_id}" if team_id else base
 
 
 def _month_bounds(year_month: str) -> tuple[datetime, datetime]:

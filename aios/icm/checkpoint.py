@@ -36,12 +36,30 @@ def load_stage_attempts(outputs: dict[str, Any] | None) -> dict[str, Any]:
     return {}
 
 
-def bind_approval(attempt: dict[str, Any], approval_id: str) -> dict[str, Any]:
-    """Bind an approval decision to the exact artifact/manifest version."""
-    attempt = dict(attempt)
-    attempt["approval_id"] = approval_id
-    attempt["approved_fingerprint"] = attempt.get("manifest_fingerprint")
-    return attempt
+def bind_approval(
+    attempt: dict[str, Any],
+    approval_id: str,
+    *,
+    artifact_version: str | None = None,
+) -> dict[str, Any]:
+    """Bind an approval decision to the exact artifact/manifest version.
+
+    Fail closed: an approval cannot bind to an artifact version the attempt did
+    not run under. The artifact version is the stage manifest version.
+    """
+    bound = dict(attempt)
+    version = str(artifact_version or bound.get("artifact_version") or bound.get("version") or "")
+    attempt_version = str(bound.get("version") or "")
+    if version and attempt_version and version != attempt_version:
+        raise ValueError(
+            f"approval {approval_id} cannot bind artifact version {version} "
+            f"to attempt artifact version {attempt_version}"
+        )
+    bound["approval_id"] = approval_id
+    bound["approved_fingerprint"] = bound.get("manifest_fingerprint")
+    if version:
+        bound["artifact_version"] = version
+    return bound
 
 
 def invalidate_dependents(changed_stage_id: str, dependents: dict[str, list[str]]) -> set[str]:

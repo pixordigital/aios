@@ -10,6 +10,27 @@ import json
 import pytest
 
 
+async def _record_approved_action(**kwargs):
+    """Persist the row the monkeypatched approval manager would have written."""
+    from aios.db.engine import async_session
+    from aios.db.models import PendingAction
+
+    async with async_session() as sess:
+        sess.add(
+            PendingAction(
+                id=kwargs["action_id"],
+                org_id=kwargs.get("org_id") or "",
+                agent_id=kwargs.get("agent_id") or None,
+                conversation_id=kwargs.get("conversation_id") or None,
+                tool_name=kwargs["tool_name"],
+                tool_args=kwargs.get("tool_args") or {},
+                status="approved",
+                decided_by="human-1",
+            )
+        )
+        await sess.commit()
+
+
 # ─── Three-part memory extraction ───
 
 def test_extractor_three_part():
@@ -184,6 +205,7 @@ async def test_hitl_request_tags_requester_without_mutating_execution_args(monke
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -207,6 +229,7 @@ async def test_hitl_request_without_actor_omits_requester(monkeypatch):
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -226,6 +249,7 @@ async def test_hitl_gate_executes_approved_tool(monkeypatch):
     from aios.core import approval as approval_module
 
     async def _request(**kwargs):
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -245,6 +269,7 @@ async def test_hitl_disabled_still_gates_money(monkeypatch):
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -268,6 +293,7 @@ async def test_hitl_approved_marker_skips_new_request(monkeypatch):
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -279,6 +305,11 @@ async def test_hitl_approved_marker_skips_new_request(monkeypatch):
         "tool_name": "crm_update_deal",
         "tool_args": {"value": 9000},
     }
+    await _record_approved_action(
+        action_id=marker["action_id"], org_id=rt.agent.org_id,
+        agent_id=rt.agent.id, conversation_id="c-hitl-marked",
+        tool_name=marker["tool_name"], tool_args=marker["tool_args"],
+    )
     [ev async for ev in rt.run_stream("c-hitl-marked", "update deal", approved_hitl=marker)]
 
     assert seen == []
@@ -293,6 +324,7 @@ async def test_hitl_unmarked_call_still_requests(monkeypatch):
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -320,6 +352,7 @@ async def test_hitl_marker_mismatch_still_requests(
 
     async def _request(**kwargs):
         seen.append(kwargs)
+        await _record_approved_action(**kwargs)
         return True
 
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
@@ -510,7 +543,7 @@ async def test_approval_decision_owner_can_approve(auth_client, test_org, test_u
     r = await auth_client.post(f"/api/approvals/{row.id}/approve")
     assert r.status_code == 200, r.text
     await test_session.refresh(row)
-    assert row.status == "approved"
+    assert row.status == "consumed"
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -578,7 +611,7 @@ async def test_approval_decision_allows_tagged_other_requester(
     r = await auth_client.post(f"/api/approvals/{row.id}/approve")
     assert r.status_code == 200, r.text
     await test_session.refresh(row)
-    assert row.status == "approved"
+    assert row.status == "consumed"
 
 
 @pytest.mark.asyncio(loop_scope="function")

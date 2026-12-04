@@ -20,6 +20,7 @@ from aios.config import settings
 from .jobs import (
     FUNCTIONS,
     event_consume_job,
+    mission_tick_job,
     monthly_report_job,
     night_shift_job,
     owner_escalation_job,
@@ -248,6 +249,7 @@ class WorkerSettings:
     functions = _registry(FUNCTIONS, namespace="aios.tasks.jobs") + _registry([
         approval_expire_job, autoscale_job, canary_rollback_job,
         cron_tick_job,
+        mission_tick_job,
         telemetry_flush_job,
         _learning_job_wrapper,
         integration_outbox_flush_job,
@@ -255,6 +257,9 @@ class WorkerSettings:
     ])
     cron_jobs = [
         cron(cron_tick_job, second=0),
+        # Mission driver. Every tick re-derives from persisted state and claims
+        # each mission with a CAS lease, so overlap is harmless.
+        cron(mission_tick_job, second={10, 40}),
         cron(telemetry_flush_job, minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}),
         cron(approval_expire_job, minute=5),
         cron(autoscale_job, minute=0),

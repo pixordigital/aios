@@ -262,3 +262,55 @@ async def test_department_and_task_roundtrip(test_session):
     loaded = await test_session.get(SharedTask, task.id)
     assert loaded.status == "new"
     assert loaded.responsible_department_id == dept.id
+
+
+def test_grant_max_decision_level_enforced_in_authorize():
+    from datetime import datetime, timedelta
+
+    from aios.governance.ocp import AuthorityGrant, authorize, grant_covers_decision
+
+    now = datetime(2026, 12, 2, 12, 0)
+    grant = AuthorityGrant(
+        org_id="o",
+        subject_type="agent",
+        subject_id="a1",
+        role="manager",
+        actions=["task:*"],
+        resources={"task": ["t1"]},
+        max_decision_level=1,
+        valid_until=now + timedelta(days=1),
+    )
+    assert grant_covers_decision(grant, 1, now=now)
+    assert not grant_covers_decision(grant, 2, now=now)
+    assert authorize([grant], "task:transition", resource_type="task", resource_id="t1", now=now, decision_level=1)[0]
+    assert not authorize([grant], "task:transition", resource_type="task", resource_id="t1", now=now, decision_level=2)[0]
+    # No decision-level gate (legacy callers) keeps working without level filtering.
+    assert authorize([grant], "task:transition", resource_type="task", resource_id="t1", now=now)[0]
+
+
+def test_decide_refuses_approval_above_authority_level():
+    from aios.governance.ocp import DecisionRecord, decide
+
+    justification = {
+        "proposal": "p", "necessity": "n", "business_value": "b", "lawful_compliance": "l",
+        "process_improvement": "pi", "expected_gains": "e", "costs": "c", "risks": "r",
+        "alternatives": "a", "implementation": "i", "success_criteria": "s", "recommendation": "rec",
+    }
+    record = DecisionRecord(org_id="o", title="t", level=3, status="proposed", justification=justification)
+    with pytest.raises(ValueError, match="exceeds authority level"):
+        decide(record, approve=True, founder_id="u1", authority_level=2)
+    decide(record, approve=False, founder_id="u1", authority_level=2)
+    assert record.status == "rejected"
+
+
+def test_delegation_depth_limit():
+    from aios.governance.ocp import MAX_DELEGATION_DEPTH, delegation_depth_ok, escalation_required
+
+    assert MAX_DELEGATION_DEPTH == 3
+    assert delegation_depth_ok(0)
+    assert delegation_depth_ok(3)
+    assert not delegation_depth_ok(4)
+    assert not delegation_depth_ok(-1)
+
+    assert escalation_required(decision_level=3, authority_level=2) is True
+    assert escalation_required(decision_level=2, authority_level=2) is False

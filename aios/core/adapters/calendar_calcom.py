@@ -47,6 +47,14 @@ class CalComAdapter:
     def configured(self) -> bool:
         return bool(self.api_key and self.event_type and self.webhook_secret)
 
+    def health_check(self) -> dict[str, Any]:
+        """Batch 5.1 health: fail-closed config probe. No network."""
+        if not self.configured:
+            return {"ok": False, "status": "not_configured", "reason": "api_key/event_type/webhook_secret required"}
+        if not self.approved:
+            return {"ok": False, "status": "denied", "reason": "calendar_calcom not approved"}
+        return {"ok": True, "status": "ok", "reason": None}
+
     @property
     def approved(self) -> bool:
         return bool(self._approved) and self.configured
@@ -123,3 +131,91 @@ class CalComAdapter:
             status="ok",
             data={"result": result},
         )
+
+
+def make_calcom_client(
+    *,
+    api_key: str,
+    event_type: str | None = None,
+    webhook_secret: str | None = None,
+    retries: int = 2,
+    api_url: str = "https://cal.com",
+) -> Any:
+    """Real Cal.com HTTP client (Batch 5.1). Retry bounded; fail closed.
+
+    Mirrors the actions the adapter allows: availability (GET /v2/slots),
+    create (POST /v2/bookings), cancel (POST /v2/bookings/{uid}/cancel).
+    Reschedule is not implemented by this real client (denied at execution).
+    """
+
+    import time as _time
+
+    import httpx as _httpx
+
+    base = str(api_url or "https://cal.com").rstrip("/")
+
+    class _RealCalComClient:
+        def _request(self, method: str, path: str, payload: dict | None = None, params: dict | None = None) -> dict:
+            attempt = 0
+            while True:
+                try:
+                    with _httpx.Client(timeout=20.0) as client:
+                        r = client.request(
+                            method,
+                            f"{base}{path}",
+                            headers={
+                                "Authorization": f"Bearer {str(api_key or '')}",
+                                "Content-Type": "application/json",
+                            },
+                            params=params or {},
+                            json=payload or {},
+                        )
+                    if r.status_code in (200, 201, 204):
+                        try:
+                            return {"ok": True, "status": "ok", "data": r.json()}
+                        except Exception:
+                            return {"ok": True, "status": "ok", "data": {"raw": str(r.text)[:200]}}
+                    return {"ok": False, "status": r.status_code, "error": str(r.text)[:500]}
+                except Exception as exc:
+                    attempt += 1
+                    if attempt > retries:
+                        return {"ok": False, "status": "error", "error": str(exc)}
+                    _time.sleep(0.5 * (2 ** (attempt - 1)))
+
+        def availability(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            et = str(p.get("event_type_id") or p.get("eventTypeId") or event_type or "")
+            start = str(p.get("start") or p.get("startDate") or "")
+            end = str(p.get("end") or p.get("endDate") or "")
+            if not et or not start or not end:
+                return {"ok": False, "status": "denied", "error": "availability requires event_type_id/start/end"}
+            return self._request(
+                "GET",
+                "/v2/slots",
+                params={"eventTypeId": et, "start": start, "end": end, "timeZone": str(p.get("timeZone") or "America/Sao_Paulo")},
+            )
+
+        def create(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            et = str(p.get("event_type_id") or p.get("eventTypeId") or event_type or "")
+            start = str(p.get("start") or "")
+            if not et or not start:
+                return {"ok": False, "status": "denied", "error": "create requires event_type_id/start"}
+            body: dict[str, Any] = {
+                "eventTypeId": et,
+                "start": start,
+                "metadata": {"source": "aios-execution-adapter"},
+            }
+            attendee = p.get("attendee")
+            if isinstance(attendee, dict):
+                body["attendee"] = attendee
+            return self._request("POST", "/v2/bookings", payload=body)
+
+        def cancel(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            uid = str(p.get("booking_uid") or p.get("uid") or p.get("bookingId") or "")
+            if not uid:
+                return {"ok": False, "status": "denied", "error": "cancel requires booking_uid"}
+            return self._request("POST", f"/v2/bookings/{uid}/cancel", payload={"cancellationReason": str(p.get("cancellation_reason") or "cancelado")})
+
+    return _RealCalComClient()

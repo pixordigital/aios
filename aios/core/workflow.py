@@ -12,8 +12,9 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 
 from aios.core.agent import AgentRuntime
 
@@ -110,6 +111,73 @@ async def _esaa_append(team_id: str, event: dict):
 
 _ORG_SEMAPHORES: dict[str, asyncio.Semaphore] = {}
 
+_LEASE_KEY = "_lease"
+
+
+class WorkflowLeaseError(RuntimeError):
+    """Another worker holds this run's lease."""
+
+
+def _lease_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _lease_live(lease: dict) -> bool:
+    try:
+        return datetime.fromisoformat(str(lease.get("expires_at") or "")) > _lease_now()
+    except ValueError:
+        return False
+
+
+async def _acquire_run_lease(run_id: str, owner: str, ttl_seconds: float) -> bool:
+    """CAS on updated_at. Two workers cannot both own one workflow run."""
+    from aios.db.engine import async_session
+    from aios.db.models import WorkflowRun
+
+    for _ in range(2):
+        async with async_session() as sess:
+            run = await sess.get(WorkflowRun, run_id)
+            if run is None:
+                return False
+            inputs = dict(run.inputs or {})
+            lease = inputs.get(_LEASE_KEY) if isinstance(inputs.get(_LEASE_KEY), dict) else {}
+            if lease.get("owner") and lease.get("owner") != owner and _lease_live(lease):
+                return False
+            previous_updated = run.updated_at
+            inputs[_LEASE_KEY] = {
+                "owner": owner,
+                "expires_at": (_lease_now() + timedelta(seconds=max(1, ttl_seconds))).isoformat(),
+            }
+            result = await sess.execute(
+                update(WorkflowRun)
+                .where(WorkflowRun.id == run_id, WorkflowRun.updated_at == previous_updated)
+                .values(inputs=inputs)
+            )
+            await sess.commit()
+            if result.rowcount == 1:
+                return True
+    return False
+
+
+async def _release_run_lease(run_id: str, owner: str) -> None:
+    from aios.db.engine import async_session
+    from aios.db.models import WorkflowRun
+
+    try:
+        async with async_session() as sess:
+            run = await sess.get(WorkflowRun, run_id)
+            if run is None:
+                return
+            inputs = dict(run.inputs or {})
+            lease = inputs.get(_LEASE_KEY) if isinstance(inputs.get(_LEASE_KEY), dict) else {}
+            if lease.get("owner") != owner:
+                return
+            inputs.pop(_LEASE_KEY, None)
+            run.inputs = inputs
+            await sess.commit()
+    except Exception:
+        logger.debug("WorkflowRun lease release failed", exc_info=True)
+
 
 def _get_org_semaphore(org_id: str, limit: int = 8) -> asyncio.Semaphore:
     if org_id not in _ORG_SEMAPHORES:
@@ -130,9 +198,12 @@ class WorkflowEngine:
         initial_input: str,
         resume_outputs: dict | None = None,
         resume_status: dict | None = None,
+        require_lease: bool = False,
+        lease_ttl: float = 300.0,
     ) -> WorkflowResult:
         import time as _time
 
+        lease_owner = uuid.uuid4().hex if require_lease else None
         result = WorkflowResult()
         shared = {"initial_input": initial_input}
         _run_start = _time.time()
@@ -189,6 +260,17 @@ class WorkflowEngine:
                             run.status = status
                         run.node_status = dict(result.node_status)
                         run.outputs = dict(result.outputs)
+                        if lease_owner:
+                            inputs = dict(run.inputs or {})
+                            lease = inputs.get(_LEASE_KEY) if isinstance(inputs.get(_LEASE_KEY), dict) else {}
+                            if lease.get("owner") == lease_owner:
+                                inputs[_LEASE_KEY] = {
+                                    "owner": lease_owner,
+                                    "expires_at": (
+                                        _lease_now() + timedelta(seconds=max(1, lease_ttl))
+                                    ).isoformat(),
+                                }
+                                run.inputs = inputs
                         if result.errors:
                             run.error = json.dumps(result.errors)[:4000]
                         try:
@@ -242,8 +324,18 @@ class WorkflowEngine:
                     run_id = existing.id
                     org_id_hint = existing.org_id
                     existing.status = "running"
+                    previous_inputs = dict(existing.inputs or {})
                     existing.inputs = {"input": initial_input}
-                    existing.node_status = {nid: "pending" for nid in workflow.nodes}
+                    if isinstance(previous_inputs.get(_LEASE_KEY), dict):
+                        existing.inputs[_LEASE_KEY] = previous_inputs[_LEASE_KEY]
+                    # A retry re-derives from persisted state. Resetting every
+                    # node to pending re-ran completed nodes and re-fired side
+                    # effects, so keep the caller's resume state when given.
+                    existing.node_status = (
+                        dict(resume_status)
+                        if resume_status
+                        else {nid: "pending" for nid in workflow.nodes}
+                    )
                     await sess.commit()
                 else:
                     run_id = str(uuid.uuid4())
@@ -271,6 +363,10 @@ class WorkflowEngine:
                     await sess.commit()
         except Exception:
             logger.debug("WorkflowRun create failed", exc_info=True)
+
+        if lease_owner:
+            if not run_id or not await _acquire_run_lease(run_id, lease_owner, lease_ttl):
+                raise WorkflowLeaseError(f"workflow run {run_id} is leased by another worker")
 
         # Async offload lives in aios.tasks.jobs.workflow_run_job, enqueued by
         # the API layer. A "workflow_checkpoint" enqueue used to sit here, but it
@@ -422,6 +518,8 @@ class WorkflowEngine:
             logger.warning("Process conformance check failed: %s", e)
 
         await _persist("done" if result.ok() else "failed")
+        if run_id and lease_owner:
+            await _release_run_lease(run_id, lease_owner)
         return result
 
     async def _execute_node(
@@ -683,6 +781,42 @@ class WorkflowEngine:
                 granted_record_ids=set(actor_ctx.get("granted_record_ids") or []),
             )
             args_json = json.dumps(rendered_args if isinstance(rendered_args, dict) else (node.tool_args or {}))
+            approval_proof = None
+            approval_bound = getattr(stage_adapter, "approval_bound", None) if stage_adapter is not None else None
+            if approval_bound:
+                from aios.core.action_policy import classify_tool_action
+
+                gate = classify_tool_action(
+                    node.tool_name,
+                    rendered_args if isinstance(rendered_args, dict) else (node.tool_args or {}),
+                    context={"org_id": org or ""},
+                )
+                if gate.requires_approval:
+                    from aios.core.approval_evidence import verify_and_consume_approval
+                    from aios.db.engine import async_session as _approval_session
+
+                    trusted_tools = {
+                        str(node.tool_name),
+                        str(getattr(node, "id", "") or ""),
+                        str(getattr(stage_adapter.manifest, "id", "") or ""),
+                        *(str(t) for t in getattr(stage_adapter.manifest, "allowed_tools", ())),
+                    } - {""}
+                    async with _approval_session() as _adb:
+                        evidence = await verify_and_consume_approval(
+                            _adb,
+                            org_id=org or "",
+                            approval_action_id=approval_bound.get("approval_id"),
+                            expected_tool_name=trusted_tools,
+                            proof_args=rendered_args if isinstance(rendered_args, dict) else (node.tool_args or {}),
+                            proof_tool_name=str(node.tool_name),
+                        )
+                        if evidence.ok:
+                            await _adb.commit()
+                    if not evidence.ok:
+                        raise PermissionError(
+                            f"ICM approval evidence invalid: {evidence.reason}"
+                        )
+                    approval_proof = evidence.proof
             sem = _get_org_semaphore(org or "global")
             _tool_trial = 0
             while True:
@@ -694,7 +828,7 @@ class WorkflowEngine:
                             engine.execute(
                                 node.tool_name,
                                 args_json,
-                                approved=bool(getattr(stage_adapter, "approval_bound", None)),
+                                approval_proof=approval_proof,
                             ),
                             timeout=node.timeout,
                         )
@@ -755,7 +889,9 @@ class WorkflowEngine:
                 attempt = record_stage_attempt(attempts, node.id, provenance, "done")
                 approval_id = shared.get("approval_id")
                 if approval_id:
-                    attempts[node.id] = bind_approval(attempt, approval_id)
+                    attempts[node.id] = bind_approval(
+                        attempt, approval_id, artifact_version=str(provenance.get("version") or "")
+                    )
             except Exception as e:
                 logger.warning("ICM-X stage post_execute warning for %s: %s", node.id, e)
 
