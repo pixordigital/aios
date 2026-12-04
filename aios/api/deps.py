@@ -77,6 +77,21 @@ async def get_current_user(
     raise HTTPException(401, "Not authenticated")
 
 
+async def _bind_request_org(request: FastAPIRequest | None, db: DatabaseBackend, org_id: str) -> str:
+    """Thread the resolved org into the request's session and request.state.
+
+    bind_org is a no-op unless RLS context is enabled (Postgres only), so
+    default-off behaviour is unchanged. request.state.org_id feeds
+    require_org_id().
+    """
+    if request is not None:
+        request.state.org_id = org_id
+    bind = getattr(db, "bind_org", None)
+    if bind is not None:
+        await bind(org_id)
+    return org_id
+
+
 async def get_org_id(
     request: FastAPIRequest = None,  # type: ignore[assignment]
     user: User = Depends(get_current_user),
@@ -98,13 +113,22 @@ async def get_org_id(
             )
         ).scalars().first()
         if row:
-            return header_org
+            return await _bind_request_org(request, db, header_org)
         if (user.email or "").lower() == "pixordigital@gmail.com":
             org = await db.get(Organization, header_org)
             if org and org.is_active:
-                return header_org
+                return await _bind_request_org(request, db, header_org)
         raise HTTPException(403, "Not a member of this organization")
-    return user.org_id
+    org_id = user.org_id
+    if not org_id:
+        # Routes depending on get_org_id are tenant-scoped: fail closed rather
+        # than silently running without RLS context when it is enabled.
+        from aios.db.rls import rls_context_enabled
+
+        if rls_context_enabled():
+            raise HTTPException(403, "org_id missing — RLS enforced")
+        return org_id
+    return await _bind_request_org(request, db, org_id)
 
 
 async def get_superadmin(

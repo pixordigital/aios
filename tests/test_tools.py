@@ -874,3 +874,106 @@ async def test_dashboard_lab_page_hides_tool_run_for_member(monkeypatch):
     assert rendered["name"] == "lab.html"
     assert rendered["kw"]["can_run_tools"] is False
     assert "forbidden" in out.lower() or isinstance(out, str)
+
+
+# ─── ToolEngine approval proof boundary ──────────────────────────────────
+
+
+class _RecordingSendEmail:
+    def __init__(self):
+        self.calls = []
+
+    async def run(self, **kwargs):
+        self.calls.append(kwargs)
+        return {"sent": True}
+
+
+@pytest.mark.asyncio
+async def test_tool_engine_rejects_missing_or_forged_approval_proof():
+    import json
+
+    import aios.tools  # noqa: F401 — populate TOOL_REGISTRY
+    from aios.core.tools import ToolEngine, ToolExecutionError
+
+    tool = _RecordingSendEmail()
+    engine = ToolEngine([], org_id="org-proof")
+    engine.tools["send_email"] = tool
+    args_json = json.dumps({"to": "a@b.c"})
+
+    with pytest.raises(ToolExecutionError, match="HITL/action policy"):
+        await engine.execute("send_email", args_json)
+    with pytest.raises(ToolExecutionError, match="HITL/action policy"):
+        await engine.execute(
+            "send_email",
+            args_json,
+            approval_proof={"action_id": "forged", "org_id": "org-proof"},
+        )
+    assert tool.calls == []
+
+
+@pytest.mark.asyncio
+async def test_tool_engine_allows_valid_approval_proof_only_for_bound_call(test_db_session):
+    import json
+
+    import aios.tools  # noqa: F401 — populate TOOL_REGISTRY
+    from aios.core.approval_evidence import verify_and_consume_approval
+    from aios.core.tools import ToolEngine, ToolExecutionError
+    from aios.db.models import PendingAction
+
+    async def _proof(tool_args):
+        row = PendingAction(
+            org_id="org-proof",
+            tool_name="send_email",
+            tool_args=tool_args,
+            status="approved",
+            decided_by="human-1",
+        )
+        test_db_session.add(row)
+        await test_db_session.commit()
+        await test_db_session.refresh(row)
+        evidence = await verify_and_consume_approval(
+            test_db_session,
+            org_id="org-proof",
+            approval_action_id=row.id,
+            expected_tool_name="send_email",
+            proof_args=tool_args,
+        )
+        assert evidence.ok, evidence.reason
+        await test_db_session.commit()
+        return evidence.proof
+
+    tool = _RecordingSendEmail()
+    engine = ToolEngine([], org_id="org-proof")
+    engine.tools["send_email"] = tool
+
+    approved_args = {"to": "a@b.c"}
+    proof = await _proof(approved_args)
+    out = await engine.execute(
+        "send_email", json.dumps(approved_args), approval_proof=proof
+    )
+    assert json.loads(out) == {"sent": True}
+    assert tool.calls == [approved_args]
+
+    # Same proof cannot authorize different args.
+    with pytest.raises(ToolExecutionError, match="HITL/action policy"):
+        await engine.execute(
+            "send_email", json.dumps({"to": "other@b.c"}), approval_proof=proof
+        )
+    assert len(tool.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_tool_engine_autonomy_level_zero_blocks_without_proof():
+    import json
+
+    import aios.tools  # noqa: F401 — populate TOOL_REGISTRY
+    from aios.core.tools import ToolEngine, ToolExecutionError
+
+    tool = _RecordingSendEmail()
+    engine = ToolEngine([], org_id="org-autonomy")
+    engine.tools["send_email"] = tool
+
+    with pytest.raises(ToolExecutionError, match="HITL/action policy"):
+        await engine.execute(
+            "send_email", json.dumps({"to": "a@b.c"}), autonomy_level=0, financial_limit_brl=1_000_000.0
+        )

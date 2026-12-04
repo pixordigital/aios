@@ -13,6 +13,7 @@ from .files import router as files_router
 from .admin_api import router as admin_api_router
 from .business_execution import router as business_execution_router
 from .business_runs import router as business_runs_router
+from .missions import mission_control_router, router as missions_router
 from .finance_sor import router as finance_sor_router
 from .ws import router as ws_router
 from .approvals import router as approvals_router
@@ -54,9 +55,11 @@ from .model_intelligence import router as models_router
 from .agent_packs import router as agent_packs_router
 from .second_brain import router as second_brain_router
 from .operator_inbox import router as operator_inbox_router
+from .context import router as context_router
 
 api_router = APIRouter()
 api_router.include_router(whatsapp_router)
+api_router.include_router(context_router)
 api_router.include_router(agent_db_router)
 api_router.include_router(swarm_router)
 api_router.include_router(sparc_router)
@@ -98,6 +101,8 @@ api_router.include_router(files_router)
 api_router.include_router(admin_api_router)
 api_router.include_router(business_execution_router)
 api_router.include_router(business_runs_router)
+api_router.include_router(missions_router)
+api_router.include_router(mission_control_router)
 api_router.include_router(finance_sor_router)
 api_router.include_router(ws_router)
 api_router.include_router(approvals_router)

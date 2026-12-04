@@ -146,3 +146,29 @@ def test_agent_packs_migration_makes_pending_actions_nullable():
     assert "nullable=True" in src
     assert "has_table" in src
     assert "nullable_updates" in src or 'get("nullable")' in src
+
+
+def test_migration_lock_only_applies_to_postgres():
+    """app and worker both run the entrypoint; the advisory lock must engage on
+    Postgres and be skipped cleanly on SQLite, where it does not exist."""
+    from aios.db.migration_lock import LOCK_SQL, uses_advisory_lock
+
+    assert uses_advisory_lock("postgresql+asyncpg://u:p@db:5432/aios")
+    assert not uses_advisory_lock("sqlite+aiosqlite:////tmp/test.db")
+    assert "pg_advisory_xact_lock" in LOCK_SQL
+
+
+def test_create_all_only_runs_on_an_unmanaged_database():
+    """create_all must not run once alembic owns the schema: it cannot ALTER and
+    only hides missing migrations behind an apparently complete schema."""
+    import sqlalchemy as sa
+
+    from aios.db.engine import _has_alembic_version
+
+    engine = sa.create_engine("sqlite://")
+    with engine.connect() as conn:
+        assert not _has_alembic_version(conn), "fresh DB must stay unmanaged"
+        conn.execute(sa.text(
+            "CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)"
+        ))
+        assert _has_alembic_version(conn), "version table means alembic owns the schema"

@@ -816,18 +816,20 @@ class AgentRuntime:
                         fn_name = fn.get("name", "")
                         fn_args = fn.get("arguments", "{}")
                         hitl_reason = self._hitl_tool_reason(fn_name, fn_args)
+                        try:
+                            parsed_args = json.loads(fn_args) if isinstance(fn_args, str) else fn_args
+                        except (TypeError, ValueError):
+                            parsed_args = None
                         approved_match = False
+                        proof_action_id = ""
                         if isinstance(approved_hitl, dict):
-                            try:
-                                parsed_args = json.loads(fn_args) if isinstance(fn_args, str) else fn_args
-                            except (TypeError, ValueError):
-                                parsed_args = None
                             if (
                                 approved_hitl.get("tool_name") == fn_name
                                 and isinstance(parsed_args, dict)
                                 and parsed_args == approved_hitl.get("tool_args")
                             ):
                                 approved_match = True
+                                proof_action_id = str(approved_hitl.get("action_id") or "")
                                 approved_hitl = None  # marker covers one call only
 
                         # governance check — deny tool if blocked
@@ -844,6 +846,7 @@ class AgentRuntime:
                             else:
                                 from aios.core.approval import approval_manager
                                 action_id = str(uuid.uuid4())
+                                proof_action_id = action_id
                                 hooks.fire(HookPoint.APPROVAL_REQUESTED, HookContext(
                                     agent_id=self.agent.id,
                                     conversation_id=conversation_id,
@@ -871,25 +874,77 @@ class AgentRuntime:
                                 result = f"Tool '{fn_name}' was not approved by human."
                                 logger.info("Approval denied for tool '%s' on agent %s", fn_name, self.agent.id)
                             else:
-                                try:
-                                    self._icm_enforce_tool(fn_name, conversation_id)
-                                    self._icm_budget.charge_tool()
-                                except PermissionError as exc:
-                                    result = f"ICM approval required: {exc}"
-                                except BudgetExceeded as exc:
-                                    yield {"type": STREAM_ERROR, "error": f"ICM stage budget exceeded: {exc}"}
-                                    return
+                                from aios.core.approval_evidence import verify_and_consume_approval
+
+                                evidence = None
+                                if db is not None:
+                                    evidence = await verify_and_consume_approval(
+                                        db,
+                                        org_id=str(self.agent.org_id),
+                                        approval_action_id=proof_action_id,
+                                        expected_tool_name=fn_name,
+                                        args_match=lambda stored: (
+                                            isinstance(stored, dict)
+                                            and isinstance(parsed_args, dict)
+                                            and {
+                                                k: v for k, v in stored.items()
+                                                if k != "_requested_by"
+                                            } == parsed_args
+                                        ),
+                                        proof_args=parsed_args,
+                                    )
+                                    if evidence.ok:
+                                        await db.commit()
                                 else:
-                                    cached_result = tool_cache.get(fn_name, fn_args, self.agent.org_id)
-                                    if cached_result is not None:
-                                        result = cached_result
+                                    from aios.db.engine import async_session as _approval_session
+
+                                    async with _approval_session() as _adb:
+                                        evidence = await verify_and_consume_approval(
+                                            _adb,
+                                            org_id=str(self.agent.org_id),
+                                            approval_action_id=proof_action_id,
+                                            expected_tool_name=fn_name,
+                                            args_match=lambda stored: (
+                                                isinstance(stored, dict)
+                                                and isinstance(parsed_args, dict)
+                                                and {
+                                                    k: v for k, v in stored.items()
+                                                    if k != "_requested_by"
+                                                } == parsed_args
+                                            ),
+                                            proof_args=parsed_args,
+                                        )
+                                        if evidence.ok:
+                                            await _adb.commit()
+                                if evidence is None or not evidence.ok:
+                                    reason = evidence.reason if evidence is not None else "no DB session"
+                                    result = f"Tool '{fn_name}' approval evidence invalid: {reason}"
+                                    logger.warning(
+                                        "Approval evidence rejected tool=%s agent=%s action=%s reason=%s",
+                                        fn_name, self.agent.id, proof_action_id, reason,
+                                    )
+                                else:
+                                    try:
+                                        self._icm_enforce_tool(fn_name, conversation_id)
+                                        self._icm_budget.charge_tool()
+                                    except PermissionError as exc:
+                                        result = f"ICM approval required: {exc}"
+                                    except BudgetExceeded as exc:
+                                        yield {"type": STREAM_ERROR, "error": f"ICM stage budget exceeded: {exc}"}
+                                        return
                                     else:
-                                        try:
-                                            result = await self.tool_engine.execute(fn_name, fn_args, approved=True)
-                                            tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
-                                        except Exception as e:
-                                            logger.exception("Tool execution failed: %s", fn_name)
-                                            result = f"Tool error: {e}"
+                                        cached_result = tool_cache.get(fn_name, fn_args, self.agent.org_id)
+                                        if cached_result is not None:
+                                            result = cached_result
+                                        else:
+                                            try:
+                                                result = await self.tool_engine.execute(
+                                                    fn_name, fn_args, approval_proof=evidence.proof
+                                                )
+                                                tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
+                                            except Exception as e:
+                                                logger.exception("Tool execution failed: %s", fn_name)
+                                                result = f"Tool error: {e}"
                         else:
                             try:
                                 self._icm_enforce_tool(fn_name, conversation_id)

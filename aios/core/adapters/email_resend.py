@@ -19,6 +19,16 @@ def _cfg_get(config: dict[str, Any], *keys: str) -> str:
     return ""
 
 
+def _email_health(config: dict[str, Any], *, approved: bool) -> dict[str, Any]:
+    api_key = _cfg_get(config, "RESEND_API_KEY", "resend_api_key", "api_key")
+    from_email = _cfg_get(config, "from", "from_email", "sender")
+    if not api_key or not from_email:
+        return {"ok": False, "status": "not_configured", "reason": "RESEND_API_KEY and from required"}
+    if not approved:
+        return {"ok": False, "status": "denied", "reason": "email_resend not approved"}
+    return {"ok": True, "status": "ok", "reason": None}
+
+
 @dataclass
 class ResendEmailAdapter:
     """ExecutionAdapter-compatible Resend email sender.
@@ -47,6 +57,10 @@ class ResendEmailAdapter:
 
     def _audit(self, record: dict[str, Any]) -> None:
         self.audit.append(dict(record))
+
+    def health_check(self) -> dict[str, Any]:
+        """Batch 5.1 health: fail-closed config/approval probe. No network."""
+        return _email_health(self.config, approved=bool(self.approved))
 
     def execute(
         self,
@@ -169,3 +183,67 @@ class ResendEmailAdapter:
         )
         result.data["audit"] = list(self.audit)
         return result
+
+
+def make_resend_sender(
+    *,
+    api_key: str,
+    from_email: str,
+    retries: int = 2,
+) -> Callable[..., dict]:
+    """Real Resend HTTP sender (Batch 5.1). Retry bounded; fail closed.
+
+    Wired through the execution registry only when the adapter is approved and
+    configured; sandbox callers keep injecting their own sender.
+    """
+
+    import time as _time
+
+    import httpx as _httpx
+
+    endpoint = "https://api.resend.com/emails"
+
+    def sender(
+        *,
+        action: str,
+        payload: dict[str, Any],
+        idempotency_key: str,
+        **kwargs: Any,
+    ) -> dict:
+        data = dict(payload or {})
+        to = str(data.get("to") or "")
+        subject = str(data.get("subject") or "")
+        body = str(data.get("body") or "")
+        template = data.get("template")
+        if not body.strip() and isinstance(template, str) and template.strip():
+            body = template
+        if not to or not subject or not body.strip():
+            return {"ok": False, "status": "denied", "error": "resend sender requires to+subject+body"}
+
+        action_name = str(action or "send_email")
+        attempt = 0
+        while True:
+            try:
+                with _httpx.Client(timeout=20.0) as client:
+                    r = client.post(
+                        endpoint,
+                        headers={
+                            "Authorization": f"Bearer {str(api_key or '')}",
+                            "Content-Type": "application/json",
+                        },
+                        json={"from": str(from_email or ""), "to": [to], "subject": subject, "text": body},
+                    )
+                if r.status_code in (200, 201):
+                    try:
+                        resp = r.json()
+                        return {"id": str(resp.get("id") or "")} if resp.get("id") else {"ok": True, "data": resp}
+                    except Exception:
+                        return {"ok": True, "data": {"raw": str(r.text)[:200]}}
+                return {"ok": False, "status": r.status_code, "error": str(r.text)[:500]}
+            except Exception as exc:
+                attempt += 1
+                if attempt > retries:
+                    return {"ok": False, "status": "error", "error": str(exc)}
+                _time.sleep(0.5 * (2 ** (attempt - 1)))
+
+    return sender

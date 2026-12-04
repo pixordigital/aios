@@ -1,6 +1,10 @@
 from typing import Any
 
-from aios.core.adapters.whatsapp_evolution import EvolutionWhatsAppAdapter
+import httpx
+
+import pytest
+
+from aios.core.adapters.whatsapp_evolution import EvolutionWhatsAppAdapter, make_evolution_sender
 
 
 def _base_payload(**overrides: Any) -> dict[str, Any]:
@@ -101,3 +105,93 @@ def test_idempotency_required():
 
     assert result.ok is False
     assert "idempotency_key required" in result.detail
+
+
+class _FakeResponse:
+    def __init__(self, status_code: int = 200, payload: dict | None = None):
+        self.status_code = status_code
+        self._payload = payload or {"ok": True}
+        self.text = "{}"
+
+    def json(self):
+        return self._payload
+
+
+def _install_fake_client(monkeypatch, handler):
+    class _FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        def post(self, url, **kw):
+            handler(url, kw)
+            return _FakeResponse(200, {"messages": [{"key": {"id": "wamid.1"}}]})
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+
+
+def test_make_evolution_sender_ok(monkeypatch):
+    calls: list[tuple] = []
+
+    def handler(url, kw):
+        calls.append((url, kw))
+
+    _install_fake_client(monkeypatch, handler)
+    sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k", instance="pixor")
+
+    result = sender(
+        action="send_text",
+        payload={"recipient": "5511", "text": "oi"},
+        idempotency_key="idem-real",
+        recipient="5511",
+        org_id="org-1",
+    )
+
+    assert result["ok"] is True
+    url, kw = calls[0]
+    assert url == "http://evolution:8080/message/sendText/pixor"
+    assert kw["json"] == {"number": "5511", "textMessage": {"text": "oi"}}
+    assert kw["headers"]["apikey"] == "k"
+
+
+def test_make_evolution_sender_retries_then_ok(monkeypatch):
+    attempts = {"n": 0}
+
+    def handler(url, kw):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise RuntimeError("boom")
+
+    _install_fake_client(monkeypatch, handler)
+    sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k", retries=2)
+
+    result = sender(
+        action="send_text",
+        payload={"recipient": "5511", "text": "oi"},
+        idempotency_key="idem-real-retry",
+        recipient="5511",
+        org_id="org-1",
+    )
+
+    assert result["ok"] is True
+    assert attempts["n"] == 2
+
+
+def test_make_evolution_sender_denies_missing_text():
+    sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k")
+
+    result = sender(
+        action="send_text",
+        payload={"recipient": "5511", "text": ""},
+        idempotency_key="idem-real-denied",
+        recipient="5511",
+        org_id="org-1",
+    )
+
+    assert result["ok"] is False
+    assert result["status"] == "denied"

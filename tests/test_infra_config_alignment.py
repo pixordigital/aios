@@ -98,6 +98,18 @@ def test_failed_migration_is_not_silently_stamped():
     assert "Refusing to stamp head" in entry
 
 
+def test_migrations_are_serialized_by_an_advisory_lock():
+    """app and worker share the entrypoint, so both migrated concurrently with
+    nothing serializing them. Every alembic call must go through the locker."""
+    entry = (ROOT / "deploy/entrypoint.sh").read_text()
+    assert "aios.db.migration_lock" in entry, (
+        "entrypoint must run alembic through the advisory-lock wrapper"
+    )
+    assert re.search(r"^\s*alembic (?:upgrade|stamp|current)", entry, re.M) is None, (
+        "entrypoint still calls alembic directly, bypassing the lock"
+    )
+
+
 def test_ci_smoke_test_targets_the_deployed_compose():
     """Bare `docker compose up` resolved to docker-compose.yml (the dev stack),
     so the Coolify compose that actually ships was never exercised."""

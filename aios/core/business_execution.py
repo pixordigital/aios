@@ -118,6 +118,29 @@ class ExecutionRegistry:
     def get(self, name: str) -> ExecutionAdapter | None:
         return self._adapters.get(name)
 
+    def health(self) -> dict[str, dict[str, Any]]:
+        """Batch 5.1 health snapshot per registered adapter (fail-closed probes)."""
+        out: dict[str, dict[str, Any]] = {}
+        for name, adapter in sorted(self._adapters.items()):
+            check = getattr(adapter, "health_check", None)
+            entry: dict[str, Any] = {}
+            if callable(check):
+                try:
+                    entry = dict(check())
+                except Exception as exc:
+                    entry = {"ok": False, "status": "error", "reason": str(exc)}
+            else:
+                entry = {
+                    "ok": False,
+                    "status": "not_implemented",
+                    "reason": f"adapter {name} has no health_check",
+                }
+            entry.setdefault("adapter", name)
+            if name in self.missing_config:
+                entry["missing_config"] = list(self.missing_config[name])
+            out[name] = entry
+        return out
+
     def _audit(self, event: dict[str, Any]) -> None:
         payload = dict(event)
         logger.info("business_execution.audit %s", payload)

@@ -781,13 +781,30 @@ async def conversation_turn_job(ctx, payload: dict):
         return {"ok": True}
 
 
+async def mission_tick_job(ctx, payload: dict | None = None):
+    """Durable mission driver. Claims each mission with a CAS lease."""
+    from aios.core.mission_orchestrator import mission_tick
+    from aios.db.engine import async_session
+
+    payload = payload or {}
+    limit = int(payload.get("limit") or 25)
+    owner = str(payload.get("owner") or "") or None
+    async with async_session() as db:
+        return await mission_tick(db, limit=limit, owner=owner)
+
+
 async def workflow_run_job(ctx, payload: dict):
     wf_id = payload.get("workflow_id")
     run_id = payload.get("run_id")
     try:
         from aios.db.models import Workflow, WorkflowRun
 
-        from aios.core.workflow import WorkflowDef, WorkflowNode as WNode, WorkflowEngine
+        from aios.core.workflow import (
+            WorkflowDef,
+            WorkflowEngine,
+            WorkflowLeaseError,
+            WorkflowNode as WNode,
+        )
         from sqlalchemy.orm import selectinload
         from aios.db.engine import async_session as _sess
         from aios.db.rls import bind_session_rls, reset_rls_org_id
@@ -798,6 +815,8 @@ async def workflow_run_job(ctx, payload: dict):
                 run = await sess.get(WorkflowRun, run_id)
                 if not wf or not run:
                     return
+                if run.status == "done":
+                    return {"skipped": "already done"}
                 org_id = getattr(run, "org_id", None) or getattr(wf, "org_id", None)
                 if rls_token is not None:
                     reset_rls_org_id(rls_token)
@@ -806,7 +825,18 @@ async def workflow_run_job(ctx, payload: dict):
                 for n in wf.nodes:
                     wdef.nodes[n.id] = WNode(id=n.id, agent_id=n.agent_id, tool_name=n.tool_name, tool_args=n.tool_args or {}, depends_on=n.depends_on or [], condition=n.condition, output_key=n.output_key, timeout=n.timeout_seconds)
                 eng = WorkflowEngine()
-                res = await eng.run(wdef, run.conversation_id or run.id, (run.inputs or {}).get("input", ""))
+                try:
+                    res = await eng.run(
+                        wdef,
+                        run.conversation_id or run.id,
+                        (run.inputs or {}).get("input", ""),
+                        resume_outputs=dict(run.outputs or {}),
+                        resume_status=dict(run.node_status or {}),
+                        require_lease=True,
+                    )
+                except WorkflowLeaseError:
+                    # Another worker owns this run; its result is authoritative.
+                    return {"skipped": "lease_held", "run_id": run_id}
                 run.status = "done" if res.ok() else "failed"
                 run.outputs = res.outputs
                 run.node_status = res.node_status
@@ -2574,6 +2604,7 @@ FUNCTIONS = [
     deliver_message,
     agent_run,
     run_shared_task_job,
+    mission_tick_job,
     conversation_turn_job,
     workflow_run_job,
     quota_alert_job,

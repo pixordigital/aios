@@ -22,6 +22,7 @@ from aios.core.business_execution_service import (
     ExecutionDenied,
     execute_controlled_business_action,
 )
+from aios.core.kpi_instrumentation import record_mission_outcome
 from aios.db.models import Agent, Organization
 from aios.governance.ocp import (
     DECISION_PROTOCOL_FIELDS,
@@ -34,6 +35,15 @@ from aios.governance.ocp import (
     decision_level,
     record_org_event,
     transition_task,
+)
+from aios.governance.mission import (
+    Mission,
+    MissionSpec,
+    MissionTask,
+    MissionTaskSpec,
+    create_mission,
+    mission_event,
+    awalk_mission_to,
 )
 
 CHANGE_TYPE = "execute_approved_process"
@@ -160,6 +170,81 @@ def _justification(
     return {field: fields[field] for field in DECISION_PROTOCOL_FIELDS}
 
 
+def _mission_spec_from_business(spec: BusinessRunSpec, *, objective: str) -> MissionSpec:
+    """Business runs are a compatibility projection of a mission plan."""
+    tasks: list[MissionTaskSpec] = []
+    previous: str | None = None
+    for index, step in enumerate(spec.steps):
+        key = f"step-{index}"
+        tasks.append(
+            MissionTaskSpec(
+                key=key,
+                kind=step.kind,
+                name=step.name,
+                agent=step.agent,
+                department=step.department,
+                instruction=step.instruction,
+                expected_deliverable=step.expected_deliverable,
+                adapter=step.adapter,
+                action=step.action,
+                payload=dict(step.payload or {}),
+                depends_on=[previous] if previous else [],
+            )
+        )
+        previous = key
+    return MissionSpec(
+        org_slug=spec.org_slug,
+        title=spec.title,
+        objective=objective or spec.title or "business run",
+        desired_outcome=spec.title,
+        success_criteria=[
+            s.expected_deliverable for s in spec.steps if s.expected_deliverable
+        ]
+        or [f"controlled execution of {len(spec.steps)} step(s)"],
+        priority=3,
+        origin="business_run",
+        trigger={"goal_id": spec.goal_id},
+        owner_type="human",
+        risk_class="low",
+        goal_id=spec.goal_id,
+        tasks=tasks,
+    )
+
+
+async def _ensure_mission(
+    db, task: SharedTask, spec: BusinessRunSpec, run: dict, actor_id: str
+) -> Mission | None:
+    """Return the mission for a run, creating it for legacy JSON-only rows."""
+    with _read_ctx(db):
+        mission = await db.get(Mission, str(task.mission_id)) if task.mission_id else None
+    if mission is not None:
+        return mission
+    mission = await create_mission(
+        db,
+        _mission_spec_from_business(spec, objective=task.objective or spec.title),
+        actor_id,
+        org_id=task.org_id,
+        actor_type="human",
+    )
+    await awalk_mission_to(
+        mission, "awaiting_approval", actor_type="human", actor_id=actor_id,
+        reason="legacy business run adopted", db=db,
+    )
+    task.mission_id = mission.id
+    return mission
+
+
+async def _mission_task_row(db, mission_id: str, key: str) -> MissionTask | None:
+    with _read_ctx(db):
+        return (
+            await db.execute(
+                select(MissionTask).where(
+                    MissionTask.mission_id == mission_id, MissionTask.task_key == key
+                )
+            )
+        ).scalars().first()
+
+
 async def _resolve_plan(db, spec: BusinessRunSpec) -> tuple[Organization, OrgGoal | None, dict[int, Agent], dict[int, Department]]:
     org = (
         await db.execute(select(Organization).where(Organization.slug == spec.org_slug))
@@ -209,8 +294,21 @@ async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[
     digest = plan_hash(spec)
     objective = goal.description if goal and goal.description else spec.title
 
+    mission = await create_mission(
+        db,
+        _mission_spec_from_business(spec, objective=objective),
+        actor_id,
+        org_id=org.id,
+        actor_type="human",
+    )
+    await awalk_mission_to(
+        mission, "awaiting_approval", actor_type="human", actor_id=actor_id,
+        reason="business run awaits founder approval", db=db,
+    )
+
     parent = SharedTask(
         org_id=org.id,
+        mission_id=mission.id,
         title=spec.title,
         objective=objective,
         status="new",
@@ -223,6 +321,7 @@ async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[
                 "step_states": [],
                 "receipts": [],
                 "decision_id": None,
+                "mission_id": mission.id,
             }
         },
     )
@@ -380,6 +479,10 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
     if str(evidence.get("run_task_id")) != str(task.id):
         return _fail("approved run task mismatch")
 
+    mission = await _ensure_mission(db, task, spec, run, actor_id)
+    if mission is None:
+        return _fail("mission missing for business run")
+
     states = [s for s in (run.get("step_states") or []) if isinstance(s, dict)]
     receipts = [r for r in (run.get("receipts") or []) if isinstance(r, dict)]
     done = {
@@ -394,6 +497,7 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             **task.inputs,
             "business_run": {
                 **run,
+                "mission_id": mission.id,
                 "spec": spec.model_dump(mode="json"),
                 "step_states": new_states,
                 "receipts": [_safe_receipt(r) for r in new_receipts],
@@ -406,6 +510,22 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             task, "review", actor_type="human", actor_id=actor_id,
             reason="business run completed",
         )
+        await awalk_mission_to(
+            mission, "completed", actor_type="human", actor_id=actor_id,
+            reason="business run completed", db=db,
+        )
+        # Batch 9: mission terminal outcome from real approved-run execution.
+        # This block runs only when no further step exists, i.e. all steps done.
+        record_mission_outcome(
+            mission_id=mission.id,
+            org_id=mission.org_id,
+            outcome="completed",
+            success=1.0,
+        )
+        mission.outcome_evidence = [
+            *(mission.outcome_evidence or []),
+            {"kind": "business_run", "plan_hash": digest, "steps": len(spec.steps)},
+        ]
         record_org_event(
             db, org_id=task.org_id, event_type="business_run.completed",
             actor_type="human", actor_id=actor_id, entity_type="shared_task",
@@ -417,6 +537,13 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
     step = spec.steps[next_index]
 
     if step.kind == "agent":
+        try:
+            await awalk_mission_to(
+                mission, "executing", actor_type="human", actor_id=actor_id,
+                reason="approved business run executing", db=db,
+            )
+        except ValueError as exc:
+            return _fail(f"mission cannot execute: {exc}")
         with _read_ctx(db):
             agent = (
                 await db.execute(
@@ -439,6 +566,7 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
         child = SharedTask(
             id=str(uuid.uuid4()),
             org_id=task.org_id,
+            mission_id=mission.id,
             title=f"{spec.title} / {step.name}",
             objective=_interpolate(step.instruction, context),
             status="triage",
@@ -450,6 +578,16 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
         )
         db.add(child)
         transition_task(child, "ready", "human", actor_id, "business run step")
+        mission_task = await _mission_task_row(db, mission.id, f"step-{next_index}")
+        if mission_task is not None:
+            mission_task.shared_task_id = child.id
+            mission_task.status = "dispatched"
+            mission_task.attempt = int(mission_task.attempt or 0) + 1
+            db.add(mission_event(
+                mission, event_type="mission.task_dispatched",
+                actor_type="human", actor_id=actor_id,
+                payload={"task_key": mission_task.task_key, "shared_task_id": child.id},
+            ))
         record_org_event(
             db, org_id=task.org_id, event_type="business_run.step_dispatched",
             actor_type="human", actor_id=actor_id, entity_type="shared_task",
@@ -475,6 +613,10 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             task, "in_progress", actor_type="human", actor_id=actor_id,
             reason="business run step dispatched",
         )
+        await awalk_mission_to(
+            mission, "waiting", actor_type="human", actor_id=actor_id,
+            reason="waiting for dispatched agent task", db=db,
+        )
         return {
             "ok": True,
             "step": next_index,
@@ -494,11 +636,24 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
         "detail": "",
         "ok": False,
     }
+    mission_task = await _mission_task_row(db, mission.id, f"step-{next_index}")
 
     async def _block(reason: str) -> dict[str, Any]:
         blocked_reason = f"business step {next_index} blocked: {reason}"
         _transition_to(
             task, "blocked", actor_type="human", actor_id=actor_id, reason=blocked_reason
+        )
+        if mission_task is not None:
+            mission_task.status = "blocked"
+            mission_task.outcome_evidence = {"blocked_reason": _brief(reason, 300)}
+            db.add(mission_event(
+                mission, event_type="mission.task_blocked",
+                actor_type="human", actor_id=actor_id,
+                payload={"task_key": mission_task.task_key, "reason": _brief(reason, 300)},
+            ))
+        await awalk_mission_to(
+            mission, "blocked", actor_type="human", actor_id=actor_id,
+            reason=blocked_reason, db=db,
         )
         record_org_event(
             db, org_id=task.org_id, event_type="business_run.blocked",
@@ -547,9 +702,23 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             "ok": True,
         }
     )
+    # The durable idempotency store writes on its own connection, so the
+    # mission transition must wait until the side effect is claimed.
+    await awalk_mission_to(
+        mission, "executing", actor_type="human", actor_id=actor_id,
+        reason="approved business run executing", db=db,
+    )
     new_states = states + [
         {"index": next_index, "kind": "business", "status": "done"}
     ]
+    if mission_task is not None:
+        mission_task.status = "done"
+        mission_task.outcome_evidence = _safe_receipt(receipt)
+        db.add(mission_event(
+            mission, event_type="mission.task_completed",
+            actor_type="human", actor_id=actor_id,
+            payload={"task_key": mission_task.task_key, "status": receipt["status"]},
+        ))
     all_done = {
         int(s["index"])
         for s in new_states
@@ -559,6 +728,10 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
         _transition_to(
             task, "review", actor_type="human", actor_id=actor_id,
             reason="business run completed",
+        )
+        await awalk_mission_to(
+            mission, "completed", actor_type="human", actor_id=actor_id,
+            reason="business run completed", db=db,
         )
         record_org_event(
             db, org_id=task.org_id, event_type="business_run.completed",

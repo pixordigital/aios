@@ -273,6 +273,7 @@ async def send_message(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
+    # TODO(Batch2.4): wire record_reading to real outbound "message sent" event when canonical send hook exists (no fake behavior).
     conv = await _get_conversation(db, org_id, conversation_id, actor_id=user.id, actor_type="human", source="conversations.api.send_message")
 
     msg = Message(

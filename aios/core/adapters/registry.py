@@ -149,6 +149,17 @@ def build_business_execution_registry(
             missing.append("AIOS_EVOLUTION_API_KEY")
         _mark_missing(wa_name, *missing)
     wa_approved = wa_requested and wa_configured
+    if wa_sender is None and wa_requested and wa_configured:
+        # Real Evolution sender wired through the registry (Batch 5.1). Only
+        # reached when adapter approved + configured; sandbox senders win when injected.
+        from aios.core.adapters.whatsapp_evolution import make_evolution_sender
+
+        wa_sender = make_evolution_sender(
+            server_url=str(wa_url),
+            api_key=str(wa_key),
+            instance=str(getattr(settings, "evolution_instance", None) or "default"),
+            retries=2,
+        )
     registry.register(
         EvolutionWhatsAppAdapter(
             approved=wa_approved,
@@ -182,6 +193,16 @@ def build_business_execution_registry(
             missing.append("AIOS_RESEND_FROM_EMAIL")
         _mark_missing(email_name, *missing)
     email_approved = email_requested and email_configured
+    if email_sender is None and email_approved:
+        # Real Resend sender wired through the registry (Batch 5.1). Only reached
+        # when approved + configured; sandbox senders win when injected.
+        from aios.core.adapters.email_resend import make_resend_sender
+
+        email_sender = make_resend_sender(
+            api_key=str(email_cfg.get("RESEND_API_KEY") or ""),
+            from_email=str(email_cfg.get("from") or ""),
+            retries=2,
+        )
     registry.register(
         ResendEmailAdapter(
             approved=email_approved,
@@ -217,11 +238,23 @@ def build_business_execution_registry(
             missing.append("AIOS_CALCOM_WEBHOOK_SECRET")
         _mark_missing(cal_name, *missing)
     cal_approved = cal_requested and cal_configured
+    cal_client = cal_sender
+    if cal_client is None and cal_approved:
+        # Real Cal.com client wired through the registry (Batch 5.1). Only reached
+        # when approved + configured; sandbox clients win when injected.
+        from aios.core.adapters.calendar_calcom import make_calcom_client
+
+        cal_client = make_calcom_client(
+            api_key=str(cal_api_key or ""),
+            event_type=str(cal_event_type or ""),
+            webhook_secret=str(cal_webhook or ""),
+            retries=2,
+        )
     cal_adapter = CalComAdapter(
         api_key=str(cal_api_key).strip() if cal_api_key else None,
         event_type=str(cal_event_type).strip() if cal_event_type else None,
         webhook_secret=str(cal_webhook).strip() if cal_webhook else None,
-        client=cal_sender,
+        client=cal_client,
         approved=cal_approved,
     )
     cal_adapter.name = cal_name  # registry identity; class default is "calcom"

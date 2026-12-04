@@ -137,3 +137,26 @@ async def test_operator_inbox_never_exposes_tool_args(auth_client, inbox_rows):
     raw = r.text
     assert "tool_args" not in raw
     assert SECRET not in raw
+
+
+@pytest.mark.asyncio
+async def test_operator_inbox_pending_actions_include_governance_depth(auth_client, test_session, test_org):
+    from aios.db.models import PendingAction
+
+    test_session.add(
+        PendingAction(
+            id="depth-action-1", org_id=test_org.id, tool_name="send_email",
+            tool_args={"to": "a@b.com"}, status="pending", risk="high",
+            budget_impact=12.5, action_fingerprint="fp-depth-1",
+        )
+    )
+    await test_session.commit()
+
+    r = await auth_client.get("/api/operator-inbox")
+    assert r.status_code == 200
+    body = r.json()
+    action = next(a for a in body["pending_actions"] if a["id"] == "depth-action-1")
+    assert action["risk"] == "high"
+    assert action["budget_impact"] == 12.5
+    assert action["action_fingerprint"] == "fp-depth-1"
+    assert action["escalation"] is True

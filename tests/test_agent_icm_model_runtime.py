@@ -185,9 +185,16 @@ async def test_tool_engine_actor_resolver_used_when_unresolved(monkeypatch):
     async def resolver():
         return {"actor_user_id": "u-res", "actor_departments": ["sales"], "granted_record_ids": []}
 
+    from aios.core.action_policy import ActionClass, ActionDecision
+
+    monkeypatch.setattr(
+        tools_mod,
+        "classify_tool_action",
+        lambda *a, **k: ActionDecision("dummy", ActionClass.READ_INTERNAL, False, ""),
+    )
     engine = ToolEngine([], org_id="org-1", agent_id="agent-1", actor_resolver=resolver)
     engine.tools["dummy_actor_resolver"] = DummyTool()
-    out = await engine.execute("dummy_actor_resolver", "{}", approved=True)
+    out = await engine.execute("dummy_actor_resolver", "{}")
     import json
     data = json.loads(out)
     assert data["actor_user_id"] == "u-res"
@@ -236,7 +243,14 @@ async def test_tool_engine_execute_stamps_actor_context(monkeypatch):
     monkeypatch.setattr(tools_mod, "_ALLOWED_MODULES", set(tools_mod._ALLOWED_MODULES) | {"aios.tools.calculator"})
 
     engine.set_actor_context(actor_user_id="u-9", actor_departments={"ops"}, granted_record_ids={"kr9"})
-    out = await engine.execute("dummy_actor_tool", "{}", approved=True)
+    from aios.core.action_policy import ActionClass, ActionDecision
+
+    monkeypatch.setattr(
+        tools_mod,
+        "classify_tool_action",
+        lambda *a, **k: ActionDecision("dummy", ActionClass.READ_INTERNAL, False, ""),
+    )
+    out = await engine.execute("dummy_actor_tool", "{}")
     import json
     data = json.loads(out)
     assert data["actor_user_id"] == "u-9"

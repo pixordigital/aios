@@ -1,0 +1,119 @@
+"""Autonomy policy model 0-4 (B4.4) — deterministic execution-boundary evaluation.
+
+Levels:
+    0 — human-only: no autonomous execution, side effects require human approval.
+    1 — autonomous for low-risk actions; medium+ require human approval.
+    2 — low-risk autonomous; medium autonomous only within the configured financial cap.
+    3 — low+medium autonomous within financial cap; high-risk requires human approval.
+    4 — level 3 + high-risk actions escalate to Founder decision level.
+
+Evaluation is pure and deterministic (no DB, no LLM). Financial cap is caller
+provided; medium-risk autonomous execution fails closed when no positive cap is set.
+"""
+
+from __future__ import annotations
+
+from aios.core.action_policy import ActionClass
+
+AUTONOMY_LEVELS = (0, 1, 2, 3, 4)
+DEFAULT_AUTONOMY_LEVEL = 0
+ESCALATION_DECISION_LEVEL = 3
+
+_RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
+
+_SIDE_EFFECT_CLASSES = frozenset(
+    {
+        ActionClass.MONEY.value,
+        ActionClass.EXTERNAL_COMMITMENT.value,
+        ActionClass.PII_LEGAL.value,
+        ActionClass.BULK_COMMS.value,
+        ActionClass.DESTRUCTIVE.value,
+        ActionClass.PROD_PUBLISH.value,
+        ActionClass.ROUTINE_SIDE_EFFECT.value,
+        ActionClass.UNKNOWN_SIDE_EFFECT.value,
+    }
+)
+
+
+def normalize_autonomy_level(level: int | None) -> int:
+    """Fail closed: unknown/missing levels resolve to the human-only default."""
+    try:
+        lvl = int(level or 0)
+    except (TypeError, ValueError):
+        return DEFAULT_AUTONOMY_LEVEL
+    return lvl if lvl in AUTONOMY_LEVELS else DEFAULT_AUTONOMY_LEVEL
+
+
+def evaluate_autonomy(
+    *,
+    level: int | None,
+    risk: str = "low",
+    action_class: str = "",
+    budget_impact_brl: float = 0.0,
+    spent_brl: float = 0.0,
+    financial_limit_brl: float = 0.0,
+    decision_level: int | None = None,
+) -> dict:
+    """Deterministic allow/require-approval decision for one action at one level.
+
+    Outcome vocabulary: "allow" (autonomous execution permitted), "require_approval"
+    (human must approve/escalate before execution), never "deny" here (denial stays
+    with the HITL/proof layer).
+    """
+    lvl = normalize_autonomy_level(level)
+    risk_norm = str(risk or "low").strip().lower()
+    rank = _RISK_ORDER.get(risk_norm, 0)
+    is_side_effect = str(action_class or "") in _SIDE_EFFECT_CLASSES or rank > 0
+
+    outcome = "allow"
+    reason = "within autonomy level"
+    escalated = False
+
+    if not is_side_effect:
+        outcome = "allow"
+        reason = "read-only action"
+    elif lvl < 1:
+        outcome = "require_approval"
+        reason = "autonomy level 0 requires human approval"
+    elif rank == 0:
+        pass  # low-risk action within autonomy level
+    elif rank == 1:
+        limit = float(financial_limit_brl or 0)
+        if lvl < 2 or limit <= 0 or (float(spent_brl or 0) + float(budget_impact_brl or 0)) > limit:
+            outcome = "require_approval"
+            reason = "medium action requires human approval or financial cap"
+    else:
+        # rank == 2 (high risk): autonomous only at level 4 within financial cap,
+        # and only with authority at/above the Founder decision level.
+        authority = int(decision_level) if decision_level is not None else ESCALATION_DECISION_LEVEL
+        limit = float(financial_limit_brl or 0)
+        over_limit = limit <= 0 or (float(spent_brl or 0) + float(budget_impact_brl or 0)) > limit
+        if over_limit:
+            outcome = "require_approval"
+            reason = "high risk action exceeds financial cap"
+        elif lvl < 4:
+            outcome = "require_approval"
+            reason = f"high risk action requires human approval at autonomy level {lvl}"
+        elif authority < ESCALATION_DECISION_LEVEL:
+            escalated = True
+            outcome = "require_approval"
+            reason = f"escalate to founder decision level {ESCALATION_DECISION_LEVEL}"
+
+    return {
+        "decision": outcome,
+        "reason": reason,
+        "risk": risk_norm,
+        "action_class": str(action_class or ""),
+        "autonomy_level": lvl,
+        "escalated": escalated,
+        "financial_limit_brl": float(financial_limit_brl or 0),
+    }
+
+
+__all__ = [
+    "AUTONOMY_LEVELS",
+    "DEFAULT_AUTONOMY_LEVEL",
+    "ESCALATION_DECISION_LEVEL",
+    "evaluate_autonomy",
+    "normalize_autonomy_level",
+]

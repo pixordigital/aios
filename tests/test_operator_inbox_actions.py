@@ -34,7 +34,9 @@ async def test_inbox_approve_and_reject_non_self(auth_client, test_org, test_use
 
     await test_session.refresh(approve)
     await test_session.refresh(reject)
-    assert approve.status == "approved"
+    # crm_update_deal is a replay tool: approving it executes it once and
+    # consumes the action row (status=consumed), by design.
+    assert approve.status == "consumed"
     assert reject.status == "rejected"
 
 

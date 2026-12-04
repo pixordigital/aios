@@ -268,8 +268,11 @@ class ApprovalManager:
                 if not isinstance(raw_args, dict):
                     return
                 # Caller-supplied marker is untrusted; DB row is authoritative.
-                args = dict(raw_args)
-                args.pop("_requested_by", None)
+                base_args = {
+                    k: v for k, v in raw_args.items()
+                    if k not in ("_requested_by", "_hitl_approved_action")
+                }
+                args = dict(base_args)
                 args["_hitl_approved_action"] = {
                     "action_id": row.id,
                     "org_id": row.org_id,
@@ -278,16 +281,35 @@ class ApprovalManager:
                 tool_name = row.tool_name
                 agent_id = row.agent_id or ""
 
+                from aios.core.approval_evidence import verify_and_consume_approval
+
+                evidence = await verify_and_consume_approval(
+                    sess,
+                    org_id=org_id,
+                    approval_action_id=action_id,
+                    expected_tool_name=tool_name,
+                    args_match=lambda stored: (
+                        isinstance(stored, dict)
+                        and {
+                            k: v for k, v in stored.items()
+                            if k not in ("_requested_by", "_hitl_approved_action")
+                        } == base_args
+                    ),
+                    proof_args=args,
+                )
+                if not evidence.ok:
+                    logger.warning(
+                        "approval replay evidence rejected action=%s reason=%s",
+                        action_id, evidence.reason,
+                    )
+                    return
+                await sess.commit()
+
             engine = ToolEngine(
                 [tool_name], org_id=org_id, agent_id=agent_id,
                 actor_user_id=decided_by,
             )
-            # DB-approved replay: action policy defense-in-depth still applies inside execute.
-            try:
-                await engine.execute(tool_name, json.dumps(args), approved=True)
-            except TypeError:
-                # Compatibility with test doubles/older engines without approved kwarg.
-                await engine.execute(tool_name, json.dumps(args))
+            await engine.execute(tool_name, json.dumps(args), approval_proof=evidence.proof)
             logger.info("Replayed approved action %s via %s", action_id, tool_name)
         except Exception:
             logger.exception("approval replay failed for %s", action_id)

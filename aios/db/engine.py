@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy import event, text
+from sqlalchemy import event, inspect, text
 
 from aios.config import settings
 
@@ -62,10 +62,23 @@ async def get_db():
             await session.close()
 
 
+def _has_alembic_version(sync_conn) -> bool:
+    """A version table means alembic owns this schema."""
+    insp = inspect(sync_conn)
+    if sync_conn.dialect.name == "sqlite":
+        return insp.has_table("alembic_version")
+    return insp.has_table("alembic_version_aios", schema="aios")
+
+
 async def init_db():
     async with engine.begin() as conn:
         from aios.db import models  # noqa: F401
         # Ensure schema exists if using PostgreSQL with a specific schema
         if _is_postgres():
             await conn.execute(text("CREATE SCHEMA IF NOT EXISTS aios"))
-        await conn.run_sync(Base.metadata.create_all)
+        # create_all only bootstraps an UNMANAGED database (dev, fresh SQLite).
+        # It never ALTERs, so on a migrated database it can only hide drift by
+        # creating objects the migrations did not -- that is how column drift
+        # shipped (alembic/versions/a0deb8aa39f7).
+        if not await conn.run_sync(_has_alembic_version):
+            await conn.run_sync(Base.metadata.create_all)

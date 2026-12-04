@@ -205,6 +205,28 @@ async def update_deal(deal_id: str, body: dict, db: DatabaseBackend = Depends(ge
             await capture_deal_insight(org_id, deal_id, body["stage"], conversation=[])
         except Exception:
             pass
+        # 2.4: wire record_reading to real event (deal won)
+        if body.get("stage") == "closed_won":
+            try:
+                from aios.core.kpi_instrumentation import record_reading, register_source, get_source
+                # register source idempotently if missing
+                if get_source("crm.deals") is None:
+                    register_source("crm.deals", description="CRM deals (closed_won events)", owner="sales")
+                # record a real numeric reading: deal value (BRL) as a signal; no synthetic values
+                val = float(deal.value or 0.0)
+                # record_reading will reject non-finite; we only record if finite and source known
+                _ = record_reading(
+                    name="crm.deal_won_value_brl",
+                    value=val,
+                    unit="brl",
+                    source="crm.deals",
+                    confidence=1.0,
+                )
+                # NOTE: this is an event-level reading capture (best-effort). Aggregation/reporting
+                # should be done by analytics jobs if needed.
+            except Exception:
+                # do not break deal update on instrumentation failures
+                pass
     return deal
 
 @router.get("/deals/{deal_id}")

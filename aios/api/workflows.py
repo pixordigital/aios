@@ -718,7 +718,12 @@ async def resume_run(
         raise HTTPException(404)
     if orig.status == "done":
         return {"run_id": orig.id, "status": "done", "outputs": orig.outputs}
-    from aios.core.workflow import WorkflowDef, WorkflowNode as WNode, WorkflowEngine
+    from aios.core.workflow import (
+        WorkflowDef,
+        WorkflowEngine,
+        WorkflowLeaseError,
+        WorkflowNode as WNode,
+    )
     from sqlalchemy.orm import selectinload
 
     wf = await db.get(Workflow, wf_id, options=[selectinload(Workflow.nodes)])
@@ -746,13 +751,17 @@ async def resume_run(
     orig.status = "running"
     await db.commit()
     eng = WorkflowEngine()
-    res = await eng.run(
-        wdef,
-        orig.conversation_id or orig.id,
-        (orig.inputs or {}).get("input", ""),
-        resume_outputs=dict(orig.outputs or {}),
-        resume_status=dict(orig.node_status or {}),
-    )
+    try:
+        res = await eng.run(
+            wdef,
+            orig.conversation_id or orig.id,
+            (orig.inputs or {}).get("input", ""),
+            resume_outputs=dict(orig.outputs or {}),
+            resume_status=dict(orig.node_status or {}),
+            require_lease=True,
+        )
+    except WorkflowLeaseError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
     orig.status = "done" if res.ok() else "failed"
     orig.outputs = res.outputs
     orig.node_status = res.node_status

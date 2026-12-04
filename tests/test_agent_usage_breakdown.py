@@ -1,9 +1,15 @@
 """Phase 3: agent-level usage/cost breakdown."""
 
+import datetime as dt
+
 import pytest
 
 from aios.core.limits import get_agent_usage_breakdown
 from aios.db.models import Agent, AgentMetric
+
+# breakdown filters to the current month; derive the hour prefix so the test
+# does not rot when the calendar moves on.
+MONTH_PREFIX = dt.date.today().strftime("%Y-%m")
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -36,7 +42,7 @@ async def test_agent_usage_breakdown_aggregates_per_agent(auth_client, test_db_s
             AgentMetric(
                 agent_id=agent_sdr.id,
                 org_id=test_org.id,
-                hour="2026-11-20-09",
+                hour=f"{MONTH_PREFIX}-20-09",
                 messages=2,
                 tokens=30,
                 errors=0,
@@ -46,7 +52,7 @@ async def test_agent_usage_breakdown_aggregates_per_agent(auth_client, test_db_s
             AgentMetric(
                 agent_id=agent_closer.id,
                 org_id=test_org.id,
-                hour="2026-11-20-10",
+                hour=f"{MONTH_PREFIX}-20-10",
                 messages=5,
                 tokens=50,
                 errors=0,

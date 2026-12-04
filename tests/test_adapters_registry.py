@@ -162,3 +162,64 @@ def test_calcom_approval_uses_event_type_id_and_reports_missing():
     )
     cal_ok = registry_ok.get("calendar_calcom")
     assert cal_ok is not None and cal_ok.approved is True
+
+
+def test_registry_wires_real_whatsapp_sender_when_approved_and_configured():
+    from types import SimpleNamespace as _SN
+
+    settings = _SN(
+        execution_approved_adapters="whatsapp_evolution",
+        evolution_server_url="http://evolution:8080",
+        evolution_api_key="evo-key",
+        evolution_instance="pixor",
+    )
+    registry = build_business_execution_registry(settings=settings)
+
+    wa = registry.get("whatsapp_evolution")
+    assert wa is not None and wa.approved is True
+    assert callable(getattr(wa, "sender", None))
+
+
+def test_registry_wires_real_email_sender_when_approved_and_configured():
+    from types import SimpleNamespace as _SN
+
+    settings = _SN(
+        execution_approved_adapters="email_resend",
+        resend_api_key="rk-test",
+        resend_from_email="noreply@example.com",
+    )
+    registry = build_business_execution_registry(settings=settings)
+
+    email = registry.get("email_resend")
+    assert email is not None and email.approved is True
+    assert callable(getattr(email, "sender", None))
+
+
+def test_registry_wires_real_calcom_client_when_approved_and_configured():
+    from types import SimpleNamespace as _SN
+
+    settings = _SN(
+        execution_approved_adapters="calendar_calcom",
+        calcom_api_key="cal-key",
+        calcom_event_type="intro",
+        calcom_webhook_secret="whsec",
+    )
+    registry = build_business_execution_registry(settings=settings)
+
+    cal = registry.get("calendar_calcom")
+    assert cal is not None and cal.approved is True
+    assert getattr(cal, "client", None) is not None
+
+
+def test_registry_no_real_sender_without_approval():
+    from types import SimpleNamespace as _SN
+
+    settings = _SN(
+        evolution_server_url="http://evolution:8080",
+        evolution_api_key="evo-key",
+    )
+    registry = build_business_execution_registry(settings=settings)
+
+    wa = registry.get("whatsapp_evolution")
+    assert wa is not None and wa.approved is False
+    assert getattr(wa, "sender", None) is None

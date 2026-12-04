@@ -58,6 +58,14 @@ class CrmInternalAdapter:
         )
         return ExecutionDenied(reason)
 
+    def health_check(self) -> dict[str, Any]:
+        """Batch 5.1 health: fail-closed db/approval probe. No network."""
+        if self._db is None:
+            return {"ok": False, "status": "not_configured", "reason": "db/session not provided (fail-closed)"}
+        if not self.approved:
+            return {"ok": False, "status": "denied", "reason": "crm_internal not approved"}
+        return {"ok": True, "status": "ok", "reason": None}
+
     def execute(
         self,
         *,

@@ -1,6 +1,165 @@
 ## pending work handoff
 
-Snapshot: 2026-11-28. AIOS `d741940` deployed; pilot loop executed and rolled back. Recheck `git status`/`git rev-parse HEAD origin/main` before any further push.
+Snapshot: 2026-12-02.
+
+### 2026-12-03 — B8 RLS probe run + hours-saved KPI definition adopted
+
+- B8 RLS probe executed against prod DB (access via tunnel 127.0.0.1:8778, creds from `/tmp/opencode/pg_env.json`): command `/tmp/opencode/run_rls_probe.py` (sets `AIOS_DATABASE_URL=postgresql+asyncpg://postgres:<pw>@127.0.0.1:8778/aios` from pg_env.json, runs `scripts/rls_tenant_probe.py --org-id 8c4f36ec-... --other-org-id f8a5373c-...`). Result: `RLS_NOT_ENABLED own_visible=1 foreign_visible=2`, exit=0. RLS scaffold state (direct prod queries): `arvo` schema tables relrowsecurity=True (17 tables); `aios`/`public` schema tables relrowsecurity=False. Probe correctly reports RLS_NOT_ENABLED because `AIOS_RLS_CONTEXT_ENABLED` unset; LEAK/ISOLATED verdict requires scaffold rollout + flag on.
+- Hours-saved KPI definition ADOPTED (user confirmed "lets close them"): realized hours of terminal completed missions = completed_at − created_at. Implementation stands: `record_mission_hours_saved` (source `mission.hours_saved`) in `aios/core/kpi_instrumentation.py`, wired into `aios/core/mission_orchestrator.py::evaluate_outcome` completed branch (created_at → evidence["collected_at"]).
+- Still open (need decisions/credentials): B8 RLS scaffold rollout (arvo on, aios off), B8 retention/export/delete fulfillment (org export `GET /api/org/export` exists w/ truncation disclosure; `DELETE /api/org` is org-level destructive, NOT for DSAR; no selective DSAR correct/delete/object/info), B8 enforced billing plans (partial: `check_org_limits` wired into subagent/jobs/conversations), B8 alerting (in-app alert jobs exist; external receivers need credentials), B5.4 implementation (spec only: `docs/B5_4_CRM_OUTCOME_WIRING_SPEC.md`).
+
+### 2026-12-04 — final full-suite re-run on current working tree
+
+- Final re-run completed: **2,940 passed / 0 failed / 32 skipped** (2,972 total), ALLDONE `2026-12-04T00:15:22Z`, all 10 shards `EXIT=0` (evidence: `/tmp/opencode/audit/shards/shard_*.out`). Same totals as run 2 (2,940/0/32); current tree confirmed green.
+- Baseline doc updated: `docs/TRANSFORMATION/REPOSITORY_BASELINE.md` §3 records run 3 (2,940/0/32/2,972).
+
+### 2026-12-03 — full suite re-run after today's code changes
+
+- Second clean full-suite run completed: **2,940 passed / 0 failed / 32 skipped** (2,972 total), ALLDONE `2026-12-03T21:59:11Z`, all 10 shards `EXIT=0` (evidence: `/tmp/opencode/audit/shards/shard_*.out`). +1 passed vs run 1 (2,939) — from the new hours-saved KPI test in `tests/test_kpi_instrumentation.py`.
+- Baseline doc updated: `docs/TRANSFORMATION/REPOSITORY_BASELINE.md` §3 now records both runs (run 1: 2,939/0/32/2,971; run 2: 2,940/0/32/2,972).
+- Code changed before run 2: `record_mission_hours_saved` added to `aios/core/kpi_instrumentation.py` (source `mission.hours_saved`), wired into `aios/core/mission_orchestrator.py` completed branch; `tests/test_kpi_instrumentation.py` extended.
+- KPI definition ADOPTED: realized hours = completed_at − created_at (see new section).
+- Still open after this run: B8 RLS scaffold rollout, B8 retention/export/delete, B8 enforced billing plans, B8 alerting, B5.4 implementation (see new section).
+
+### 2026-12-03 — B5.4 spec written, hours-saved KPI created, prod access method recorded
+
+- (a) Prod Supabase access method recorded in skill `/home/pixor/.agents/skills/prod-supabase/SKILL.md`: working method = tunnel `127.0.0.1:8778`, db `aios`, user `postgres`, credentials from `/tmp/opencode/pg_env.json` (`AIOS_SUPABASE_DATABASE_URL`); helper `/tmp/opencode/prod_db.py` (read-only queries). Verified: prod DB reachable (aios schema, arvo RLS on 17 tables only).
+- (b) B5.4 spec written: `docs/B5_4_CRM_OUTCOME_WIRING_SPEC.md` (CRM sync + interaction recording at each step with outcome evidence; design only, no code).
+- (c) Hours-saved KPI created: `record_mission_hours_saved` in `aios/core/kpi_instrumentation.py` (source `mission.hours_saved`); wired into `aios/core/mission_orchestrator.py::evaluate_outcome` completed branch using `created_at` → `evidence["collected_at"]`. DEFINITION (adopted, user confirmed): realized hours of terminal completed missions = completed_at - created_at. Tests: `tests/test_kpi_instrumentation.py` + `tests/test_mission_orchestrator.py` → 17 passed, 0 failed.
+- (d) LGPD option choice for B8 retention/export/delete: use existing org-level export (`GET /api/org/export`) with truncation/coverage disclosure; do NOT use the destructive org delete for subject DSAR (legal/privacy approval required; selective DSAR delete and unified retention schedule still open).
+- Remaining open: B8 RLS scaffold rollout, B8 retention/export/delete fulfillment, B8 enforced billing plans, B8 alerting wiring, B5.4 implementation (see new section).
+
+### 2026-12-03 — Telegram order-dependent flake: root cause + test-side fix applied
+
+- Root cause (verified, standalone two-loop repro): `aios/tasks/queue.py` caches the arq pool in module-global `_redis_pool`. The first test whose poll loop calls the real `get_redis_pool()` (redis reachable at localhost:6379 in this env) creates that pool bound to that test's event loop. A later test (pytest-asyncio gives each test a fresh loop) that reaches the same cache — e.g. `tests/test_telegram_channel.py::test_telegram_poll_loop_survives_a_transport_error`, the only test in the file not patching `aios.tasks.queue.get_redis_pool` — gets the dead-loop pool; `acquire_lease` → `pool.set(...)` then raises `RuntimeError: Task <...> got Future <...> attached to a different loop` (repro: a test that awaits the real `get_redis_pool()` followed by the target test; pre-fix: 1 failed, 1 passed).
+- Fix (test-only, `tests/test_telegram_channel.py`, one line): the target test now also patches `aios.tasks.queue.get_redis_pool` with `AsyncMock(return_value=None)`, so it never touches the loop-bound cached pool.
+- Verified: file alone → 8 passed; file + global-setter test → 2 passed; `.venv/bin/python -m py_compile tests/test_telegram_channel.py` OK.
+- Open: still unidentified which real suite test first populates `_redis_pool` (suspects: files referencing `aios.tasks.queue` without patching `get_redis_pool`).
+- Full sharded suite re-run after this fix: definitive clean run **2,939 passed / 0 failed / 32 skipped** (2,971 total), ALLDONE `2026-12-03T17:21:41Z`, all 10 shards `EXIT=0`.
+
+### 2026-12-03 — Final clean full-suite re-run (all 3 failure fixes applied)
+
+- Clean full suite run (sharded 10 ways, 4 concurrent, one SQLite DB per shard, `/tmp/opencode/audit/run_shards.sh`): **2,939 passed / 0 failed / 32 skipped** (2,971 total; wall ~48 min). ALLDONE present (`2026-12-03T17:21:41Z`, definitive clean run incl. the telegram test fix); all 10 shards `EXIT=0`; no failures/errors in any shard output.
+- Supersedes the 2026-12-02 run (2,936 passed / 3 failed / 32 skipped). All three prior failures fixed (all_done UnboundLocalError in aios/core/business_run.py; stale inbox assertion) and verified green in scoped re-runs: three files (business_runs + business_run_e2e + operator_inbox_actions) → 12 passed; operator_inbox_actions → 4 passed; B2 trio → 14 passed.
+- Baseline doc updated: docs/TRANSFORMATION/REPOSITORY_BASELINE.md §3 now records final clean numbers (2,939/0/32).
+- Telegram order-dependent flake FIXED (test-side, 2026-12-03): root cause — the test used the module-global cached Redis pool (bound to a previous test's event loop) causing "Future attached to a different loop"; fix = stub `aios.tasks.queue.get_redis_pool` in that test (one-line patch in tests/test_telegram_channel.py). File alone: 8 passed. Full suite re-run after this edit: definitive clean run **2,939 passed / 0 failed / 32 skipped** (ALLDONE 2026-12-03T17:21:41Z). B8 exit criteria (live RLS probe on prod DB, retention/export/delete, enforced plans, alert wiring) open, human-gated. B5.4 CRM outcome wiring and B9 hours-saved KPI emission open by design/scope.
+- No commit/push/deploy.
+
+
+### 2026-12-03 — Finalization wave spawned (user objective: "spwan agents to finalize eveything")
+
+- Objective (user-provided): spawn agents to finalize everything.
+- Spawned design closer: `ses_dc6788a2dffeDQwv3KqqxLuQNR` — creation-flow redesign closeout (`docs/CREATION_FLOW_REDESIGN.md` + slice B design lock; verify grounding, deliver verdict).
+- Spawned finalize test runner: `ses_dc6788a1dffed3Y6q2gjiMY9mT` — post-B0-B9 final test pass/receipt.
+- No commit/push/deploy by spawned agents.
+- Design closer verdict: CONSISTENT + GROUNDED. PASS. Gaps: (1) owner decision — Slice B governance handoff merge order (compiled autonomy vs step-4 autonomy/HITL); (2) compile lacks HITL keys (Simple relies on runtime defaults); (3) custom-intent fallback should confirm `applyTpl` path. Next: owner decision → finalize Slice B impl spec.
+- Test state: scoped finalize passes GREEN: final set 78 passed/0 failed (finalize_check_20261203.db); design set 20 passed/0 failed (finalize_check_design.db); B9 scope 5 passed/0 failed (finalize_check_e2e.db). Full sharded suite final confirmation launched (`/tmp/opencode/audit/run_shards.sh` → full_final_run_final.log); final receipt pending.
+
+### 2026-12-02 — B9 measurement hooks finalized (subagent report, uncommitted, no deploy)
+
+- B9 not-done items finished (additive only; no new mission engine, no commit/push/deploy).
+- `aios/core/kpi_instrumentation.py`: registered mission sources (`mission.outcomes`, `mission.costs`, `mission.exceptions`) + approval source (`governance.approval_latency`); added `record_mission_outcome` (success None -> not_instrumented, never fabricates), `record_mission_cost` (cost None -> not_instrumented), `record_mission_exception`, `record_approval_latency` (decided-created hours; missing timestamps -> not_instrumented).
+- `aios/core/mission_orchestrator.py::evaluate_outcome`: terminal emit on real transitions - failed -> outcome success=0.0 + exception per failed task; completed -> success=1.0 (evidence-derived) + cost from `mission.extra_data.spent` (None -> not_instrumented).
+- `aios/core/business_run.py::advance_business_run`: emit mission outcome success=1.0 on approved-run completion (all steps done).
+- `aios/governance/approval_service.py::decide_approval` + `aios/governance/ocp.py::decide`: emit approval latency reading (decided - created) from real decision timestamps.
+- Tests added: `tests/test_kpi_instrumentation.py` (helpers ok/not_instrumented) + `tests/test_mission_orchestrator.py` (terminal emit success/failed).
+- Verification: py_compile OK (7 changed py incl tests); `git diff --check` clean; `AIOS_TEST_DB_PATH=/tmp/opencode/b9c_check.db pytest -q tests/test_revenue_kpi.py tests/test_mission_orchestrator.py tests/test_missions.py -p no:cacheprovider --timeout=300` -> **23 passed, 15 warnings, 0 failures**.
+
+### 2026-12-02 — Full suite re-run post-B0–B9 + 3 failure fixes
+
+- Second full suite run (sharded, /tmp/opencode/audit/run_shards.sh): **2,936 passed / 3 failed / 32 skipped** (2,971 total; wall ~48 min).
+- 3 failures diagnosed and fixed:
+  - `test_business_runs.py::test_business_step_executes_once_with_durable_receipt` + `test_business_run_e2e.py::test_goal_to_run_e2e_with_receipt_and_replay`: `UnboundLocalError: all_done` at `aios/core/business_run.py:522` (B9 hook regression). Fixed: the all-done block now records `success=1.0` (comment added). Re-run of the three files: **12 passed**.
+  - `test_operator_inbox_actions.py::test_inbox_approve_and_reject_non_self`: stale assertion (approve action is `crm_update_deal`, a replay tool; approval consumes the row → status `consumed`). Test updated accordingly; file re-run: **4 passed**.
+- B2 trio unblocked (aioprometheus present): `tests/test_business_context.py tests/test_kpi_instrumentation.py tests/test_context_cache.py` → **14 passed**.
+- B8 exit criteria still open (human-gated: live RLS probe, retention/export/delete, enforced plans, alerting). No commit/push/deploy.
+
+### 2026-12-02 — Phase-parallel agent wave status (OBJECTIVE: "spawn agents to work on each phase in parallel")
+
+- Objective this session: spawn agents to work phase-by-phase in parallel (BusinessOS roadmap batches B0–B9).
+- Wave results (uncommitted, no commit/push/deploy by spawned agents unless noted):
+  - B0 (all sub-fixes done by agents): B0.1 `/execute` gate ✅ (tests/test_business_execution_api.py 6p); B0.2 RLS org-context ✅ (RLS trio 22p); B0.3 proof-bound ToolEngine ✅ (63p); B0.4 secrets admin gate ✅ (6p); B0.5 migration advisory lock ✅ (38p).
+  - B1: mission domain implemented; broad scoped run **90 passed, 28w**.
+  - B2: context/objectives implemented; B2 tests env-limited (aioprometheus) — caveat.
+  - B3: orchestrator/durable implemented; **18 passed, 18w**.
+  - B4: implemented (PendingAction.decision col, requester stamp, proof-expiry fix, merge migration e5f6a7b8c9d0 → single head, ToolEngine mission-scoped proof); prescribed run **80 passed, 3w**; my re-run **80 passed, 3w in 88.42s**.
+  - B5: real adapters/event rules/mission templates/KPI emitters; scoped batch **59 passed, 1w**; my re-run **59 passed, 58.04s**.
+  - B6: artifacts landed; fixed missing `import pytest` in tests/test_icm_checkpoint.py; prescribed **61 passed, 11w**; capability_pack+mission_orchestrator **13 passed**; icm trio **46 passed**.
+  - B7: mission-control status endpoints landed; prescribed **24 passed, 24w**; my re-run **24 passed, 38.45s**.
+  - B8: SaaS readiness slice (RLS probe `scripts/rls_tenant_probe.py` added; RLS trio **22 passed**).
+  - B9: commercial validation read-only report done (KPI hooks + runbook).
+- Independent verification DBs used: /tmp/opencode/b4b_check2.db, b5check.db, b6b_check2.db, b6b_check3.db, b7_check.db, b7_check2.db, b8final.db, b6verify*.db — green.
+- Open sequencing gate: B9 measurement start requires B8 exit criteria closed (RLS rollout/probe, retention/export/delete, enforced plans, alert wiring).
+- Full suite not re-run post-B0–B9 (only scoped suites green).
+
+### 2026-12-02 — B6 finishing slice (subagent report, uncommitted, no deploy)
+
+- B6 remaining items finished (uncommitted, no deploy). Did not redo landed B6 work.
+- 6.2: controlled rerun landed (`invalidate_mission_task`); this slice added tests: transitive dependent reset (`["b","c"]`), changed task stays terminal, unknown key → `[]`. `tests/test_mission_orchestrator.py` +2 tests.
+- 6.3/6.4: finished capability pack unit: fixed install crash (`dict(None)` when org `extra_data` lacked `"ocp"`); install now records fingerprint + install ledger (`capability_pack_installs`) and returns task keys; added `rollback_capability_pack` (cancels installed missions via `transition_mission`, restores prior autonomy, drops ledger entry; repeat rollback → `ok:false no_matching_install`).
+- New tests: `tests/test_capability_pack.py` (8) — validation, fingerprint stability/autonomy sensitivity, install, install ledger + rollback.
+- Verification: py_compile OK on changed py; `git diff --check` clean. `tests/test_capability_pack.py tests/test_mission_orchestrator.py` → 13 passed. Prescribed run → **61 passed, 11 warnings, 0 failures**.
+
+### 2026-12-02 — B5 slice status (subagent report, uncommitted, no deploy)
+
+- B5 slice delivered (this subagent; no commit/push/deploy):
+  - 5.1 Real adapters: `make_evolution_sender` (whatsapp_evolution), `make_resend_sender` (email_resend), `make_calcom_client` (calendar_calcom) added; registry (`aios/core/adapters/registry.py`) wires real sender/client only when adapter approved + configured (sandbox senders/clients win when injected). Retry bounded (2) inside senders/clients; fail closed.
+  - 5.2 Event rules: new `aios/governance/event_rules.py` (EventRule, active_rules, should_dispatch, dedupe window, condition min_value), ORM `EventRule` (`event_rules` table), migration `e5f7a8b9c0d1` (child of head `e5f6a7b8c9d0`), dispatch gate `_tenant_rules_gate` in `aios/core/events.py` (deny on rules-lookup error).
+  - 5.3 Mission templates: new `aios/core/mission_templates.py` (6 lead-lifecycle templates: qualify/engage/follow_up/appointment/opportunity/retain), org_pack contract `OrgPackSpec.mission_templates` (validated, default []).
+  - 5.5 Revenue KPI emission: `aios/core/kpi_instrumentation.py` helpers `record_lead_response_time`, `record_follow_up_completed`, `record_appointment_booked`, `record_conversion`, `record_cost_per_qualified_opportunity` (canonical revenue sources, real readings only).
+- Verification: py_compile OK on all changed py; `git diff --check` clean; scoped runs green: adapters/event_rules/events/mission_templates/revenue_kpi/org_pack/migrations batch → 59 passed; business-execution+kpi+routines batches → 190 + 12 passed; final re-runs after fixes → 0 failures.
+- Known limits / open: calendar real client lacks reschedule (denied); B5.4 CRM outcome-evidence wiring not extended in this slice; KPI emission helpers not yet wired into mission/event publish paths; full B5 exit criteria (controlled pilot E2E) still human-gated.
+
+### 2026-12-02 — B4 slice status (uncommitted, no deploy)
+
+- B4.1/B4.2 landed in working tree: `aios/governance/approval_service.py` (canonical approval create/decide/get; stamps TTL+authority+evidence), `alembic/versions/c3d4e5f6a7b8_approval_request_governance.py` (B4.1 columns on `pending_actions`), `aios/db/models.py` PendingAction B4 columns + missing `decision` ORM attr (FIXED this slice), service now stamps `requester` (FIXED this slice), `aios/core/approval_evidence.py` proof mint/verify + row fingerprint re-verify + row `expires_at` fallback + naive/aware expiry compare (FIXED this slice).
+- B4.2 execution binding: `ToolEngine.execute` now accepts optional `mission_id` and passes to `approval_proof_matches` (mission-scoped proof enforcement wired at execution boundary, F2).
+- Two-head alembic state found (B6 `b6m9n2p4q7r8` + B4.1 `c3d4e5f6a7b8` both child of `m1n2o3p4q5r6`) -> added merge migration `alembic/versions/e5f6a7b8c9d0_merge_b4_approval_governance_heads.py`, single head restored (`e5f6a7b8c9d0`).
+- Tests: `tests/test_approval_governance.py` 5 -> green after ORM `decision` + `requester` stamp + `_proof_expired` naive/aware fix (17 passed with evidence/replay trio; final run incl. prescribed files + migrations: **80 passed**).
+- Prescribed run green: `AIOS_TEST_DB_PATH=/tmp/opencode/b4b_check.db pytest -q tests/test_approval_evidence.py tests/test_approval_replay.py tests/test_tools.py tests/test_business_execution_api.py tests/test_business_runs.py tests/test_migrations.py -p no:cacheprovider --timeout=300` → **80 passed, 3 warnings in 95.5s**.
+- `py_compile` all changed py OK; `git diff --check` clean (fixed tests/test_tools.py EOF blank line).
+- Left open (not this slice): B4.3 (delete dead safety quartet / port hitl policy), B4.4 autonomy policy, B4.5 AuthorityGrant levels, B4.6 operator inbox canonical store; standalone `/api/missions` approve endpoint decision.
+
+### 2026-12-02 — Batch 8 (SaaS readiness) status slice — SUBAGENT REPORT
+
+- RLS: `aios/db/rls.py` + scaffold migration `h5i6j7k8l9m0_rls_scaffold_optional.py` exist (fail-safe, default off; flags `AIOS_APPLY_RLS_SCAFFOLD=1` / `AIOS_RLS_CONTEXT_ENABLED=false`). Deployed-DB RLS enablement NOT flipped (human-gated per `docs/SECURITY_RELIABILITY_HARDENING.md`).
+- Tenant-isolation probe: **was absent** -> added `scripts/rls_tenant_probe.py` (bind org context via `db_session(org_id=...)`, cross-org membership count must be 0; `RLS_NOT_ENABLED` exit 0 pre-rollout; exit 1 on leak).
+- Verified: `py_compile` OK on probe + tenant/Rls tests; `pytest tests/test_rls_context.py tests/test_tenant_isolation_new_surfaces.py tests/test_cross_tenant_producers_api.py -p no:cacheprovider` → **22 passed** (2026-12-02).
+- Tenant onboarding/export/delete/retention: status only — `seed_ai_org.py` (onboarding), `GET/DELETE /api/org` + `/api/org/export` exist (LGPD doc marks export/org-erasure/retention human-gated, gaps: selective DSAR delete, retention schedule TBD).
+- Billing metering→plans; BYOK: status only — `PLANS` + `check_org_limits` + seat gate exist; billing mount gated `AIOS_BILLING_ENABLED=false`; Stripe sandbox stub; BYOK shown in `billing.html` ("BYOK na sua fatura do provider"). Caller wiring/membership allowed_models pending (Phase 9 leftovers).
+- Backup/restore: `deploy/backup.sh`, `scripts/backup*.sh`, `deploy/restore_drill.sh`, `aios-backup.*` exist; ONCALL/ALERTING runbooks are scaffolds (TODOs, null receivers); restore-drill evidence NOT captured.
+- Hybrid execution interface: DEFERRED (no build).
+- Batch 8 exit criteria NOT met: no independent pilot tenant onboarded/operated with verified isolation; RLS deployed+probed, retention/export/delete, enforced plans, alert wiring all open.
+- Next: human-gated RLS rollout + real tenant-isolation probe run on deployed DB; then B9 not to start until Batch 8 exit criteria closed.
+
+Snapshot: 2026-12-01.
+
+### 2026-12-02 — B1 mission domain IMPLEMENTED (uncommitted, no full suite)
+
+- New `aios/governance/mission.py`: `Mission`, `MissionTask`, `MissionEvent`; mission lifecycle (`MISSION_TRANSITIONS`) with `transition_mission` / `walk_mission_to` / `awalk_mission_to`; ORM flush guard rejects direct state writes but accepts a multi-hop walk only when all hops passed through the helper (no per-hop flush, so SQLite write locks stay out of the pre-side-effect window). Deterministic plan hash, dependency-cycle validation, create/replan/cancel helpers.
+- Persistence: new `alembic/versions/k8l9m0n1o2p3_mission_domain.py` creates `missions`, `mission_tasks`, `mission_events`, adds `shared_tasks.mission_id` + index + Postgres FK (SQLite skips FK; ORM declares it), and backfills legacy `shared_tasks.inputs.business_run` rows. Downgrade drops only what it created. Verified up/down on temp SQLite with `tests/test_mission_migration.py` (backfill + downgrade).
+- API: `aios/api/missions.py` + router wiring for `POST/GET /api/missions`, get/list/cancel/replan. Business-run routes remain aliases.
+- Adapter: `aios/core/business_run.py` now creates/uses missions, links shared tasks, mirrors step dispatch/block/complete into mission tasks/events, and walks mission states. Postponed mission transition until after a business side effect is claimed because the durable idempotency store uses its own sync connection (SQLite write-lock issue). `_ensure_mission` / `_mission_task_row` reads run under `_read_ctx` to avoid pre-action autoflush.
+- Tests: `tests/test_missions.py` (6) and `tests/test_mission_migration.py` (1) green. Broad scoped run `tests/test_missions.py tests/test_mission_migration.py tests/test_business_runs.py tests/test_business_run_e2e.py tests/test_goal_planner.py tests/test_router.py tests/test_schema_gaps.py tests/test_migrations.py` → 86 passed. `py_compile` and `git diff --check` clean. `graphify update .` done.
+- Unresolved / next: standalone `/api/missions` has no approve endpoint; approval only flows through the business-run `DecisionRecord` path. Decide whether B1 needs mission-owned approval in B4 or a thin decision-backed endpoint. Also `alembic upgrade head` on SQLite currently fails inside B2 revision `m1n2o3p4q5r6` (`create_foreign_key` unsupported); not the mission revision, but blocks a full local head upgrade until B2 uses batch mode or PostgreSQL.
+
+### 2026-12-02 — B6 spawned-agent test defect found + fixed (uncommitted)
+
+- Spawned B6 agent (`ses_dc82159b5ffey32vd1RVExrdgg`) landed: `aios/core/capability_pack.py`, `alembic/versions/b6m9n2p4q7r8_mission_task_stage_contract.py`, ICM-related code, `tests/test_agent_icm_model_runtime.py`, `tests/test_icm_checkpoint.py`, `tests/test_tool_execution_and_guards.py`, `tests/test_workflow_lease.py`.
+- Found defect: new test `test_bind_approval_rejects_artifact_version_mismatch` in `tests/test_icm_checkpoint.py` used `pytest.raises` but file lacked `import pytest` → `NameError` (my code, pre-existing missing import in HEAD). Fixed by adding `import pytest` at top.
+- Verified: `AIOS_TEST_DB_PATH=/tmp/opencode/b6verify4.db .venv/bin/python -m pytest -q tests/test_icm_checkpoint.py -p no:cacheprovider --timeout=300` → **8 passed, 1 warning** (11.15s).
+- Re-verified trio: `AIOS_TEST_DB_PATH=/tmp/opencode/b6verify5.db .venv/bin/python -m pytest -q tests/test_icm_checkpoint.py tests/test_agent_icm_model_runtime.py tests/test_tool_execution_and_guards.py -p no:cacheprovider --timeout=300` → **46 passed, 3 warnings** (50.69s). `python3 -m py_compile aios/core/capability_pack.py alembic/versions/b6m9n2p4q7r8_mission_task_stage_contract.py` → rc=0.
+
+### 2026-12-01 — AIOS→BusinessOS Phase 0 (IN PROGRESS, do not re-litigate)
+
+- Deliverables written (uncommitted): `docs/TRANSFORMATION/REPOSITORY_BASELINE.md`, `EXISTING_COMPONENT_INVENTORY.md`, `ARCHITECTURE_GAP_ANALYSIS.md`, `COMPONENT_DECISIONS.md`, `IMPLEMENTATION_ROADMAP.md`. Evidence audits in `/tmp/opencode/audit/0{1,2,3,4}_*.md` (ephemeral; repo docs carry the conclusions).
+- Verified facts that change prior assumptions: HEAD `9417892`; tree clean except graphify; **no `missions`/`business_runs` table** (state in `shared_tasks.inputs`); `plan_from_goal` has zero prod callers; `business_loop`/`mcp_business_os`/`business_capabilities`/safety-quartet are dead (tests only); RLS off at runtime and request sessions build with `org_id=None`; `POST /api/internal/business-execution/execute` allows any org member to fire any env-approved adapter; all 13 adapters are stubs except `crm_internal`; OCP has 27 API routes and zero dashboard UI; 103 ORM tables / 427 handlers / 205 dashboard routes / 2,341 tests.
+- Baseline test: full suite sharded 10 ways (`/tmp/opencode/audit/run_shards.sh`), **2,826 passed / 3 failed / 32 skipped** (~48 min wall, 2026-12-01T16:03Z). Failures: two hardcoded-month time-bombs in `test_agent_usage_breakdown.py` / `test_team_usage_breakdown.py` — **fixed** (derive `%Y-%m`, 3 passed); one order-dependent asyncio flake `test_telegram_channel.py::test_telegram_poll_loop_survives_a_transport_error` — passes in isolation (8/8), **open item**, needs event-loop isolation in the test. Phase 0 exited on this evidence; no claim of a green full suite.
+- Next batches (approved sequencing, roadmap file is authoritative): B0 security hotfix (lock `/execute`, RLS org-context wiring + enable, remove bare `approved=True` tool bypass, gate secrets PUT, migration advisory lock) → B1 mission domain/persistence (blocks all) → B2 business context + objective hierarchy (parallel with B1) → B3 orchestrator/durable driver → B4 unified governance + 0–4 autonomy → B5 revenue ops real adapters → B6 packs → B7 UI → B8 SaaS → B9 validation.
+- Constraints: no commit/push/deploy without explicit user authorization. Do not create a second mission engine, a second org authority, or mission state in JSON.
+- Deferred product decisions (need founder, not engineering): pilot vertical; whether autonomy L3–L4 is sold; BYOK timing.
+
+Snapshot (previous): 2026-11-28. AIOS `d741940` deployed; pilot loop executed and rolled back. Recheck `git status`/`git rev-parse HEAD origin/main` before any further push.
 
 ### 2026-11-28 — Supabase + authenticated HITL pilot EXECUTED (do not re-litigate)
 
@@ -1281,3 +1440,13 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Deploy: Coolify app `pixor-aios` uuid `38908ddf-a875-4105-a93f-a4570513911f`, deployment `bft45cig995womuivkft0jwz` commit `c1e84b9...`, status **`finished` at `2026-11-28T21:07:15Z`**. Health after brief 502: `/health/live` 200, `/health/ready` 200 `migrations:ok`, `/api/second-brain/documents` 401.
 - Browser verification after deploy: all **25/25** Tipo options load their own blueprint first line; generic placeholder only for `custom`; 37/37 instantiated prompts unchanged.
 - Unstaged local work still owned by the other session: `agent_form.html` autonomy-card hunks + `tests/test_agent_form_role_autonomy.py` changes; not live. `graphify-out/*` dirty by convention.
+
+### 2026-12-02 — B4 finalization slice (subagent report, uncommitted, no deploy)
+
+- B4.3 status: HITL category mapping port verified landed in unified approval service (`aios/governance/approval_service.py::assess_action` → central `aios/core/action_policy.classify_tool_action`; `aios/core/business_hitl_policy.py` category mapping port). No new code this slice; tests green.
+- B4.4 DONE: new `aios/governance/autonomy.py` (levels 0-4, deterministic `evaluate_autonomy`, fail-closed normalize, financial cap fail-closed, level-4 founder escalation). Wired into execution boundary: `ToolEngine.execute` now takes keyword-only `autonomy_level=0` + `financial_limit_brl=0.0`; requires-approval verdict consults autonomy (default level 0 = human-only → unchanged behavior). No migration needed (pure policy module).
+- B4.5 DONE: `aios/governance/ocp.py` adds `MAX_DELEGATION_DEPTH=3`, `delegation_depth_ok`, `grant_covers_decision`, `escalation_required`, `authorize(..., decision_level=0)` (max_decision_level enforcement), `decide(..., authority_level=3)` (approval above authority refused). Revocation path already via `grant_is_valid`/`revoke_grant`.
+- B4.6 DONE: `aios/api/operator_inbox.py` pending_actions entries now carry `risk`, `budget_impact`, `action_fingerprint`, `escalation` (medium+ risk escalated); read-only aggregation unchanged otherwise.
+- Tests added: `tests/test_autonomy.py` (new, 8), `tests/test_ocp.py` (+3: grant level enforce, decide authority cap, delegation depth/escalation), `tests/test_operator_inbox.py` (+1 depth), `tests/test_tools.py` (+1 autonomy boundary).
+- Verification: py_compile OK on changed py; `git diff --check` clean; scoped runs green: prescribed `tests/test_approval_{governance,evidence,replay}.py tests/test_operator_inbox.py` → **22 passed**; extended governance/hitl/tools/ocp/safety/business-execution set → **122 passed, 0 failures** (`AIOS_TEST_DB_PATH=/tmp/opencode/b4c_check.db`, --timeout=300, -p no:cacheprovider).
+- Left open (not this slice, do not expand): dead safety/approval/observability quartet deletion (B4.3 remainder); standalone `/api/missions` approve endpoint; full-suite green re-run not claimed.

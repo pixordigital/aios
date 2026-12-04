@@ -203,7 +203,7 @@ async def test_telegram_poll_loop_survives_a_transport_error():
 
     with patch("httpx.AsyncClient", return_value=cm), patch(
         "asyncio.sleep", AsyncMock()
-    ):
+    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=None)):
         ch._running = True
         await asyncio.wait_for(ch._poll_loop("123:ABC"), timeout=5)
 

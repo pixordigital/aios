@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
+from aios.core.kpi_instrumentation import record_approval_latency
 from aios.db.engine import Base
 from aios.governance.innovation import TRACK_AUTONOMOUS_MODES, autonomous_action_guard
 
@@ -129,6 +130,9 @@ class SharedTask(Base, TimestampMixin):
     __tablename__ = "shared_tasks"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    mission_id: Mapped[str | None] = mapped_column(
+        ForeignKey("missions.id"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(255))
     objective: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)
@@ -169,6 +173,11 @@ class OrgGoal(Base, TimestampMixin):
     owner_type: Mapped[str | None] = mapped_column(String(10), nullable=True)
     owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     due_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Objective hierarchy (Batch 2.2)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("org_goals.id"), nullable=True, index=True)
+    metric_key: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
+    period: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    owner_department_id: Mapped[str | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
 
 
 # --- Decisions and organizational events -------------------------------------
@@ -334,6 +343,40 @@ def grant_is_valid(grant: AuthorityGrant, now: datetime | None = None) -> bool:
     return True
 
 
+# Maximum delegation chain depth (human -> delegate -> ...). Fail closed beyond.
+MAX_DELEGATION_DEPTH = 3
+
+
+def delegation_depth_ok(depth: int | None) -> bool:
+    """Delegation depth must stay within the bounded chain."""
+    try:
+        d = int(depth or 0)
+    except (TypeError, ValueError):
+        return False
+    return 0 <= d <= MAX_DELEGATION_DEPTH
+
+
+def grant_covers_decision(grant: AuthorityGrant, level: int, now: datetime | None = None) -> bool:
+    """Grant may authorize decisions at or below its `max_decision_level`."""
+    if not grant_is_valid(grant, now):
+        return False
+    try:
+        required = int(level)
+    except (TypeError, ValueError):
+        return False
+    return required <= int(grant.max_decision_level or 0)
+
+
+def escalation_required(*, decision_level: int, authority_level: int) -> bool:
+    """True when the requested decision level sits above the acting authority."""
+    try:
+        dec = int(decision_level)
+        auth = int(authority_level)
+    except (TypeError, ValueError):
+        return True
+    return dec > auth
+
+
 def ocp_strict_default_deny(org_extra_data: dict | None) -> bool:
     """OCP strict mode: deny when no relevant grant is configured.
 
@@ -415,10 +458,22 @@ def authorize(
     resource_type: str | None = None,
     resource_id: str | None = None,
     now: datetime | None = None,
+    decision_level: int = 0,
 ) -> tuple[bool, str]:
-    """Deterministic allow/deny. No LLM in the path."""
+    """Deterministic allow/deny. No LLM in the path.
+
+    `decision_level` enforces `AuthorityGrant.max_decision_level` (B4.5): when a
+    decision level gate is supplied, only grants covering that level may authorize.
+    Default 0 keeps legacy action-grant behavior unchanged.
+    """
+    try:
+        required_level = int(decision_level)
+    except (TypeError, ValueError):
+        required_level = 0
     for grant in grants:
         if not grant_is_valid(grant, now):
+            continue
+        if required_level > 0 and not grant_covers_decision(grant, required_level, now):
             continue
         if not any(action_matches(p, action) for p in (grant.actions or [])):
             continue
@@ -445,14 +500,31 @@ def can_approve(level: int, *, is_founder: bool) -> bool:
     return is_founder
 
 
-def decide(record: DecisionRecord, *, approve: bool, founder_id: str) -> DecisionRecord:
-    """Founder decision on a fully justified proposal. Records provenance."""
+def decide(
+    record: DecisionRecord,
+    *,
+    approve: bool,
+    founder_id: str,
+    authority_level: int = 3,
+) -> DecisionRecord:
+    """Founder decision on a fully justified proposal. Records provenance.
+
+    `authority_level` caps the decision weight a human authority may clear
+    (B4.5); approvals above it are refused. Founder authority clears all levels.
+    """
     missing = missing_decision_fields(record.justification or {})
     if missing:
         raise ValueError(f"decision protocol incomplete: missing {', '.join(missing)}")
+    if approve and escalation_required(decision_level=record.level, authority_level=authority_level):
+        raise ValueError(f"decision level {record.level} exceeds authority level {authority_level}")
     record.status = "approved" if approve else "rejected"
     record.decided_by = founder_id
     record.decided_at = _now()
+    record_approval_latency(
+        approval_id=record.id,
+        created_at=record.created_at,
+        decided_at=record.decided_at,
+    )
     return record
 
 

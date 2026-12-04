@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, Column, ForeignKey, Index, Integer, Numeric, String, Table, Text, UniqueConstraint, text
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Float, Index, Integer, Numeric, String, Table, Text, UniqueConstraint, text
 from sqlalchemy import JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -463,7 +463,15 @@ class AgentMetric(Base):
 
 
 class PendingAction(Base, TimestampMixin):
-    """Human-in-the-loop approval queue for agent tool calls."""
+    """Human-in-the-loop approval queue for agent tool calls.
+
+    This table is the canonical `approval_requests` store for the Batch 4
+    unified governance contract: org-scoped approval carrying requester, mission
+    linkage, action type/operation, context, risk, action fingerprint, requested
+    permissions, budget impact, expiry, authority and evidence. `status` holds the
+    decision (pending|approved|rejected|expired|consumed); decided_by/decided_at
+    carry the human provenance.
+    """
     __tablename__ = "pending_actions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     # org_id is what makes the approval queue tenant-safe. Without it every
@@ -480,6 +488,21 @@ class PendingAction(Base, TimestampMixin):
     decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(nullable=True)
     consumed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # --- Batch 4 canonical approval governance columns ---
+    requester: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    mission_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    task_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    action_type: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    operation: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    context: Mapped[dict] = mapped_column(JSON, default=dict)
+    risk: Mapped[str] = mapped_column(String(20), default="low", index=True)
+    action_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested_permissions: Mapped[list] = mapped_column(JSON, default=list)
+    budget_impact: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    authority: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(20), nullable=True, default="pending")
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class Skill(Base, TimestampMixin, OrgScopedMixin):
@@ -786,6 +809,29 @@ class CrmDealVersion(Base, TimestampMixin):
     extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
 
     deal = relationship("CrmDeal")
+
+
+class EventRule(Base, TimestampMixin, OrgScopedMixin):
+    """Tenant-scoped revenue event rule (Batch 5.2).
+
+    trigger=event_type, condition (JSON guard), department, template, priority,
+    dedupe_window_seconds, policy (dispatch|ignore).
+    """
+
+    __tablename__ = "event_rules"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    event_type: Mapped[str] = mapped_column(String(120), index=True)
+    department: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    policy: Mapped[str] = mapped_column(String(20), default="dispatch")
+    condition: Mapped[dict] = mapped_column(JSON, default=dict)
+    priority: Mapped[int] = mapped_column(Integer, default=0)
+    dedupe_window_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    enabled: Mapped[bool] = mapped_column(default=True)
+
+    __table_args__ = (
+        Index("ix_event_rules_org_event", "org_id", "event_type"),
+    )
 
 
 class KpiTarget(Base, TimestampMixin, OrgScopedMixin):
@@ -1350,6 +1396,7 @@ class RefreshToken(Base):
 
 
 from aios.governance import ocp as _ocp  # noqa: E402,F401  (registers OCP tables)
+from aios.governance import mission as _mission  # noqa: E402,F401  (registers mission tables)
 from aios.governance import privacy as _privacy  # noqa: E402,F401  (registers privacy tables)
 from aios.governance import security as _security  # noqa: E402,F401  (registers security tables)
 from aios.governance import model_intelligence as _model_intel  # noqa: E402,F401  (registers model registry)

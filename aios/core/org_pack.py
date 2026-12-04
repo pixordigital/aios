@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
+from aios.core.mission_templates import get_lead_lifecycle_template, lead_lifecycle_template_names
 from aios.db.models import Agent, AgentKnowledge, Organization, User
 from aios.governance.ocp import (
     AuthorityGrant,
@@ -69,6 +70,7 @@ class OrgPackSpec(_Strict):
     departments: list[OrgDepartmentSpec] = Field(min_length=1, max_length=64)
     agents: list[OrgAgentSpec] = Field(default_factory=list, max_length=128)
     documents: list[OrgDocumentSpec] = Field(default_factory=list, max_length=256)
+    mission_templates: list[str] = Field(default_factory=list, max_length=16)
 
     @model_validator(mode="after")
     def _validate(self) -> "OrgPackSpec":
@@ -95,6 +97,10 @@ class OrgPackSpec(_Strict):
         doc_keys = [(d.scope, d.agent or "", d.title, _hash(d.content)) for d in self.documents]
         if len(doc_keys) != len(set(doc_keys)):
             raise ValueError("duplicate document")
+        known_templates = set(lead_lifecycle_template_names())
+        for name in self.mission_templates:
+            if name not in known_templates:
+                raise ValueError(f"mission template {name}: unknown lead lifecycle template")
         return self
 
 
@@ -343,4 +349,5 @@ async def apply_org_pack(db, spec: OrgPackSpec) -> dict:
         "memberships_created": memberships,
         "grants_created": grants,
         "documents": doc_report,
+        "mission_templates": list(spec.mission_templates),
     }
