@@ -132,6 +132,25 @@ Run 4 table:
 | Total | 2,974 |
 | Wall time | ~50 min (10 shards, 4 parallel) |
 
+Run 5 table (2026-12-04T20:52:45Z, after B8 close-out slice: `check_org_limits`
+wiring into `create_conversation`, ws conversation creation, voice call,
+meetings `_report_conversation`, shared-task `_conversation`,
+team-collab `_collab_thread`, `create_business_run`, `ToolEngine.execute`;
+`_is_sqlite` raw-session fix; prod arvo RLS on conversations/deal_audit_jobs/messages/products;
+new tests `test_create_conversation_denied_when_org_suspended`, `test_is_sqlite_accepts_raw_session_like_object`):
+Output `/tmp/opencode/audit/shards/shard_*.out`; marker
+`/tmp/opencode/audit/ALLDONE`; all 10 shards `EXIT=0`.
+
+Run 5 table:
+
+| Result | Count |
+|---|---|
+| Passed | 2,944 |
+| Failed | 0 |
+| Skipped | 32 |
+| Total | 2,976 |
+| Wall time | ~50 min (10 shards, 4 parallel) |
+
 ## 4. What the repository can actually do today
 
 Verified capabilities (code + tests, not docs):
