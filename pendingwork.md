@@ -2,6 +2,15 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — B8 commit/push/deploy complete + prod incident resolved
+
+- B8 slice committed `a479f70`, baseline `b066c1a`, pushed; DEPLOYED commit `259653a` (final HEAD `259653ae97aaeefce748439a8e6e71d23a33d5a5`).
+- Incident: redeploy rebuilt image; unpinned `fastapi[standard]>=0.115.0` resolved to fastapi 0.165.1 + opentelemetry-api 1.46.0; FastAPI 0.165 `_native_telemetry` passed version+logger_provider positionally to `_logs.get_logger`, OTel 1.46 made them kw-only -> `TypeError` on EVERY request -> prod 500 (app container `app-...-20261204T211930`, restarts). NOT caused by B8 code. Also disk hit 100% on `/`; recovered by cleaning temp (/tmp/opencode temp clones, shell outputs, caches; /root/.cache etc.).
+- Fix: pinned `fastapi[standard]==0.142.2` (pyproject.toml; matches tested venv + OTel 1.45.0). Commit `259653a`.
+- Deploy `jnkxritofkv45cg6gajqapav` finished `2026-12-04T23:18:29Z` commit match. Smoke PASS: /health/live 200, /health/ready 200 (db/migrations/redis/rag ok), / 200, /dashboard/login 200, /api/second-brain/documents 401. Container fastapi 0.142.2 verified.
+- Prod RLS verified: 22 arvo tables relrowsecurity=true (18 + conversations, deal_audit_jobs, messages, products).
+- Full suite run 5 green: 2,944 passed / 0 failed / 32 skipped / 2,976 total, all 10 shards EXIT=0. Baseline run 5 recorded; graphify updated.
+
 ### 2026-12-04 — B8 close-out round (user decision: code + prod, no creds)
 
 - Billing enforcement wiring implemented (all B8 unenforced creation/run sites):
