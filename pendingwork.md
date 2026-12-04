@@ -2,6 +2,14 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — commit all + push + deploy (with migration fix)
+
+- Commit `d9f1b55` (`chore: stage pending slices and graph updates`) pushed to `origin/main`; commit `f1e1df1` (`fix(alembic): approval governance add_column bug`) pushed right after.
+- Deploy 1 (`twdqzbhvpgrswga7bawnenue`, commit `d9f1b55`) FAILED at startup: `alembic/versions/c3d4e5f6a7b8_approval_request_governance.py:59` — `batch_op.add_column(col_type, nullable=nullable)` → `TypeError: add_column() got an unexpected keyword argument 'nullable'`; app never became healthy (public endpoints 502).
+- Fix: `batch_op.add_column(sa.Column(name, col_type, nullable=nullable))` in the same file; full alembic chain re-validated on scratch pgvector Postgres (`upgrade head` clean).
+- Deploy 2 (`cpplkdycacwi5ydrurdbaua3`, commit `f1e1df1`) finished `2026-12-04T00:45:41Z`; post-deploy smoke PASS: `/health/live` 200 `{"status":"live"}`, `/health/ready` 200 (db/migrations/redis/rag ok), `/` 200, `/dashboard/login` 200, `/api/second-brain/documents` 401 (auth gate intact).
+- Scratch Postgres (pgvector/pgvector:pg15, container `migtest`) used only for migration-chain validation; removed.
+
 ### 2026-12-03 — B8 RLS probe run + hours-saved KPI definition adopted
 
 - B8 RLS probe executed against prod DB (access via tunnel 127.0.0.1:8778, creds from `/tmp/opencode/pg_env.json`): command `/tmp/opencode/run_rls_probe.py` (sets `AIOS_DATABASE_URL=postgresql+asyncpg://postgres:<pw>@127.0.0.1:8778/aios` from pg_env.json, runs `scripts/rls_tenant_probe.py --org-id 8c4f36ec-... --other-org-id f8a5373c-...`). Result: `RLS_NOT_ENABLED own_visible=1 foreign_visible=2`, exit=0. RLS scaffold state (direct prod queries): `arvo` schema tables relrowsecurity=True (17 tables); `aios`/`public` schema tables relrowsecurity=False. Probe correctly reports RLS_NOT_ENABLED because `AIOS_RLS_CONTEXT_ENABLED` unset; LEAK/ISOLATED verdict requires scaffold rollout + flag on.
