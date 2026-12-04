@@ -185,8 +185,9 @@ acima — se nao tem dado para alguma coisa, escreva "sem dado".
 """
 
 
-async def _report_conversation(db, org_id: str, team, manager, kind: str) -> str:
+async def _report_conversation(db, org_id: str, team, manager, kind: str) -> str | None:
     """One reused thread per (team, kind) so the manager keeps report history."""
+    from aios.core.limits import check_org_limits
     from aios.db.models import Conversation
 
     key = f"report:{team.id}:{kind}"
@@ -198,6 +199,12 @@ async def _report_conversation(db, org_id: str, team, manager, kind: str) -> str
     )).scalars().first()
     if conv:
         return conv.id
+    allowed, reason = await check_org_limits(org_id, db)
+    if not allowed:
+        logger.warning(
+            "meetings: report conversation not created for org %s: %s", org_id, reason
+        )
+        return None
     conv = Conversation(
         org_id=org_id,
         channel="internal",
@@ -249,6 +256,13 @@ async def manager_narrative(manager, team, stats: dict, goal: dict | None,
             conv_id = await _report_conversation(
                 db, manager.org_id, team=team, manager=manager, kind=kind
             )
+        if conv_id is None:
+            # Org limit denied creation; skip the narrative instead of
+            # running against a missing conversation id.
+            logger.warning(
+                "manager_narrative: report conversation skipped (org limit) for team %s", team.id
+            )
+            return ""
         reply = await _get_runtime(manager, None).run(conv_id, prompt)
         text = (reply or "").strip()
         # A failed run returns a reflection/HITL string, not an answer. Publishing

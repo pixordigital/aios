@@ -39,7 +39,9 @@ def _fx() -> float:
 async def _is_sqlite(db) -> bool:
     """True when the backend is SQLite (tests, local dev). Postgres is the target."""
     try:
-        sess = await db._sess()  # noqa: SLF001 - internal but the only handle we have
+        # Accept backend wrapper (db._sess) or raw AsyncSession (tests call core
+        # helpers directly with the session).
+        sess = await db._sess() if hasattr(db, "_sess") else db  # noqa: SLF001 - internal but the only handle we have
         bind = sess.get_bind() if hasattr(sess, "get_bind") else None
         return bool(bind and bind.dialect.name == "sqlite")
     except Exception:

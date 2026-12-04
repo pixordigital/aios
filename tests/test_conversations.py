@@ -17,6 +17,17 @@ class TestConversations:
         assert data["channel"] == "web"
         assert "id" in data
 
+    async def test_create_conversation_denied_when_org_suspended(self, auth_client: AsyncClient, test_session, test_org):
+        """B8: create_conversation must fail closed on suspended org (org-plan gate)."""
+        test_org.is_active = False
+        await test_session.commit()
+        response = await auth_client.post(
+            "/api/conversations",
+            json={"channel": "web", "agent_id": None, "team_id": None}
+        )
+        assert response.status_code == 403
+        assert "suspended" in str(response.json().get("detail", "")).lower()
+
     async def test_list_conversations(self, auth_client: AsyncClient):
         """Test listing conversations."""
         await auth_client.post(

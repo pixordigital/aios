@@ -939,7 +939,8 @@ class AgentRuntime:
                                         else:
                                             try:
                                                 result = await self.tool_engine.execute(
-                                                    fn_name, fn_args, approval_proof=evidence.proof
+                                                    fn_name, fn_args, db=db,
+                                                    approval_proof=evidence.proof
                                                 )
                                                 tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
                                             except Exception as e:
@@ -960,7 +961,9 @@ class AgentRuntime:
                                     result = cached_result
                                 else:
                                     try:
-                                        result = await self.tool_engine.execute(fn_name, fn_args)
+                                        result = await self.tool_engine.execute(
+                                            fn_name, fn_args, db=db
+                                        )
                                         tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
                                     except Exception as e:
                                         logger.exception("Tool execution failed: %s", fn_name)

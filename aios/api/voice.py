@@ -118,6 +118,12 @@ async def call(
             raise HTTPException(400, "team_id inválido")
     cfg = await _channel_config(db, org_id, body.channel_id, actor_id=user.id, source="voice.api.call")
     res = await place_call(body.to, body.script, cfg, {"agent_id": body.agent_id, "team_id": body.team_id})
+    from aios.core.limits import check_org_limits
+
+    allowed, reason = await check_org_limits(org_id, db)
+    if not allowed:
+        logger.warning("voice call blocked: %s", reason)
+        return res
     conv = Conversation(
         org_id=org_id, channel="voice", external_id=body.to,
         agent_id=body.agent_id or None, team_id=body.team_id or None,

@@ -148,6 +148,14 @@ async def _collab_thread(sess, *, org_id: str, to_team, from_team, manager):
     )).scalars().first()
     if conv:
         return conv
+    from aios.core.limits import check_org_limits
+
+    allowed, reason = await check_org_limits(org_id, sess)
+    if not allowed:
+        logger.warning(
+            "team_collaboration: collab thread not created for org %s: %s", org_id, reason
+        )
+        return None
     conv = Conversation(
         org_id=org_id,
         channel=CONVERSATION_CHANNEL,
@@ -265,6 +273,8 @@ class AskTeamManagerTool(BaseTool):
             conv = await _collab_thread(
                 sess, org_id=org_id, to_team=target, from_team=caller, manager=manager
             )
+            if conv is None:
+                return {"ok": False, "error": "org limit; collab thread not created"}
             request = question.strip()
             if (context or "").strip():
                 request = f"{request}\n\nContexto:\n{context.strip()}"
@@ -692,6 +702,8 @@ class RequestBuildTool(BaseTool):
             conv = await _collab_thread(
                 sess, org_id=org_id, to_team=target, from_team=caller, manager=manager
             )
+            if conv is None:
+                return {"ok": False, "error": "org limit; collab thread not created"}
             ask = (
                 f"O gerente de {caller.name!r} pediu para o seu time construir:\n\n"
                 f"{requirement}\n\n"

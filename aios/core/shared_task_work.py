@@ -131,7 +131,7 @@ async def render_instruction(db, task: SharedTask, agent: Agent) -> str:
     return "\n\n".join(parts)
 
 
-async def _conversation(db, task: SharedTask, agent: Agent) -> Conversation:
+async def _conversation(db, task: SharedTask, agent: Agent) -> Conversation | None:
     conv = (await db.execute(
         select(Conversation).where(
             Conversation.org_id == task.org_id,
@@ -141,6 +141,14 @@ async def _conversation(db, task: SharedTask, agent: Agent) -> Conversation:
     )).scalars().first()
     if conv:
         return conv
+    from aios.core.limits import check_org_limits
+
+    allowed, reason = await check_org_limits(task.org_id, db)
+    if not allowed:
+        logger.warning(
+            "shared_task: task %s conversation not created (org limit): %s", task.id, reason
+        )
+        return None
     conv = Conversation(
         org_id=task.org_id,
         channel="ocp",
@@ -230,6 +238,12 @@ async def run_shared_task(db, task_id: str) -> dict:
     _record(db, task, "task.dispatched", agent.id, {"agent_id": agent.id})
 
     conv = await _conversation(db, task, agent)
+    if conv is None:
+        # Task already claimed to in_progress; dispatch skipped.
+        logger.warning(
+            "shared_task: task %s skipped (org limit) for agent %s", task.id, agent.id
+        )
+        return {"skipped": "org_limit", "task_id": task.id}
     instruction = await render_instruction(db, task, agent)
     db.add(Message(
         conversation_id=conv.id,

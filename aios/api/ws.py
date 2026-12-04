@@ -282,17 +282,28 @@ async def websocket_channel_chat(websocket: WebSocket, channel_connection_id: st
         )
 
         if not conv:
-            conv = Conversation(
-                org_id=user.org_id,
-                channel="web",
-                channel_connection_id=channel_connection_id,
-                agent_id=conn.agent_id,
-                team_id=conn.team_id,
-                extra_data={"user_id": user.id},
-            )
-            db.add(conv)
-            await db.commit()
-            await db.refresh(conv)
+            from aios.core.limits import check_org_limits
+
+            allowed, reason = await check_org_limits(user.org_id, db)
+            if not allowed:
+                logger.warning("ws chat: org limit blocks new conversation: %s", reason)
+            else:
+                conv = Conversation(
+                    org_id=user.org_id,
+                    channel="web",
+                    channel_connection_id=channel_connection_id,
+                    agent_id=conn.agent_id,
+                    team_id=conn.team_id,
+                    extra_data={"user_id": user.id},
+                )
+                db.add(conv)
+                await db.commit()
+                await db.refresh(conv)
+
+    if conv is None:
+        await websocket.send_json({"type": "error", "error": reason})
+        await websocket.close()
+        return
 
     await websocket.send_json({"type": "connected", "conversation_id": conv.id})
 

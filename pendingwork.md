@@ -2,6 +2,21 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-04 — B8 close-out round (user decision: code + prod, no creds)
+
+- Billing enforcement wiring implemented (all B8 unenforced creation/run sites):
+  - `create_conversation` (aios/api/conversations.py): check_org_limits org-only; deny -> HTTP 403.
+  - Voice call (aios/api/voice.py): deny -> skip conversation creation, return res.
+  - WS chat (aios/api/ws.py): deny -> no conv created; error json + close socket.
+  - Meetings manager_narrative (_report_conversation): deny -> None -> skip narrative.
+  - Shared task _conversation: deny -> None -> skip dispatch (`{"skipped": "org_limit"}`).
+  - Team collab _collab_thread: deny -> None -> tool returns ok:false.
+  - Business run create (aios/core/business_run.py): deny -> ValueError -> API 400.
+  - ToolEngine.execute (aios/core/tools.py): db kwarg added; deny -> ToolExecutionError fail-closed; AgentRuntime passes db=db at both execute sites (aios/core/agent.py).
+- Shared fix: `_is_sqlite` (aios/core/limits.py) now accepts raw AsyncSession (tests pass session directly); was backend-only, so raw-session callers got FOR UPDATE on SQLite -> sqlite errors; regression tests added (tests/test_limits_locking.py).
+- Prod RLS applied via tunnel: arvo.conversations, arvo.deal_audit_jobs, arvo.messages, arvo.products -> ENABLE ROW LEVEL SECURITY + policy `arvo_<t>_org_isolation` (USING/WITH CHECK org_id = current_setting app.current_org_id OR service_role). Verified relrowsecurity=True + policies present.
+- Tests: targeted run (conversations, voice, ws, business_runs, business_run_e2e, team_collaboration, shared_task_work, tools, tool guards/org scope, limits_locking, seat_limits, audit_blockers) -> 241 passed. New tests: create_conversation suspended->403; _is_sqlite raw session.
+
 ### 2026-12-04 — B8 investigation round (4 parallel read-only agents)
 
 - B8 RLS scaffold rollout: scaffold migration `alembic/versions/h5i6j7k8l9m0_rls_scaffold_optional.py` (no-op unless `AIOS_APPLY_RLS_SCAFFOLD=1`; enables RLS+FORCE+org policy per org-scoped table). Prod already has RLS on `arvo` schema (18 tables, no FORCE) bypass via `request.jwt.claim.role = service_role`; `aios` schema RLS off (target). Gaps: arvo org-scoped tables missing RLS (conversations, deal_audit_jobs, messages, products); `app.current_org_id` wiring only for aios; probe needs `AIOS_RLS_CONTEXT_ENABLED=true` for LEAK/ISOLATED (conflicts with aios-off target).
