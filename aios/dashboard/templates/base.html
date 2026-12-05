@@ -373,7 +373,7 @@
   };
 })();
 window.aiosI18n.register({
-  'Plataforma de Agentes & Times':'Plataforma de Agentes y Equipos',
+  'Plataforma de Agentes':'Plataforma de Agentes',
   'Colapsar/Expandir menu':'Contraer/Expandir menú',
   'Expandir menu':'Expandir menú',
   'Colapsar menu':'Contraer menú',
@@ -387,7 +387,6 @@ window.aiosI18n.register({
   'Conhecimento':'Conocimiento',
   'Configurações':'Configuración',
   'Começar':'Comenzar',
-  'Equipes':'Equipos',
   'Conversas':'Conversaciones',
   'Canais':'Canales',
   'Funis':'Embudos',
@@ -423,7 +422,7 @@ window.aiosI18n.register({
         <div class="sidebar-head">
             <div class="logo-wrap">
                 <div class="sidebar-logo">ai<span>os</span></div>
-                <div class="sidebar-label">Plataforma de Agentes & Times <span style="color:var(--text-tertiary)">v0.1</span></div>
+                <div class="sidebar-label">Plataforma de Agentes <span style="color:var(--text-tertiary)">v0.1</span></div>
             </div>
             <div class="sidebar-actions">
                 <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Colapsar/Expandir menu" title="Colapsar/Expandir menu">
@@ -480,10 +479,6 @@ window.aiosI18n.register({
             </a>            <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                 <span class="nav-text">Agentes</span>
-            </a>
-            <a href="/dashboard/teams" class="{% if request.url.path.startswith('/dashboard/teams') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/></svg>
-                <span class="nav-text">Equipes</span>
             </a>
             <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
@@ -646,10 +641,6 @@ window.aiosI18n.register({
         <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
             <span class="label">Agentes</span>
-        </a>
-        <a href="/dashboard/teams" class="{% if request.url.path.startswith('/dashboard/teams') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/></svg>
-            <span class="label">Equipes</span>
         </a>
         <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>

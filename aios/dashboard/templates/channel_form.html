@@ -120,24 +120,16 @@
 
         <div class="card">
             <h2 class="mb-3">Atribuição</h2>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
-                <div><label>Agente (opcional)</label>
-                    <select name="agent_id" class="input">
-                        <option value="">— Nenhum —</option>
-                        {% for a in agents %}
-                        <option value="{{ a.id }}" {% if channel and channel.agent_id == a.id %}selected{% endif %}>{{ a.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div><label>Equipe (opcional)</label>
-                    <select name="team_id" class="input">
-                        <option value="">— Nenhum —</option>
-                        {% for t in teams %}
-                        <option value="{{ t.id }}" {% if channel and channel.team_id == t.id %}selected{% endif %}>{{ t.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+            <div>
+                <label>Agente (opcional)</label>
+                <select name="agent_id" class="input">
+                    <option value="">— Nenhum —</option>
+                    {% for a in agents %}
+                    <option value="{{ a.id }}" {% if channel and channel.agent_id == a.id %}selected{% endif %}>{{ a.name }}</option>
+                    {% endfor %}
+                </select>
             </div>
+            {% if channel and channel.team_id %}<input type="hidden" name="team_id" value="{{ channel.team_id }}">{% endif %}
         </div>
 
         <div class="flex-between">
@@ -244,7 +236,6 @@ window.aiosI18n.register({
     'Template padrão (fallback 24h)': 'Plantilla predeterminada (fallback 24h)',
     'Idioma template': 'Idioma de la plantilla',
     'Atribuição': 'Asignación',
-    'Equipe (opcional)': 'Equipo (opcional)',
     '— Nenhum —': '— Ninguno —',
     '🔄 Testar conexão': '🔄 Probar conexión',
     'Salvar': 'Guardar',
