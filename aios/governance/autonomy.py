@@ -9,6 +9,9 @@ Levels:
 
 Evaluation is pure and deterministic (no DB, no LLM). Financial cap is caller
 provided; medium-risk autonomous execution fails closed when no positive cap is set.
+
+Default autonomy level is 1: missing (None) resolves to DEFAULT_AUTONOMY_LEVEL.
+Explicit invalid/unknown levels fail closed to 0 (human-only).
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from __future__ import annotations
 from aios.core.action_policy import ActionClass
 
 AUTONOMY_LEVELS = (0, 1, 2, 3, 4)
-DEFAULT_AUTONOMY_LEVEL = 0
+DEFAULT_AUTONOMY_LEVEL = 1
 ESCALATION_DECISION_LEVEL = 3
 
 _RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -36,12 +39,14 @@ _SIDE_EFFECT_CLASSES = frozenset(
 
 
 def normalize_autonomy_level(level: int | None) -> int:
-    """Fail closed: unknown/missing levels resolve to the human-only default."""
-    try:
-        lvl = int(level or 0)
-    except (TypeError, ValueError):
+    """Missing (None) resolves to DEFAULT_AUTONOMY_LEVEL; invalid values fail closed to 0."""
+    if level is None:
         return DEFAULT_AUTONOMY_LEVEL
-    return lvl if lvl in AUTONOMY_LEVELS else DEFAULT_AUTONOMY_LEVEL
+    try:
+        lvl = int(level)
+    except (TypeError, ValueError):
+        return 0
+    return lvl if lvl in AUTONOMY_LEVELS else 0
 
 
 def evaluate_autonomy(

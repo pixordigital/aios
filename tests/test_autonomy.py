@@ -11,13 +11,17 @@ from aios.governance.autonomy import (
 
 def test_autonomy_levels_are_bounded_zero_to_four():
     assert AUTONOMY_LEVELS == (0, 1, 2, 3, 4)
-    assert DEFAULT_AUTONOMY_LEVEL == 0
+    assert DEFAULT_AUTONOMY_LEVEL == 1
 
 
-def test_unknown_or_missing_level_fails_closed_to_human_only():
-    assert normalize_autonomy_level(None) == 0
+def test_missing_level_resolves_to_default_one():
+    assert normalize_autonomy_level(None) == 1
+
+
+def test_unknown_or_invalid_level_fails_closed_to_human_only():
     assert normalize_autonomy_level("bogus") == 0
     assert normalize_autonomy_level(-1) == 0
+    assert normalize_autonomy_level(99) == 0
 
 
 def test_level_zero_requires_human_approval_for_side_effects():

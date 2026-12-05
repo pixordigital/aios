@@ -193,7 +193,7 @@ class ToolEngine:
         *,
         approval_proof: ApprovalProof | None = None,
         mission_id: str | None = None,
-        autonomy_level: int = 0,
+        autonomy_level: int = 1,
         financial_limit_brl: float = 0.0,
         db=None,
     ) -> str:
