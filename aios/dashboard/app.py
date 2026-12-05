@@ -1381,13 +1381,25 @@ async def agent_list(request: Request):
         from aios.core.fleet_verify import get_fleet_state
 
         fleet_state = await get_fleet_state(org_id)
-        from sqlalchemy import func as _func
 
         from aios.db.models import Skill as _Skill
 
-        skills_count = int(
-            (await db.execute(select(_func.count(_Skill.id)).where(_Skill.org_id == org_id))).scalar() or 0
-        )
+        skills = (await db.execute(select(_Skill).where(_Skill.org_id == org_id))).scalars().all()
+        skills_count = int(len(skills))
+        skill_by_id = {s.id: s for s in skills}
+        skill_by_type: dict = {}
+        for s in skills:
+            skill_by_type.setdefault(s.skill_type, s)
+        # skill.md de cada agente: ligada por skill.id == agent.id
+        # (import id-preserving), skill.agent_id == agent.id, ou
+        # skill.skill_type == agent.agent_type (tipo).
+        skill_for_agent: dict = {}
+        for a in agents:
+            skill = skill_by_id.get(a.id) or skill_by_type.get(a.agent_type)
+            if skill is None:
+                skill = next((s for s in skills if s.agent_id == a.id), None)
+            if skill is not None:
+                skill_for_agent[a.id] = skill
     return await _render(
         "agents.html",
         request,
@@ -1399,6 +1411,7 @@ async def agent_list(request: Request):
         active_count=len(active_agents),
         archived_count=archived_count,
         skills_count=skills_count,
+        skill_for_agent=skill_for_agent,
         verified_count=verified_count,
         unverified_count=unverified_count,
         fleet_state=fleet_state,
@@ -1483,6 +1496,25 @@ async def agent_versions_page(request: Request, aid: str):
         # json para JS diff fallback
         versions_json = _json.dumps([{"id": v.id, "version": v.version} for v in vers])
     return await _render("versions.html", request, title=f"Versões — {agent.name}", agent=agent, versions=vers, versions_json=versions_json)
+
+
+@router.get("/agents/{aid}/skill", response_class=HTMLResponse)
+async def agent_skill_page(request: Request, aid: str):
+    """skill.md de um agente: ligada por skill.id == agent.id,
+    skill.agent_id == agent.id ou skill.skill_type == agent.agent_type."""
+    org_id = await _org_filter(request)
+    async with db_session() as db:
+        agent = await db.get(Agent, aid)
+        if not agent or agent.org_id != org_id:
+            return HTMLResponse("<h2>Agente não encontrado</h2><a href='/dashboard/agents'>Voltar</a>", status_code=404)
+        from aios.db.models import Skill as _Skill
+        skills = (await db.execute(select(_Skill).where(_Skill.org_id == org_id))).scalars().all()
+        skill = next((s for s in skills if s.id == aid or s.agent_id == aid), None)
+        if skill is None:
+            skill = next((s for s in skills if s.skill_type == agent.agent_type), None)
+        if not skill:
+            return HTMLResponse("<h2>skill.md não encontrado para este agente</h2><a href='/dashboard/agents'>Voltar</a>", status_code=404)
+    return await _render("agent_skill.html", request, title=f"skill.md — {skill.name}", agent=agent, skill=skill)
 
 
 @router.get("/agents/{aid}/clone")

@@ -214,6 +214,8 @@
                     {% endif %}
                 </td>
                 <td style="text-align:right"><div class="flex-center" style="justify-content:flex-end;gap:0.25rem">
+                    {% set skill = skill_for_agent.get(a.id) if skill_for_agent else none %}
+                    {% if skill %}<a href="/dashboard/agents/{{ a.id }}/skill" class="btn btn-ghost btn-sm" title="Ver/editar skill.md ({{ skill.name }})">skill.md</a>{% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
                     <button onclick="testAgent('{{ a.id }}', this)" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Dry-run">Testar</button>
                     {% if a.status == 'active' %}
