@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex-between mb-4">
+  <div>
+    <h1>skill.md — {{ skill.name }}</h1>
+    <p style="color:var(--text-tertiary);font-size:0.75rem;margin:0.25rem 0 0">{{ agent.name }} · tipo {{ agent.agent_type }}</p>
+  </div>
+  <div style="display:flex;gap:0.5rem">
+    <a href="/dashboard/agents/{{ agent.id }}/edit" class="btn btn-ghost btn-sm">← Editar agente</a>
+    <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Agentes</a>
+  </div>
+</div>
+
+<div class="card mb-4" style="padding:0.875rem 1rem">
+  <div style="display:flex;gap:1rem;font-size:0.8125rem;flex-wrap:wrap">
+    <span><strong>skill_type:</strong> {{ skill.skill_type }}</span>
+    <span><strong>status:</strong> {{ skill.status }}</span>
+    {% if skill.description %}<span><strong>descrição:</strong> {{ skill.description }}</span>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="padding:0;overflow:hidden">
+  <div style="padding:0.6rem 1rem;border-bottom:1px solid var(--border);font-size:0.78rem;font-weight:600">Conteúdo (skill.md)</div>
+  <pre id="skill-content" style="margin:0;padding:0.75rem 1rem;white-space:pre-wrap;word-break:break-word;font-size:0.78rem;line-height:1.5;background:var(--bg);overflow:auto;max-height:60vh">{{ skill.content }}</pre>
+</div>
+
+<div class="card" style="padding:0.875rem 1rem">
+  <div style="font-size:0.78rem;font-weight:600;margin-bottom:0.5rem">Editar conteúdo</div>
+  <textarea id="skill-edit-area" style="width:100%;min-height:300px;box-sizing:border-box;font-family:monospace;font-size:0.8rem;padding:0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)"></textarea>
+  <div class="flex-center gap-2 mt-2">
+    <button type="button" class="btn btn-primary btn-sm" onclick="saveSkill()">Salvar</button>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="location.reload()">Descartar</button>
+  </div>
+</div>
+
+<script>
+var skillId = "{{ skill.id }}";
+document.getElementById('skill-edit-area').value = {{ skill.content|tojson }};
+async function saveSkill(){
+  var r = await fetch('/api/skills/'+skillId, {method:'PUT', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: document.getElementById('skill-edit-area').value})});
+  if(!r.ok){ alert('Falha ao salvar: '+r.status); return; }
+  location.reload();
+}
+</script>
+{% endblock %}
