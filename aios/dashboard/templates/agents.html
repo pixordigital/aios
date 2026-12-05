@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="flex-between mb-4">
-    <div><h1>Agentes & Times</h1><p class="text-sm text-secondary mt-1">{{ agents|length }} agente{{ 's' if agents|length != 1 }} · {{ active_count }} ativos · {{ verified_count }} verificados{% if unverified_count %} · <span style="color:var(--amber)">{{ unverified_count }} sem verificação</span>{% endif %}</p></div>
+    <div><h1>Agentes & Times</h1><p class="text-sm text-secondary mt-1">{{ agents|length }} agente{{ 's' if agents|length != 1 }} · {{ active_count }} ativos · {{ archived_count }} arquivados · {{ verified_count }} verificados{% if unverified_count %} · <span style="color:var(--amber)">{{ unverified_count }} sem verificação</span>{% endif %} · <a href="/dashboard/skills" title="Capacidade preservada como habilidades; não é preciso 1 agente por tarefa. Capacidade mínima: 1 agente ativo + habilidades. Concorrência é por organização, não por agente.">{{ skills_count }} habilidades</a></p></div>
     <div class="flex-center gap-2">
         <a href="/dashboard/control-center" class="btn btn-ghost">📊 Deal Desk (AIOS)</a>
         <a href="/dashboard/agents/new" class="btn btn-primary">+ Novo Agente</a>
@@ -218,9 +218,9 @@
                     <button onclick="testAgent('{{ a.id }}', this)" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Dry-run">Testar</button>
                     {% if a.status == 'active' %}
                     <button onclick="verifyAgent('{{ a.id }}', this)" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Chamar o modelo agora e registrar a evidência">Re-verificar</button>
-                    <a href="/dashboard/agents/{{ a.id }}/deploy" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" onclick='return confirm({{ ("Desativar " ~ a.name ~ "? O agente para de responder imediatamente.")|tojson }})'>Desativar</a>
+                    <form method="post" action="/dashboard/agents/{{ a.id }}/stop" style="display:inline" onsubmit="return confirm({{ ("Desativar " ~ a.name ~ "? O agente para de responder imediatamente.")|tojson }})"><button type="submit" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem">Desativar</button></form>
                     {% else %}
-                    <a href="/dashboard/agents/{{ a.id }}/deploy" class="btn btn-primary btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" onclick="this.textContent='Verificando…';this.style.pointerEvents='none'">Implantar e verificar</a>
+                    <form method="post" action="/dashboard/agents/{{ a.id }}/deploy" style="display:inline"><button type="submit" class="btn btn-primary btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" onclick="this.textContent='Verificando…';this.style.pointerEvents='none'">Implantar e verificar</button></form>
                     {% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/clone" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Duplicar">Duplicar</a>
                     <a href="/dashboard/agents/{{ a.id }}/delete" class="btn btn-danger btn-sm">Excluir</a>
