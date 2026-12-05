@@ -897,7 +897,7 @@ async def proactive_event_job(ctx, payload: dict):
     Unlike ``agent_run`` there is no inbound message to answer, so the event
     becomes an instruction and the agent chooses what to do with it.
     """
-    from aios.core.events import EventEnvelope, ev_type_matches, publish, subscriptions_for
+    from aios.core.events import EventEnvelope, agent_matches_event, publish
     from aios.core.routine_enforcement import (
         RoutineSideEffectBlocked,
         enforce_routine_side_effect,
@@ -926,9 +926,10 @@ async def proactive_event_job(ctx, payload: dict):
 
                 # Re-check the subscription: it may have been removed between
                 # publish and dispatch, and a stale run must not execute.
-                if not any(ev_type_matches(ev.event_type, s) for s in subscriptions_for(agent)):
+                # Default event bindings (AGENT_EVENTS inverse) also count.
+                if not agent_matches_event(agent, ev.event_type):
                     logger.info(
-                        "proactive_event_job: %s no longer subscribes to %s", agent_id, ev.event_type
+                        "proactive_event_job: %s no longer matches %s", agent_id, ev.event_type
                     )
                     return {"skipped": "unsubscribed"}
 

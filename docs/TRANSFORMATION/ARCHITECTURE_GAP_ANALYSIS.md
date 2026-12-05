@@ -83,7 +83,7 @@ parallelised with other execution work.
 | Skills registry + lifecycle | `SkillStore` + `skill_lifecycle` (validated, founder-gated) | ✅ |
 | Reusable expertise vs execution identity | separated in code (`skills.py` vs `agents`) | ✅ |
 | Agent packs | versioned, approval-gated, rollback, org projection | ✅ |
-| Business capability packs | `business_capabilities.py` is a **static dead matrix**; `org_pack` projects structure only | 🟡 foundation only |
+| Business capability packs | `business_capabilities.py` **REMOVED** (2026-12-05); `org_pack` projects structure only | 🟡 foundation only |
 | ICM-X contracts | stage manifest, budgets, tool deny, attempt dedupe — opt-in | 🟡 |
 | Memory | `memories`, `agent_knowledge`, `agent_learnings`, `agent_reflections` | ✅ |
 | Model intelligence | `model_select.py`, `model_registry`, `api/model_intelligence.py` | ✅ |

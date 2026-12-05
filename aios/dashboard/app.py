@@ -1372,7 +1372,6 @@ async def agent_list(request: Request):
         deployments = await latest_instances(db, org_id, [a.id for a in agents])
         readiness = await system_status(await db.health())
         active_agents = [a for a in agents if a.status == "active"]
-        archived_count = sum(1 for a in agents if a.status == "archived")
         archived_agents = [a for a in agents if a.status == "archived"]
         verified_count = sum(
             1 for a in active_agents
@@ -1410,7 +1409,7 @@ async def agent_list(request: Request):
         deployments=deployments,
         readiness=readiness,
         active_count=len(active_agents),
-        archived_count=archived_count,
+        archived_count=len(archived_agents),
         archived_agents=archived_agents,
         skills_count=skills_count,
         skill_for_agent=skill_for_agent,

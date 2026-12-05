@@ -10,6 +10,8 @@ Rules applied:
 - Nothing is marked REMOVE unless it has zero production callers **and** its tests
   are deleted in the same change.
 
+Applied 2026-12-05: REMOVE items (`business_loop`, `business_capabilities`, `mcp_business_os`, `business_safety`, `business_approval`, `business_observability`) deleted together with their tests.
+
 ---
 
 ## 1. Execution core
