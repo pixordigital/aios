@@ -2,6 +2,14 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — dead-module removal round: full suite green, commit b7c1876 pushed, deploy triggered + smoke PASS
+
+- Simplification round (user directive: with agent reduction made, simplify codebase): dead-module removal waves (wave 1: business_* family 6 modules; wave 2: agent_pack_convert, money_update, supply_level_monitor, sales_pipeline, prospecting_agent, jev; 14 test files deleted, tests/test_business_scope_guards trimmed to 2 live tests) + cleanups (agent_list archived_count dedup, reduce_to_min_agents text import) + docs updated.
+- Full suite re-run: **2878 passed / 0 failed / 79 skipped**, all 10 shards `EXIT=0` (ALLDONE 2026-12-05T16:18:19Z).
+- Commit `b7c1876` (`feat(core): event task materialization + default event routing; drop dead business modules; autonomy default 1`) pushed to origin main; deploy triggered (id 901) + smoke PASS (live/ready/root/login/401).
+- Housekeeping commit `a0321aa` (`chore: graphify refresh + pendingwork handoff`) pushed; deploy for it (id 902) triggered; status `queued`; prod still smoke-green.
+- Open: Coolify deploy statuses stuck `queued` (ids 898-902); confirm via Coolify UI/host logs before next deploy; next work: design-doc slice 2 (autonomous business run) + slice 3 (non-stub adapter default approval).
+
 ### 2026-12-05 — autonomous event-driven task start (default auto-subscription + event->task materialization + OrgEvent bridge)
 
 - User directive (2026-12-05): agents start tasks autonomously from system events; no human instruction; HITL only action_policy risk classes.
