@@ -53,7 +53,8 @@ async def test_reduce_keeps_one_active_repoints_and_archives_reversible(tmp_path
     assert res["applied"] is True and res["kept"] == "k" and res["archived"] == 1
 
     async with factory() as s:
-        assert (await s.get(Agent, "k")).status == "active"
+        # kept NOT force-activated; only deploy_and_verify may set active
+        assert (await s.get(Agent, "k")).status == "draft"
         assert (await s.get(Agent, "a")).status == "archived"
         assert (await s.get(ChannelConnection, "c1")).agent_id == "k"
         conv = (await s.execute(select(Conversation).where(Conversation.id == "cv"))).scalar_one()

@@ -11,10 +11,11 @@ Minimum for a live scenario WITH concurrency in AIOS:
 
 What this script does (apply mode):
   - snapshot current agents + re-pointed rows to `--backup`.
-  - set kept agent status='active'.
   - re-point `channel_connections.agent_id` -> kept (agent-bound rows only).
   - re-point `conversations.agent_id` -> kept (history kept; only agent ref).
   - archive every other agent (status='archived').
+  - does NOT set kept active; only `aios.core.deployment.deploy_and_verify`
+    may set status='active' (live provider probe). Run that separately.
 NOT done (needs your live-scenario decision, would break teams):
   - teams / team_agents / teams.manager_agent_id, team-bound channels,
     AgentInstance, ICM pending_actions / icm.approval JSON, stage bindings.
@@ -72,13 +73,15 @@ async def reduce(org_id: str, agent_name: str, backup: Path, apply: bool, *, ses
         )
         repointed["conversations"] = "agent -> kept"
 
-        kept.status = "active"
         archived = 0
         for a in agents:
             if a.id != kept.id and a.status != "archived":
                 a.status = "archived"
                 archived += 1
         await db.commit()
+        # NOTE: does NOT set kept agent active. AIOS convention: only
+        # `aios.core.deployment.deploy_and_verify` may set status='active'
+        # (live provider probe). Activate kept separately afterwards.
         return {"applied": True, "kept": kept.id, "archived": archived, "repointed": repointed, "snapshot": str(backup)}
 
 
