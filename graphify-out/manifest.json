@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796471116.9347057,
-    "seen": 1796473889.218701,
-    "ast_hash": "291e2544c5729f0f2d4fb56005043dc8",
+    "mtime": 1796477378.679187,
+    "seen": 1796478042.1691349,
+    "ast_hash": "85e9134acbc8381210f664dd88f3c3f2",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -924,9 +924,9 @@
     "semantic_hash": "176aa26e24eb2b8b27ba4513354d3352"
   },
   "aios/tasks/jobs.py": {
-    "mtime": 1796172560.1392622,
-    "seen": 1796172725.0845225,
-    "ast_hash": "a6dd41c52f8f900ccaa96252e6e348b9",
+    "mtime": 1796485054.1271193,
+    "seen": 1796487325.9907284,
+    "ast_hash": "2e35adb2835bce7219f7079b703d546a",
     "semantic_hash": ""
   },
   "aios/tasks/learning_worker.py": {
@@ -2982,9 +2982,9 @@
     "semantic_hash": ""
   },
   "aios/core/events.py": {
-    "mtime": 1796239140.9611576,
-    "seen": 1796240479.3307517,
-    "ast_hash": "57d93ce3c0b034c64535832c4b28c6d4",
+    "mtime": 1796485236.9508095,
+    "seen": 1796487325.974952,
+    "ast_hash": "20edf335016393811d5d663bb1187e67",
     "semantic_hash": ""
   },
   "tests/test_events_bus.py": {
@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796469972.2255452,
-    "seen": 1796473889.257972,
-    "ast_hash": "1e5a0c3651736857ad278ddd631e7072",
+    "mtime": 1796487208.6599803,
+    "seen": 1796487326.0513172,
+    "ast_hash": "7561e35c04446b7b71bed082271aa963",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -3612,9 +3612,9 @@
     "semantic_hash": ""
   },
   "aios/governance/ocp.py": {
-    "mtime": 1796246632.1484637,
-    "seen": 1796251313.6063411,
-    "ast_hash": "57a6f2f8de8011d412c26a8119bc2be7",
+    "mtime": 1796485297.1863427,
+    "seen": 1796487325.9871285,
+    "ast_hash": "8269f3b81b88db630836f86c6890224a",
     "semantic_hash": ""
   },
   "aios/governance/privacy.py": {
@@ -3873,18 +3873,6 @@
     "mtime": 1795613430.2719767,
     "seen": 1795618390.532905,
     "ast_hash": "0b2b6ce3405abc4bb557d2d7c2c47815",
-    "semantic_hash": ""
-  },
-  "aios/governance/jev.py": {
-    "mtime": 1795369564.9866283,
-    "seen": 1795393516.134904,
-    "ast_hash": "203390c51505819652cd732d0c2dfeb4",
-    "semantic_hash": ""
-  },
-  "tests/test_jev.py": {
-    "mtime": 1795369585.3045177,
-    "seen": 1795393516.1457748,
-    "ast_hash": "c88b0d70ba7a527419fed6347c4a37bf",
     "semantic_hash": ""
   },
   "aios/api/capabilities.py": {
@@ -4349,12 +4337,6 @@
     "ast_hash": "9327d3b80a50d7bab86f2fb6f0b72d31",
     "semantic_hash": ""
   },
-  "aios/core/agent_pack_convert.py": {
-    "mtime": 1795604584.8405044,
-    "seen": 1795607040.8135352,
-    "ast_hash": "1fce48ee9990cf08cdec2e0872db39d8",
-    "semantic_hash": ""
-  },
   "aios/core/agent_pack_export.py": {
     "mtime": 1795903067.1926074,
     "seen": 1795903518.0617328,
@@ -4371,12 +4353,6 @@
     "mtime": 1795611423.145495,
     "seen": 1795612475.3256688,
     "ast_hash": "cee2418b411979e3b56fc6cbd4e22177",
-    "semantic_hash": ""
-  },
-  "tests/test_agent_pack_convert.py": {
-    "mtime": 1795604561.0283985,
-    "seen": 1795607040.833159,
-    "ast_hash": "f40e4478f9fe4c20babe10c425a4d28e",
     "semantic_hash": ""
   },
   "tests/test_agent_pack_export.py": {
@@ -4649,40 +4625,10 @@
     "ast_hash": "01d03ce89c8bbb2c29f54b7cd5d898eb",
     "semantic_hash": ""
   },
-  "aios/core/mcp_business_os.py": {
-    "mtime": 1795815479.8871167,
-    "seen": 1795815596.5299542,
-    "ast_hash": "f51ac1b8a1f14d36cac46140e9a2fb4c",
-    "semantic_hash": ""
-  },
-  "aios/core/money_update.py": {
-    "mtime": 1795644912.8984456,
-    "seen": 1795645720.1332252,
-    "ast_hash": "8230c845e4301ba8470a402465ac09b9",
-    "semantic_hash": ""
-  },
-  "aios/core/prospecting_agent.py": {
-    "mtime": 1795643971.143046,
-    "seen": 1795645720.1334739,
-    "ast_hash": "f605bea2c15311c4da81d8412bdb13f2",
-    "semantic_hash": ""
-  },
-  "aios/core/sales_pipeline.py": {
-    "mtime": 1795643808.4329457,
-    "seen": 1795645720.1338472,
-    "ast_hash": "723510af00d2c1f65dffd027ac472d4b",
-    "semantic_hash": ""
-  },
   "aios/core/sdr_prompt.py": {
     "mtime": 1795643975.2784295,
     "seen": 1795645720.133927,
     "ast_hash": "a04d99283167a049de0e416f781c0e97",
-    "semantic_hash": ""
-  },
-  "aios/core/supply_level_monitor.py": {
-    "mtime": 1795645251.7908967,
-    "seen": 1795645720.1342838,
-    "ast_hash": "20a010bdb9eba5ac1a579a9757333daf",
     "semantic_hash": ""
   },
   "tests/test_business_os_brand.py": {
@@ -4691,40 +4637,10 @@
     "ast_hash": "e241767aa1207d02742aa17db7d6d6a3",
     "semantic_hash": ""
   },
-  "tests/test_mcp_business_os.py": {
-    "mtime": 1795815571.6779866,
-    "seen": 1795815596.5507488,
-    "ast_hash": "635306eaa670ce430b677c1107c4a013",
-    "semantic_hash": ""
-  },
-  "tests/test_money_update.py": {
-    "mtime": 1795644912.868443,
-    "seen": 1795645720.1517184,
-    "ast_hash": "53e3099c00e1b532677c19f398c25c74",
-    "semantic_hash": ""
-  },
-  "tests/test_prospecting_agent.py": {
-    "mtime": 1795643978.6257403,
-    "seen": 1795645720.1522446,
-    "ast_hash": "8c37904ea05bae237f671fc34acb33a0",
-    "semantic_hash": ""
-  },
-  "tests/test_sales_pipeline.py": {
-    "mtime": 1795643846.063438,
-    "seen": 1795645720.152677,
-    "ast_hash": "2bcc85c250d8dbd255e37a311436a88e",
-    "semantic_hash": ""
-  },
   "tests/test_sdr_voice_answer.py": {
     "mtime": 1795643774.8508291,
     "seen": 1795645720.1527975,
     "ast_hash": "1fd26e0e6cd13d79e1f820e40f4db25e",
-    "semantic_hash": ""
-  },
-  "tests/test_supply_level_monitor.py": {
-    "mtime": 1795645251.8118985,
-    "seen": 1795645720.153343,
-    "ast_hash": "5422133fac6ceff0d9ea691246907c2f",
     "semantic_hash": ""
   },
   "tests/test_visual_tokens.py": {
@@ -4847,18 +4763,6 @@
     "ast_hash": "fcf38fc3dad6a7f8d7ce2398df5d76d2",
     "semantic_hash": ""
   },
-  "aios/core/business_approval.py": {
-    "mtime": 1795652335.0602126,
-    "seen": 1795690466.2875106,
-    "ast_hash": "31931c7d4ff8db8f4d337eb2536e04be",
-    "semantic_hash": ""
-  },
-  "aios/core/business_capabilities.py": {
-    "mtime": 1795817627.211619,
-    "seen": 1795865888.813844,
-    "ast_hash": "529d2dc98549cc323cc195e215baa793",
-    "semantic_hash": ""
-  },
   "aios/core/business_execution.py": {
     "mtime": 1796234216.8789055,
     "seen": 1796236269.6313226,
@@ -4869,24 +4773,6 @@
     "mtime": 1795811912.068694,
     "seen": 1795815596.5287864,
     "ast_hash": "6d5eb295c134f795241cd82728101eb0",
-    "semantic_hash": ""
-  },
-  "aios/core/business_loop.py": {
-    "mtime": 1795647538.7901323,
-    "seen": 1795690466.287518,
-    "ast_hash": "cdf96496ca64cbc2aa34044c9b09a793",
-    "semantic_hash": ""
-  },
-  "aios/core/business_observability.py": {
-    "mtime": 1795647438.707845,
-    "seen": 1795690466.2875195,
-    "ast_hash": "917917d11c3e3cfb30b3cef0a465333b",
-    "semantic_hash": ""
-  },
-  "aios/core/business_safety.py": {
-    "mtime": 1795647462.455156,
-    "seen": 1795690466.2875597,
-    "ast_hash": "3264c5ddf87ef40fc8eda81857a86f3c",
     "semantic_hash": ""
   },
   "aios/core/kpi_instrumentation.py": {
@@ -4961,18 +4847,6 @@
     "ast_hash": "eec7ed7f6668968c7a5b49656672d5c5",
     "semantic_hash": ""
   },
-  "tests/test_business_approval.py": {
-    "mtime": 1795652335.0602126,
-    "seen": 1795690466.489183,
-    "ast_hash": "fa68008b39b8358def28650804a714f2",
-    "semantic_hash": ""
-  },
-  "tests/test_business_capabilities.py": {
-    "mtime": 1795817708.938063,
-    "seen": 1795865888.8655243,
-    "ast_hash": "fe79520a6d309338ee81913bf93a4179",
-    "semantic_hash": ""
-  },
   "tests/test_business_execution.py": {
     "mtime": 1795815569.5898986,
     "seen": 1795815596.5448432,
@@ -4983,18 +4857,6 @@
     "mtime": 1795650626.4286573,
     "seen": 1795690466.4891918,
     "ast_hash": "7bc5b738623962d63f8032b74da2b86d",
-    "semantic_hash": ""
-  },
-  "tests/test_business_loop.py": {
-    "mtime": 1795647468.2295845,
-    "seen": 1795690466.489194,
-    "ast_hash": "faadf74f488f3f51bbaf1790ad8cf0c2",
-    "semantic_hash": ""
-  },
-  "tests/test_business_observability.py": {
-    "mtime": 1795647450.7849655,
-    "seen": 1795690466.4891958,
-    "ast_hash": "19b59901914248925a5e1b35f86ccd91",
     "semantic_hash": ""
   },
   "tests/test_business_os_kpi.py": {
@@ -5033,22 +4895,10 @@
     "ast_hash": "3a7b3ef75f9717f1e75d0da66b44b5fc",
     "semantic_hash": ""
   },
-  "tests/test_business_safety.py": {
-    "mtime": 1795647477.504445,
-    "seen": 1795690466.4893138,
-    "ast_hash": "2c38ec3a346354eed600fe0526de28b6",
-    "semantic_hash": ""
-  },
   "tests/test_business_scope_guards.py": {
-    "mtime": 1795815572.6880293,
-    "seen": 1795815596.5457764,
-    "ast_hash": "13a5e55a72876975d66e8a0aa7c855f6",
-    "semantic_hash": ""
-  },
-  "tests/test_business_shadow_mode_slice.py": {
-    "mtime": 1795652658.4792259,
-    "seen": 1795690466.489353,
-    "ast_hash": "68ad531e8d1e36831aa00609c33b9661",
+    "mtime": 1796477340.3455741,
+    "seen": 1796478042.18165,
+    "ast_hash": "3cf38a75f971fc3c86f2317768acdeb5",
     "semantic_hash": ""
   },
   "tests/test_calendar_adapters.py": {
@@ -5118,9 +4968,9 @@
     "semantic_hash": ""
   },
   "docs/business-os-fulfillment-service.md": {
-    "mtime": 1795651448.1899123,
-    "seen": 1795690466.5085263,
-    "ast_hash": "7da0a6bded15e4ef03eb09f65b973ecc",
+    "mtime": 1796477796.3790932,
+    "seen": 1796478042.1958787,
+    "ast_hash": "29a64b33c0ee5e9c15b2ec2f8e309d04",
     "semantic_hash": ""
   },
   "docs/business-os-legal-boundaries.md": {
@@ -5313,12 +5163,6 @@
     "mtime": 1795816759.105053,
     "seen": 1795865888.86691,
     "ast_hash": "0ab97b6602f667219c6e27d782807db0",
-    "semantic_hash": ""
-  },
-  "tests/test_business_lifecycle_e2e.py": {
-    "mtime": 1795811969.0240953,
-    "seen": 1795815596.5449178,
-    "ast_hash": "3440473f4bba26cb9d7ff88b9404c51f",
     "semantic_hash": ""
   },
   "tests/test_finance_sor_api.py": {
@@ -5790,21 +5634,21 @@
     "semantic_hash": ""
   },
   "docs/TRANSFORMATION/ARCHITECTURE_GAP_ANALYSIS.md": {
-    "mtime": 1796134934.983575,
-    "seen": 1796168884.0399299,
-    "ast_hash": "265caeff9c19cd56f4189bfbebb65974",
+    "mtime": 1796477806.750549,
+    "seen": 1796478042.1955128,
+    "ast_hash": "0f6bdfbabbd269ac2f4ecfab24859853",
     "semantic_hash": ""
   },
   "docs/TRANSFORMATION/COMPONENT_DECISIONS.md": {
-    "mtime": 1796134976.2913184,
-    "seen": 1796168884.0399342,
-    "ast_hash": "a70ebb5507550d7be6b40765e4c5c6d3",
+    "mtime": 1796477833.213583,
+    "seen": 1796478042.1955557,
+    "ast_hash": "a5abfc690f04db7313d9d91cc6def971",
     "semantic_hash": ""
   },
   "docs/TRANSFORMATION/EXISTING_COMPONENT_INVENTORY.md": {
-    "mtime": 1796134878.6201966,
-    "seen": 1796168884.0399375,
-    "ast_hash": "e2df985872cf003545b74785939b3ed6",
+    "mtime": 1796483589.234039,
+    "seen": 1796483625.7282603,
+    "ast_hash": "e4b1b61fe26026fef8e60df4c2a88d99",
     "semantic_hash": ""
   },
   "docs/TRANSFORMATION/IMPLEMENTATION_ROADMAP.md": {
@@ -6012,15 +5856,15 @@
     "semantic_hash": ""
   },
   "docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md": {
-    "mtime": 1796407056.7189152,
-    "seen": 1796418985.052084,
-    "ast_hash": "d162c5ecb7f3028777808aa2b48198c7",
+    "mtime": 1796483332.2224164,
+    "seen": 1796483625.728122,
+    "ast_hash": "8e49236cf8574001b6317210ebf656e7",
     "semantic_hash": ""
   },
   "scripts/reduce_to_min_agents.py": {
-    "mtime": 1796434414.548768,
-    "seen": 1796434684.2758489,
-    "ast_hash": "55f945106960405f40b1a30fd1420860",
+    "mtime": 1796477402.5131898,
+    "seen": 1796478042.1791801,
+    "ast_hash": "039d928af7b802c342018c79b076e193",
     "semantic_hash": ""
   },
   "tests/test_reduce_to_min_agents.py": {
@@ -6045,6 +5889,18 @@
     "mtime": 1796468709.388992,
     "seen": 1796468935.4898446,
     "ast_hash": "c880656b41cff4edecf70720ce9b459e",
+    "semantic_hash": ""
+  },
+  "aios/core/event_task_materialization.py": {
+    "mtime": 1796487228.8675768,
+    "seen": 1796487325.974944,
+    "ast_hash": "eb85800752da9a0d5b7a237f85ef6434",
+    "semantic_hash": ""
+  },
+  "tests/test_event_task_materialization.py": {
+    "mtime": 1796486781.237859,
+    "seen": 1796487326.0200043,
+    "ast_hash": "effad8fd7473036d0801b45a477a9713",
     "semantic_hash": ""
   }
 }

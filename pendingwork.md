@@ -2,6 +2,34 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — autonomous event-driven task start (default auto-subscription + event->task materialization + OrgEvent bridge)
+
+- User directive (2026-12-05): agents start tasks autonomously from system events; no human instruction; HITL only action_policy risk classes.
+- Decisions: task materialization first, then agent reasoning; task mapping hand-curated (one MissionTaskSpec per mapped event, instruction derived only from event payload, no invented facts); task creation idempotent via event idempotency claim; default auto-subscription = inverse of `aios/icm/team_workspaces.AGENT_EVENTS` (agent name -> event patterns inverted); OrgEvent -> bus bridge enabled.
+- Done:
+  - `aios/core/events.py`: new `default_event_agent_names(event_type)`, `agent_matches_event(agent, event_type)`; `matching_agents` includes default-bound agents; `_tenant_rules_gate` now fail-closed (try/except around rules lookup -> deny) per docstring contract.
+  - `aios/tasks/jobs.py` `proactive_event_job`: re-check uses `agent_matches_event` (default bindings count).
+  - New `aios/core/event_task_materialization.py`: `EVENT_TASK_BUILDERS` (message.received, sales.drop_detected, crm.deal_stalled, agent.proactive_completed, agent.workday_completed, automations.webhook, crm.stage_changed.*); `task_specs_for_event`, `materialize_event_tasks(ev, db=None)` (claims idempotency, creates mission via `create_mission`, commit only when caller did not pass db); hook in `dispatch_event` (best-effort, never blocks dispatch).
+  - `aios/governance/ocp.py::record_org_event`: fire-and-forget bridge to bus via `publish` (only when a loop is running).
+- Tests: new `tests/test_event_task_materialization.py` (7 passed). Re-run: `tests/test_events_bus.py tests/test_event_rules.py tests/test_event_task_materialization.py` -> 78 passed; `tests/test_ocp.py tests/test_ocp_api.py tests/test_shared_task_work.py` -> 41 passed.
+- Left open: full sharded suite re-run before commit; design-doc slice 2 (autonomous business run) + slice 3 (non-stub adapter default approval) still pending; routines (`aios/core/routines.py`) derive from agent `extra_data.event_subscriptions` only, so default-bound agents get no routine entries; business_run/mission internal events (run.created, mission.task_dispatched, ...) have no task materialization builders (OrgEvent bridge covers some via record_org_event types only).
+
+### 2026-12-05 — dead-module removal waves (zero-prod-caller modules) + reduction cleanups
+
+- Done wave 1 (6 modules, per docs/TRANSFORMATION/COMPONENT_DECISIONS.md REMOVE set + pendingwork orphans): `aios/core/business_loop.py`, `aios/core/business_capabilities.py`, `aios/core/mcp_business_os.py`, `aios/core/business_safety.py`, `aios/core/business_approval.py`, `aios/core/business_observability.py`.
+- Done wave 1 tests: deleted 8 test files: `tests/test_business_loop.py`, `tests/test_business_capabilities.py`, `tests/test_mcp_business_os.py`, `tests/test_business_safety.py`, `tests/test_business_approval.py`, `tests/test_business_observability.py`, `tests/test_business_lifecycle_e2e.py`, `tests/test_business_shadow_mode_slice.py` (all exercised deleted modules).
+- Done wave 1 trim: `tests/test_business_scope_guards.py` (kept 2 tests: ExecutionRegistry scope guard, kpi not_instrumented; removed business_loop/business_safety imports + 2 tests).
+- Done wave 2 (6 modules, zero prod imports found): `aios/core/agent_pack_convert.py`, `aios/core/money_update.py`, `aios/core/supply_level_monitor.py`, `aios/core/sales_pipeline.py`, `aios/core/prospecting_agent.py`, `aios/governance/jev.py`.
+- Done wave 2 tests: deleted 6 test files: `tests/test_agent_pack_convert.py`, `tests/test_money_update.py`, `tests/test_supply_level_monitor.py`, `tests/test_sales_pipeline.py`, `tests/test_prospecting_agent.py`, `tests/test_jev.py`.
+- Kept (live consumers verified): `aios/core/model_catalog_sync.py` + `scripts/sync_model_catalog.py` (script consumer); `aios/core/business_hitl_policy.py` (pure category mapping per decision); `aios/db/migration_lock.py` (deploy/entrypoint.sh + tests/test_migrations.py).
+- Cleanups: `aios/dashboard/app.py` `agent_list` — removed duplicate `archived_count = sum(...)` (now `len(archived_agents)`); `scripts/reduce_to_min_agents.py` — `from sqlalchemy import text` moved from mid-function to top imports.
+- Verified: `pytest --collect-only -q tests` → 2912 collected, no import errors; scoped: `tests/test_business_scope_guards.py tests/test_reduce_to_min_agents.py` → 3 passed; `tests/test_agents.py tests/test_teams_map.py` → 23 passed.
+- Left open: full suite re-run (repo freeze rule, ~48 min sharded); graphify update . re-run needed after wave 2 deletions.
+- Remaining NOT removed (need liveness decision): `aios/tools/*` (registry-loaded dynamic tools), `aios/core/scheduler.py` (live callers: agent.py, orchestrator.py, main.py), `aios/core/business_os.py` + `aios/core/one_person_os.py` (dashboard callers, DEPRECATE), `aios/core/model_catalog_sync.py` (script consumer, kept).
+- Docs updated: `docs/TRANSFORMATION/EXISTING_COMPONENT_INVENTORY.md`, `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md`, `docs/TRANSFORMATION/ARCHITECTURE_GAP_ANALYSIS.md`, `docs/TRANSFORMATION/COMPONENT_DECISIONS.md`, `docs/business-os-fulfillment-service.md` (removed "Status mapping to business loop" section).
+- No commit/push/deploy (freeze rule).
+- Note: working tree also contains another agent's in-flight event-task-materialization changes (`aios/core/events.py`, `aios/governance/ocp.py`, `aios/tasks/jobs.py`, untracked `aios/core/event_task_materialization.py`) — NOT part of this change; left uncommitted for its owner (user scope decision: "mine only").
+
 ### 2026-12-05 — simple assistant wizard commit 54f48d3 pushed + prod deploy triggered
 
 - Commit `54f48d39d6148d969079e51e2c21933b0a4bd164` (`feat(dashboard): rework simple assistant wizard to three accessible steps`) pushed to origin main. Committed files only: `aios/dashboard/templates/simple_assistant_wizard.html`, `tests/test_simple_compiler.py`, `graphify-out/*`. Other agents' uncommitted files left for owners: `aios/dashboard/app.py`, `aios/dashboard/templates/agents.html`, `pendingwork.md`, untracked `aios/dashboard/templates/agent_skill.html`, `tests/test_agent_skill_page.py`.
@@ -22,6 +50,7 @@ Snapshot: 2026-12-02.
 - Done: `aios/dashboard/app.py` `agent_list` loads org skills once, builds `skill_for_agent` map (match: `skill.id == agent.id` id-preserving import, `skill.agent_id == agent.id`, else `skill.skill_type == agent.agent_type`); passes `skill_for_agent` to `agents.html`. `agents.html` row Ações gains `skill.md` link when skill exists. New route `GET /dashboard/agents/{aid}/skill` renders new template `aios/dashboard/templates/agent_skill.html`: shows skill metadata + content <pre>, edit textarea saves via `PUT /api/skills/{skill_id}` `{"content": ...}` (JS fetch, reload after save). org-scoped: agent must belong to request org; skill lookup org-filtered.
 - Tests: `tests/test_agent_skill_page.py` (2 passed): id-preserving (skill.id==agent.id, agent_id NULL) link+render; skill by skill_type fallback.
 - Left: full-suite re-run before commit (repo freeze rule); commit done `6717f53` (pushed to main). Deploy: trigger for HEAD `8c6f16f...` sent (uuid `5aibwr946cid9pgtaa2h3hc4`); stuck `queued` behind pre-existing stuck `in_progress` (897, commit `54f48d3...`).
+- Disk blocker: host `/` 93% used (5.9G avail) — docker build/deploy cannot proceed; stuck deployment 897 (in_progress) blocks queue (898/899/900/5aibwr946cid9pgtaa2h3hc4 queued). Resume: free disk, cancel/resolve stuck deployment, trigger force deploy for app uuid `38908ddf-a875-4105-a93f-a4570513911f`.
 - Pre-existing dirty files untouched: agent_form.html, base.html, simple_assistant_wizard.html, tests/test_simple_compiler.py, graphify-out/*.
 
 ### 2026-12-05 — bottom navbar always visible

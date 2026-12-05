@@ -141,6 +141,32 @@ def subscriptions_for(agent: Agent) -> list[str]:
     return [s for s in (str(x).strip() for x in raw) if s]
 
 
+def default_event_agent_names(event_type: str) -> set[str]:
+    """Agent names whose explicit ``event_subscriptions`` cover ``event_type``.
+
+    Inverse of ``aios.icm.team_workspaces.AGENT_EVENTS``: the fleet seed binds
+    some agents to real bus events even though their ``extra_data`` may not
+    declare the subscription. Default routing uses these names, so a missing
+    per-agent subscription must not skip the agent at dispatch or job re-check.
+    """
+    from aios.icm.team_workspaces import AGENT_EVENTS
+
+    out: set[str] = set()
+    for name, patterns in (AGENT_EVENTS or {}).items():
+        for pattern in patterns or []:
+            if ev_type_matches(event_type, pattern):
+                out.add(name)
+                break
+    return out
+
+
+def agent_matches_event(agent: Agent, event_type: str) -> bool:
+    """True if the agent subscribes via extra_data or via default event bindings."""
+    if any(ev_type_matches(event_type, s) for s in subscriptions_for(agent)):
+        return True
+    return str(getattr(agent, "name", "") or "") in default_event_agent_names(event_type)
+
+
 def _encode(ev: EventEnvelope) -> dict[str, Any]:
     # Redis stream fields must be flat str->str; payload is the only nested part
     # and is JSON-serialised here so the consumer never needs a schema.
@@ -232,7 +258,13 @@ async def matching_agents(org_id: str, event_type: str) -> list[Agent]:
         agents = (
             await sess.execute(select(Agent).where(Agent.org_id == org_id, Agent.status == "active"))
         ).scalars().all()
-    return [a for a in agents if any(ev_type_matches(event_type, s) for s in subscriptions_for(a))]
+    default_names = default_event_agent_names(event_type)
+    return [
+        a
+        for a in agents
+        if any(ev_type_matches(event_type, s) for s in subscriptions_for(a))
+        or str(getattr(a, "name", "") or "") in default_names
+    ]
 
 
 def ev_type_matches(event_type: str, subscription: str) -> bool:
@@ -316,6 +348,15 @@ async def dispatch_event(ev: EventEnvelope) -> list[str]:
         logger.info("event dispatch suppressed by tenant rules org=%s event=%s", ev.org_id, ev.event_type)
         return []
 
+    # Autonomous task start: materialize the event's task (once per event)
+    # before any agent reasoning. Best-effort: never blocks dispatch.
+    try:
+        from aios.core.event_task_materialization import materialize_event_tasks
+
+        await materialize_event_tasks(ev)
+    except Exception:
+        logger.exception("event task materialization failed event=%s org=%s", ev.event_type, ev.org_id)
+
     agents = await matching_agents(ev.org_id, ev.event_type)
     if not agents:
         logger.debug("no subscribers for %s org=%s", ev.event_type, ev.org_id)
@@ -372,9 +413,14 @@ async def _tenant_rules_gate(ev: EventEnvelope) -> bool:
     from aios.governance.event_rules import EventRule as GovEventRule, active_rules, should_dispatch
 
     async with async_session() as sess:
-        rows = (
-            await sess.execute(select(DbEventRule).where(DbEventRule.org_id == ev.org_id))
-        ).scalars().all()
+        try:
+            rows = (
+                await sess.execute(select(DbEventRule).where(DbEventRule.org_id == ev.org_id))
+            ).scalars().all()
+        except Exception:
+            # Docstring contract: deny on rules-lookup failure.
+            logger.exception("event rules lookup failed org=%s event=%s", ev.org_id, ev.event_type)
+            return False
     rules = active_rules(org_id=str(ev.org_id), event_type=str(ev.event_type), rows=rows)
     ok = should_dispatch(event=ev, rules=rules)
     return ok

@@ -295,7 +295,46 @@ def record_org_event(
         payload=payload or {},
     )
     db.add(event)
+    _maybe_publish_org_event(event)
     return event
+
+
+def _maybe_publish_org_event(event: "OrgEvent") -> None:
+    """Bridge an OrgEvent into the durable event bus (fire-and-forget).
+
+    Only schedules when a loop is running (record_org_event is sync, called
+    from async code); the publish itself never raises.
+    """
+    try:
+        import asyncio
+
+        loop = asyncio.get_running_loop()
+    except Exception:
+        return
+
+    async def _go() -> None:
+        from aios.core.events import publish as publish_event
+
+        try:
+            await publish_event(
+                str(event.event_type),
+                str(event.org_id),
+                dict(event.payload or {}),
+                actor_id=str(event.actor_id or ""),
+                idempotency_key=f"orgevent:{event.id}",
+            )
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).exception(
+                "org event bridge publish failed type=%s org=%s",
+                event.event_type, event.org_id,
+            )
+
+    try:
+        loop.create_task(_go())
+    except Exception:
+        pass
 
 
 def can_transition(current: str, target: str) -> bool:

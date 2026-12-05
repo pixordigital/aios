@@ -33,7 +33,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from aios.db.engine import async_session
 from aios.db.models import Agent
@@ -59,8 +59,6 @@ async def reduce(org_id: str, agent_name: str, backup: Path, apply: bool, *, ses
         backup.write_text(json.dumps(snapshot, indent=2))
 
         # re-point agent references (raw SQL keeps it schema-agnostic; tables verified to exist)
-        from sqlalchemy import text
-
         repointed = {}
         await db.execute(
             text("UPDATE channel_connections SET agent_id = :kept WHERE org_id = :org AND agent_id IS NOT NULL AND agent_id != :kept"),

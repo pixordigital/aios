@@ -32,14 +32,14 @@ against the source tree during Phase 0.
 | `core/business_run.py` + `api/business_runs.py` | partial | approved sequential multi-step run over SharedTasks, plan-hash bound, durable side-effect idempotency; **no table, no driver, no parallel, no resume** | `api/router.py:100` | `test_business_runs.py`, `test_business_run_e2e.py` |
 | `core/business_execution.py` / `business_execution_service.py` | real | fail-closed controlled side effects + durable idempotency wiring | `api/business_execution.py`, `business_run.py:485` | `test_business_execution_controlled.py` |
 | `core/business_idempotency.py` | real | durable side-effect claim (unique insert) | `business_execution_service.py:69-110` | `test_business_execution_controlled.py` |
-| `core/business_loop.py` | **dead** | in-memory case state machine | tests only | `test_business_loop.py` |
+| `core/business_loop.py` | **REMOVED** | in-memory case state machine; superseded by mission state machine | — | — |
 | `core/goal_planner.py` | **dead in prod** | deterministic `OrgGoal` → `BusinessRunSpec` | tests only | `test_goal_planner.py` |
-| `core/business_safety.py`, `business_approval.py`, `business_observability.py`, `business_hitl_policy.py` | **scaffold** | parallel safety/approval/observability stack not on the live path | tests only | 4 test files |
-| `core/business_capabilities.py` | **dead** | static capability truth matrix | tests only | `test_business_capabilities.py` |
+| `core/business_hitl_policy.py` | kept | pure category mapping | — | — | (`business_safety.py`, `business_approval.py`, `business_observability.py` REMOVED 2026-12-05) |
+| `core/business_capabilities.py` | **REMOVED** | static capability truth matrix | — | — |
 | `core/business_os.py` | scaffold | knowledge ledger; `load_decisions` unreferenced | `dashboard/app.py:556` (scaffold only) | `test_business_os.py` |
-| `core/mcp_business_os.py` | **dead** | allowlisted command runner | none | `test_mcp_business_os.py` |
+| `core/mcp_business_os.py` | **REMOVED** | allowlisted command runner | — | — |
 | `core/one_person_os.py` | scaffold | creates 5 directories + sync | `dashboard/app.py:556-606` | `test_one_person_os.py` |
-| `core/business_sdr.py` | real (narrow) | SDR profile doc | `prospecting_agent.py:26` | indirect |
+| `core/business_sdr.py` | real (narrow) | SDR profile doc | — | indirect |
 
 ## 3. Workflows, scheduling, events
 
@@ -140,11 +140,10 @@ Exact adapter readiness (real HTTP vs stub) is enumerated in
 1. **Three "multi-agent" surfaces**: `TeamOrchestrator` (chat routing),
    `SwarmTask` (coordination board, no executor), `WorkflowEngine` (DAG).
    Keep all three, but assign explicit ownership and forbid new ones.
-2. **Three "safety/approval" stacks**: `approval.py` + `business_execution_service`
-   (live) vs `business_safety`/`business_approval`/`business_hitl_policy`/
-   `business_observability` (dead). Consolidate to one.
-3. **Two "mission-ish" state machines**: `BusinessRun` (live, sequential) vs
-   `BusinessLoop` (dead). BusinessRun wins.
+2. **Two "safety/approval" stacks**: `approval.py` + `business_execution_service`
+   (live) vs `business_hitl_policy` (kept, pure category mapping). Consolidate to one.
+3. **Mission-ish state machines**: `BusinessRun` (live, sequential) vs
+   `BusinessLoop` (dead, removed 2026-12-05). BusinessRun wins.
 4. **Two skill systems**: DB `SkillStore` vs file `SkillLoader`. Different sources,
    both valid — document, do not merge.
 5. **Three objective systems**: `OrgGoal`, `SalesGoal`, `KpiTarget` — no shared

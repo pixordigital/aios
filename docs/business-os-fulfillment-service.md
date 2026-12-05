@@ -35,18 +35,6 @@ Before enabling fulfillment for a real service, the owner must define:
 
 Approval must be explicit (`approved=true` or `approval_id`). The adapter does not fabricate approval.
 
-## Status mapping to business loop
-
-Business loop states (`aios/core/business_loop.py`): `lead -> qualify -> outreach -> follow_up -> close -> invoice -> delivery -> support -> retention`, with `lost/cancelled` terminals. `delivery` is side-effectful and requires HITL in the loop.
-
-| Fulfillment action | Adapter result status | Business loop mapping | Notes |
-|---|---|---|---|
-| `provision` | `ok` / `idempotent_replay` | Pre-`delivery` prep while case is at `invoice` or internal ops | No loop transition by itself; owner process decides. |
-| `start` | `ok` / `idempotent_replay` | Work started before `delivery` | Internal execution state. |
-| `deliver` | `ok` / `idempotent_replay` | Enables/records evidence for `invoice -> delivery` transition | Loop transition to `delivery` remains HITL-gated and audited. |
-| `accept` | `ok` / `idempotent_replay` | Supports `delivery -> support` after acceptance criteria met | Acceptance evidence should be attached by owner/process. |
-| `cancel` | `ok` / `idempotent_replay` | Maps to `cancelled` terminal path | Requires HITL approval and cancel/refund policy; legal/commercial review as needed. |
-
 ## Fail-closed rules
 
 - Missing adapter config: denied.
