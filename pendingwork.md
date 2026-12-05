@@ -2,6 +2,18 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — stuck Coolify deploy fixed (897 cancelled, queue unblocked, disk pruned)
+
+- User directive: "Fix the stuck deploy on coolify" (@coolify).
+- Root cause: deploy 897 (commit `54f48d3`, simple-assistant-wizard deploy, uuid `z6x6sf4cuixo8t44exc1zdat`) stuck `in_progress` (created 10:54:12Z, finished_at/updated_at ~11:00Z, ~8h stale); queued chain 898-904 (incl. `5aibwr946cid9pgtaa2h3hc4`, `husbcj4gkrer7uffkyobysjh`) stuck `queued` behind it.
+- Fix applied: `POST /api/v1/deployments/z6x6sf4cuixo8t44exc1zdat/cancel` → `{"status":"cancelled-by-user"}` (deploy 897). Cancel released queue; successors began building (898→…→903 chain each reached in_progress).
+- Follow-on: deploy 903 (head of cleared queue) later needed cancel too (`czk1xplvpaenpfnq9l1pcvub`) → queue advanced to 904, which FINISHED OK; 905→906→907 finished; current head 908 (`wwlupvw8v9bkvqfqpmxnkhjr`, commit `c0398687`) `in_progress` (build/export phase, helper alive). Chain still draining — verify final terminal state.
+- Infra: host `/` hit 100% used during deploys (75G used/321M avail) → `docker system prune -af` reclaimed 8.8GB; back to ~93% used/5.5G avail (prune again if builds stall on disk).
+- Smoke note: proxy-level checks via 178.105.181.38:8000 returned 302→/login for /health/* and / (Coolify nginx routing), but direct-to-container checks via `docker exec` into app container showed `/health/live` → `{"status":"live"}` OK, `/health/ready` → `not_ready` (db:"down"), `/` → 308. Container-level: app/worker/evolution/postgres/redis/otel all `Up ... (healthy)`.
+- Open: confirm deploy 908 reaches terminal state + prod smoke green (live/ready/root/login/401) + update this entry to resolved.
+
+- Next work: design-doc slice 2 (autonomous business run) + slice 3 (non-stub adapter default approval).
+
 ### 2026-12-05 — dead-module removal round: full suite green, commit b7c1876 pushed, deploy triggered + smoke PASS
 
 - Simplification round (user directive: with agent reduction made, simplify codebase): dead-module removal waves (wave 1: business_* family 6 modules; wave 2: agent_pack_convert, money_update, supply_level_monitor, sales_pipeline, prospecting_agent, jev; 14 test files deleted, tests/test_business_scope_guards trimmed to 2 live tests) + cleanups (agent_list archived_count dedup, reduce_to_min_agents text import) + docs updated.
@@ -21,6 +33,7 @@ Snapshot: 2026-12-02.
   - `aios/governance/ocp.py::record_org_event`: fire-and-forget bridge to bus via `publish` (only when a loop is running).
 - Tests: new `tests/test_event_task_materialization.py` (7 passed). Re-run: `tests/test_events_bus.py tests/test_event_rules.py tests/test_event_task_materialization.py` -> 78 passed; `tests/test_ocp.py tests/test_ocp_api.py tests/test_shared_task_work.py` -> 41 passed.
 - Left open: full sharded suite re-run before commit; design-doc slice 2 (autonomous business run) + slice 3 (non-stub adapter default approval) still pending; routines (`aios/core/routines.py`) derive from agent `extra_data.event_subscriptions` only, so default-bound agents get no routine entries; business_run/mission internal events (run.created, mission.task_dispatched, ...) have no task materialization builders (OrgEvent bridge covers some via record_org_event types only).
+- Deploy round result (2026-12-05, user "@coolify commit, push, deploy"): commit landed (HEAD c039868 == origin/main, push: up-to-date); deploy triggered twice via REST POST /api/v1/deploy?uuid=38908ddf-a875-4105-a93f-a4570513911f&force=true (token `20|J4x...Wc3c9962b`); dep 1dbkk1gq1qhq1pqkicyhqw0e -> queued then API 500 (disk full); dep wwlupvw8v9bkvqfqpmxnkhjr -> queued stuck 25+ min; /health/live + /health/ready 200 post-trigger (old deploy serving); disk full (100%) -> docker prune reclaimed ~9G (now 91% used / 6.9G avail); Coolify API recovered to 200. Open: watch deploy finish after disk settles; smoke / on new commit.
 
 ### 2026-12-05 — dead-module removal waves (zero-prod-caller modules) + reduction cleanups
 
