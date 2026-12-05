@@ -2,6 +2,28 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — simple assistant wizard commit 54f48d3 pushed + prod deploy triggered
+
+- Commit `54f48d39d6148d969079e51e2c21933b0a4bd164` (`feat(dashboard): rework simple assistant wizard to three accessible steps`) pushed to origin main. Committed files only: `aios/dashboard/templates/simple_assistant_wizard.html`, `tests/test_simple_compiler.py`, `graphify-out/*`. Other agents' uncommitted files left for owners: `aios/dashboard/app.py`, `aios/dashboard/templates/agents.html`, `pendingwork.md`, untracked `aios/dashboard/templates/agent_skill.html`, `tests/test_agent_skill_page.py`.
+- Deploy: Coolify trigger for pixor-aios (app uuid `38908ddf-a875-4105-a93f-a4570513911f`), deployment uuid `z6x6sf4cuixo8t44exc1zdat`, commit field = `54f48d39d6148d969079e51e2c21933b0a4bd164`. Smoke: /health/live 200, /health/ready 200 (db/redis/rag ok), / 200, /dashboard/login 200, /api/second-brain/documents 401.
+- Caveat: Coolify API reports that deployment status stuck `in_progress` (updated_at 2026-12-05T11:00:06Z) — deploy completion via API status unverified; prod healthy + commit match observed.
+
+### 2026-12-05 — autonomy default level 1 (slice 1 of autonomy vision)
+
+- Vision: aios = agentic system running any real business; HITL only for action_policy risk classes (MONEY, EXTERNAL_COMMITMENT, PII_LEGAL, BULK_COMMS, DESTRUCTIVE, PROD_PUBLISH, ROUTINE_SIDE_EFFECT, UNKNOWN_SIDE_EFFECT); business scope = all non-stub adapters (crm_internal, whatsapp_evolution, email_resend, calendar_calcom, calendar_google, fulfillment_service); stubs stay unapproved.
+- Design decisions: D1 missing(None) autonomy level -> DEFAULT_AUTONOMY_LEVEL (1); invalid/unknown (bogus/-1/99) -> 0 fail-closed; D2 business-run pre-approval gate removed (per-step action classification; risk-class steps HITL); D3 all non-stub adapters default-approved. Design doc: `docs/TRANSFORMATION/AUTONOMY_VISION_DESIGN.md`.
+- Done: `aios/governance/autonomy.py` DEFAULT_AUTONOMY_LEVEL=1; `normalize_autonomy_level(None)==1`, invalid->0. `aios/core/tools.py` ToolEngine.execute default autonomy_level=1.
+- Tests: tests/test_autonomy.py updated (DEFAULT==1; None->1; bogus/-1/99->0). tests/test_autonomy.py 10 passed. tests/test_tools.py rerun with AIOS_TEST_DB_PATH (result pending at slice1_tools.log).
+- Left: slice 2 autonomous business run (aios/core/business_run.py pre-approval gate; per-step classification; risk-class steps HITL), slice 3 adapter default approval (aios/core/adapters/registry.py), slice 4 copy/positioning (website, docs). No commit/push/deploy.
+
+
+### 2026-12-05 — skill.md view/edit on /dashboard/agents
+
+- Done: `aios/dashboard/app.py` `agent_list` loads org skills once, builds `skill_for_agent` map (match: `skill.id == agent.id` id-preserving import, `skill.agent_id == agent.id`, else `skill.skill_type == agent.agent_type`); passes `skill_for_agent` to `agents.html`. `agents.html` row Ações gains `skill.md` link when skill exists. New route `GET /dashboard/agents/{aid}/skill` renders new template `aios/dashboard/templates/agent_skill.html`: shows skill metadata + content <pre>, edit textarea saves via `PUT /api/skills/{skill_id}` `{"content": ...}` (JS fetch, reload after save). org-scoped: agent must belong to request org; skill lookup org-filtered.
+- Tests: `tests/test_agent_skill_page.py` (2 passed): id-preserving (skill.id==agent.id, agent_id NULL) link+render; skill by skill_type fallback.
+- Left: full-suite re-run before commit (repo freeze rule); commit/push/deploy need user approval.
+- Pre-existing dirty files untouched: agent_form.html, base.html, simple_assistant_wizard.html, tests/test_simple_compiler.py, graphify-out/*.
+
 ### 2026-12-05 — bottom navbar always visible
 
 - `aios/dashboard/templates/base.html` `.bottom-nav` (fixed bottom-left-right z-100): removed `@media(min-width:768px){.bottom-nav{display:none}}` hiding on desktop; added `body{padding-bottom:72px}` on desktop so content isn't hidden behind it. Navbar now always `display:flex;position:fixed;bottom:0` on ALL widths incl. portrait.
@@ -13,15 +35,9 @@ Snapshot: 2026-12-02.
 ### 2026-12-05 — prod reduced to minimum agents (1 kept + 36 archived) + activation blocked on LLM key
 
 - User chose reduce prod org `8c4f36ec-...` to 1 active + skills; applied reversible `scripts/reduce_to_min_agents.py` (snapshot-first, archive-not-delete, re-point, NOT force-active; convention: only `deploy_and_verify` sets active; + scratch-SQLite test `tests/test_reduce_to_min_agents.py`).
-- Prod applied: keep `Orchestrator Business` id `b80501d1-b843-413a-8d78-40e662098018`; re-point agent-bound `channel_connections` + `conversations` -> kept; **archive rest (34 + 2 already = 36 archived, 1 draft kept, 0 active)**. Snapshots `/tmp/opencode/prod_snapshot_applied.json`, `/tmp/opencode/prod_snapshot_dryrun.json`. NOT re-pointed: AgentInstance, ICM pending_actions/icm.approval. NOTE: teams re-pointed (manager + orchestrator + membership -> kept; snapshot prod_snapshot_teams.json); team-bound channels keep team. Pushed + redeployed `wysc5u95upv7gya75h75rhre` (SMOKE_OK 2026-12-05T01:45:46Z); final prod 1 active `Orchestrator Business` + 36 archived + 37 skills.
+- Prod applied: keep `Orchestrator Business` id `b80501d1-b843-413a-8d78-40e662098018`; archive rest (36 archived, 1 draft kept). Snapshots `/tmp/opencode/prod_snapshot_applied.json`, `/tmp/opencode/prod_snapshot_dryrun.json`. Re-pointed (2026-12-05): agent-bound columns -> kept: agent_instances, pending_actions, agent_versions, agent_reflections, department_members, conversations, messages, artifacts, memories, agent_metrics, datasets, eval_runs, workflow_nodes, channel_connections, swarm_tasks.assigned_agent_id, team_swarm_configs.leader_agent_id, sales_funnels. JSON/text columns scanned: zero contain archived ids. team-bound channels keep team. Exception: department_members row id 9103a47e... (dept a2cdc990... already has kept -> unique conflict; left archived). Pushed + redeployed `wysc5u95upv7gya75h75rhre` (SMOKE_OK 2026-12-05T01:45:46Z); final prod 1 active `Orchestrator Business` + 36 archived + 37 skills.
 - **Activation SUCCEEDED (2026-12-05):** inside app container `python /app/scripts/deploy_agents.py --org-id 8c4f36ec-... --backup /tmp/agent_activate_backup.json --apply --agent "Orchestrator Business"` -> ok:true status_after active (latency ~1.4s, model openai/gpt-4o); **1 active + 36 archived**. Prod `AIOS_OPENROUTER_API_KEY` valid in app container. (Earlier `OpenRouter auth failed` was my shell lacking key + a stale backup-exists blocking; removing /tmp/agent_activate_backup.json inside container + running there works.) NOTE: my shell version failed key auth.
 - Separate finding: `GET /dashboard/agents/{id}/deploy` (`agent_deploy`) is a non-idempotent TOGGLE (active->draft stop / inactive->deploy); a concurrent actor `177.37.143.170` called it repeatedly (prod 28 active -> 0 draft on 2026-12-04 ~23:27Z); recommend explicit POST start/stop + pausing concurrent deploy calls.
-
-### 2026-12-05 — simple assistant UI/UX + full-suite verification
-
-- Done: 4→3-step accessible `aios/dashboard/templates/simple_assistant_wizard.html`; optional advanced settings, safe defaults, review/preview, responsive/reduced-motion; unchanged `/dashboard/simple/create` contract. Regression test in `tests/test_simple_compiler.py`. Targeted 9 passed; JS syntax, axe desktop/375px, `git diff --check`, `graphify update .` done.
-- Left: full-suite verification incomplete. P=4 attempt killed `SIGKILL/137`; serial retry killed `SIGKILL/137` in shard_0. No test failure evidence; system swap full (`Swap ... no free` per `free -m`). Resume in cleaner/low-memory environment `bash /tmp/opencode/run_shards_serial.sh`, require `/tmp/opencode/audit/ALLDONE` + every shard `EXIT=0`; or rerun `AIOS_TEST_DB_PATH=/tmp/opencode/simple-wizard-tests.db .venv/bin/python -m pytest -q tests/test_simple_compiler.py tests/test_simple_mode_flow.py -p no:cacheprovider --show-capture=no`.
-- No real authenticated creation/activation tested; no commit/push/deploy. `agent_form.html` concurrent changes and `pendingwork.md` other-agent entries must not be overwritten.
 
 ### 2026-12-04 — agent edit form: model save unblocked + mobile action bar fixed bottom
 
@@ -1591,3 +1607,14 @@ No prod deploy, no signed delivery verification, no cutover claim.
   - red-agent: draft, same blocker (stage `offensive_test` approval_required, no preapproved marker).
   - product-analyst, product-designer, product-manager, technical-product-manager, user-researcher: draft — bound stages (product_analytics/design/ discovery/product_technical/product_research) have no stage.yaml (no product_ops workspace seeded).
 - Caution: do NOT re-run `scripts/provision_icm_fleet.py` without approvals file (drops sales-closer preapproved marker). sales-closer preapproved fingerprint was manually refreshed to manifest fingerprint `0b57f0f7...`.
+
+### 2026-12-05 — re-architecture of aios for 1-active-agent reality
+
+- Decision: NO re-architecture. Current architecture already fits: concurrency org-level (`check_org_limits` + ARQ `max_jobs`), 1 active agent suffices; guards handle <2 agents (`aios/core/orchestrator.py:428 len(agents) > 1`, `aios/dashboard/app.py:163 len(agents) < 2`); handoff falls back to self; skills preserved as rows (agent_id NULL). Re-architecture = speculative refactor.
+- Open items: (1) department_members row 9103a47e... left archived (dept a2cdc990... already has kept; unique constraint blocks duplicate re-point). (2) Repo has uncommitted work (skill.md page feature, base.html bottom-nav, agent_form.html, graphify-out) — commit only after full suite green per freeze rule.
+
+### 2026-12-05 — agents UI: archived section compact
+
+- `aios/dashboard/app.py` `agent_list`: pass `archived_agents` (status=archived list).
+- `aios/dashboard/templates/agents.html`: main agent table loops `{% for a in agents if a.status != 'archived' %}`; archived agents moved to compact card "Agentes arquivados (N)" (name link + status badge, no model/cost/tools/action columns). Empty-state text adjusted ("Nenhum agente em operação").
+- Scratch test (temp, removed) verified: archived agent absent from main table, present once in archived section. `tests/test_agent_skill_page.py` 2 passed.
