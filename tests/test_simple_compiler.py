@@ -109,6 +109,21 @@ def test_templates_load_cleanly():
         assert tpl is not None
 
 
+def test_simple_wizard_is_three_step_accessible_and_keeps_form_contract():
+    from pathlib import Path
+
+    source = Path("aios/dashboard/templates/simple_assistant_wizard.html").read_text(encoding="utf-8")
+    assert source.count('<section class="wizard-step') == 3
+    assert 'id="wizard-form" novalidate' in source
+    assert 'name="solution_key"' in source
+    assert 'name="business_name"' in source and 'name="business_description"' in source
+    assert all(f'name="{name}"' in source for name in (
+        "name", "tone", "intelligence_level", "business_hours", "off_hours_behavior", "rules",
+    ))
+    assert "onclick=" not in source
+    assert "prefers-reduced-motion: reduce" in source
+
+
 def test_every_solution_tool_exists_in_registry():
     """A compiled agent must only reference tools the runtime can resolve."""
     from aios.tools.registry import TOOL_REGISTRY

@@ -1,309 +1,533 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="mb-4">
-    <div class="flex-between">
-        <div>
-            <h1 style="font-size:1.5rem">🚀 Criar Atendente em 1 Minuto</h1>
-            <p class="text-sm text-secondary mt-1">Coloque um funcionário de IA para atender clientes no seu WhatsApp de forma prática.</p>
+<style>
+.simple-wizard {
+    --wizard-bg: #0a0a0a;
+    --wizard-surface: #111111;
+    --wizard-surface-strong: #171717;
+    --wizard-border: #2a2a2a;
+    --wizard-text: #f5f5f5;
+    --wizard-muted: #a3a3a3;
+    --wizard-accent: #00e5a0;
+    --wizard-on-accent: #07130f;
+    --wizard-error: #fca5a5;
+    --wizard-radius: 18px;
+    width: min(100%, 960px);
+    margin: 0 auto;
+    padding: clamp(8px, 2vw, 24px) clamp(0px, 2vw, 16px) 48px;
+    color: var(--wizard-text);
+}
+.simple-wizard * { box-sizing: border-box; }
+.simple-wizard button,
+.simple-wizard input,
+.simple-wizard textarea { font: inherit; }
+.simple-wizard button { touch-action: manipulation; }
+.simple-wizard button:focus-visible,
+.simple-wizard input:focus-visible,
+.simple-wizard textarea:focus-visible,
+.simple-wizard a:focus-visible,
+.simple-wizard summary:focus-visible {
+    outline: 3px solid #7dd3fc;
+    outline-offset: 3px;
+}
+.simple-wizard [hidden] { display: none !important; }
+.wizard-header { margin-bottom: 32px; }
+.wizard-header__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.wizard-eyebrow { margin: 0 0 8px; color: var(--wizard-muted); font-size: 14px; font-weight: 600; }
+.simple-wizard h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.12; letter-spacing: -0.035em; max-width: 22ch; text-wrap: balance; }
+.wizard-intro { color: var(--wizard-muted); font-size: 16px; line-height: 1.6; max-width: 62ch; margin: 12px 0 0; }
+.wizard-back { color: var(--wizard-text); min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 10px 14px; border: 1px solid var(--wizard-border); border-radius: 999px; text-decoration: none; background: var(--wizard-surface); flex-shrink: 0; }
+.wizard-back:hover { border-color: var(--wizard-muted); }
+.wizard-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 28px 0 0; }
+.wizard-progress__step { min-width: 0; }
+.wizard-progress__button { width: 100%; min-height: 64px; border: 1px solid var(--wizard-border); border-radius: 14px; padding: 10px 12px; background: var(--wizard-surface); color: var(--wizard-muted); display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; }
+.wizard-progress__button:hover:not(:disabled) { border-color: var(--wizard-muted); color: var(--wizard-text); }
+.wizard-progress__button:disabled { cursor: default; opacity: .55; }
+.wizard-progress__button.is-active { background: var(--wizard-surface-strong); border-color: var(--wizard-accent); color: var(--wizard-text); }
+.wizard-progress__button.is-done { color: var(--wizard-text); }
+.wizard-progress__number { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--wizard-bg); border: 1px solid var(--wizard-border); font-size: 13px; font-weight: 700; flex-shrink: 0; }
+.is-active .wizard-progress__number,
+.is-done .wizard-progress__number { background: var(--wizard-accent); border-color: var(--wizard-accent); color: var(--wizard-on-accent); }
+.wizard-progress__label { font-size: 14px; font-weight: 600; line-height: 1.25; }
+.wizard-step { margin-top: 24px; animation: wizard-step-in 180ms ease-out; }
+.wizard-step__shell { background: var(--wizard-surface); border: 1px solid var(--wizard-border); border-radius: var(--wizard-radius); padding: 5px; box-shadow: 0 24px 64px rgb(0 0 0 / .28); }
+.wizard-step__inner { background: var(--wizard-surface-strong); border: 1px solid rgb(255 255 255 / .04); border-radius: calc(var(--wizard-radius) - 5px); padding: clamp(20px, 4vw, 36px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .04); }
+.wizard-step h2 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
+.wizard-step__description { color: var(--wizard-muted); margin: 8px 0 24px; max-width: 65ch; line-height: 1.55; }
+.role-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 720px) { .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+.role-option { display: block; min-width: 0; margin: 0; color: var(--wizard-text); border-radius: 15px; background: var(--wizard-bg); border: 1px solid var(--wizard-border); padding: 4px; cursor: pointer; transition: border-color 160ms ease, transform 160ms ease; }
+.role-option:hover { border-color: var(--wizard-muted); }
+.role-option:has(:checked) { border-color: var(--wizard-accent); }
+.role-option:has(:checked) .role-option__inner { background: rgb(0 229 160 / .055); }
+.role-option__inner { min-height: 100%; border-radius: 11px; padding: 18px; background: var(--wizard-surface); }
+.role-option__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.role-option__heading strong { font-size: 17px; line-height: 1.35; }
+.role-option__description { color: var(--wizard-muted); font-size: 14px; line-height: 1.5; margin: 10px 0 0; }
+.role-option input { width: 20px; height: 20px; margin: 0; accent-color: var(--wizard-accent); flex-shrink: 0; }
+.role-option:active { transform: scale(.995); }
+.field { margin-bottom: 22px; }
+.field:last-child { margin-bottom: 0; }
+.simple-wizard label { color: var(--wizard-text); font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+.simple-wizard .input { width: 100%; min-height: 50px; background: var(--wizard-bg); border: 1px solid var(--wizard-border); border-radius: 12px; color: var(--wizard-text); padding: 12px 14px; font-size: 16px; line-height: 1.5; outline: none; }
+.simple-wizard .input:hover { border-color: var(--wizard-muted); }
+.simple-wizard .input:focus { border-color: var(--wizard-accent); box-shadow: 0 0 0 3px rgb(0 229 160 / .12); }
+.simple-wizard textarea.input { min-height: 112px; resize: vertical; }
+.simple-wizard .input[aria-invalid="true"] { border-color: var(--wizard-error); }
+.field-help { display: block; color: var(--wizard-muted); font-size: 14px; font-weight: 400; line-height: 1.45; margin-top: 7px; }
+.field-error { display: block; color: var(--wizard-error); font-size: 14px; font-weight: 500; margin-top: 7px; }
+.choice-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 640px) { .choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.choice-option { margin: 0; border: 1px solid var(--wizard-border); border-radius: 13px; padding: 14px; background: var(--wizard-bg); min-height: 82px; }
+.choice-option:has(:checked) { border-color: var(--wizard-accent); background: rgb(0 229 160 / .055); }
+.choice-option input { margin: 0 8px 0 0; accent-color: var(--wizard-accent); }
+.choice-option span { color: var(--wizard-muted); display: block; font-size: 14px; font-weight: 400; line-height: 1.4; margin: 6px 0 0 23px; }
+.wizard-details { border: 1px solid var(--wizard-border); border-radius: 14px; background: var(--wizard-bg); margin-top: 24px; padding: 16px 18px; }
+.wizard-details summary { min-height: 44px; cursor: pointer; color: var(--wizard-text); font-weight: 650; line-height: 1.4; display: flex; align-items: center; }
+.wizard-details__content { border-top: 1px solid var(--wizard-border); margin-top: 16px; padding-top: 20px; }
+.wizard-details__content > .field + .field { margin-top: 22px; }
+.safe-defaults { border: 1px solid var(--wizard-border); border-radius: 14px; padding: 18px; background: var(--wizard-bg); margin-bottom: 18px; }
+.safe-defaults h3 { font-size: 16px; margin-bottom: 12px; }
+.safe-defaults ul { margin: 0; padding-left: 20px; color: var(--wizard-muted); font-size: 14px; line-height: 1.6; }
+.safe-defaults li + li { margin-top: 6px; }
+.connection-note { border-radius: 14px; padding: 16px; background: var(--wizard-surface); border: 1px solid var(--wizard-border); color: var(--wizard-muted); font-size: 14px; line-height: 1.5; margin-bottom: 18px; }
+.connection-note strong { color: var(--wizard-text); display: block; margin-bottom: 4px; }
+.connection-note a { color: var(--wizard-accent); min-height: 44px; display: inline-flex; align-items: center; margin-top: 8px; }
+.review-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+@media (min-width: 760px) { .review-grid { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); } }
+.review-list { margin: 0; border: 1px solid var(--wizard-border); border-radius: 14px; overflow: hidden; background: var(--wizard-bg); }
+.review-list div { padding: 14px 16px; }
+.review-list div + div { border-top: 1px solid var(--wizard-border); }
+.review-list dt { color: var(--wizard-muted); font-size: 13px; margin-bottom: 4px; }
+.review-list dd { margin: 0; color: var(--wizard-text); font-weight: 600; overflow-wrap: anywhere; }
+.preview-shell { background: var(--wizard-bg); border: 1px solid var(--wizard-border); border-radius: 15px; padding: 4px; min-width: 0; }
+.preview-inner { background: var(--wizard-surface); border-radius: 11px; overflow: hidden; }
+.preview-header { padding: 14px 16px; border-bottom: 1px solid var(--wizard-border); }
+.preview-header strong { overflow-wrap: anywhere; }
+.preview-label { display: block; color: var(--wizard-muted); font-size: 12px; font-weight: 500; margin-top: 3px; }
+.preview-body { min-height: 190px; padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.preview-message { max-width: 88%; padding: 11px 13px; border-radius: 13px; font-size: 14px; line-height: 1.45; }
+.preview-message--customer { align-self: flex-end; background: rgb(0 229 160 / .12); border: 1px solid rgb(0 229 160 / .22); }
+.preview-message--agent { align-self: flex-start; background: var(--wizard-surface-strong); border: 1px solid var(--wizard-border); }
+.wizard-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--wizard-border); }
+.simple-wizard .wizard-button { min-height: 50px; border-radius: 999px; border: 1px solid var(--wizard-border); padding: 12px 20px; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; white-space: nowrap; }
+.simple-wizard .wizard-button--secondary { background: transparent; color: var(--wizard-text); }
+.simple-wizard .wizard-button--secondary:hover { background: var(--wizard-surface); }
+.simple-wizard .wizard-button--primary { background: var(--wizard-accent); border-color: var(--wizard-accent); color: var(--wizard-on-accent); }
+.simple-wizard .wizard-button--primary:hover { background: #34e9b8; }
+.simple-wizard .wizard-button:disabled { opacity: .55; cursor: wait; }
+.wizard-button__icon { width: 18px; height: 18px; border-radius: 50%; background: rgb(7 19 15 / .12); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.wizard-form-status { min-height: 24px; color: var(--wizard-muted); font-size: 14px; margin: 12px 0 0; }
+@keyframes wizard-step-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .simple-wizard *, .simple-wizard *::before, .simple-wizard *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (max-width: 520px) {
+    .simple-wizard { padding-left: 10px; padding-right: 10px; }
+    .wizard-header { margin-bottom: 22px; }
+    .wizard-progress { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .wizard-progress__button { min-height: 72px; padding: 8px 6px; justify-content: center; text-align: center; }
+    .wizard-progress__number { width: 24px; height: 24px; }
+    .wizard-progress__label { font-size: 12px; }
+    .wizard-button { white-space: normal; }
+    .wizard-actions { gap: 8px; }
+    .simple-wizard .wizard-button { padding: 11px 14px; }
+}
+</style>
+
+<div class="simple-wizard">
+    <header class="wizard-header">
+        <div class="wizard-header__top">
+            <div>
+                <p class="wizard-eyebrow">Modo simples</p>
+                <h1 id="wizard-title">Criar seu atendente</h1>
+                <p class="wizard-intro">Em 3 passos. Escolha o que ele faz, conte sobre sua empresa e confira antes de criar.</p>
+            </div>
+            <a href="/dashboard" class="wizard-back">Voltar</a>
         </div>
-        <a href="/dashboard" class="btn btn-ghost btn-sm">← Voltar</a>
-    </div>
 
-    <!-- Indicador de Passos -->
-    <div style="display:flex;gap:0.5rem;margin:1.25rem 0;overflow-x:auto">
-        <span class="badge" id="step-badge-1" style="border-color:var(--accent);color:var(--accent);padding:0.4rem 0.75rem">1. Escolher Função</span>
-        <span class="badge" id="step-badge-2" style="border-color:var(--border);padding:0.4rem 0.75rem">2. Seu Negócio</span>
-        <span class="badge" id="step-badge-3" style="border-color:var(--border);padding:0.4rem 0.75rem">3. Inteligência & Regras</span>
-        <span class="badge" id="step-badge-4" style="border-color:var(--border);padding:0.4rem 0.75rem">4. Revisar & Ativar</span>
-    </div>
-</div>
+        <nav aria-label="Progresso da criação">
+            <ol class="wizard-progress">
+                <li class="wizard-progress__step">
+                    <button type="button" class="wizard-progress__button is-active" id="step-badge-1" data-go-step="1" aria-current="step">
+                        <span class="wizard-progress__number" aria-hidden="true">1</span><span class="wizard-progress__label">O que fazer</span>
+                    </button>
+                </li>
+                <li class="wizard-progress__step">
+                    <button type="button" class="wizard-progress__button" id="step-badge-2" data-go-step="2" disabled>
+                        <span class="wizard-progress__number" aria-hidden="true">2</span><span class="wizard-progress__label">Sua empresa</span>
+                    </button>
+                </li>
+                <li class="wizard-progress__step">
+                    <button type="button" class="wizard-progress__button" id="step-badge-3" data-go-step="3" disabled>
+                        <span class="wizard-progress__number" aria-hidden="true">3</span><span class="wizard-progress__label">Confirmar</span>
+                    </button>
+                </li>
+            </ol>
+        </nav>
+    </header>
 
-<form method="POST" action="/dashboard/simple/create" id="wizard-form">
-    <input type="hidden" name="solution_key" id="solution-key-input" value="whatsapp_atendente">
+    <form method="POST" action="/dashboard/simple/create" id="wizard-form" novalidate>
+        <section class="wizard-step is-active" id="step-1" data-step="1" aria-labelledby="step-1-title">
+            <div class="wizard-step__shell"><div class="wizard-step__inner">
+                <h2 id="step-1-title" tabindex="-1">O que seu atendente vai fazer?</h2>
+                <p class="wizard-step__description">Comece por um objetivo. Você poderá ajustar detalhes depois.</p>
 
-    <!-- PASSO 1: Escolha da Solução Pronta -->
-    <div class="card mb-4" id="step-1">
-        <h2 style="font-size:1.125rem;margin-bottom:0.25rem">O que esse atendente deve fazer no seu WhatsApp?</h2>
-        <p class="text-sm text-secondary mb-4">Selecione o modelo mais adequado para a necessidade da sua empresa:</p>
+                <div class="role-grid" role="radiogroup" aria-labelledby="step-1-title">
+                    {% for key, sol in solutions.items() %}
+                    <label class="role-option" id="card-{{ key }}">
+                        <span class="role-option__inner">
+                            <span class="role-option__heading">
+                                <strong class="role-title">{{ sol.title }}</strong>
+                                <input type="radio" name="solution_key" value="{{ key }}" {% if key == 'whatsapp_atendente' %}checked{% endif %} required>
+                            </span>
+                            <span class="role-option__description">{{ sol.desc }}</span>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
 
-        <div class="grid-2 gap-3 mb-4">
-            {% for key, sol in solutions.items() %}
-            <div class="card card-hover solution-card {% if key == 'whatsapp_atendente' %}active-solution{% endif %}"
-                 id="card-{{ key }}"
-                 onclick="selectSolution('{{ key }}')"
-                 style="cursor:pointer;border:2px solid {% if key == 'whatsapp_atendente' %}var(--accent){% else %}var(--border){% endif %};transition:all 0.15s">
-                <div style="display:flex;align-items:flex-start;gap:0.75rem">
-                    <span style="font-size:1.75rem">{{ sol.icon }}</span>
-                    <div style="flex:1">
-                        <div class="flex-between">
-                            <span style="font-weight:600;font-size:1rem">{{ sol.title }}</span>
-                            <span class="badge" style="font-size:0.65rem">{{ sol.badge }}</span>
-                        </div>
-                        <p class="text-sm text-secondary" style="margin:0.35rem 0 0;line-height:1.4">
-                            {{ sol.desc }}
-                        </p>
+                <div class="wizard-actions">
+                    <span></span>
+                    <button type="button" class="wizard-button wizard-button--primary" data-go-step="2">Continuar</button>
+                </div>
+            </div></div>
+        </section>
+
+        <section class="wizard-step" id="step-2" data-step="2" aria-labelledby="step-2-title" hidden>
+            <div class="wizard-step__shell"><div class="wizard-step__inner">
+                <h2 id="step-2-title" tabindex="-1">Conte sobre sua empresa</h2>
+                <p class="wizard-step__description">Só precisamos do essencial para o atendente falar com seus clientes.</p>
+
+                <div class="field">
+                    <label for="biz-name-input">Nome da empresa ou marca <span class="field-help">(não é o nome do atendente)</span></label>
+                    <input type="text" name="business_name" id="biz-name-input" class="input" placeholder="Ex.: Pizzaria da Nonna" autocomplete="organization" required aria-describedby="business-name-error">
+                    <span class="field-error" id="business-name-error" role="alert" hidden></span>
+                </div>
+
+                <div class="field">
+                    <label for="biz-desc-input">O que você vende ou faz?</label>
+                    <textarea name="business_description" id="biz-desc-input" rows="4" class="input" placeholder="Ex.: Pizzas artesanais e entrega em até 40 minutos." required aria-describedby="business-description-help business-description-error"></textarea>
+                    <span class="field-help" id="business-description-help">Use 1 ou 2 frases. Sem preços ou promoções que mudam com frequência.</span>
+                    <span class="field-error" id="business-description-error" role="alert" hidden></span>
+                </div>
+
+                <div class="field">
+                    <label for="agent-name-input">Nome do atendente</label>
+                    <input type="text" name="name" id="agent-name-input" class="input" value="Bia do Atendimento" autocomplete="off" aria-describedby="agent-name-help">
+                    <span class="field-help" id="agent-name-help">O nome usado quando ele se apresenta. Você pode deixar como está.</span>
+                </div>
+
+                <div class="field">
+                    <span id="tone-label" style="display:block;color:var(--wizard-text);font-size:15px;font-weight:650;margin-bottom:8px">Como ele deve conversar?</span>
+                    <div class="choice-grid" role="radiogroup" aria-labelledby="tone-label">
+                        <label class="choice-option"><input type="radio" name="tone" value="amigavel" checked><strong>Amigável</strong><span>Acolhedor e caloroso.</span></label>
+                        <label class="choice-option"><input type="radio" name="tone" value="profissional"><strong>Profissional</strong><span>Polido e objetivo.</span></label>
+                        <label class="choice-option"><input type="radio" name="tone" value="direto"><strong>Direto</strong><span>Respostas curtas.</span></label>
                     </div>
                 </div>
-            </div>
-            {% endfor %}
-        </div>
 
-        <div style="text-align:right">
-            <button type="button" class="btn btn-primary" onclick="goToStep(2)">Continuar →</button>
-        </div>
-    </div>
-
-    <!-- PASSO 2: Informações da Empresa -->
-    <div class="card mb-4" id="step-2" style="display:none">
-        <h2 style="font-size:1.125rem;margin-bottom:0.25rem">Sobre a sua Empresa</h2>
-        <p class="text-sm text-secondary mb-4">O atendente usará essas informações para se apresentar e falar com os clientes:</p>
-
-        <div class="mb-3">
-            <label>Nome do Atendente (como ele se apresenta)</label>
-            <input type="text" name="name" id="agent-name-input" class="input" placeholder="Ex.: Bia do Atendimento" required value="Bia do Atendimento">
-        </div>
-
-        <div class="mb-3">
-            <label>Nome da sua Empresa ou Marca</label>
-            <input type="text" name="business_name" id="biz-name-input" class="input" placeholder="Ex.: Pizzaria da Nonna, Clínica Sorriso, Oficina Tech" required>
-        </div>
-
-        <div class="mb-3">
-            <label>O que você vende ou faz? (1 ou 2 frases)</label>
-            <textarea name="business_description" id="biz-desc-input" rows="3" class="input" placeholder="Ex.: Pizzas artesanais no forno a lenha e vinhos selecionados com entrega rápida em até 40 min em toda a cidade." required></textarea>
-        </div>
-
-        <div class="mb-3">
-            <label>Tom de Conversa</label>
-            <div style="display:flex;gap:0.75rem;flex-wrap:wrap">
-                <label style="display:flex;align-items:center;gap:0.375rem;cursor:pointer">
-                    <input type="radio" name="tone" value="amigavel" checked> Amigável e Caloroso (com emojis)
-                </label>
-                <label style="display:flex;align-items:center;gap:0.375rem;cursor:pointer">
-                    <input type="radio" name="tone" value="profissional"> Profissional e Polido
-                </label>
-                <label style="display:flex;align-items:center;gap:0.375rem;cursor:pointer">
-                    <input type="radio" name="tone" value="direto"> Super Direto e Rápido
-                </label>
-            </div>
-        </div>
-
-        <div class="flex-between mt-4">
-            <button type="button" class="btn btn-ghost" onclick="goToStep(1)">← Voltar</button>
-            <button type="button" class="btn btn-primary" onclick="goToStep(3)">Continuar →</button>
-        </div>
-    </div>
-
-    <!-- PASSO 3: Nível de Inteligência & Horário Comercial -->
-    <div class="card mb-4" id="step-3" style="display:none">
-        <h2 style="font-size:1.125rem;margin-bottom:0.25rem">Inteligência, Horários e Segurança</h2>
-        <p class="text-sm text-secondary mb-4">Escolha a velocidade da IA e regras de proteção para seu negócio:</p>
-
-        <!-- Chave Amigável de Inteligência -->
-        <label style="font-weight:600;font-size:0.875rem;margin-bottom:0.5rem;display:block">Nível de Inteligência do Atendente</label>
-        <div class="grid-2 gap-3 mb-4">
-            <label style="border:2px solid var(--accent);border-radius:var(--radius);padding:1rem;cursor:pointer;background:var(--bg-raised)" id="label-intel-fast">
-                <input type="radio" name="intelligence_level" value="fast" checked style="margin-right:0.35rem" onchange="pickIntel('fast')">
-                <strong style="color:var(--accent)">⚡ Rápido & Econômico (Recomendado)</strong>
-                <p class="text-xs text-secondary mt-1">Respostas imediatas em menos de 2 segundos. Ideal para WhatsApp, atendimento ágil e baixo consumo de créditos.</p>
-            </label>
-            <label style="border:1px solid var(--border);border-radius:var(--radius);padding:1rem;cursor:pointer" id="label-intel-deep">
-                <input type="radio" name="intelligence_level" value="deep" style="margin-right:0.35rem" onchange="pickIntel('deep')">
-                <strong>🧠 Alta Precisão & Raciocínio</strong>
-                <p class="text-xs text-secondary mt-1">Mais inteligente e analítico. Ideal para negociações mais delicadas, interpretação de regras densas ou catálogos complexos.</p>
-            </label>
-        </div>
-
-        <!-- Horário de Atendimento e Plantão Noturno -->
-        <div class="mb-4" style="background:var(--bg-raised);padding:1rem;border-radius:var(--radius-sm)">
-            <label style="font-weight:600;margin-bottom:0.25rem">Horário Comercial e Plantão Noturno</label>
-            <input type="text" name="business_hours" class="input mb-2" value="Segunda a Sexta, das 08h às 18h" placeholder="Ex.: Segunda a Sábado das 09h às 20h">
-            
-            <label class="text-xs text-secondary" style="margin-bottom:0.35rem">O que fazer fora do horário comercial?</label>
-            <div style="display:flex;gap:1rem;flex-wrap:wrap">
-                <label style="display:flex;align-items:center;gap:0.375rem;cursor:pointer;font-size:0.8125rem">
-                    <input type="radio" name="off_hours_behavior" value="take_note" checked>
-                    <strong>Anotar recado:</strong> avisa que a equipe volta amanhã e pega nome e pedido.
-                </label>
-                <label style="display:flex;align-items:center;gap:0.375rem;cursor:pointer;font-size:0.8125rem">
-                    <input type="radio" name="off_hours_behavior" value="bot_only">
-                    <strong>Atender 24h:</strong> responde dúvidas sozinho mesmo de madrugada.
-                </label>
-            </div>
-        </div>
-
-        <!-- Regras de Ouro -->
-        <label style="font-weight:600;margin-bottom:0.35rem">Regras de Segurança (Proteja seu Negócio)</label>
-        <div class="flex-col gap-2 mb-4">
-            <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;cursor:pointer">
-                <input type="checkbox" name="rules" value="no_invent_price" checked>
-                <span><strong>Nunca inventar preços ou promoções</strong> (se não estiver cadastrado, avisa que vai confirmar).</span>
-            </label>
-            <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;cursor:pointer">
-                <input type="checkbox" name="rules" value="human_handover" checked>
-                <span><strong>Chamar atendente humano</strong> imediatamente se o cliente demonstrar irritação ou reclamar.</span>
-            </label>
-            <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem;cursor:pointer">
-                <input type="checkbox" name="rules" value="confirm_data" checked>
-                <span><strong>Sempre confirmar nome e telefone</strong> antes de registrar um pedido ou agendamento.</span>
-            </label>
-        </div>
-
-        <div class="flex-between mt-4">
-            <button type="button" class="btn btn-ghost" onclick="goToStep(2)">← Voltar</button>
-            <button type="button" class="btn btn-primary" onclick="goToStep(4)">Revisar →</button>
-        </div>
-    </div>
-
-    <!-- PASSO 4: Teste Interativo e Ativação -->
-    <div class="card mb-4" id="step-4" style="display:none">
-        <h2 style="font-size:1.125rem;margin-bottom:0.25rem">Revise e Coloque no Ar</h2>
-        <p class="text-sm text-secondary mb-3">Exemplo do tipo de conversa que o atendente terá (conteúdo ilustrativo, não é uma conversa real):</p>
-
-        <!-- Prévia ilustrativa -->
-        <div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:1.25rem">
-            <div style="background:var(--bg-raised);padding:0.75rem 1rem;display:flex;align-items:center;gap:0.5rem;border-bottom:1px solid var(--border)">
-                <strong id="sim-agent-name" style="font-size:0.875rem">Bia do Atendimento</strong>
-                <span class="badge" style="font-size:0.6rem">Prévia ilustrativa</span>
-            </div>
-
-            <div id="sim-messages" style="height:220px;overflow-y:auto;padding:1rem;background:var(--bg);display:flex;flex-direction:column;gap:0.75rem">
-                <div style="align-self:flex-end;background:var(--accent-subtle);border:1px solid var(--accent-border);padding:0.5rem 0.75rem;border-radius:8px;max-width:80%;font-size:0.8125rem">
-                    Vocês entregam hoje?
+                <div class="wizard-actions">
+                    <button type="button" class="wizard-button wizard-button--secondary" data-go-step="1">Voltar</button>
+                    <button type="button" class="wizard-button wizard-button--primary" data-go-step="3">Continuar</button>
                 </div>
-                <div style="align-self:flex-start;background:var(--bg-elevated);border:1px solid var(--border);padding:0.5rem 0.75rem;border-radius:8px;max-width:80%;font-size:0.8125rem">
-                    Olá! Sou a assistente virtual da sua empresa. Vou confirmar o prazo com a equipe e já te respondo.
+            </div></div>
+        </section>
+
+        <section class="wizard-step" id="step-3" data-step="3" aria-labelledby="step-3-title" hidden>
+            <div class="wizard-step__shell"><div class="wizard-step__inner">
+                <h2 id="step-3-title" tabindex="-1">Confira antes de criar</h2>
+                <p class="wizard-step__description">Tudo pronto. Os ajustes avançados são opcionais.</p>
+
+                <div class="review-grid">
+                    <div>
+                        <dl class="review-list" id="review-summary">
+                            <div><dt>O que ele faz</dt><dd id="review-role">Atendente WhatsApp &amp; Loja</dd></div>
+                            <div><dt>Sua empresa</dt><dd id="review-business">Sua empresa</dd></div>
+                            <div><dt>Nome do atendente</dt><dd id="review-agent">Bia do Atendimento</dd></div>
+                            <div><dt>Estilo de conversa</dt><dd id="review-tone">Amigável</dd></div>
+                        </dl>
+
+                        <details class="wizard-details" id="advanced-settings">
+                            <summary>Ajustes opcionais</summary>
+                            <div class="wizard-details__content">
+                                <div class="field">
+                                    <span id="intelligence-label" style="display:block;color:var(--wizard-text);font-size:15px;font-weight:650;margin-bottom:8px">Atenção das respostas</span>
+                                    <div class="choice-grid" style="grid-template-columns:1fr" role="radiogroup" aria-labelledby="intelligence-label">
+                                        <label class="choice-option"><input type="radio" name="intelligence_level" value="fast" checked><strong>Rápido e econômico</strong><span>Bom para a maioria das conversas.</span></label>
+                                        <label class="choice-option"><input type="radio" name="intelligence_level" value="deep"><strong>Mais cuidadoso</strong><span>Pode demorar mais e custar mais.</span></label>
+                                    </div>
+                                </div>
+
+                                <div class="field">
+                                    <label for="business-hours">Horário de atendimento</label>
+                                    <input type="text" name="business_hours" id="business-hours" class="input" value="Segunda a Sexta, das 08h às 18h">
+                                </div>
+
+                                <div class="field">
+                                    <span id="off-hours-label" style="display:block;color:var(--wizard-text);font-size:15px;font-weight:650;margin-bottom:8px">Fora do horário, o que fazer?</span>
+                                    <div class="choice-grid" style="grid-template-columns:1fr" role="radiogroup" aria-labelledby="off-hours-label">
+                                        <label class="choice-option"><input type="radio" name="off_hours_behavior" value="take_note" checked><strong>Anotar recado</strong><span>Guardar nome e pedido para retorno.</span></label>
+                                        <label class="choice-option"><input type="radio" name="off_hours_behavior" value="bot_only"><strong>Responder 24h</strong><span>Dúvidas que precisam de humano aguardam o horário.</span></label>
+                                    </div>
+                                </div>
+
+                                <fieldset class="field" style="border:0;padding:0;margin:0 0 22px;min-width:0">
+                                    <legend style="color:var(--wizard-text);font-size:15px;font-weight:650;margin-bottom:10px;padding:0">Regras de segurança</legend>
+                                    <label class="choice-option" style="display:block;margin-bottom:8px"><input type="checkbox" name="rules" value="no_invent_price" checked><strong>Nunca inventar preços ou promoções</strong><span>Se não souber, avisar que vai confirmar.</span></label>
+                                    <label class="choice-option" style="display:block;margin-bottom:8px"><input type="checkbox" name="rules" value="human_handover" checked><strong>Pedir atenção humana quando necessário</strong><span>Clientes irritados ou pedidos de pessoa recebem atenção.</span></label>
+                                    <label class="choice-option" style="display:block"><input type="checkbox" name="rules" value="confirm_data" checked><strong>Confirmar nome e telefone</strong><span>Antes de registrar pedidos ou agendamentos.</span></label>
+                                </fieldset>
+                            </div>
+                        </details>
+                    </div>
+
+                    <div>
+                        <div class="safe-defaults">
+                            <h3>Padrões seguros já aplicados</h3>
+                            <ul>
+                                <li>Não inventa informações.</li>
+                                <li>Pede confirmação antes de registrar.</li>
+                                <li>Permite atenção humana.</li>
+                                <li>Funciona fora do horário conforme a regra escolhida.</li>
+                            </ul>
+                        </div>
+
+                        <div class="connection-note">
+                            <strong>{% if wa_connected %}WhatsApp conectado{% else %}WhatsApp ainda não conectado{% endif %}</strong>
+                            {% if wa_connected %}O atendente poderá atender conversas do WhatsApp conectado.{% else %}Você pode criar agora e conectar o WhatsApp depois.{% endif %}
+                            {% if not wa_connected %}<a href="/dashboard/whatsapp">Conectar WhatsApp</a>{% endif %}
+                        </div>
+
+                        <section class="preview-shell" aria-label="Exemplo de conversa">
+                            <div class="preview-inner">
+                                <header class="preview-header">
+                                    <strong id="sim-agent-name">Bia do Atendimento</strong>
+                                    <span class="preview-label">Prévia ilustrativa, não é uma resposta real da IA</span>
+                                </header>
+                                <div class="preview-body">
+                                    <div class="preview-message preview-message--customer">Vocês entregam hoje?</div>
+                                    <div class="preview-message preview-message--agent" id="sim-response">Olá! Sou Bia do Atendimento. Vou verificar essa informação para você.</div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
                 </div>
-            </div>
-        </div>
 
-        <!-- WhatsApp Linkage -->
-        <div style="background:var(--bg-raised);padding:1rem;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
-            <div>
-                <strong>Conexão com WhatsApp</strong>
-                <p class="text-xs text-secondary mt-1">Ao ativar, o atendente assume as conversas do seu WhatsApp conectado.</p>
-            </div>
-            <div>
-                {% if wa_connected %}
-                <span class="badge" style="border-color:var(--green);color:var(--green);padding:0.35rem 0.65rem">WhatsApp conectado</span>
-                {% else %}
-                <span class="badge" style="border-color:var(--amber);color:var(--amber);padding:0.35rem 0.65rem">WhatsApp não conectado</span>
-                <a href="/dashboard/whatsapp" class="btn btn-ghost btn-sm" style="margin-left:0.5rem">Conectar</a>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="flex-between">
-            <button type="button" class="btn btn-ghost" onclick="goToStep(3)">← Voltar</button>
-            <button type="submit" class="btn btn-primary" style="padding:0.625rem 1.75rem;font-size:0.9375rem;font-weight:600">
-                🚀 Colocar Meu Atendente no Ar
-            </button>
-        </div>
-    </div>
-</form>
+                <div class="wizard-actions">
+                    <button type="button" class="wizard-button wizard-button--secondary" data-go-step="2">Voltar</button>
+                    <button type="submit" class="wizard-button wizard-button--primary" id="create-assistant-button">
+                        Criar atendente<span class="wizard-button__icon" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-5-5 5 5-5 5"/></svg>
+                        </span>
+                    </button>
+                </div>
+                <p class="wizard-form-status" id="wizard-form-status" role="status" aria-live="polite"></p>
+            </div></div>
+        </section>
+    </form>
+</div>
 
 <script>
-function selectSolution(key) {
-    document.getElementById('solution-key-input').value = key;
-    document.querySelectorAll('.solution-card').forEach(c => {
-        c.style.borderColor = 'var(--border)';
-    });
-    document.getElementById('card-' + key).style.borderColor = 'var(--accent)';
+(function () {
+    'use strict';
 
-    // Sugere nomes adequados
-    const names = {
-        'whatsapp_atendente': 'Bia do Atendimento',
-        'sdr_vendedor': 'Lucas de Vendas',
-        'agendador': 'Camila de Agendamentos',
-        'recuperador': 'Mateus do Relacionamento'
-    };
-    if (names[key]) {
-        document.getElementById('agent-name-input').value = names[key];
-        document.getElementById('sim-agent-name').innerText = names[key];
+    const form = document.getElementById('wizard-form');
+    const totalSteps = 3;
+    let currentStep = 1;
+
+    function t(text) {
+        return window.aiosI18n && window.aiosI18n.t ? window.aiosI18n.t(text) : text;
     }
-}
 
-function pickIntel(level) {
-    document.getElementById('label-intel-fast').style.borderColor = level === 'fast' ? 'var(--accent)' : 'var(--border)';
-    document.getElementById('label-intel-deep').style.borderColor = level === 'deep' ? 'var(--accent)' : 'var(--border)';
-}
+    function errorFor(control) {
+        const errorId = (control.getAttribute('aria-describedby') || '').split(/\s+/).find(id => id.endsWith('-error'));
+        return errorId ? document.getElementById(errorId) : null;
+    }
 
-function goToStep(n) {
-    for (let i = 1; i <= 4; i++) {
-        document.getElementById('step-' + i).style.display = (i === n) ? 'block' : 'none';
-        const badge = document.getElementById('step-badge-' + i);
-        if (i <= n) {
-            badge.style.borderColor = 'var(--accent)';
-            badge.style.color = 'var(--accent)';
-        } else {
-            badge.style.borderColor = 'var(--border)';
-            badge.style.color = 'var(--text-secondary)';
+    function validateControl(control) {
+        const valid = control.checkValidity();
+        control.setAttribute('aria-invalid', valid ? 'false' : 'true');
+        const error = errorFor(control);
+        if (error) {
+            error.textContent = valid ? '' : control.validationMessage;
+            error.hidden = valid;
+        }
+        return valid;
+    }
+
+    function validateStep(stepNumber) {
+        const step = document.getElementById('step-' + stepNumber);
+        const controls = Array.from(step.querySelectorAll('input, textarea, select')).filter(control => !control.disabled);
+        let firstInvalid = null;
+        controls.forEach(control => {
+            if (!validateControl(control) && !firstInvalid) firstInvalid = control;
+        });
+        if (firstInvalid) firstInvalid.focus();
+        return !firstInvalid;
+    }
+
+    function updateProgress() {
+        for (let number = 1; number <= totalSteps; number++) {
+            const button = document.getElementById('step-badge-' + number);
+            button.classList.toggle('is-active', number === currentStep);
+            button.classList.toggle('is-done', number < currentStep);
+            button.disabled = number > currentStep;
+            if (number === currentStep) button.setAttribute('aria-current', 'step');
+            else button.removeAttribute('aria-current');
         }
     }
-    if (n === 4) {
-        document.getElementById('sim-agent-name').innerText = document.getElementById('agent-name-input').value || window.aiosI18n.t('Atendente Virtual');
-    }
-}
 
+    function updateReview() {
+        const role = form.querySelector('input[name="solution_key"]:checked');
+        const roleOption = role ? role.closest('.role-option') : null;
+        const roleTitle = roleOption ? roleOption.querySelector('.role-title') : null;
+        const businessName = document.getElementById('biz-name-input').value.trim();
+        const agentName = document.getElementById('agent-name-input').value.trim() || 'Bia do Atendimento';
+        const checkedTone = form.querySelector('input[name="tone"]:checked');
+        const toneLabels = { amigavel: 'Amigável', profissional: 'Profissional', direto: 'Direto' };
+
+        document.getElementById('review-role').textContent = roleTitle ? roleTitle.textContent.trim() : '';
+        document.getElementById('review-business').textContent = businessName;
+        document.getElementById('review-agent').textContent = agentName;
+        document.getElementById('review-tone').textContent = checkedTone ? t(toneLabels[checkedTone.value] || checkedTone.value) : '';
+        document.getElementById('sim-agent-name').textContent = agentName;
+        document.getElementById('sim-response').textContent = t('Olá! Sou {name}. Vou verificar essa informação para você.').replace('{name}', agentName);
+    }
+
+    function goToStep(number) {
+        if (number < 1 || number > totalSteps || number === currentStep) return;
+        if (number > currentStep && !validateStep(currentStep)) return;
+
+        const previousStep = document.getElementById('step-' + currentStep);
+        const nextStep = document.getElementById('step-' + number);
+        currentStep = number;
+        previousStep.hidden = true;
+        previousStep.classList.remove('is-active');
+        nextStep.hidden = false;
+        nextStep.classList.add('is-active');
+        updateProgress();
+        if (currentStep === totalSteps) updateReview();
+
+        const heading = nextStep.querySelector('h2');
+        heading.focus({ preventScroll: true });
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        nextStep.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+
+    document.querySelectorAll('[data-go-step]').forEach(button => {
+        button.addEventListener('click', () => goToStep(Number(button.dataset.goStep)));
+    });
+
+    form.querySelectorAll('input, textarea').forEach(control => {
+        control.addEventListener('input', () => {
+            if (control.getAttribute('aria-invalid') === 'true') validateControl(control);
+            if (currentStep === totalSteps) updateReview();
+        });
+        control.addEventListener('blur', () => {
+            if (control.required && control.value.trim() === '' && control.getAttribute('aria-invalid') === 'true') validateControl(control);
+        });
+    });
+
+    const names = {
+        whatsapp_atendente: 'Bia do Atendimento',
+        sdr_vendedor: 'Lucas de Vendas',
+        agendador: 'Camila de Agendamentos',
+        recuperador: 'Mateus do Relacionamento'
+    };
+    let nameDirty = false;
+    const nameInput = document.getElementById('agent-name-input');
+    nameInput.addEventListener('input', () => { nameDirty = true; });
+    form.querySelectorAll('input[name="solution_key"]').forEach(input => {
+        input.addEventListener('change', () => {
+            if (!nameDirty && names[input.value]) nameInput.value = names[input.value];
+            if (currentStep === totalSteps) updateReview();
+        });
+    });
+
+    form.addEventListener('submit', event => {
+        if (!validateStep(currentStep)) {
+            event.preventDefault();
+            return;
+        }
+        const submitButton = document.getElementById('create-assistant-button');
+        submitButton.disabled = true;
+        submitButton.setAttribute('aria-disabled', 'true');
+        document.getElementById('wizard-form-status').textContent = t('Criando atendente e verificando antes de ativar…');
+    });
+
+    updateProgress();
+})();
 </script>
+
 <script>
 window.aiosI18n.register({
-    '🚀 Criar Atendente em 1 Minuto': '🚀 Crear Atendente en 1 Minuto',
-    'Coloque um funcionário de IA para atender clientes no seu WhatsApp de forma prática.': 'Ponga un empleado de IA para atender clientes en su WhatsApp de forma práctica.',
-    '← Voltar': '← Volver',
-    '1. Escolher Função': '1. Elegir Función',
-    '2. Seu Negócio': '2. Su Negocio',
-    '3. Inteligência & Regras': '3. Inteligencia & Reglas',
-    '4. Revisar & Ativar': '4. Revisar & Activar',
-    'O que esse atendente deve fazer no seu WhatsApp?': '¿Qué debe hacer este atendente en su WhatsApp?',
-    'Selecione o modelo mais adequado para a necessidade da sua empresa:': 'Seleccione el modelo más adecuado para la necesidad de su empresa:',
-    'Continuar →': 'Continuar →',
-    'Sobre a sua Empresa': 'Sobre su Empresa',
-    'O atendente usará essas informações para se apresentar e falar com os clientes:': 'El atendente usará esta información para presentarse y hablar con los clientes:',
-    'Nome do Atendente (como ele se apresenta)': 'Nombre del Atendente (cómo se presenta)',
-    'Ex.: Bia do Atendimento': 'Ej.: Bia do Atendimento',
-    'Nome da sua Empresa ou Marca': 'Nombre de su Empresa o Marca',
-    'Ex.: Pizzaria da Nonna, Clínica Sorriso, Oficina Tech': 'Ej.: Pizzaria da Nonna, Clínica Sorriso, Oficina Tech',
-    'O que você vende ou faz? (1 ou 2 frases)': '¿Qué vende o hace? (1 o 2 frases)',
-    'Ex.: Pizzas artesanais no forno a lenha e vinhos selecionados com entrega rápida em até 40 min em toda a cidade.': 'Ej.: Pizzas artesanales en horno de leña y vinos seleccionados con entrega rápida en hasta 40 min en toda la ciudad.',
-    'Tom de Conversa': 'Tono de Conversación',
-    'Amigável e Caloroso (com emojis)': 'Amigable y Cálido (con emojis)',
-    'Profissional e Polido': 'Profesional y Pulido',
-    'Super Direto e Rápido': 'Súper Directo y Rápido',
-    'Inteligência, Horários e Segurança': 'Inteligencia, Horarios y Seguridad',
-    'Escolha a velocidade da IA e regras de proteção para seu negócio:': 'Elija la velocidad de la IA y reglas de protección para su negocio:',
-    'Nível de Inteligência do Atendente': 'Nivel de Inteligencia del Atendente',
-    '⚡ Rápido & Econômico (Recomendado)': '⚡ Rápido & Económico (Recomendado)',
-    'Respostas imediatas em menos de 2 segundos. Ideal para WhatsApp, atendimento ágil e baixo consumo de créditos.': 'Respuestas inmediatas en menos de 2 segundos. Ideal para WhatsApp, atención ágil y bajo consumo de créditos.',
-    '🧠 Alta Precisão & Raciocínio': '🧠 Alta Precisión & Razonamiento',
-    'Mais inteligente e analítico. Ideal para negociações mais delicadas, interpretação de regras densas ou catálogos complexos.': 'Más inteligente y analítico. Ideal para negociaciones más delicadas, interpretación de reglas densas o catálogos complejos.',
-    'Horário Comercial e Plantão Noturno': 'Horario Comercial y Turno Nocturno',
-    'Ex.: Segunda a Sábado das 09h às 20h': 'Ej.: Lunes a Sábado de 09h a 20h',
-    'O que fazer fora do horário comercial?': '¿Qué hacer fuera del horario comercial?',
-    'Anotar recado:': 'Anotar recado:',
-    'avisa que a equipe volta amanhã e pega nome e pedido.': 'avisa que el equipo vuelve mañana y toma nombre y pedido.',
-    'Atender 24h:': 'Atender 24h:',
-    'responde dúvidas sozinho mesmo de madrugada.': 'responde dudas solo incluso de madrugada.',
-    'Regras de Segurança (Proteja seu Negócio)': 'Reglas de Seguridad (Proteja su Negocio)',
+    'Modo simples': 'Modo sencillo',
+    'Criar seu atendente': 'Crear tu atendente',
+    'Em 3 passos. Escolha o que ele faz, conte sobre sua empresa e confira antes de criar.': 'En 3 pasos. Elige qué hace, cuenta sobre tu empresa y revisa antes de crear.',
+    'Voltar': 'Volver',
+    'Progresso da criação': 'Progreso de la creación',
+    'O que fazer': 'Qué hacer',
+    'Sua empresa': 'Tu empresa',
+    'Confirmar': 'Confirmar',
+    'O que seu atendente vai fazer?': '¿Qué hará tu atendente?',
+    'Comece por um objetivo. Você poderá ajustar detalhes depois.': 'Empieza por un objetivo. Podrás ajustar los detalles después.',
+    'Continuar': 'Continuar',
+    'Conte sobre sua empresa': 'Cuéntanos sobre tu empresa',
+    'Só precisamos do essencial para o atendente falar com seus clientes.': 'Solo necesitamos lo esencial para hablar con tus clientes.',
+    'Nome da empresa ou marca': 'Nombre de la empresa o marca',
+    '(não é o nome do atendente)': '(no es el nombre del atendente)',
+    'Ex.: Pizzaria da Nonna': 'Ej.: Pizzería Nonna',
+    'O que você vende ou faz?': '¿Qué vendes o haces?',
+    'Ex.: Pizzas artesanais e entrega em até 40 minutos.': 'Ej.: Pizzas artesanales y entrega en hasta 40 minutos.',
+    'Use 1 ou 2 frases. Sem preços ou promoções que mudam com frequência.': 'Usa 1 o 2 frases. Sin precios ni promociones que cambien con frecuencia.',
+    'Nome do atendente': 'Nombre del atendente',
+    'O nome usado quando ele se apresenta. Você pode deixar como está.': 'El nombre que usará al presentarse. Puedes dejarlo así.',
+    'Como ele deve conversar?': '¿Cómo debe conversar?',
+    'Amigável': 'Amable',
+    'Acolhedor e caloroso.': 'Cercano y cálido.',
+    'Profissional': 'Profesional',
+    'Polido e objetivo.': 'Cortés y objetivo.',
+    'Direto': 'Directo',
+    'Respostas curtas.': 'Respuestas cortas.',
+    'Confira antes de criar': 'Revisa antes de crear',
+    'Tudo pronto. Os ajustes avançados são opcionais.': 'Todo listo. Los ajustes avanzados son opcionales.',
+    'O que ele faz': 'Qué hace',
+    'Sua empresa': 'Tu empresa',
+    'Estilo de conversa': 'Estilo de conversación',
+    'Ajustes opcionais': 'Ajustes opcionales',
+    'Atenção das respostas': 'Atención de las respuestas',
+    'Rápido e econômico': 'Rápido y económico',
+    'Bom para a maioria das conversas.': 'Bueno para la mayoría de conversaciones.',
+    'Mais cuidadoso': 'Más cuidadoso',
+    'Pode demorar mais e custar mais.': 'Puede tardar más y costar más.',
+    'Horário de atendimento': 'Horario de atención',
+    'Fora do horário, o que fazer?': '¿Qué hacer fuera del horario?',
+    'Anotar recado': 'Anotar recado',
+    'Guardar nome e pedido para retorno.': 'Guardar nombre y pedido para responder.',
+    'Responder 24h': 'Responder 24 h',
+    'Dúvidas que precisam de humano aguardam o horário.': 'Las dudas que necesitan una persona esperan el horario.',
+    'Regras de segurança': 'Reglas de seguridad',
     'Nunca inventar preços ou promoções': 'Nunca inventar precios ni promociones',
-    '(se não estiver cadastrado, avisa que vai confirmar).': '(si no está registrado, avisa que lo confirmará).',
-    'Chamar atendente humano': 'Llamar a atendente humano',
-    'imediatamente se o cliente demonstrar irritação ou reclamar.': 'inmediatamente si el cliente muestra irritación o se queja.',
-    'Sempre confirmar nome e telefone': 'Siempre confirmar nombre y teléfono',
-    'antes de registrar um pedido ou agendamento.': 'antes de registrar un pedido o una cita.',
-    'Revisar →': 'Revisar →',
-    'Revise e Coloque no Ar': 'Revise y Ponga en Marcha',
-    'Exemplo do tipo de conversa que o atendente terá (conteúdo ilustrativo, não é uma conversa real):': 'Ejemplo del tipo de conversa que tendrá el atendente (contenido ilustrativo, no es una conversa real):',
-    'Prévia ilustrativa': 'Vista previa ilustrativa',
-    'Vocês entregam hoje?': '¿Ustedes entregan hoy?',
-    'Olá! Sou a assistente virtual da sua empresa. Vou confirmar o prazo com a equipe e já te respondo.': '¡Hola! Soy la asistente virtual de su empresa. Voy a confirmar el plazo con el equipo y le respondo enseguida.',
-    'Conexão com WhatsApp': 'Conexión con WhatsApp',
-    'Ao ativar, o atendente assume as conversas do seu WhatsApp conectado.': 'Al activar, el atendente asume las conversas de su WhatsApp conectado.',
+    'Se não souber, avisar que vai confirmar.': 'Si no lo sabe, avisará que confirmará.',
+    'Pedir atenção humana quando necessário': 'Pedir atención humana cuando sea necesario',
+    'Clientes irritados ou pedidos de pessoa recebem atenção.': 'Los clientes molestos o que piden una persona reciben atención.',
+    'Confirmar nome e telefone': 'Confirmar nombre y teléfono',
+    'Antes de registrar pedidos ou agendamentos.': 'Antes de registrar pedidos o citas.',
+    'Padrões seguros já aplicados': 'Ajustes seguros ya aplicados',
+    'Não inventa informações.': 'No inventa información.',
+    'Pede confirmação antes de registrar.': 'Pide confirmación antes de registrar.',
+    'Permite atenção humana.': 'Permite atención humana.',
+    'Funciona fora do horário conforme a regra escolhida.': 'Funciona fuera del horario según la regla elegida.',
     'WhatsApp conectado': 'WhatsApp conectado',
-    'WhatsApp não conectado': 'WhatsApp no conectado',
-    'Conectar': 'Conectar',
-    '🚀 Colocar Meu Atendente no Ar': '🚀 Poner Mi Atendente en Marcha',
-    'Atendente Virtual': 'Asistente Virtual'
+    'WhatsApp ainda não conectado': 'WhatsApp aún no conectado',
+    'O atendente poderá atender conversas do WhatsApp conectado.': 'El atendente podrá atender conversaciones de WhatsApp conectado.',
+    'Você pode criar agora e conectar o WhatsApp depois.': 'Puedes crear ahora y conectar WhatsApp después.',
+    'Conectar WhatsApp': 'Conectar WhatsApp',
+    'Prévia ilustrativa, não é uma resposta real da IA': 'Vista previa ilustrativa, no es una respuesta real de la IA',
+    'Exemplo de conversa': 'Ejemplo de conversación',
+    'Vocês entregam hoje?': '¿Entregan hoy?',
+    'Criar atendente': 'Crear atendente',
+    'Olá! Sou {name}. Vou verificar essa informação para você.': '¡Hola! Soy {name}. Verificaré esa información para ti.',
+    'Criando atendente e verificando antes de ativar…': 'Creando atendente y verificando antes de activar…'
 });
 </script>
 {% endblock %}
