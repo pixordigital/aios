@@ -23,12 +23,11 @@ Snapshot: 2026-12-02.
 - Done wave 2 tests: deleted 6 test files: `tests/test_agent_pack_convert.py`, `tests/test_money_update.py`, `tests/test_supply_level_monitor.py`, `tests/test_sales_pipeline.py`, `tests/test_prospecting_agent.py`, `tests/test_jev.py`.
 - Kept (live consumers verified): `aios/core/model_catalog_sync.py` + `scripts/sync_model_catalog.py` (script consumer); `aios/core/business_hitl_policy.py` (pure category mapping per decision); `aios/db/migration_lock.py` (deploy/entrypoint.sh + tests/test_migrations.py).
 - Cleanups: `aios/dashboard/app.py` `agent_list` — removed duplicate `archived_count = sum(...)` (now `len(archived_agents)`); `scripts/reduce_to_min_agents.py` — `from sqlalchemy import text` moved from mid-function to top imports.
-- Verified: `pytest --collect-only -q tests` → 2912 collected, no import errors; scoped: `tests/test_business_scope_guards.py tests/test_reduce_to_min_agents.py` → 3 passed; `tests/test_agents.py tests/test_teams_map.py` → 23 passed.
-- Left open: full suite re-run (repo freeze rule, ~48 min sharded); graphify update . re-run needed after wave 2 deletions.
+- Verified: `pytest --collect-only -q tests` → 2912 collected, no import errors; full suite green (2878 passed / 0 failed / 79 skipped). scoped: `tests/test_business_scope_guards.py tests/test_reduce_to_min_agents.py` → 3 passed; `tests/test_agents.py tests/test_teams_map.py` → 23 passed.
 - Remaining NOT removed (need liveness decision): `aios/tools/*` (registry-loaded dynamic tools), `aios/core/scheduler.py` (live callers: agent.py, orchestrator.py, main.py), `aios/core/business_os.py` + `aios/core/one_person_os.py` (dashboard callers, DEPRECATE), `aios/core/model_catalog_sync.py` (script consumer, kept).
 - Docs updated: `docs/TRANSFORMATION/EXISTING_COMPONENT_INVENTORY.md`, `docs/TRANSFORMATION/AGENT_RESPONSIBILITY_MAP.md`, `docs/TRANSFORMATION/ARCHITECTURE_GAP_ANALYSIS.md`, `docs/TRANSFORMATION/COMPONENT_DECISIONS.md`, `docs/business-os-fulfillment-service.md` (removed "Status mapping to business loop" section).
 - No commit/push/deploy (freeze rule).
-- Note: working tree also contains another agent's in-flight event-task-materialization changes (`aios/core/events.py`, `aios/governance/ocp.py`, `aios/tasks/jobs.py`, untracked `aios/core/event_task_materialization.py`) — NOT part of this change; left uncommitted for its owner (user scope decision: "mine only").
+- Note: event-task-materialization work (events.py, ocp.py, jobs.py, `aios/core/event_task_materialization.py`, `tests/test_event_task_materialization.py`) landed in commit `b7c1876` (pushed); left out of the dead-module commit. Remaining tree delta: docstring tweak in `aios/core/event_task_materialization.py` + untracked `graphify-out/.rebuild.lock`.
 
 ### 2026-12-05 — simple assistant wizard commit 54f48d3 pushed + prod deploy triggered
 

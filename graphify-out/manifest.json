@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796487208.6599803,
-    "seen": 1796487326.0513172,
-    "ast_hash": "7561e35c04446b7b71bed082271aa963",
+    "mtime": 1796487908.4611611,
+    "seen": 1796487985.765036,
+    "ast_hash": "97c625d6195a6f495cfa12b810a46a04",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -5892,9 +5892,9 @@
     "semantic_hash": ""
   },
   "aios/core/event_task_materialization.py": {
-    "mtime": 1796487228.8675768,
-    "seen": 1796487325.974944,
-    "ast_hash": "eb85800752da9a0d5b7a237f85ef6434",
+    "mtime": 1796487561.887129,
+    "seen": 1796487606.2572198,
+    "ast_hash": "a903ebafc3e0a80fe4dc0268c489ed1d",
     "semantic_hash": ""
   },
   "tests/test_event_task_materialization.py": {
