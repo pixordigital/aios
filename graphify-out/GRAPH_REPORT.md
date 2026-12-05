@@ -1,17 +1,17 @@
 # Graph Report - pixor_aios  (2026-12-05)
 
 ## Corpus Check
-- 890 files · ~756,861 words
+- 890 files · ~756,848 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 20 file(s) not represented in the graph (top: (none) 7, .service 6, .example 2)
 
 ## Summary
 - 13393 nodes · 34923 edges · 578 communities (438 shown, 140 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 4195 edges (avg confidence: 0.91)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 4190 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1a53a369`
+- Built from commit: `a83ece19`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -586,16 +586,16 @@
 10. `Base` - 131 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Mapping: target layer → canonical owner after transformation` --references--> `SharedTask`  [INFERRED]
-  docs/TRANSFORMATION/ARCHITECTURE_GAP_ANALYSIS.md → aios/governance/ocp.py
-- `Batch 1 — Mission domain and persistence (Phase 1 + Phase 2 core)` --references--> `SharedTask`  [INFERRED]
-  docs/TRANSFORMATION/IMPLEMENTATION_ROADMAP.md → aios/governance/ocp.py
-- `Hard limits (read first)` --references--> `OrgGoal`  [INFERRED]
-  docs/BUSINESS_RUN_PLAYBOOK.md → aios/governance/ocp.py
-- `Boundaries / still human-gated` --references--> `DecisionRecord`  [INFERRED]
-  docs/AI_EMPLOYEE_ORG.md → aios/governance/ocp.py
-- `Authority Wiring` --references--> `authorize()`  [INFERRED]
-  docs/OCP.md → aios/governance/ocp.py
+- `2026-12-05 — dead-module removal waves (zero-prod-caller modules) + reduction cleanups` --references--> `agent_list()`  [INFERRED]
+  pendingwork.md → aios/dashboard/app.py
+- `2026-12-05 — skill.md view/edit on /dashboard/agents` --references--> `agent_list()`  [INFERRED]
+  pendingwork.md → aios/dashboard/app.py
+- `2026-12-04 — B8 close-out round (user decision: code + prod, no creds)` --references--> `create_conversation()`  [INFERRED]
+  pendingwork.md → aios/api/conversations.py
+- `2026-12-04 — sql_query remediation of template agents + AGENT_RESPONSIBILITY_MAP (found in working tree)` --references--> `SalesFunnel`  [INFERRED]
+  pendingwork.md → aios/db/models.py
+- `2026-12-03 — full suite re-run after today's code changes` --references--> `record_mission_hours_saved()`  [INFERRED]
+  pendingwork.md → aios/core/kpi_instrumentation.py
 
 ## Import Cycles
 - 2-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/db/engine.py`
@@ -603,10 +603,10 @@
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/ocp.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/mission.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/knowledge.py -> aios/db/engine.py`
+- 3-file cycle: `aios/core/crm_intelligence.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/crm_intelligence.py`
+- 3-file cycle: `aios/core/lia.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/lia.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/innovation.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/security.py -> aios/db/engine.py`
-- 3-file cycle: `aios/core/lia.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/lia.py`
-- 3-file cycle: `aios/core/crm_intelligence.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/crm_intelligence.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/model_intelligence.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/privacy.py -> aios/db/engine.py`
 - 4-file cycle: `aios/core/lia.py -> aios/governance/capability_registry.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/lia.py`
@@ -2406,16 +2406,16 @@ Nodes (10): scan_with_clamav(), upload_file(), _check_magic(), _get_extension(),
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Organization` connect `Organization` to `CrmDeal`, `Department`, `EvolutionChannel`, `Team`, `test_session`, `db_session`, `api/security.py`, `Base`, `get_context`, `api/ocp.py`, `User`, `test_events_bus.py`, `mission.py`, `test_arvo_integration.py`, `test_routines.py`, `org_pack.py`, `test_subagent_seat_gate.py`, `DatabaseBackend`, `DeadLetter`, `test_skills_lifecycle_api.py`, `log_audit`, `test_fleet_verify.py`, `routes.py`, `PendingAction`, `capability_registry.py`, `app.py`, `deployment.py`, `business_run.py`, `board_for_agent`, `test_build_request.py`, `ensure_business_setup`, `.select`, `deploy_agents.py`, `test_analytics_kpi.py`, `test_curated_memory.py`, `envelope.py`, `test_crm_tools.py`, `whatsapp_guard.py`, `RagSearchTool`, `conftest.py`, `evolution_api.py`, `re`, `api/auth.py`, `run_once`, `heartbeat`, `_hash_password`, `test_night_shift.py`, `pytest`, `curated.py`, `leads.py`, `dispatch_event`, `agent_packs.py`, `wire_owner_dm.py`, `analytics.py`, `test_commitment_audit_failure_after_enqueue_keeps_reservation`, `api/innovation.py`, `core/lia.py`, `worker.py`, `KnowledgeRecord`, `SharedTask`, `db`, `test_telegram_webhook.py`, `main.py`, `month_progress`, `test_media_growth.py`, `.send`, `test_tools.py`, `db/backend.py`, `TestAuth`, `test_secrets_api.py`, `test_crm_board.py`, `mcp.py`, `test_whatsapp_webhook.py`, `set_kpi_target_endpoint`, `pathlib`, `test_schema_gaps.py`, `test_channel_types.py`, `test_teams_map.py`, `test_skills_lifecycle_api.py`, `update_deal`, `Agent`, `TestAgentValidation`, `test_security.py`, `test_seed_media_growth_is_idempotent`, `test_model_intelligence_api.py`, `_org_id`, `api/tools.py`, `test_innovation_api.py`, `_register_syscall_handlers`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+- **Why does `DatabaseBackend` connect `DatabaseBackend` to `Evaluator`, `BackendRegistry`, `Department`, `Team`, `set_kpi_target_endpoint`, `channels.py`, `governance/innovation.py`, `Organization`, `api/security.py`, `TeamOrchestrator`, `api/ocp.py`, `User`, `core/finance_sor.py`, `test_audit_blockers.py`, `db_session`, `mission.py`, `whatsapp.py`, `update_deal`, `ToolEngine`, `Agent`, `db`, `_oauth_login_or_register`, `api/auth.py`, `MemoryManager`, `AgentRuntime`, `main.py`, `log_audit`, `list_capabilities`, `PendingAction`, `capability_registry.py`, `agent_packs.py`, `deployment.py`, `board_for_agent`, `heartbeat`, `test_tools.py`, `_register_syscall_handlers`, `db/backend.py`, `analytics.py`, `api/tools.py`, `SQLAlchemyBackend`, `.select`, `api/innovation.py`, `mcp.py`?**
+  _High betweenness centrality (0.052) - this node is a cross-community bridge._
 - **Are the 293 inferred relationships involving `DatabaseBackend` (e.g. with `activate_agent_pack()` and `add_agent_pack_version()`) actually correct?**
   _`DatabaseBackend` has 293 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `aios`, `Plan Label Rendering`, `Admin Nav Visibility Gate (is_superadmin)` to the rest of the system?**
   _109 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `CrmDeal` be split into smaller, more focused modules?**
   _Cohesion score 0.05970149253731343 - nodes in this community are weakly interconnected._
-- **Why does `Agent` connect `Agent` to `CrmDeal`, `Department`, `Team`, `contextlib`, `channels.py`, `test_agent_update_merges_extra_data_instead_of_replacing`, `db_session`, `AutonomousAgent`, `test_session`, `Base`, `Reflector`, `get_context`, `PendingAction`, `User`, `test_wizard_car_dealership_us.py`, `test_events_bus.py`, `db_session`, `mission.py`, `test_arvo_integration.py`, `test_routines.py`, `test_icm_team_workspaces.py`, `WorkflowEngine`, `org_pack.py`, `test_subagent_seat_gate.py`, `DatabaseBackend`, `test_event_task_materialization.py`, `test_skills_lifecycle_api.py`, `log_audit`, `team_collaboration.py`, `test_fleet_verify.py`, `test_conversation_turn_job.py`, `test_fleet_activation_readiness.py`, `routes.py`, `PendingAction`, `app.py`, `deployment.py`, `business_run.py`, `board_for_agent`, `test_features.py`, `test_build_request.py`, `ensure_business_setup`, `route`, `.select`, `compile_plug_and_play_agent`, `deploy_agents.py`, `test_curated_memory.py`, `test_crm_tools.py`, `evolution_api.py`, `StageBudget`, `test_credential_scope_tools.py`, `run_once`, `_hash_password`, `test_night_shift.py`, `curated.py`, `leads.py`, `dispatch_event`, `test_shared_state.py`, `_FakeAgentDB`, `analytics.py`, `SharedTask`, `TestVoice`, `MemoryManager`, `AgentRuntime`, `main.py`, `test_media_growth.py`, `AgentKnowledge`, `Requisito (alvo): Agentes com loop ReAct/Reflexion + HITL por threshold`, `db/backend.py`, `test_agent_cost_ceiling.py`, `mcp.py`, `CrmDeal`, `test_teams_map.py`, `test_skills_lifecycle_api.py`, `update_deal`, `process_commitment_at_risk`, `test_seed_media_growth_is_idempotent`, `AgentVersion`, `_org_id`, `test_wizard_smoke.py`, `_register_syscall_handlers`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `Organization` connect `Organization` to `CrmDeal`, `Department`, `EvolutionChannel`, `Team`, `test_session`, `db_session`, `api/security.py`, `Base`, `get_context`, `api/ocp.py`, `User`, `test_events_bus.py`, `mission.py`, `test_arvo_integration.py`, `test_routines.py`, `org_pack.py`, `test_subagent_seat_gate.py`, `DatabaseBackend`, `DeadLetter`, `test_skills_lifecycle_api.py`, `log_audit`, `test_fleet_verify.py`, `routes.py`, `PendingAction`, `capability_registry.py`, `app.py`, `deployment.py`, `business_run.py`, `board_for_agent`, `test_build_request.py`, `ensure_business_setup`, `.select`, `deploy_agents.py`, `test_analytics_kpi.py`, `test_curated_memory.py`, `envelope.py`, `test_crm_tools.py`, `whatsapp_guard.py`, `RagSearchTool`, `conftest.py`, `evolution_api.py`, `re`, `api/auth.py`, `run_once`, `heartbeat`, `_hash_password`, `test_night_shift.py`, `pytest`, `curated.py`, `leads.py`, `dispatch_event`, `agent_packs.py`, `wire_owner_dm.py`, `analytics.py`, `test_commitment_audit_failure_after_enqueue_keeps_reservation`, `api/innovation.py`, `core/lia.py`, `worker.py`, `KnowledgeRecord`, `SharedTask`, `db`, `test_telegram_webhook.py`, `main.py`, `month_progress`, `test_media_growth.py`, `.send`, `test_tools.py`, `db/backend.py`, `TestAuth`, `test_secrets_api.py`, `test_crm_board.py`, `mcp.py`, `test_whatsapp_webhook.py`, `set_kpi_target_endpoint`, `pathlib`, `test_schema_gaps.py`, `test_channel_types.py`, `test_teams_map.py`, `test_skills_lifecycle_api.py`, `update_deal`, `Agent`, `TestAgentValidation`, `test_security.py`, `test_seed_media_growth_is_idempotent`, `test_model_intelligence_api.py`, `_org_id`, `api/tools.py`, `test_innovation_api.py`, `_register_syscall_handlers`?**
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
