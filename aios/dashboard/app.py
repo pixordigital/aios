@@ -1372,6 +1372,7 @@ async def agent_list(request: Request):
         deployments = await latest_instances(db, org_id, [a.id for a in agents])
         readiness = await system_status(await db.health())
         active_agents = [a for a in agents if a.status == "active"]
+        archived_count = sum(1 for a in agents if a.status == "archived")
         verified_count = sum(
             1 for a in active_agents
             if deployments.get(a.id) and (deployments[a.id].extra_data or {}).get("verified")
@@ -1380,6 +1381,13 @@ async def agent_list(request: Request):
         from aios.core.fleet_verify import get_fleet_state
 
         fleet_state = await get_fleet_state(org_id)
+        from sqlalchemy import func as _func
+
+        from aios.db.models import Skill as _Skill
+
+        skills_count = int(
+            (await db.execute(select(_func.count(_Skill.id)).where(_Skill.org_id == org_id))).scalar() or 0
+        )
     return await _render(
         "agents.html",
         request,
@@ -1389,6 +1397,8 @@ async def agent_list(request: Request):
         deployments=deployments,
         readiness=readiness,
         active_count=len(active_agents),
+        archived_count=archived_count,
+        skills_count=skills_count,
         verified_count=verified_count,
         unverified_count=unverified_count,
         fleet_state=fleet_state,
@@ -1662,32 +1672,15 @@ async def agent_save(
     return RedirectResponse("/dashboard/agents", status_code=303)
 
 
-@router.get("/agents/{aid}/deploy")
+@router.post("/agents/{aid}/deploy")
 async def agent_deploy(request: Request, aid: str):
+    """Activate/verify an agent. Explicit POST (not a toggle); stop uses /stop."""
     org_id = await _org_filter(request)
     user_id = getattr(request.state, "user_id", None)
     async with db_session() as db:
         agent = await db.get(Agent, aid)
         if not agent or agent.org_id != org_id:
             return RedirectResponse("/dashboard/agents", status_code=303)
-        if agent.status == "active":
-            # Desativar is a stop, not a deploy: no provider call needed.
-            agent.status = "draft"
-            rows = (
-                await db.execute(
-                    select(AgentInstance).where(
-                        AgentInstance.agent_id == aid,
-                        AgentInstance.org_id == org_id,
-                        AgentInstance.status == "running",
-                    )
-                )
-            ).scalars().all()
-            for inst in rows:
-                inst.status = "stopped"
-            await log_audit(db, org_id, "agent.stop", "agent", user_id=user_id,
-                            resource_id=aid, details={"name": agent.name})
-            await db.commit()
-            return RedirectResponse("/dashboard/agents?deploy=stopped", status_code=303)
         from aios.core.deployment import DeploymentError, deploy_and_verify
 
         try:
@@ -1698,6 +1691,33 @@ async def agent_deploy(request: Request, aid: str):
                 status_code=303,
             )
     return RedirectResponse("/dashboard/agents?deploy=ok", status_code=303)
+
+
+@router.post("/agents/{aid}/stop")
+async def agent_stop(request: Request, aid: str):
+    """Deactivate an agent (status=draft, stop running instances). Explicit POST."""
+    org_id = await _org_filter(request)
+    user_id = getattr(request.state, "user_id", None)
+    async with db_session() as db:
+        agent = await db.get(Agent, aid)
+        if not agent or agent.org_id != org_id:
+            return RedirectResponse("/dashboard/agents", status_code=303)
+        agent.status = "draft"
+        rows = (
+            await db.execute(
+                select(AgentInstance).where(
+                    AgentInstance.agent_id == aid,
+                    AgentInstance.org_id == org_id,
+                    AgentInstance.status == "running",
+                )
+            )
+        ).scalars().all()
+        for inst in rows:
+            inst.status = "stopped"
+        await log_audit(db, org_id, "agent.stop", "agent", user_id=user_id,
+                        resource_id=aid, details={"name": agent.name})
+        await db.commit()
+    return RedirectResponse("/dashboard/agents?deploy=stopped", status_code=303)
 
 
 @router.post("/agents/{aid}/verify")
