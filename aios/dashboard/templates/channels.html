@@ -117,21 +117,12 @@
             <div id="channel-fields">
                 <div class="text-sm text-secondary" style="text-align:center;padding:0.5rem">O Chat Web não precisa de configuração.</div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
-                <div>
-                    <label>Atribuir a agente <span class="text-xs text-tertiary">(opcional)</span></label>
-                    <select name="agent_id" class="input">
-                        <option value="">— Nenhum —</option>
-                        {% for a in agents %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div>
-                    <label>Ou equipe <span class="text-xs text-tertiary">(opcional)</span></label>
-                    <select name="team_id" class="input">
-                        <option value="">— Nenhum —</option>
-                        {% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
-                    </select>
-                </div>
+            <div>
+                <label>Atribuir a agente <span class="text-xs text-tertiary">(opcional)</span></label>
+                <select name="agent_id" class="input">
+                    <option value="">— Nenhum —</option>
+                    {% for a in agents %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+                </select>
             </div>
             <div class="flex-between" style="padding-top:0.5rem;border-top:1px solid var(--border)">
                 <div class="flex-center gap-2">
@@ -369,7 +360,7 @@ window.aiosI18n.register({
     'Atribuir a agente': 'Asignar a agente',
     '(opcional)': '(opcional)',
     '— Nenhum —': '— Ninguno —',
-    'Ou equipe': 'O equipo',
+
     'Cancelar': 'Cancelar',
     '🔄 Testar': '🔄 Probar',
     'Conectar': 'Conectar',

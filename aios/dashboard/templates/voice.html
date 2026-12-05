@@ -269,21 +269,10 @@
       <label>Instruções extras (opcional) — anexadas ao prompt do template</label>
       <textarea name="extra_prompt" class="input" rows="3" placeholder="ex.: Sempre mencione a promoção de setembro, fale devagar, chame o lead pelo nome"></textarea>
     </div>
-    <div style="margin-top:0.75rem">
-      <label>Adicionar a equipe existente (opcional)</label>
-      <select name="team_id" class="input">
-        <option value="">— Só criar, sem equipe —</option>
-        {% for t in teams %}
-        <option value="{{ t.id }}">{{ t.name }} — {{ strategy_label(t.routing_strategy) }}</option>
-        {% endfor %}
-      </select>
-      <div class="text-xs text-tertiary" style="margin-top:0.25rem">Se escolher, o agente já entra como membro e você cai na edição da equipe (compatibilidade e orquestrador).</div>
-    </div>
-    <div class="text-xs text-tertiary" style="margin-top:0.5rem">Cria em <code>POST /dashboard/voice/create</code> → <code>apply_template</code> + <code>extra_data.voice={voice, llm}</code>. Depois: <code>/dashboard/teams</code> → adicionar em equipe hierárquica + <code>/dashboard/channels/new</code> voice.</div>
+    <div class="text-xs text-tertiary" style="margin-top:0.5rem">Cria em <code>POST /dashboard/voice/create</code> → <code>apply_template</code> + <code>extra_data.voice={voice, llm}</code>. Depois: <code>/dashboard/channels/new</code> voice.</div>
     <div style="margin-top:0.75rem;padding:0.75rem;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm)">
       <div style="font-weight:600;font-size:0.8125rem">Checklist pós-criação:</div>
       <ol style="margin:0.5rem 0 0 1.25rem;font-size:0.8125rem;color:var(--text-secondary)">
-        <li>Equipe → <a href="/dashboard/teams">Criar equipe hierárquica</a> (orquestrador+manager+voz)</li>
         <li>Canal → <a href="/dashboard/channels/new">Novo canal Voz</a> (selfhosted, Evolution bridge se telefone)</li>
         <li>Teste → <code>scripts/voice-smoke.sh</code> ou <code>POST /v1/audio/speech</code></li>
         <li>Grafana → <code>voice_tts_duration p95</code> <code>deploy/grafana-dashboard.json</code></li>
@@ -432,16 +421,9 @@ window.aiosI18n.register({
     'Criar': 'Crear',
     'Instruções extras (opcional) — anexadas ao prompt do template': 'Instrucciones adicionales (opcional) — anexadas al prompt de la plantilla',
     'ex.: Sempre mencione a promoção de setembro, fale devagar, chame o lead pelo nome': 'ej.: Menciona siempre la promoción de septiembre, habla despacio, llama al lead por su nombre',
-    'Adicionar a equipe existente (opcional)': 'Añadir al equipo existente (opcional)',
-    '— Só criar, sem equipe —': '— Solo crear, sin equipo —',
-    'Se escolher, o agente já entra como membro e você cai na edição da equipe (compatibilidade e orquestrador).': 'Si eliges esto, el agente entra como miembro y vas a la edición del equipo (compatibilidad y orquestador).',
     'Cria em': 'Crea en',
     '. Depois:': '. Después:',
-    '→ adicionar em equipe hierárquica +': '→ añadir a equipo jerárquico +',
     'Checklist pós-criação:': 'Checklist posterior a la creación:',
-    'Equipe →': 'Equipo →',
-    'Criar equipe hierárquica': 'Crear equipo jerárquico',
-    '(orquestrador+manager+voz)': '(orquestador+manager+voz)',
     'Novo canal Voz': 'Nuevo canal Voz',
     '(selfhosted, Evolution bridge se telefone)': '(selfhosted, Evolution bridge si hay teléfono)',
     'Teste →': 'Prueba →',

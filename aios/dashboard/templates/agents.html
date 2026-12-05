@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="flex-between mb-4">
-    <div><h1>Agentes & Times</h1><p class="text-sm text-secondary mt-1">{{ agents|length }} agente{{ 's' if agents|length != 1 }} · {{ active_count }} ativos · {{ archived_count }} arquivados · {{ verified_count }} verificados{% if unverified_count %} · <span style="color:var(--amber)">{{ unverified_count }} sem verificação</span>{% endif %} · <a href="/dashboard/skills" title="Capacidade preservada como habilidades; não é preciso 1 agente por tarefa. Capacidade mínima: 1 agente ativo + habilidades. Concorrência é por organização, não por agente.">{{ skills_count }} habilidades</a></p></div>
+    <div><h1>Agentes</h1><p class="text-sm text-secondary mt-1">{{ agents|length - archived_count }} agente{{ 's' if agents|length - archived_count != 1 }} · {{ active_count }} ativos · {{ archived_count }} arquivados · {{ verified_count }} verificados{% if unverified_count %} · <span style="color:var(--amber)">{{ unverified_count }} sem verificação</span>{% endif %} · <a href="/dashboard/skills" title="Capacidade preservada como habilidades; não é preciso 1 agente por tarefa. Capacidade mínima: 1 agente ativo + habilidades. Concorrência é por organização, não por agente.">{{ skills_count }} habilidades</a></p></div>
     <div class="flex-center gap-2">
         <a href="/dashboard/control-center" class="btn btn-ghost">📊 Deal Desk (AIOS)</a>
         <a href="/dashboard/agents/new" class="btn btn-primary">+ Novo Agente</a>
@@ -48,86 +48,6 @@
     {% endif %}
 </div>
 {% endif %}
-
-<!-- Blueprints de Governança (Deal Desk) -->
-<div class="card mb-4" style="border:1px solid rgba(0, 229, 160, 0.25);background:var(--bg-surface, var(--surface, #111));padding:1.25rem">
-    <div class="flex-between mb-3" style="flex-wrap:wrap;gap:0.75rem">
-        <div>
-            <h2 style="font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:0.5rem">
-                <span>🛡️</span> Blueprints de Governança — Deal Desk (5 Especialistas)
-            </h2>
-            <p class="text-xs text-secondary mt-1">Ative os 5 agentes oficiais de governança ou calibre prompts, alçadas de desconto e regras para o core business da sua empresa.</p>
-        </div>
-        <span class="badge" style="background:var(--cyan-dim);color:var(--cyan);border-color:var(--cyan);font-size:0.7rem">Templates Oficiais 1-Click</span>
-    </div>
-    
-    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:0.75rem">
-        <!-- Deal Auditor -->
-        <div class="card" style="background:var(--bg, #0a0a0a);border:1px solid var(--border);padding:0.875rem;display:flex;flex-direction:column;justify-content:space-between">
-            <div>
-                <div class="flex-between mb-2">
-                    <span style="font-size:1.4rem">🛡️</span>
-                    <span class="badge" style="font-size:0.6rem;background:var(--cyan-dim);color:var(--cyan)">CRM & Dados</span>
-                </div>
-                <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.25rem">Deal Auditor</h3>
-                <p class="text-xs text-secondary" style="line-height:1.35;margin-bottom:0.75rem">Audita integridade, dados de CRM e conformidade de propostas.</p>
-            </div>
-            <a href="/dashboard/agents/new?type=deal_auditor" class="btn btn-primary btn-sm w-full" style="text-align:center;font-size:0.75rem;padding:0.375rem">Ativar / Calibrar</a>
-        </div>
-
-        <!-- Pricing Guardian -->
-        <div class="card" style="background:var(--bg, #0a0a0a);border:1px solid var(--border);padding:0.875rem;display:flex;flex-direction:column;justify-content:space-between">
-            <div>
-                <div class="flex-between mb-2">
-                    <span style="font-size:1.4rem">🏷️</span>
-                    <span class="badge" style="font-size:0.6rem;background:var(--amber-dim);color:var(--amber)">Margem & Desconto</span>
-                </div>
-                <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.25rem">Pricing Guardian</h3>
-                <p class="text-xs text-secondary" style="line-height:1.35;margin-bottom:0.75rem">Aplica alçadas (5%/12%/18%), exposure e trava HITL.</p>
-            </div>
-            <a href="/dashboard/agents/new?type=pricing_guardian" class="btn btn-primary btn-sm w-full" style="text-align:center;font-size:0.75rem;padding:0.375rem">Ativar / Calibrar</a>
-        </div>
-
-        <!-- Evidence Compiler -->
-        <div class="card" style="background:var(--bg, #0a0a0a);border:1px solid var(--border);padding:0.875rem;display:flex;flex-direction:column;justify-content:space-between">
-            <div>
-                <div class="flex-between mb-2">
-                    <span style="font-size:1.4rem">📑</span>
-                    <span class="badge" style="font-size:0.6rem;background:var(--purple-dim);color:var(--purple)">EvidencePack</span>
-                </div>
-                <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.25rem">Evidence Compiler</h3>
-                <p class="text-xs text-secondary" style="line-height:1.35;margin-bottom:0.75rem">Compila EvidencePack em 3 camadas com hashes criptográficos.</p>
-            </div>
-            <a href="/dashboard/agents/new?type=evidence_compiler" class="btn btn-primary btn-sm w-full" style="text-align:center;font-size:0.75rem;padding:0.375rem">Ativar / Calibrar</a>
-        </div>
-
-        <!-- Performance Watcher -->
-        <div class="card" style="background:var(--bg, #0a0a0a);border:1px solid var(--border);padding:0.875rem;display:flex;flex-direction:column;justify-content:space-between">
-            <div>
-                <div class="flex-between mb-2">
-                    <span style="font-size:1.4rem">📈</span>
-                    <span class="badge" style="font-size:0.6rem;background:var(--green-dim);color:var(--green)">SLAs & Anomalias</span>
-                </div>
-                <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.25rem">Performance Watcher</h3>
-                <p class="text-xs text-secondary" style="line-height:1.35;margin-bottom:0.75rem">Monitora velocidade de deals, anomalias e estouro de SLAs.</p>
-            </div>
-            <a href="/dashboard/agents/new?type=performance_watcher" class="btn btn-primary btn-sm w-full" style="text-align:center;font-size:0.75rem;padding:0.375rem">Ativar / Calibrar</a>
-        </div>
-
-        <!-- Human Auditor Assistant -->
-        <div class="card" style="background:var(--bg, #0a0a0a);border:1px solid var(--border);padding:0.875rem;display:flex;flex-direction:column;justify-content:space-between">
-            <div>
-                <div class="flex-between mb-2">
-                    <span style="font-size:1.4rem">👤</span>
-                    <span class="badge" style="font-size:0.6rem;background:var(--accent-subtle);color:var(--accent)">Triagem HITL</span>
-                </div>
-                <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.25rem">Human Auditor</h3>
-                <p class="text-xs text-secondary" style="line-height:1.35;margin-bottom:0.75rem">Prepara contexto e recomendação para decisão humana.</p>
-            </div>
-            <a href="/dashboard/agents/new?type=human_auditor" class="btn btn-primary btn-sm w-full" style="text-align:center;font-size:0.75rem;padding:0.375rem">Ativar / Calibrar</a>
-        </div>
-    </div>
-</div>
 
 <!-- Todos os blueprints (TEMPLATES) — fonte da verdade: aios/templates/__init__.py -->
 <div class="card mb-4" style="border:1px solid var(--border);padding:1.25rem">
@@ -337,7 +257,7 @@ if(fleetActive(FLEET)) pollFleet();
 </script>
 <script>
 window.aiosI18n.register({
-  "Agentes & Times": "Agentes y Equipos",
+  "Agentes": "Agentes",
   "ativos": "activos",
   "+ Novo Agente": "+ Nuevo Agente",
   "Prontidão para produção": "Preparación para producción",
@@ -359,19 +279,6 @@ window.aiosI18n.register({
   "O modelo respondeu à chamada de verificação e a evidência ficou registrada.": "El modelo respondió a la llamada de verificación y la evidencia quedó registrada.",
   "Verificação falhou — agente NÃO foi ativado.": "La verificación falló — el agente NO fue activado.",
   "Agente desativado.": "Agente desactivado.",
-  "Blueprints de Governança — Deal Desk (5 Especialistas)": "Blueprints de Gobernanza — Deal Desk (5 Especialistas)",
-  "Ative os 5 agentes oficiais de governança ou calibre prompts, alçadas de desconto e regras para o core business da sua empresa.": "Active los 5 agentes oficiales de gobernanza o ajuste los prompts, los niveles de descuento y las reglas para el core business de su empresa.",
-  "Templates Oficiais 1-Click": "Plantillas Oficiales 1-Click",
-  "CRM & Dados": "CRM & Datos",
-  "Audita integridade, dados de CRM e conformidade de propostas.": "Audita integridad, datos de CRM y conformidad de propuestas.",
-  "Ativar / Calibrar": "Activar / Calibrar",
-  "Margem & Desconto": "Margen & Descuento",
-  "Aplica alçadas (5%/12%/18%), exposure e trava HITL.": "Aplica niveles (5%/12%/18%), exposure y bloqueo HITL.",
-  "Compila EvidencePack em 3 camadas com hashes criptográficos.": "Compila EvidencePack en 3 capas con hashes criptográficos.",
-  "SLAs & Anomalias": "SLAs & Anomalías",
-  "Monitora velocidade de deals, anomalias e estouro de SLAs.": "Supervisa la velocidad de los deals, las anomalías y el exceso de SLAs.",
-  "Triagem HITL": "Triaje HITL",
-  "Prepara contexto e recomendação para decisão humana.": "Prepara contexto y recomendación para decisión humana.",
   "Todos os blueprints": "Todos los blueprints",
   "Cada blueprint define prompt, ferramentas, memória e governança. Edite tudo depois de criar.": "Cada blueprint define prompt, herramientas, memoria y gobernanza. Edite todo después de crear.",
   "SDR, Closer, Suporte e Gerente já vêm com pass de voz PT-BR (Kokoro self-hosted, $0/min) e podem atender ligação e WhatsApp no mesmo número.": "SDR, Closer, Soporte y Gerente ya vienen con pase de voz PT-BR (Kokoro self-hosted, $0/min) y pueden atender llamadas y WhatsApp en el mismo número.",
