@@ -2,6 +2,26 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — prod reduced to minimum agents (1 kept + 36 archived) + activation blocked on LLM key
+
+- User chose reduce prod org `8c4f36ec-...` to 1 active + skills; applied reversible `scripts/reduce_to_min_agents.py` (snapshot-first, archive-not-delete, re-point, NOT force-active; convention: only `deploy_and_verify` sets active; + scratch-SQLite test `tests/test_reduce_to_min_agents.py`).
+- Prod applied: keep `Orchestrator Business` id `b80501d1-b843-413a-8d78-40e662098018`; re-point agent-bound `channel_connections` + `conversations` -> kept; **archive rest (34 + 2 already = 36 archived, 1 draft kept, 0 active)**. Snapshots `/tmp/opencode/prod_snapshot_applied.json`, `/tmp/opencode/prod_snapshot_dryrun.json`. NOT re-pointed (needs scenario): teams/team_agents/manager_agent_id, team-bound channels, AgentInstance, ICM pending_actions/icm.approval JSON. NOT pushed / NOT redeployed.
+- **Activation blocked:** `deploy_and_verify` probe `openai/gpt-4o` -> `provider call failed: OpenRouter auth failed` both in my shell AND inside app container `app-...`; prod app `AIOS_OPENROUTER_API_KEY` not usable; prod already had 0 active before reduction. Kept stays draft. Fix prod `AIOS_OPENROUTER_API_KEY` (Coolify) + run `scripts/deploy_agents.py --org-id ... --apply --agent "Orchestrator Business"`.
+- Separate finding: `GET /dashboard/agents/{id}/deploy` (`agent_deploy`) is a non-idempotent TOGGLE (active->draft stop / inactive->deploy); a concurrent actor `177.37.143.170` called it repeatedly (prod 28 active -> 0 draft on 2026-12-04 ~23:27Z); recommend explicit POST start/stop + pausing concurrent deploy calls.
+
+### 2026-12-05 — simple assistant UI/UX + full-suite verification
+
+- Done: 4→3-step accessible `aios/dashboard/templates/simple_assistant_wizard.html`; optional advanced settings, safe defaults, review/preview, responsive/reduced-motion; unchanged `/dashboard/simple/create` contract. Regression test in `tests/test_simple_compiler.py`. Targeted 9 passed; JS syntax, axe desktop/375px, `git diff --check`, `graphify update .` done.
+- Left: full-suite verification incomplete. P=4 attempt killed `SIGKILL/137`; serial retry killed `SIGKILL/137` in shard_0. No test failure evidence; system swap full (`Swap ... no free` per `free -m`). Resume in cleaner/low-memory environment `bash /tmp/opencode/run_shards_serial.sh`, require `/tmp/opencode/audit/ALLDONE` + every shard `EXIT=0`; or rerun `AIOS_TEST_DB_PATH=/tmp/opencode/simple-wizard-tests.db .venv/bin/python -m pytest -q tests/test_simple_compiler.py tests/test_simple_mode_flow.py -p no:cacheprovider --show-capture=no`.
+- No real authenticated creation/activation tested; no commit/push/deploy. `agent_form.html` concurrent changes and `pendingwork.md` other-agent entries must not be overwritten.
+
+### 2026-12-04 — agent edit form: model save unblocked + mobile action bar fixed bottom
+
+- Fix 1: removed false-positive PT-BR confirm in `aios/dashboard/templates/agent_form.html` submit handler — blocked every save incl. model change when prompt lacked `portugu`/`pt-br`/`pt br`/`ptbr`; removed `var _vl` + confirm + i18n entry; kept min-20/100k checks. Model picked via dropdown (#model-search) + Salvar persists to `agent.llm_config.model` (POST /dashboard/agents/save). Verified e2e agent-browser + scratch sqlite.
+- Fix 2 (mobile portrait bottom not visible / needs zoom out 50%): `#agent-form-grid` `display:grid;2fr 1fr;height:calc(100vh-120px);min-height:700px` never collapses on mobile + single-column stacks sidebar (with sticky actions) under tall form; sticky `bottom:0` has no stick range on auto-height parent. Added `@media(max-width:768px)`: `#agent-form-grid{grid-template-columns:minmax(0,1fr)!important;height:auto!important;min-height:0!important;padding-bottom:6rem!important}` + `#agent-actions{position:fixed!important;bottom:0!important;left:0;right:0;background:var(--bg);border-top:1px solid var(--border);padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;z-index:150}`. `!important` needed to beat inline `style="position:sticky;bottom:0"`. Added `id="agent-actions"`. Verified 390x844: pos fixed, bar w=390 bottom=844, Salvar inside viewport, submit no dialog.
+- NOTE: working tree changes to this file were found reverted once (`git diff` empty, `_vl` restored) after server restart; re-applied fully, re-verified `git diff`.
+- Cleanup: no scratch files in repo; scratch uvicorn on :8899 + sqlite /tmp/opencode/aios_scratch.db removable.
+
 ### 2026-12-04 — B8 commit/push/deploy complete + prod incident resolved
 
 - B8 slice committed `a479f70`, baseline `b066c1a`, pushed; DEPLOYED commit `259653a` (final HEAD `259653ae97aaeefce748439a8e6e71d23a33d5a5`).
