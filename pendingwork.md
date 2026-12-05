@@ -21,7 +21,7 @@ Snapshot: 2026-12-02.
 
 - Done: `aios/dashboard/app.py` `agent_list` loads org skills once, builds `skill_for_agent` map (match: `skill.id == agent.id` id-preserving import, `skill.agent_id == agent.id`, else `skill.skill_type == agent.agent_type`); passes `skill_for_agent` to `agents.html`. `agents.html` row Ações gains `skill.md` link when skill exists. New route `GET /dashboard/agents/{aid}/skill` renders new template `aios/dashboard/templates/agent_skill.html`: shows skill metadata + content <pre>, edit textarea saves via `PUT /api/skills/{skill_id}` `{"content": ...}` (JS fetch, reload after save). org-scoped: agent must belong to request org; skill lookup org-filtered.
 - Tests: `tests/test_agent_skill_page.py` (2 passed): id-preserving (skill.id==agent.id, agent_id NULL) link+render; skill by skill_type fallback.
-- Left: full-suite re-run before commit (repo freeze rule); commit/push/deploy need user approval.
+- Left: full-suite re-run before commit (repo freeze rule); commit done `6717f53` (pushed to main). Deploy: trigger for HEAD `8c6f16f...` sent (uuid `5aibwr946cid9pgtaa2h3hc4`); stuck `queued` behind pre-existing stuck `in_progress` (897, commit `54f48d3...`).
 - Pre-existing dirty files untouched: agent_form.html, base.html, simple_assistant_wizard.html, tests/test_simple_compiler.py, graphify-out/*.
 
 ### 2026-12-05 — bottom navbar always visible
