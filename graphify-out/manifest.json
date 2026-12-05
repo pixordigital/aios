@@ -588,9 +588,9 @@
     "semantic_hash": ""
   },
   "aios/core/tools.py": {
-    "mtime": 1796403317.005502,
-    "seen": 1796418984.907007,
-    "ast_hash": "99ee310917332f01b173635bcc8c3c56",
+    "mtime": 1796468086.209832,
+    "seen": 1796468935.4151075,
+    "ast_hash": "c4ad1557fe43a497cd10d73006818509",
     "semantic_hash": ""
   },
   "aios/core/tracing.py": {
@@ -798,9 +798,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796467126.3908064,
-    "seen": 1796467245.1191204,
-    "ast_hash": "e247024e910a1f20780d6851dc3e5b2c",
+    "mtime": 1796471116.9347057,
+    "seen": 1796473889.218701,
+    "ast_hash": "291e2544c5729f0f2d4fb56005043dc8",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -1866,9 +1866,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/agents.html": {
-    "mtime": 1796466793.7410905,
-    "seen": 1796467245.14911,
-    "ast_hash": "ffa1ee7dda96829e9d3d80a443ae5b2d",
+    "mtime": 1796471116.9401157,
+    "seen": 1796473889.2502892,
+    "ast_hash": "b76df9013490559b91a6a0168ca04cc7",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/analytics.html": {
@@ -3084,9 +3084,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796467106.239043,
-    "seen": 1796467245.1540465,
-    "ast_hash": "228867c9d53a5b77dbaac43dfdbf1a05",
+    "mtime": 1796469972.2255452,
+    "seen": 1796473889.257972,
+    "ast_hash": "1e5a0c3651736857ad278ddd631e7072",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -5976,15 +5976,15 @@
     "semantic_hash": ""
   },
   "aios/governance/autonomy.py": {
-    "mtime": 1796246997.005232,
-    "seen": 1796251313.60598,
-    "ast_hash": "5271bcf21c8bd80a1b95a6310f5edae5",
+    "mtime": 1796468079.1007652,
+    "seen": 1796468935.4234214,
+    "ast_hash": "ffb965b49d34bb2fad2abd2c017df6e8",
     "semantic_hash": ""
   },
   "tests/test_autonomy.py": {
-    "mtime": 1796247023.8279495,
-    "seen": 1796251313.7827158,
-    "ast_hash": "80e460823445d75f31c8e83d20c56f16",
+    "mtime": 1796468105.7990227,
+    "seen": 1796468935.4645438,
+    "ast_hash": "4be6ee023364b5e09bacd1a2d4d23434",
     "semantic_hash": ""
   },
   "docs/CREATION_FLOW_REDESIGN.md": {
@@ -6039,6 +6039,12 @@
     "mtime": 1796466829.8398385,
     "seen": 1796467245.149106,
     "ast_hash": "87ce4ee1c5c14f58c2e9725eba92dbfa",
+    "semantic_hash": ""
+  },
+  "docs/TRANSFORMATION/AUTONOMY_VISION_DESIGN.md": {
+    "mtime": 1796468709.388992,
+    "seen": 1796468935.4898446,
+    "ast_hash": "c880656b41cff4edecf70720ce9b459e",
     "semantic_hash": ""
   }
 }
