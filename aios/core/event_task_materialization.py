@@ -76,7 +76,7 @@ async def materialize_event_tasks(ev: EventEnvelope, db=None) -> list[MissionTas
     swallowed (logged) so event dispatch is not blocked.
 
     ``db`` lets a caller own the session/commit (tests); without it a session
-    is opened and closed without commit.
+    is opened and committed here.
     """
     specs = task_specs_for_event(ev)
     if not specs:
