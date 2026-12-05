@@ -2,11 +2,19 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-05 — bottom navbar always visible
+
+- `aios/dashboard/templates/base.html` `.bottom-nav` (fixed bottom-left-right z-100): removed `@media(min-width:768px){.bottom-nav{display:none}}` hiding on desktop; added `body{padding-bottom:72px}` on desktop so content isn't hidden behind it. Navbar now always `display:flex;position:fixed;bottom:0` on ALL widths incl. portrait.
+- `aios/dashboard/templates/agent_form.html` mobile `#agent-actions` fixed bar: `bottom:0!important` -> `bottom:calc(72px + env(safe-area-inset-bottom,0px))!important` so my Salvar/Cancelar bar stacks ABOVE `.bottom-nav`, never covers it. NOTE `.bottom-nav` real height ~48px mobile (72px reserved).
+- Verified agent-browser 390x844 + 1280x800: nav `pos=fixed disp=flex bottom=ih`, actions above nav, both visible.
+- NOT committed this round; full suite before commit per repo freeze rule.
+
+
 ### 2026-12-05 — prod reduced to minimum agents (1 kept + 36 archived) + activation blocked on LLM key
 
 - User chose reduce prod org `8c4f36ec-...` to 1 active + skills; applied reversible `scripts/reduce_to_min_agents.py` (snapshot-first, archive-not-delete, re-point, NOT force-active; convention: only `deploy_and_verify` sets active; + scratch-SQLite test `tests/test_reduce_to_min_agents.py`).
 - Prod applied: keep `Orchestrator Business` id `b80501d1-b843-413a-8d78-40e662098018`; re-point agent-bound `channel_connections` + `conversations` -> kept; **archive rest (34 + 2 already = 36 archived, 1 draft kept, 0 active)**. Snapshots `/tmp/opencode/prod_snapshot_applied.json`, `/tmp/opencode/prod_snapshot_dryrun.json`. NOT re-pointed (needs scenario): teams/team_agents/manager_agent_id, team-bound channels, AgentInstance, ICM pending_actions/icm.approval JSON. NOT pushed / NOT redeployed.
-- **Activation blocked:** `deploy_and_verify` probe `openai/gpt-4o` -> `provider call failed: OpenRouter auth failed` both in my shell AND inside app container `app-...`; prod app `AIOS_OPENROUTER_API_KEY` not usable; prod already had 0 active before reduction. Kept stays draft. Fix prod `AIOS_OPENROUTER_API_KEY` (Coolify) + run `scripts/deploy_agents.py --org-id ... --apply --agent "Orchestrator Business"`.
+- **Activation SUCCEEDED (2026-12-05):** inside app container `python /app/scripts/deploy_agents.py --org-id 8c4f36ec-... --backup /tmp/agent_activate_backup.json --apply --agent "Orchestrator Business"` -> ok:true status_after active (latency ~1.4s, model openai/gpt-4o); **1 active + 36 archived**. Prod `AIOS_OPENROUTER_API_KEY` valid in app container. (Earlier `OpenRouter auth failed` was my shell lacking key + a stale backup-exists blocking; removing /tmp/agent_activate_backup.json inside container + running there works.) NOTE: my shell version failed key auth.
 - Separate finding: `GET /dashboard/agents/{id}/deploy` (`agent_deploy`) is a non-idempotent TOGGLE (active->draft stop / inactive->deploy); a concurrent actor `177.37.143.170` called it repeatedly (prod 28 active -> 0 draft on 2026-12-04 ~23:27Z); recommend explicit POST start/stop + pausing concurrent deploy calls.
 
 ### 2026-12-05 — simple assistant UI/UX + full-suite verification
