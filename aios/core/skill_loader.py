@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from aios.config import settings
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,22 @@ class LoadedSkill:
     tags: list[str]
 
 
+def _split_frontmatter(text: str) -> tuple[dict, str]:
+    """Split leading YAML frontmatter. Returns ({}, text) when absent or invalid."""
+    if not text.startswith("---"):
+        return {}, text
+    match = re.match(r"^---\s*\n(.*?)\n---\s*\n?", text, re.DOTALL)
+    if not match:
+        return {}, text
+    try:
+        data = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        return {}, text
+    if not isinstance(data, dict):
+        return {}, text
+    return data, text[match.end():]
+
+
 class SkillLoader:
     """Loads and parses skill files from project workspace."""
 
@@ -75,6 +93,26 @@ class SkillLoader:
             if skills_dir.exists() and skills_dir.is_dir():
                 found.extend(skills_dir.glob("*.md"))
 
+        # Directory-form skills: skills/<name>/SKILL.md (agentskills / mcpfs / Claude Code convention)
+        for skills_dir in [
+            root / ".claude" / "skills",
+            root / "skills",
+            root / ".opencode" / "skills",
+            root / "codex" / "skills",
+        ]:
+            if skills_dir.exists() and skills_dir.is_dir():
+                for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+                    if skill_md not in found:
+                        found.append(skill_md)
+                    # Skill-referenced files (references/, scripts/, ...) are
+                    # ordinary resources: expose them alongside SKILL.md.
+                    for sib in sorted(
+                        p for p in skill_md.parent.rglob("*")
+                        if p.is_file() and p != skill_md
+                    ):
+                        if sib not in found:
+                            found.append(sib)
+
         return found, base_root
 
     def parse_skill_file(self, file_path: Path, base_root: Path | None = None) -> list[LoadedSkill]:
@@ -93,7 +131,23 @@ class SkillLoader:
             relative_path = file_path.name
 
         # Split by top-level headings
-        sections = self._split_by_headings(content)
+        fm, body = _split_frontmatter(content)
+        if fm:
+            # SKILL.md-style skill: frontmatter carries name/description/tags;
+            # the body is the skill content.
+            tags = fm.get("tags") or []
+            if isinstance(tags, str):
+                tags = [t.strip() for t in tags.strip("[]").split(",") if t.strip()]
+            return [LoadedSkill(
+                name=str(fm.get("name") or file_path.stem),
+                description=str(fm.get("description") or ""),
+                content=body.strip(),
+                source_file=relative_path,
+                priority=0,
+                tags=list(tags),
+            )]
+
+        sections = self._split_by_headings(body)
 
         for i, (heading, section_content) in enumerate(sections):
             if not heading.strip():
