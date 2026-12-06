@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem;align-items:flex-start">
+  <div>
+    <h1>Habilidades</h1>
+    <p class="text-sm text-secondary" style="max-width:52rem;line-height:1.6">Skills da organização (capacidade preservada como habilidades; não é preciso 1 agente por tarefa). Skills com agente ligado abrem o skill.md do agente.</p>
+  </div>
+</div>
+
+{% if not skills %}
+<div class="card" style="padding:1.5rem 1.25rem">
+  <p class="text-sm text-secondary" style="margin:0">Nenhuma habilidade.</p>
+</div>
+{% else %}
+<div style="display:flex;flex-direction:column;gap:0.75rem">
+  {% for s in skills %}
+  <div class="card" style="padding:1.25rem">
+    <div class="flex-between" style="align-items:flex-start;gap:1.25rem;flex-wrap:wrap">
+      <div style="flex:1;min-width:260px">
+        <div class="flex-center gap-2" style="flex-wrap:wrap;margin-bottom:0.5rem">
+          <b style="font-size:0.9375rem">{{ s.name }}</b>
+          <span class="badge" style="font-size:0.625rem;background:var(--bg);border-color:var(--border)">{{ s.skill_type }}</span>
+          <span class="badge" style="font-size:0.625rem;background:var(--bg);border-color:var(--border)">{{ s.status }}</span>
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-tertiary);margin-bottom:0.75rem">
+          {% if s.agent_id %}Agente: <a href="/dashboard/agents/{{ s.agent_id }}/skill">{{ s.agent_id[:8] }}</a>{% else %}Sem agente vinculado{% endif %} · Usos: {{ s.usage_count }} · Taxa de sucesso: {{ s.success_rate }}
+        </div>
+        {% if s.description %}<div class="font-size:0.8125rem;color:var(--text-secondary)">{{ s.description }}</div>{% endif %}
+      </div>
+      <div class="flex-center gap-2" style="flex-shrink:0;align-self:flex-start">
+        {% if s.agent_id %}
+        <a href="/dashboard/agents/{{ s.agent_id }}/skill" class="btn btn-ghost btn-sm">Ver skill.md</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}
