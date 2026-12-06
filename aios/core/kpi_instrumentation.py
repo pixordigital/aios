@@ -5,7 +5,7 @@ Missing source -> not_instrumented. Known source + numeric value -> recorded rea
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import isfinite
 from typing import Any

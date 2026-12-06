@@ -10,7 +10,7 @@ Rules applied:
 - Nothing is marked REMOVE unless it has zero production callers **and** its tests
   are deleted in the same change.
 
-Applied 2026-12-05: REMOVE items (`business_loop`, `business_capabilities`, `mcp_business_os`, `business_safety`, `business_approval`, `business_observability`) deleted together with their tests.
+Applied 2026-12-05: REMOVE items (`business_loop`, `business_capabilities`, `mcp_business_os`, `business_safety`, `business_approval`, `business_observability`, `business_hitl_policy`, `business_os`, `business_sdr`, `sdr_prompt`, `capability_pack`, `governance/approval_service`, `core/whatsapp/config`, `capabilities/innovation_learning`) deleted together with their tests.
 
 ---
 
@@ -37,10 +37,10 @@ Applied 2026-12-05: REMOVE items (`business_loop`, `business_capabilities`, `mcp
 | `core/business_loop.py` | **REMOVE** | In-memory case machine, zero production callers, tests only. Its validated-transition idea is absorbed by the mission state machine. | delete tests with it |
 | `core/goal_planner.py` | **EVOLVE (adopt)** | Deterministic objective→plan is the correct default planner; promote it to a production caller instead of letting an LLM freehand the plan. | Mission model, context service |
 | `core/business_execution*.py`, `business_idempotency.py` | **EVOLVE** | Strong fail-closed boundary; needs per-tenant/per-mission authorization binding (see §5). | governance |
-| `core/business_os.py`, `mcp_business_os.py`, `one_person_os.py` | **DEPRECATE** | Scaffolds with no live business role; `one_person_os` writes directories only. Do not delete until the dashboard caller is replaced. | dashboard Mission/Context screens |
+| `core/business_os.py`, `mcp_business_os.py` | **REMOVED** | Scaffolds with no live business role. `one_person_os.py` kept (dashboard caller). | — |
 | `core/business_capabilities.py` | **REPLACE** | Static truth matrix that never runs. Replaced by capability-pack contract + runtime capability status. | pack contract |
-| `core/business_safety.py`, `business_approval.py`, `business_observability.py`, `business_hitl_policy.py` | **CONSOLIDATE → REMOVE** | Four parallel safety layers not on the live path. Their policies must be folded into the unified approval service before deletion; keep `business_hitl_policy` as the pure category mapping it actually is. | unified approval service |
-| `core/business_sdr.py` | **KEEP** | Narrow but real. | — |
+| `core/business_safety.py`, `business_approval.py`, `business_observability.py`, `business_hitl_policy.py` | **REMOVED** | Four parallel safety layers not on the live path. Live taxonomy is `core/action_policy.py`. Removed 2026-12-05. | — |
+| `core/business_sdr.py`, `core/sdr_prompt.py` | **REMOVED** | Tests only; no production caller. Removed 2026-12-05. | — |
 
 ## 3. Workflows, events, scheduling
 
@@ -127,5 +127,5 @@ Applied 2026-12-05: REMOVE items (`business_loop`, `business_capabilities`, `mcp
 | EVOLVE | 14 | BusinessRun→Mission, shared_task_work, goal_planner, execution service, OCP grants, approval store, adapter registry, packs manifest, KPI registry, dashboard, entrypoint, secrets, RLS |
 | CONSOLIDATE | 4 | approval systems, side-effect paths, objective systems, router mount points |
 | REPLACE | 2 | `business_capabilities.py`, `/api/internal/business-execution/execute` |
-| DEPRECATE | 4 | scheduler.py, business_os trio (business_os, mcp_business_os, one_person_os), staging docs |
-| REMOVE | 2 | `business_loop.py`; the dead safety layer quartet after policy porting |
+| DEPRECATE | 2 | scheduler.py (live), one_person_os.py (dashboard), staging docs |
+| REMOVE | 2 | `business_loop.py`; dead safety layer quartet (removed 2026-12-05) |

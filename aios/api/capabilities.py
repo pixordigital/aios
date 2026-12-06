@@ -11,7 +11,6 @@ from aios.db.models import Organization, OrganizationMembership, User
 from aios.governance.security import record_cross_tenant_block_if_mismatch
 from aios.db.backend import DatabaseBackend, get_db_backend
 from aios.governance.capability_registry import (
-    ENGINEERING_REVIEW_DISPOSITIONS,
     MATURITY_LEVELS,
     Capability,
     SolutionFitAssessment,

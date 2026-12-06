@@ -110,9 +110,9 @@ concurrently; cancellation is observable.
 
 | # | Change | Files | Complexity |
 |---|---|---|---|
-| 4.1 | Canonical `approval_requests` table: requester, org, mission, task, action type, operation, context, risk, action fingerprint, requested permissions, budget impact, expiry, authority, decision, evidence | `governance/approval_service.py`, migration | L |
+| 4.1 | Canonical `approval_requests` table: requester, org, mission, task, action type, operation, context, risk, action fingerprint, requested permissions, budget impact, expiry, authority, decision, evidence | migration only (dead `governance/approval_service.py` removed 2026-12-05) | L |
 | 4.2 | Adapter/fingerprint binding: approval carries a hash of the exact operation; execution re-verifies and rejects on mismatch; approvals expire | `core/approval_evidence.py`, `business_execution_service.py` | M |
-| 4.3 | Port `business_hitl_policy` category mapping into the service; delete the dead safety/approval/observability quartet | `core/business_hitl_policy.py`, deletions | M |
+| 4.3 | ~~Port `business_hitl_policy` category mapping~~ DONE 2026-12-05: mapping already lives in `core/action_policy.py`; safety/approval/observability quartet + `business_hitl_policy` deleted | deletions | M |
 | 4.4 | Autonomy policy model 0–4 configurable by tenant/department/agent/action category/risk/financial limit, evaluated deterministically at the execution boundary | new `governance/autonomy.py`, migration | L |
 | 4.5 | Enforce `AuthorityGrant.max_decision_level`; add delegation depth limit; escalation and revocation | `governance/ocp.py` | M |
 | 4.6 | Operator inbox reads only the canonical store; one audit trail | `api/operator_inbox.py`, `api/approvals.py` | M |

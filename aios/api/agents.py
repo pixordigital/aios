@@ -321,7 +321,7 @@ async def promote_canary(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
-    agent = await _get_agent_or_404(
+    await _get_agent_or_404(
         db, agent_id, org_id,
         actor_id=user.id,
         actor_type='human',
@@ -351,7 +351,7 @@ async def rollback_canary(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
-    agent = await _get_agent_or_404(
+    await _get_agent_or_404(
         db, agent_id, org_id,
         actor_id=user.id,
         actor_type='human',
@@ -381,7 +381,7 @@ async def reset_agent_health(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
-    agent = await _get_agent_or_404(
+    await _get_agent_or_404(
         db, agent_id, org_id,
         actor_id=user.id,
         actor_type='human',

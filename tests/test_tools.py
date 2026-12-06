@@ -67,7 +67,7 @@ async def test_mcp_call_wires_actor_context(monkeypatch):
         code_reference = ""
 
     monkeypatch.setattr("aios.core.tools.ToolEngine", _FakeToolEngine)
-    monkeypatch.setattr(mcp_api, "_tool_actor_context", lambda db, user: _coro({
+    monkeypatch.setattr(mcp_api, "tool_actor_context", lambda db, user: _coro({
         "actor_user_id": "u1",
         "actor_departments": {"dept-a"},
         "is_founder": False,
@@ -115,7 +115,7 @@ async def test_tools_test_endpoint_wires_actor_context(monkeypatch):
 
     monkeypatch.setattr(tools_api, "ToolEngine", _FakeToolEngine)
     monkeypatch.setattr("aios.core.tools.ToolEngine", _FakeToolEngine)
-    monkeypatch.setattr(tools_api, "_tool_actor_context", lambda db, user: _coro({
+    monkeypatch.setattr(tools_api, "tool_actor_context", lambda db, user: _coro({
         "actor_user_id": "u1",
         "actor_departments": {"dept-a"},
         "is_founder": True,
@@ -246,7 +246,7 @@ async def test_tools_test_endpoint_allows_read_only_tool(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_tool_actor_context_best_effort_from_user_and_org():
-    from aios.api.tools import _tool_actor_context
+    from aios.api.tool_shared import tool_actor_context as _tool_actor_context
 
     org = _FakeOrg()
     org.extra_data = {"founder_user_id": "u1"}
@@ -260,7 +260,7 @@ async def test_tool_actor_context_best_effort_from_user_and_org():
 
 @pytest.mark.asyncio
 async def test_tool_actor_context_fail_closed_shape_on_error():
-    from aios.api.tools import _tool_actor_context
+    from aios.api.tool_shared import tool_actor_context as _tool_actor_context
 
     class _BadDB:
         async def execute(self, _q):
@@ -501,7 +501,7 @@ async def test_mcp_call_hides_internal_exception(monkeypatch):
 
     monkeypatch.setattr("aios.core.tools.ToolEngine", _FakeToolEngine)
     monkeypatch.setattr(mcp_api.logger, "exception", _log_exc)
-    monkeypatch.setattr(mcp_api, "_tool_actor_context", lambda db, user: _coro({
+    monkeypatch.setattr(mcp_api, "tool_actor_context", lambda db, user: _coro({
         "actor_user_id": "u1",
         "actor_departments": set(),
         "is_founder": False,

@@ -286,7 +286,6 @@ def route(
                 target, target, "draft mode, no tools, short context",
                 changed=True, kind="down", signals=signals, policy=policy_info,
             )
-            return _hold("draft mode, but already at the cheapest allowed tier", policy_info)
 
     # Any tool use at all is multi-step reasoning, not a lookup. Leave it alone.
     if tool_names:

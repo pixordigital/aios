@@ -6,7 +6,7 @@ Backed by team_swarm_configs + swarm_tasks + swarm_messages tables.
 
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from typing import Generic, TypeVar
 

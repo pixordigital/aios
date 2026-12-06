@@ -9,10 +9,7 @@ from aios.core.crm_intelligence import (
     Contact,
     InteractionEvent,
     deal_360_payload,
-    deal_entity_kind,
-    find_account_for_deal,
     find_account_for_deal_with_meta,
-    find_contact_for_deal,
     find_contact_for_deal_with_meta,
     record_interaction_event,
     relationship_health,
@@ -457,7 +454,6 @@ async def crm_360_overview(limit: int = Query(20, le=100), db: DatabaseBackend =
     count_contacts = (await db.execute(select(func.count(Contact.id)).where(Contact.org_id == org_id))).scalar_one()
     count_interactions = (await db.execute(select(func.count(InteractionEvent.id)).where(InteractionEvent.org_id == org_id))).scalar_one()
     progress = await month_progress(db, org_id)
-    deals = (await db.execute(select(CrmDeal).where(CrmDeal.org_id == org_id).order_by(CrmDeal.updated_at.desc()).limit(limit))).scalars().all()
     accounts = (await db.execute(select(Account).where(Account.org_id == org_id).order_by(Account.updated_at.desc()).limit(limit))).scalars().all()
     contacts = (await db.execute(select(Contact).where(Contact.org_id == org_id).order_by(Contact.updated_at.desc()).limit(limit))).scalars().all()
     interactions = (await db.execute(select(InteractionEvent).where(InteractionEvent.org_id == org_id).order_by(InteractionEvent.occurred_at.desc()).limit(limit))).scalars().all()

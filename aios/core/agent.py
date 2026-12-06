@@ -17,7 +17,6 @@ from aios.core.cache import cache, tool_cache
 from aios.core.context_manager import context_manager
 from aios.core.hooks import HookContext, HookPoint, hooks
 from aios.core.memory import MemoryManager
-from aios.core.providers import get_provider
 from aios.core.providers import (
     STREAM_TOKEN, STREAM_DONE, STREAM_ERROR, STREAM_TOOL_CALL,
 )
@@ -242,7 +241,7 @@ class AgentRuntime:
                     else set(self._allowed_tools) & stage_allowed
                 )
             self._stage_timeout = self.stage.timeout_seconds
-        from aios.icm.enforcement import BudgetExceeded, StageBudget
+        from aios.icm.enforcement import StageBudget
 
         # Per-run deterministic execution budget (declared stage ceilings).
         self._icm_budget = (

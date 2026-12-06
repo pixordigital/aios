@@ -410,7 +410,7 @@ async def _tenant_rules_gate(ev: EventEnvelope) -> bool:
     from aios.db.engine import async_session
     from aios.db.models import EventRule as DbEventRule
 
-    from aios.governance.event_rules import EventRule as GovEventRule, active_rules, should_dispatch
+    from aios.governance.event_rules import active_rules, should_dispatch
 
     async with async_session() as sess:
         try:

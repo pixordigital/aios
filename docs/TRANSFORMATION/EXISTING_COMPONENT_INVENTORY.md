@@ -34,12 +34,12 @@ against the source tree during Phase 0.
 | `core/business_idempotency.py` | real | durable side-effect claim (unique insert) | `business_execution_service.py:69-110` | `test_business_execution_controlled.py` |
 | `core/business_loop.py` | **REMOVED** | in-memory case state machine; superseded by mission state machine | — | — |
 | `core/goal_planner.py` | **dead in prod** | deterministic `OrgGoal` → `BusinessRunSpec` | tests only | `test_goal_planner.py` |
-| `core/business_hitl_policy.py` | kept | pure category mapping | — | — | (`business_safety.py`, `business_approval.py`, `business_observability.py` REMOVED 2026-12-05) |
+| `core/business_hitl_policy.py` | **REMOVED** | redundant category mapping; live taxonomy is `core/action_policy.py` | — | — | removed 2026-12-05 with the safety quartet |
 | `core/business_capabilities.py` | **REMOVED** | static capability truth matrix | — | — |
-| `core/business_os.py` | scaffold | knowledge ledger; `load_decisions` unreferenced | `dashboard/app.py:556` (scaffold only) | `test_business_os.py` |
+| `core/business_os.py` | **REMOVED** | knowledge ledger/scaffold, zero production callers | — | — | removed 2026-12-05 |
 | `core/mcp_business_os.py` | **REMOVED** | allowlisted command runner | — | — |
 | `core/one_person_os.py` | scaffold | creates 5 directories + sync | `dashboard/app.py:556-606` | `test_one_person_os.py` |
-| `core/business_sdr.py` | real (narrow) | SDR profile doc | — | indirect |
+| `core/business_sdr.py` + `core/sdr_prompt.py` | **REMOVED** | SDR profile doc/prompt, tests only | — | — | removed 2026-12-05 |
 
 ## 3. Workflows, scheduling, events
 
@@ -141,7 +141,7 @@ Exact adapter readiness (real HTTP vs stub) is enumerated in
    `SwarmTask` (coordination board, no executor), `WorkflowEngine` (DAG).
    Keep all three, but assign explicit ownership and forbid new ones.
 2. **Two "safety/approval" stacks**: `approval.py` + `business_execution_service`
-   (live) vs `business_hitl_policy` (kept, pure category mapping). Consolidate to one.
+   (live) vs the removed `business_hitl_policy` mapping (2026-12-05). One stack remains.
 3. **Mission-ish state machines**: `BusinessRun` (live, sequential) vs
    `BusinessLoop` (dead, removed 2026-12-05). BusinessRun wins.
 4. **Two skill systems**: DB `SkillStore` vs file `SkillLoader`. Different sources,
