@@ -49,7 +49,8 @@ Snapshot: 2026-12-02.
 - Verification: scoped run 237 + 56 passed (`test_vision_ab`, crm*, auth*, approval_evidence/replay, events*, agent_types, send_whatsapp_guard, agents, tools, tool_registry_api); `pytest --collect-only -q tests` -> 2890 collected, no import errors. Full 10-shard suite **2856 passed / 0 failed / 31 skipped, all 10 shards `EXIT=0`** (ALLDONE 2026-12-05T23:59:23Z; `/tmp/opencode/audit/shards/shard_*.out`).
 - Not mine / leave uncommitted: concurrent agent edits in `aios/dashboard/templates/*.html` + `website/*.html`.
 - Further reduction now requires feature decisions (all reachable + documented): `core/swarm.py`+`api/swarm.py` (~932 LOC), `core/lia.py`+`api/lia.py` (~757), `api/capabilities.py` (~429), `api/model_intelligence.py` (~228), `core/sparc.py`+`api/sparc.py` (~273). No dead modules left by reachability scan.
-- Next: full suite green -> commit/push/deploy on explicit `@coolify`; then decide feature cuts above.
+- Deploy 2026-12-06 (user `@coolify commit, push, deploy`): commit `df05b63` pushed to origin/main; Coolify deployment `vsjgqnu2nwxhb5gzpdtwhcou` **finished** on exact commit `df05b63`; prod smoke PASS (`/health/live` 200, `/health/ready` 200 db/redis/rag/migrations ok, `/` 200, `/dashboard/login` 200, `/api/second-brain/documents` 401).
+- Next: decide feature cuts above (swarm/lia/api-capabilities/model-intelligence/sparc) if more reduction wanted.
 
 ### 2026-12-05 — stuck Coolify deploy fixed (897 cancelled, queue unblocked, disk pruned)
 
