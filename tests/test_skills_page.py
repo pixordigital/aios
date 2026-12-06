@@ -101,3 +101,16 @@ async def test_skills_page_skill_with_agent_links_to_skill_page(
         assert resp.status_code == 200
         assert "sdr_pattern" in resp.text
         assert f'href="/dashboard/agents/{agent.id}/skill"' in resp.text
+
+
+async def test_standalone_skill_edit_page_via_skill_id(
+    auth_client, test_db_session, test_org, test_user
+):
+    skill = await _skill(test_db_session, test_org, "standalone_skill", skill_type="tool_pattern")
+    async with _cookie(auth_client, test_user):
+        resp = await auth_client.get(f"/dashboard/agents/{skill.id}/skill")
+        assert resp.status_code == 200
+        assert "standalone_skill" in resp.text
+        assert "# standalone_skill" in resp.text
+        page = await auth_client.get("/dashboard/skills")
+        assert f'href="/dashboard/agents/{skill.id}/skill"' in page.text
