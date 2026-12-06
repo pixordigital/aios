@@ -1518,6 +1518,17 @@ async def agent_skill_page(request: Request, aid: str):
     return await _render("agent_skill.html", request, title=f"skill.md — {skill.name}", agent=agent, skill=skill)
 
 
+@router.get("/skills", response_class=HTMLResponse)
+async def skills_page(request: Request):
+    """List of skills for the current org; skills bound to an agent link to its skill.md page."""
+    org_id = await _org_filter(request)
+    from aios.db.models import Skill as _Skill
+
+    async with db_session() as db:
+        skills = (await db.execute(select(_Skill).where(_Skill.org_id == org_id))).scalars().all()
+    return await _render("skills.html", request, title="Habilidades", skills=skills)
+
+
 @router.get("/agents/{aid}/clone")
 async def agent_clone(request: Request, aid: str):
     org_id = await _org_filter(request)
