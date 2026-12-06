@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="flex-between mb-4">
+<div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
     <div>
-        <h1 style="font-size:1.5rem;display:flex;align-items:center;gap:0.5rem">
+        <h1 style="font-size:1.5rem;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
             👋 Painel da Empresa
             <span class="badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border);font-size:0.75rem">Modo Simples</span>
         </h1>
         <p class="text-sm text-secondary mt-1">Visão geral dos seus funcionários virtuais, conversas de WhatsApp e alertas.</p>
     </div>
-    <div class="flex-center gap-2">
+    <div class="flex-center gap-2" style="flex-wrap:wrap">
         <a href="/dashboard/simple/wizard" class="btn btn-primary" style="font-weight:600">
             + Criar Atendente em 1 Minuto
         </a>
