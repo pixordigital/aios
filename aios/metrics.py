@@ -9,7 +9,7 @@ Uses `aioprometheus` Registry directly; no background Service is started.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from aioprometheus import Counter, Histogram, Registry
+from aioprometheus import Counter, Histogram, Registry, render as render_metrics
 from aios.api.deps import get_current_user
 
 router = APIRouter()
@@ -43,4 +43,5 @@ async def get_metrics(user=Depends(get_current_user)) -> Response:
     if user.role != "superadmin":
         raise HTTPException(status_code=403, detail="Platform administrator required")
     await _ensure_registry()
-    return Response(content=await _registry.render(), media_type="text/plain; version=0.0.4")
+    content, _headers = render_metrics(_registry, [])
+    return Response(content=content.decode(), media_type="text/plain; version=0.0.4")
