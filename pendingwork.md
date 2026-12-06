@@ -2,6 +2,55 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-06 — prod db-down incident fixed; deploy ca80173 green
+
+- Incident: `/health/ready` 503 `db: down`; app logs `SQLAlchemy health check failed: Can't reconnect until invalid transaction is rolled back` — app connection pool poisoned after DB restart, postgres container healthy. Fix: `docker restart app-38908ddf-...-20261205T214727` via SSH key `/tmp/opencode/.prod_coolify_key`; entrypoint ran `alembic upgrade head`; `/health/ready` 200 (db/migrations/redis/rag ok).
+- Deploy: stuck deployment 897 cleared after restart; queue drained; fresh deploy triggered for `origin/main` `ca801738184a16a14325bb602dd22b9774561fd8` (deployment `0ovixosjos3nwuahml8ggvno`, finished 2026-12-06T00:10:41Z). Smoke: /health/live 200, /health/ready 200, / 200, /dashboard/login 200, /api/second-brain/documents 401; stable over 3 checks.
+- Earlier: commit `b7c1876` (event task materialization + default event routing, dead business modules removed, autonomy default 1) + `a83ece1` docstring fix pushed; full sharded suite green (10/10 `EXIT=0`) before `b7c1876`.
+
+### 2026-12-06 — UI single-agent baseline deployed (ca80173)
+
+- User directive: `@coolify commit, push, deploy` for the single-agent UI/website change.
+- Commit `ca80173` (`ui: reflect single-agent baseline and remove team surfaces`) pushed to origin/main: 12 files, +58/−387.
+- Coolify queue was stuck: deploy 908 (`wwlupvw8v9bkvqfqpmxnkhjr`, commit `c039868`) `in_progress` ~3h, 909/910 queued behind. Cancelled 908/909/910 via `POST /api/v1/deployments/{uuid}/cancel` (`cancelled-by-user`).
+- Triggered fresh deploy for app uuid `38908ddf-a875-4105-a93f-a4570513911f` -> deployment 911 `hlfnqthzfzcympundvh2hfs0`. New compose containers started 2026-12-05T23:56Z; app container `healthy`.
+- Smoke: direct container `/health/live` 200, `/health/ready` `{"status":"ready","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}`; public https `/` 200, `/dashboard/login` 200, `/health/live` 200.
+- Container code check: `agents.html` 0x "Deal Desk (5 Especialistas)"; `website/index.html` 0x "Trabalho em equipe", 2x "Um só assistente no comando".
+- Note: Coolify API `GET /deployments?uuid=...` returned `[]` and app status stayed `running:starting` despite healthy container; direct docker + smoke is source of truth.
+
+### 2026-12-06 — Slice 2: verification gate (Boris-style loop closes itself)
+
+- User directive: "do it as boris says" — verification feedback loop gates every mission deliverable; attempt cap 3.
+- Done: new `aios/core/mission_verifier.py` — `deterministic_verdict` (empty/too-short deliverable or error report fails; no declared criteria passes; otherwise defers), `judge` (strict JSON rubric on cheapest tier `TIERS[0]`, no tools, temp 0, max 300 tokens; parse failure or provider error fails closed as `verifier unavailable`), `verify_deliverable` (criteria = `mission.success_criteria` + `task.expected_deliverable`; output from `shared.inputs.ocp_last_run`).
+- Done: `aios/core/mission_orchestrator.py` — `collect()` now verifies when a shared task enters `review` before mapping it to mission `completed`. Pass → completed. Fail → `mission.task_verification_failed` event + retry: task attempt+1, shared task `review → in_progress → blocked → ready` (legal path, no direct edge), failure reason + criteria written to `shared.inputs.verification_feedback` (already rendered into the next instruction), re-dispatched via `_dispatch_task_if_agent`. At `ATTEMPT_CAP` (3 dispatches) → mission task + shared task `blocked`, `mission.task_blocked` event, one owner notification with the reason. No retry of blocked tasks.
+- Tests: new `tests/test_mission_verifier.py` (6 passed): deterministic rules, judge JSON parse, judge fail-closed, pass→completed, fail→retry+feedback+event, cap→block+notify once. Re-run `test_mission_orchestrator.py + test_business_runs.py` → 19 passed.
+- Decision not to re-litigate: no criteria declared = pass (old behaviour) — document as known limit, not a silent gate. Judge is fail-closed on outage (counts as a failed attempt). HITL/action_policy untouched.
+- Next: Slice 3 — real budget: increment `missions.extra_data["spent"]` from actual run cost and enforce it in `MissionOrchestrator.evaluate` (today the key is read but never written, so the budget check always passes).
+
+### 2026-12-05 — Slice 1: business runs auto-advance (no human click per step)
+
+- User directive: adopt Boris Cherny loop methodology inside AIOS; Slice 1 = approved business runs continue without the founder calling `/advance` after each step.
+- Done: `aios/core/business_run.py` new `advance_ready_business_runs(db, limit=25)` — scans `SharedTask` in `new|in_progress` with `inputs.business_run`, requires approved `DecisionRecord` + `decided_by`, waits while current step child is `new|triage|ready|in_progress`, advances when child is `review|completed`, blocks parent + one owner notification when child is `blocked|cancelled`, chains consecutive business steps, lease-guarded via `claim_mission_lease`/`release_mission_lease` on the run mission (terminal-mission rows run unleased). `aios/tasks/jobs.py::mission_tick_job` calls it after `mission_tick` and returns `business_runs` counters (existing 30s cron; no new job).
+- Tests: 5 new in `tests/test_business_runs.py` (auto-start, wait while running, chain + mission completed, block once + notify, unapproved untouched). `pytest tests/test_business_runs.py` → 12 passed; `test_mission_orchestrator.py + test_mission_migration.py` → 8 passed.
+- Decision not to re-litigate: approval is the human decision; continuing an approved plan is execution. No auto-approval of `DecisionRecord`, no retry of a blocked step, no new loop engine/table/migration/UI.
+- Next: Slice 2 verification gate — in `MissionOrchestrator.collect`, verify deliverable against `expected_deliverable`/`success_criteria` before marking a mission task completed: deterministic check where reality exists (adapter receipt/test/field), LLM-judge with strict rubric otherwise (cheap routed model, not the agent's own); fail → `review → in_progress` with feedback injected, attempt cap 3, then `blocked` + one owner notification with evidence.
+
+### 2026-12-05 — code-reduction pass 2: 8 dead modules + tests deleted, ruff F-class cleanup, shared tool helpers
+
+- User directive: "Refactor everything, let's see if we can reduce the amount of code of aios."
+- Method: AST reachability from production roots (`aios/main.py`, `deploy/entrypoint.sh` module, `scripts/*.py`, dynamic `aios.*` string refs) + repo-wide grep. Removed only modules with zero production/script callers and deleted their tests in the same change.
+- Deleted source (883 LOC): `aios/core/business_sdr.py`, `core/sdr_prompt.py`, `core/business_os.py`, `core/capability_pack.py`, `core/business_hitl_policy.py`, `governance/approval_service.py`, `core/whatsapp/config.py`, `capabilities/innovation_learning/__init__.py`.
+- Deleted tests (439 LOC): `test_sdr_voice_answer.py`, `test_business_os.py`, `test_capability_pack.py`, `test_business_hitl_policy.py`, `test_approval_governance.py`; `test_vision_ab.py` drops the `business_os` callable assert.
+- Kept (verified live): `model_catalog_sync.py` (script), `org_pack_skills.py` (script), `sdk/*` (public + regression test), `whatsapp/voice/quality_monitor.py` (test/voice), templates `business_os/Team/*.py` (content).
+- Dedup: new `aios/api/tool_shared.py` (`approval_tool_args_match`, `tool_actor_context`); `api/mcp.py` + `api/tools.py` now import them (was copy-pasted 2x).
+- Ruff F-class cleanup (whole `aios/`): 39 unused imports/redefinitions auto-fixed, 9 unused locals removed manually; `ruff check --select F401,F811,F841 aios` clean. Notable dead code removed: `core/router.py` unreachable return, `tools/crm.py` `if True:` wrapper (58 lines dedented), `api/crm2.py` unused `deals` query.
+- Docs updated: `COMPONENT_DECISIONS.md`, `EXISTING_COMPONENT_INVENTORY.md`, `AGENT_RESPONSIBILITY_MAP.md`, `IMPLEMENTATION_ROADMAP.md`, `BUSINESS_READINESS_STATUS.md`, `SECRETS_KMS_ROTATION_SCAFFOLD.md`.
+- Net staged diff: 50 files, +178 / -1580 (source +165 / -1127; tests +1 / -441; docs +12 / -12).
+- Verification: scoped run 237 + 56 passed (`test_vision_ab`, crm*, auth*, approval_evidence/replay, events*, agent_types, send_whatsapp_guard, agents, tools, tool_registry_api); `pytest --collect-only -q tests` -> 2890 collected, no import errors. Full 10-shard suite **2856 passed / 0 failed / 31 skipped, all 10 shards `EXIT=0`** (ALLDONE 2026-12-05T23:59:23Z; `/tmp/opencode/audit/shards/shard_*.out`).
+- Not mine / leave uncommitted: concurrent agent edits in `aios/dashboard/templates/*.html` + `website/*.html`.
+- Further reduction now requires feature decisions (all reachable + documented): `core/swarm.py`+`api/swarm.py` (~932 LOC), `core/lia.py`+`api/lia.py` (~757), `api/capabilities.py` (~429), `api/model_intelligence.py` (~228), `core/sparc.py`+`api/sparc.py` (~273). No dead modules left by reachability scan.
+- Next: full suite green -> commit/push/deploy on explicit `@coolify`; then decide feature cuts above.
+
 ### 2026-12-05 — stuck Coolify deploy fixed (897 cancelled, queue unblocked, disk pruned)
 
 - User directive: "Fix the stuck deploy on coolify" (@coolify).
