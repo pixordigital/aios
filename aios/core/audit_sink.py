@@ -407,7 +407,7 @@ def append(
         }
         record["hash"] = _hash(record)
         # External sinks first: required failure must not leave a primary record.
-        acks = _emit_external(record, mirror_path=mirror_path)
+        _emit_external(record, mirror_path=mirror_path)
         LocalChainSink(path).emit(record)
         return record
 

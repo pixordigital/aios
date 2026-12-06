@@ -140,65 +140,64 @@ class CRMTool(BaseTool):
                 org_id = getattr(self, "_org_id", "") or ""
                 if not org_id:
                     return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
-                if True:
-                    # Deduplicação: verifica deal ativo para mesmo email (org_id lock)
-                    existing = (await s.execute(_sel(CrmDeal).where(CrmDeal.org_id == org_id, CrmDeal.lead_email == lead_email, CrmDeal.stage.notin_(["closed_won", "closed_lost"])))).scalars().first()
-                    if existing:
-                        logger.info("CRM deduplicação: deal ativo %s para %s", existing.id, lead_email)
-                        return {"ok": True, "provider": "internal-dedup", "deal_id": existing.id, "internal_id": existing.id, "payload": payload, "dedup": True}
-                    # Lock por org_id para evitar race (SELECT FOR UPDATE)
-                    try:
-                        await s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": abs(hash(org_id)) % 2147483647})
-                    except Exception:
-                        pass
-                    # C10: Auto-calculate probability and close_date based on score + stage
-                    sc = int(score or 0)
+                # Deduplicação: verifica deal ativo para mesmo email (org_id lock)
+                existing = (await s.execute(_sel(CrmDeal).where(CrmDeal.org_id == org_id, CrmDeal.lead_email == lead_email, CrmDeal.stage.notin_(["closed_won", "closed_lost"])))).scalars().first()
+                if existing:
+                    logger.info("CRM deduplicação: deal ativo %s para %s", existing.id, lead_email)
+                    return {"ok": True, "provider": "internal-dedup", "deal_id": existing.id, "internal_id": existing.id, "payload": payload, "dedup": True}
+                # Lock por org_id para evitar race (SELECT FOR UPDATE)
+                try:
+                    await s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": abs(hash(org_id)) % 2147483647})
+                except Exception:
+                    pass
+                # C10: Auto-calculate probability and close_date based on score + stage
+                sc = int(score or 0)
+                prob = 0.0
+                close_dt = None
+                if deal_stage == "closed_won":
+                    prob = 100.0
+                    close_dt = _now_utc()
+                elif deal_stage == "closed_lost":
                     prob = 0.0
-                    close_dt = None
-                    if deal_stage == "closed_won":
-                        prob = 100.0
-                        close_dt = _now_utc()
-                    elif deal_stage == "closed_lost":
-                        prob = 0.0
-                        close_dt = _now_utc()
-                    elif deal_stage == "opportunity":
-                        prob = min(80 + (sc / 5), 95)
-                        close_dt = _now_utc() + timedelta(days=14)
-                    elif deal_stage == "sql":
-                        prob = min(50 + (sc / 3), 75)
-                        close_dt = _now_utc() + timedelta(days=30)
-                    elif deal_stage == "mql":
-                        prob = min(20 + (sc / 4), 45)
-                        close_dt = _now_utc() + timedelta(days=60)
-                    else:  # prospection
-                        prob = min(sc / 5, 15)
-                        close_dt = _now_utc() + timedelta(days=90)
+                    close_dt = _now_utc()
+                elif deal_stage == "opportunity":
+                    prob = min(80 + (sc / 5), 95)
+                    close_dt = _now_utc() + timedelta(days=14)
+                elif deal_stage == "sql":
+                    prob = min(50 + (sc / 3), 75)
+                    close_dt = _now_utc() + timedelta(days=30)
+                elif deal_stage == "mql":
+                    prob = min(20 + (sc / 4), 45)
+                    close_dt = _now_utc() + timedelta(days=60)
+                else:  # prospection
+                    prob = min(sc / 5, 15)
+                    close_dt = _now_utc() + timedelta(days=90)
                     
-                    deal = CrmDeal(
-                        org_id=org_id,
-                        lead_name=lead_name,
-                        lead_email=lead_email,
-                        lead_phone=payload.get("company",""),
-                        stage=deal_stage if deal_stage in ("prospection","mql","sql","opportunity","closed_won","closed_lost") else "mql",
-                        value=float(value or 0),
-                        source="whatsapp",
-                        score=int(score or 0),
-                        pipeline=(pipeline or "default")[:50],
-                        probability=round(prob, 1),
-                        close_date=close_dt,
-                        extra_data={"notes": notes[:500], "company": company},
-                    )
-                    s.add(deal)
-                    await s.flush()
-                    # Versionamento: cria v1
-                    try:
-                        ver = CrmDealVersion(deal_id=deal.id, org_id=org_id, changed_by=None, changed_by_type="agent", field="create", old_value="", new_value=f"{lead_email}|{deal_stage}|{value}", extra_data={"company": company})
-                        s.add(ver)
-                    except Exception:
-                        pass
-                    await s.commit()
-                    await s.refresh(deal)
-                    internal_id = deal.id
+                deal = CrmDeal(
+                    org_id=org_id,
+                    lead_name=lead_name,
+                    lead_email=lead_email,
+                    lead_phone=payload.get("company",""),
+                    stage=deal_stage if deal_stage in ("prospection","mql","sql","opportunity","closed_won","closed_lost") else "mql",
+                    value=float(value or 0),
+                    source="whatsapp",
+                    score=int(score or 0),
+                    pipeline=(pipeline or "default")[:50],
+                    probability=round(prob, 1),
+                    close_date=close_dt,
+                    extra_data={"notes": notes[:500], "company": company},
+                )
+                s.add(deal)
+                await s.flush()
+                # Versionamento: cria v1
+                try:
+                    ver = CrmDealVersion(deal_id=deal.id, org_id=org_id, changed_by=None, changed_by_type="agent", field="create", old_value="", new_value=f"{lead_email}|{deal_stage}|{value}", extra_data={"company": company})
+                    s.add(ver)
+                except Exception:
+                    pass
+                await s.commit()
+                await s.refresh(deal)
+                internal_id = deal.id
         except Exception as e:
             logger.warning("Internal CRM create failed %s", e)
 

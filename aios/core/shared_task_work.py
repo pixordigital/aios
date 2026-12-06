@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select, update
 
-from aios.db.models import Agent, AgentKnowledge, Conversation, Message, Organization
+from aios.db.models import Agent, AgentKnowledge, Conversation, Message
 from aios.governance.ocp import (
     AuthorityGrant,
     DepartmentMember,

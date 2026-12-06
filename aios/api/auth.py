@@ -20,10 +20,9 @@ from sqlalchemy import func, select
 logger = logging.getLogger(__name__)
 
 from aios.config import settings
-from aios.core.audit import log_audit
 from aios.db.backend import get_db_backend, DatabaseBackend
 from aios.db.models import Organization, User
-from aios.schemas import LoginRequest, RegisterRequest, TokenResponse
+from aios.schemas import LoginRequest, TokenResponse
 
 
 # ─── JWT Key Management (Ed25519 with HS256 fallback) ───
@@ -965,7 +964,6 @@ async def google_calendar_callback(code: str, state: str, request: Request, db: 
         except Exception:
             email = ""
     # store in org
-    from aios.db.models import Organization
     org = await db.get(Organization, org_id)
     if not org:
         raise HTTPException(404, "Organização não encontrada")
@@ -1013,7 +1011,6 @@ async def google_calendar_disconnect(request: Request, db: DatabaseBackend = Dep
                 pass
     if not user:
         raise HTTPException(401, "Autentique-se primeiro")
-    from aios.db.models import Organization
     org = await db.get(Organization, user.org_id)
     if not org:
         raise HTTPException(404, "Organização não encontrada")

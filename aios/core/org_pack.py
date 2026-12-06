@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
-from aios.core.mission_templates import get_lead_lifecycle_template, lead_lifecycle_template_names
+from aios.core.mission_templates import lead_lifecycle_template_names
 from aios.db.models import Agent, AgentKnowledge, Organization, User
 from aios.governance.ocp import (
     AuthorityGrant,

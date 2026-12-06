@@ -220,7 +220,6 @@ def make_resend_sender(
         if not to or not subject or not body.strip():
             return {"ok": False, "status": "denied", "error": "resend sender requires to+subject+body"}
 
-        action_name = str(action or "send_email")
         attempt = 0
         while True:
             try:

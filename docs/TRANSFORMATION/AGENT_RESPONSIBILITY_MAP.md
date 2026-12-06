@@ -21,7 +21,7 @@ superseded).
 | 9 | `business_safety` | none (closest: team_managers/car_dealership) | **REMOVED** | file + tests deleted; superseded by `aios/core/action_policy.py` |
 | 9b | `business_approval` | deal_auditor, pricing_guardian | **REMOVED** | file + tests deleted |
 | 9c | `business_observability` | performance_watcher | **REMOVED** | file + tests deleted |
-| 9d | `business_hitl_policy` | pricing_guardian, deal_auditor | dead/scaffold | Tests only; runner-up closer, team_managers |
+| 9d | `business_hitl_policy` | — | **REMOVED** | file + tests deleted; live taxonomy is `core/action_policy.py` |
 | 10 | `model_catalog_sync` (`aios/core/model_catalog_sync.py`) | none (closest: performance_watcher, backend) | none | Only consumer: `scripts/sync_model_catalog.py:15` |
 
 Open gaps (no dedicated tool; read-only via `sql_query` only):

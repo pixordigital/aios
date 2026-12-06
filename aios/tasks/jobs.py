@@ -2108,7 +2108,6 @@ async def _ns_mark_complete(db, org_id: str, date_str: str, summary: dict):
 
 async def _night_shift_security_scan(db, org_id: str, since, now):
     from sqlalchemy import func, select
-    from aios.db.models import AuditLog
     from aios.governance.security import SecurityEvent, SecurityIncident
 
     summary = {
@@ -2294,7 +2293,6 @@ async def _night_shift_integration_check(db, org_id: str, since, now):
             )
         )).scalar() or 0
         failed = sum(int(v) for k, v in outbox_rows if str(k) == "failed")
-        pending = sum(int(v) for k, v in outbox_rows if str(k) in {"pending", "processing"})
         summary["counts"]["outbox_stale_processing"] = int(stale_processing)
         if int(stale_processing):
             summary["issues"].append({"type": "outbox_stale_processing", "count": int(stale_processing)})

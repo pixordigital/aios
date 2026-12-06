@@ -1,9 +1,9 @@
 import hashlib
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -181,7 +181,6 @@ async def whatsapp_send(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
-    from sqlalchemy import select as sql_select
 
     from aios.core.whatsapp.service import send_via_gateway
     from aios.core.whatsapp.anti_ban.rate_limiter import allow, record_429
@@ -189,7 +188,6 @@ async def whatsapp_send(
     from aios.core.action_policy import classify_tool_action
     from aios.core.audit import log_audit
     from aios.db.backend import db_session
-    from aios.db.models import ChannelConnection
 
     # The instance must belong to the caller's org. Without this any
     # authenticated user could send from (and burn the reputation of)
@@ -283,7 +281,6 @@ async def whatsapp_health(
     user=Depends(get_current_user),
     org_id: str = Depends(get_org_id),
 ):
-    from sqlalchemy import select
 
     from aios.core.whatsapp.provider.factory import get_provider
     from aios.db.backend import db_session
@@ -351,7 +348,7 @@ async def migration_check(
     return {"should_migrate": rec.should_migrate, "reasons": rec.reasons, "urgency": rec.urgency}
 
 @router.post("/webhook/evolution/{instance}")
-async def evolution_webhook(instance: str, request: Request, x_hub_signature_256: Optional[str] = Header(None)):
+async def evolution_webhook(instance: str, request: Request):
     from aios.config import settings
     from aios.core.whatsapp.webhook_validator import validate
     # Fail closed: with no secret configured the validator would accept

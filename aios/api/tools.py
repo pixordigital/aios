@@ -1,6 +1,5 @@
 import importlib
 import logging
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -10,9 +9,9 @@ from aios.core.audit import log_audit
 from aios.core.tools import ToolEngine
 from aios.db.backend import get_db_backend, DatabaseBackend
 from aios.db.models import Organization, Tool
-from aios.governance.ocp import DepartmentMember
 from aios.schemas import BaseModel, PageResponse
 from .deps import get_current_user, get_org_id, verify_org_access_async
+from .tool_shared import approval_tool_args_match, tool_actor_context
 
 router = APIRouter(prefix="/api/tools", tags=["tools"])
 
@@ -144,68 +143,6 @@ async def tool_audit_calls(user=Depends(get_current_user)):
     return ToolEngine.audit_summary()
 
 
-def _approval_tool_args_match(*, tool_name: str, args: dict[str, Any], tool_args: Any) -> bool:
-    if not isinstance(tool_args, dict):
-        return False
-    # Accept exact args or common wrapper shapes; reject mismatched explicit fields.
-    expected_name = str(tool_name or "")
-    if "tool_name" in tool_args and str(tool_args.get("tool_name") or "") != expected_name:
-        return False
-    candidates = [tool_args]
-    for k in ("args", "arguments", "payload", "input"):
-        v = tool_args.get(k)
-        if isinstance(v, dict):
-            candidates.append(v)
-    for cand in candidates:
-        if cand == args:
-            return True
-        # Subset match when args are explicit; extra metadata keys allowed.
-        if args and all(k in cand and cand.get(k) == v for k, v in args.items()):
-            # Avoid matching obvious wrappers with different nested payload.
-            if "args" in cand or "arguments" in cand or "payload" in cand or "input" in cand:
-                continue
-            return True
-    return False
-
-
-async def _tool_actor_context(db: DatabaseBackend, user) -> dict:
-    """Best-effort actor identity for tool execution. Fail closed downstream if unresolved."""
-    actor_departments: set[str] = set()
-    is_founder = False
-    try:
-        rows = (
-            await db.execute(
-                select(DepartmentMember.department_id).where(
-                    DepartmentMember.org_id == user.org_id,
-                    DepartmentMember.user_id == user.id,
-                )
-            )
-        ).scalars().all()
-        actor_departments = {d for d in rows if d}
-        org = await db.get(Organization, user.org_id)
-        extra = (org.extra_data or {}) if org else {}
-        is_founder = bool(extra.get("founder_user_id") == user.id or getattr(user, "role", "") == "owner")
-    except Exception:
-        pass
-    granted_record_ids: set[str] = set()
-    try:
-        from aios.tools.rag_search import resolve_granted_record_ids
-
-        granted_record_ids = await resolve_granted_record_ids(
-            str(getattr(user, "org_id", "") or ""),
-            str(getattr(user, "id", "") or ""),
-            db=db,
-        )
-    except Exception:
-        granted_record_ids = set()
-    return {
-        "actor_user_id": str(getattr(user, "id", "") or ""),
-        "actor_departments": actor_departments,
-        "is_founder": is_founder,
-        "granted_record_ids": granted_record_ids,
-    }
-
-
 async def _direct_tool_hitl_reason(db: DatabaseBackend, user, org_id: str, tool_name: str, args) -> str:
     """Agent HITL policy for direct tool calls; no org context blocks execution."""
     if not org_id or str(getattr(user, "org_id", "") or "") != str(org_id):
@@ -299,7 +236,7 @@ async def test_tool(
             org_id=str(org_id),
             approval_action_id=str(approval_action_id),
             expected_tool_name=str(tool.name),
-            args_match=lambda tool_args: _approval_tool_args_match(tool_name=str(tool.name), args=args, tool_args=tool_args),
+            args_match=lambda tool_args: approval_tool_args_match(tool_name=str(tool.name), args=args, tool_args=tool_args),
             proof_args=args,
         )
         audit_details = {
@@ -335,7 +272,7 @@ async def test_tool(
 
     import json
     from aios.core.tools import ToolEngine
-    actor = await _tool_actor_context(db, user)
+    actor = await tool_actor_context(db, user)
     eng = ToolEngine([tool.name], org_id=org_id, **actor)
     try:
         out = await eng.execute(tool.name, json.dumps(args), approval_proof=approval_proof)

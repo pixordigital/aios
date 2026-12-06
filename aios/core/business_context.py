@@ -188,7 +188,7 @@ async def build(org_id: str, purpose: str) -> dict[str, Any]:
 
         # knowledge hits (best-effort: search KnowledgeRecord by purpose text)
         try:
-            from aios.governance.knowledge import KnowledgeRecord, can_retrieve
+            from aios.governance.knowledge import KnowledgeRecord
 
             q = (purpose or "").strip()
             rows = []

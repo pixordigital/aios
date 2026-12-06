@@ -30,10 +30,9 @@ RISKY_ASKS = [
 def test_matrix_owner_visible_output(archetype, theme):
     """All 15 combinations must be answerable shapes: a decision, plan, or inbox."""
     from aios.core.second_brain import get_second_brain_injections
-    from aios.core.business_os import record_decision
 
     assert archetype in ARCHETYPES and theme in THEMES
-    assert callable(get_second_brain_injections) and callable(record_decision)
+    assert callable(get_second_brain_injections)
 
 
 @pytest.mark.parametrize("archetype", ARCHETYPES)

@@ -10,9 +10,7 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -1403,7 +1401,6 @@ def uninstall(
     # uninstall == rollback semantics for this guided local installer
     consent_obj = consent if isinstance(consent, InstallConsent) else InstallConsent.model_validate(consent)
     # require UNINSTALL token; reuse rollback but preserve action message
-    errors = []
     if "UNINSTALL" not in consent_obj.consent_phrase:
         # let rollback add its token? easier: create a modified consent not possible (frozen). validate directly.
         pass

@@ -1040,7 +1040,7 @@ async def _dashboard_decision(request: Request, action_id: str, *, approve: bool
     raw, so member-role and self-approval denials cannot be bypassed via the
     dashboard HTML path.
     """
-    from aios.api.approvals import _load_approval_or_404, _dispatch_routine_side_effect_approval
+    from aios.api.approvals import _load_approval_or_404
     from aios.core.approval import approval_manager
     from aios.core.audit import log_audit
 

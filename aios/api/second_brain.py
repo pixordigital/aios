@@ -14,7 +14,6 @@ from sqlalchemy import select
 
 from aios.api.deps import get_current_user, get_org_id
 from aios.core.second_brain import (
-    CURATED_KNOWLEDGE_TYPE,
     delete_curated_document,
     list_curated_documents,
     upsert_curated_document,

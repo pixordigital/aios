@@ -4,9 +4,8 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from aios.api.deps import get_current_user, get_org_id
+from aios.api.deps import get_org_id
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Organization
 from aios.governance.privacy import PrivacyRequest, ProcessingActivity
 from aios.governance.privacy import evaluate_processing, request_due_at
 

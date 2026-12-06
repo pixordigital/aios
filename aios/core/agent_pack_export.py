@@ -8,11 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from aios.core.agent_pack import AgentPackManifest, AgentPackValidationError, manifest_fingerprint, validate_agent_pack
 
@@ -230,7 +229,6 @@ def _dedupe_losses(items: list[CapabilityLossItem]) -> list[CapabilityLossItem]:
         group = by_field[fp]
         if any(g.status == "denied" for g in group):
             # ensure no weaker conflicting status without denied marker; keep denied entries, and downgrade others to denied? safer: mark all as denied blocker if conflicting
-            has_denied = [g for g in group if g.status == "denied"]
             for g in group:
                 if g.status != "denied":
                     out.append(CapabilityLossItem(
