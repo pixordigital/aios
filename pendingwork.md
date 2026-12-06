@@ -1779,6 +1779,12 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Decision: NO re-architecture. Current architecture already fits: concurrency org-level (`check_org_limits` + ARQ `max_jobs`), 1 active agent suffices; guards handle <2 agents (`aios/core/orchestrator.py:428 len(agents) > 1`, `aios/dashboard/app.py:163 len(agents) < 2`); handoff falls back to self; skills preserved as rows (agent_id NULL). Re-architecture = speculative refactor.
 - Open items: (1) department_members row 9103a47e... left archived (dept a2cdc990... already has kept; unique constraint blocks duplicate re-point). (2) Repo has uncommitted work (skill.md page feature, base.html bottom-nav, agent_form.html, graphify-out) — commit only after full suite green per freeze rule.
 
+### 2026-12-06 — integration commit c2d09d2 (remaining work) + deploy
+
+- Done: committed all remaining work (platform settings/env modules, whatsapp guard shared tests, skill store id-preserving tests, db engine/models, main/worker, deploy/entrypoint, PRODUCTION_CONFIG, uv.lock, graphify-out refresh, pendingwork) as `c2d09d2` "chore: integrate remaining work (platform settings, whatsapp guard, skill store id-preserving, db engine/main/worker, graphify refresh". Pushed to origin/main.
+- Deploy: triggered via Coolify (deployment `ao07bbl8w3qoiwbhwrwaznj0`, commit `c2d09d26b68b...`), finished 2026-12-06T17:13:29Z. Smoke green: /health/live 200, /health/ready 200 (db/migrations/redis/rag ok), / 200, /dashboard/login 200 (new auth markup `id="login-email"`), /api/second-brain/documents 401.
+- Note: full suite before this commit had only the 2 pre-existing `test_e2e_icm_resume` failures (fail at clean HEAD too).
+
 ### 2026-12-06 — emoji sweep on simple-mode templates (base/simple_*)
 
 - Done: decorative emoji removed from `base.html` (mode toggle i18n keys), `simple_home.html`, `simple_assistants.html`, `simple_inbox.html`, `simple_knowledge.html`; emoji-only decorative divs/spans dropped; PT/ES i18n dict keys and values updated to match new source text. No emoji left in these 5 files; jinja compile OK; targeted simple-mode tests 25 passed.
