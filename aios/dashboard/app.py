@@ -3037,6 +3037,71 @@ async def admin_dashboard(request: Request):
     return await _render("admin/orgs.html", request, title="Administração", orgs=orgs_data)
 
 
+@router.get("/admin/runtime", response_class=HTMLResponse)
+async def admin_runtime(request: Request, saved: int = 0, error: str = ""):
+    denied = await _require_superadmin(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    from aios.core.platform_settings import RUNTIME_KNOBS, effective_knobs, get_saved_knobs
+
+    async with db_session() as db:
+        saved_knobs = await get_saved_knobs(db)
+    effective = effective_knobs(saved_knobs)
+    budget = None
+    try:
+        from aios.db.engine import check_connection_budget
+
+        budget = await check_connection_budget(log=False)
+    except Exception:
+        pass
+    rows = [
+        {
+            "key": key,
+            "label": label,
+            "min": low,
+            "max": high,
+            "default": default,
+            "saved": saved_knobs.get(key),
+            "effective": effective[key],
+            "process": getattr(settings, key, default),
+        }
+        for key, (low, high, default, label) in RUNTIME_KNOBS.items()
+    ]
+    return await _render(
+        "admin/runtime.html",
+        request,
+        title="Runtime",
+        rows=rows,
+        saved=saved,
+        error=error,
+        budget=budget,
+    )
+
+
+@router.post("/admin/runtime")
+async def admin_runtime_save(request: Request):
+    denied = await _require_superadmin(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    from aios.core.platform_settings import RUNTIME_KNOBS, save_knobs, validate_knob
+
+    form = await request.form()
+    values: dict[str, int] = {}
+    for key in RUNTIME_KNOBS:
+        raw = form.get(key)
+        if raw is None:
+            continue
+        try:
+            values[key] = validate_knob(key, raw)
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/dashboard/admin/runtime?error={quote(str(exc))}", status_code=303
+            )
+    async with db_session() as db:
+        await save_knobs(db, values, updated_by=getattr(denied, "id", "") or "")
+    return RedirectResponse("/dashboard/admin/runtime?saved=1", status_code=303)
+
+
 @router.get("/admin/orgs/{oid}", response_class=HTMLResponse)
 async def admin_org_detail(request: Request, oid: str):
     denied = await _require_superadmin(request)

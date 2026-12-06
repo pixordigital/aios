@@ -1,11 +1,15 @@
 """Usage tracking and plan limit enforcement per org.
 
-Atomic enforcement using DB row-level locks (SELECT FOR UPDATE) to prevent
-race conditions on concurrent agent runs — Paperclip-style atomic checkout.
+The per-run gate is best-effort, not a run-long reservation: it reads the
+usage counters under a short row lock, then the authoritative increment happens
+in `track_usage` at the end of the turn. That bounds the read-then-act race
+without holding the lock across a model call (which used to serialize every
+concurrent turn of one org).
 """
 
 import logging
 import uuid as _uuid
+from contextlib import asynccontextmanager
 from datetime import date
 from typing import Any
 
@@ -15,6 +19,43 @@ from aios.config import PLANS, DEFAULT_PLAN
 from aios.db.models import Agent, Organization, OrganizationMembership, UsageRecord
 
 logger = logging.getLogger(__name__)
+
+# Test seam: replace with an async context manager yielding the caller's fake
+# session. Production always uses a separate, short-lived session below.
+_usage_session_factory = None
+
+
+@asynccontextmanager
+async def _usage_session(db):
+    """Short session for the usage read + row lock.
+
+    The lock must not ride on the caller's session: callers hold it across a
+    whole agent turn (inbound turns take it before the first LLM call and only
+    commit after the model answers), so every concurrent turn of the same org
+    queued on that row. The check is advisory — the authoritative increment is
+    track_usage — so a small separate transaction is enough to keep the
+    read-then-act race bounded.
+    """
+    if _usage_session_factory is not None:
+        async with _usage_session_factory() as session:
+            yield session
+        return
+
+    from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+    from aios.db.engine import async_session
+    from aios.db.rls import apply_rls_org_context
+
+    session = async_session()
+    try:
+        # None falls back to the task-scoped RLS org in the helper.
+        await apply_rls_org_context(session, org_id=getattr(db, "_org_id", None))
+        yield SQLAlchemyBackend(session=session)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise
+    finally:
+        await session.close()
 
 
 def _get_plan(org: Organization) -> str:
@@ -115,9 +156,10 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
     """Check if org can execute another agent run. Returns (allowed, reason).
 
     Best-effort SELECT FOR UPDATE on today's UsageRecord row reduces
-    double-spending on concurrent runs. The lock is held only until the
-    caller's next commit (track_usage uses the same session), not for the
-    whole run. No run-long atomicity is claimed.
+    double-spending on concurrent runs. The lock lives in its own short
+    transaction (`_usage_session`), not on the caller's turn session, so it is
+    released before the model call instead of after the first response.
+    No run-long atomicity is claimed; `track_usage` is authoritative.
 
     user_id + model plumb the per-seat allowlist gate; unset -> org plan governs.
     """
@@ -170,7 +212,7 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
     # "Plan limit: max N active agents". One org, zero replies. Only spend
     # belongs in a per-run gate.
     #
-    # atomic daily/monthly budget check with row lock
+    # bounded daily/monthly budget check: short row lock, then release
     today = date.today().isoformat()
     start_month = date.today().replace(day=1).isoformat()
 
@@ -185,83 +227,81 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
         # Lock the current day's usage row (creates if missing) to prevent races.
         # Params must be bound into the statement: DatabaseBackend.execute(stmt)
         # takes a single argument and rejects a positional params dict.
-        await db.execute(
-            text("""
-                INSERT INTO usage_records
-                    (id, org_id, date, messages, llm_tokens, llm_calls, cost_usd,
-                     whatsapp_messages, whatsapp_cost_usd)
-                VALUES (:id, :org_id, :date, 0, 0, 0, 0, 0, 0)
-                ON CONFLICT (org_id, date) DO NOTHING
-            """).bindparams(id=_uuid.uuid4().hex, org_id=org_id, date=today),
-        )
-        # No commit here: committing would flush unrelated caller state. The
-        # row lock below is best-effort — held only until the caller's next
-        # commit, not for the whole run.
+        async with _usage_session(db) as usage_db:
+            await usage_db.execute(
+                text("""
+                    INSERT INTO usage_records
+                        (id, org_id, date, messages, llm_tokens, llm_calls, cost_usd,
+                         whatsapp_messages, whatsapp_cost_usd)
+                    VALUES (:id, :org_id, :date, 0, 0, 0, 0, 0, 0)
+                    ON CONFLICT (org_id, date) DO NOTHING
+                """).bindparams(id=_uuid.uuid4().hex, org_id=org_id, date=today),
+            )
 
-        # Now lock the row for update. FOR UPDATE is Postgres/MySQL only —
-        # SQLite rejects it outright, and it serialises writers anyway.
-        for_update = "" if await _is_sqlite(db) else " FOR UPDATE"
-        usage_row = (await db.execute(
-            text(
-                "SELECT * FROM usage_records WHERE org_id = :org_id AND date = :date"
-                + for_update
-            ).bindparams(org_id=org_id, date=today),
-        )).mappings().first()
+            # Now lock the row for update. FOR UPDATE is Postgres/MySQL only —
+            # SQLite rejects it outright, and it serialises writers anyway.
+            for_update = "" if await _is_sqlite(usage_db) else " FOR UPDATE"
+            usage_row = (await usage_db.execute(
+                text(
+                    "SELECT * FROM usage_records WHERE org_id = :org_id AND date = :date"
+                    + for_update
+                ).bindparams(org_id=org_id, date=today),
+            )).mappings().first()
 
-        if usage_row:
-            msgs_used = usage_row["messages"]
-        else:
-            msgs_used = 0
+            if usage_row:
+                msgs_used = usage_row["messages"]
+            else:
+                msgs_used = 0
 
-        # Check daily message limit
-        if max_msgs != 99999 and msgs_used >= max_msgs:
-            return False, f"Daily message limit reached ({max_msgs}/{plan_name} plan)"
+            # Check daily message limit
+            if max_msgs != 99999 and msgs_used >= max_msgs:
+                return False, f"Daily message limit reached ({max_msgs}/{plan_name} plan)"
 
-        # One org-scoped monthly aggregate feeds token, cost, budget and soft
-        # warning gates — the old four call sites issued three duplicate SUMs.
-        agg = (await db.execute(
-            select(
-                func.coalesce(func.sum(UsageRecord.llm_tokens), 0),
-                func.coalesce(func.sum(UsageRecord.cost_usd), 0),
-                func.coalesce(func.sum(UsageRecord.whatsapp_cost_usd), 0),
-            ).where(UsageRecord.org_id == org_id, UsageRecord.date >= start_month)
-        )).one()
-        monthly_tokens_val = int(agg[0])
-        monthly_spend_usd = float(agg[1]) + float(agg[2])
+            # One org-scoped monthly aggregate feeds token, cost, budget and soft
+            # warning gates — the old four call sites issued three duplicate SUMs.
+            agg = (await usage_db.execute(
+                select(
+                    func.coalesce(func.sum(UsageRecord.llm_tokens), 0),
+                    func.coalesce(func.sum(UsageRecord.cost_usd), 0),
+                    func.coalesce(func.sum(UsageRecord.whatsapp_cost_usd), 0),
+                ).where(UsageRecord.org_id == org_id, UsageRecord.date >= start_month)
+            )).one()
+            monthly_tokens_val = int(agg[0])
+            monthly_spend_usd = float(agg[1]) + float(agg[2])
 
-        # Check monthly token limit (sum from start of month)
-        if max_tokens != 999999999:
-            if monthly_tokens_val >= max_tokens:
-                return False, f"Monthly token limit reached ({max_tokens}/{plan_name} plan)"
+            # Check monthly token limit (sum from start of month)
+            if max_tokens != 999999999:
+                if monthly_tokens_val >= max_tokens:
+                    return False, f"Monthly token limit reached ({max_tokens}/{plan_name} plan)"
 
-        # Check monthly cost guardrail (BRL estimate: USD * 5.5)
-        if max_cost_brl and max_cost_brl != 999999:
-            total_brl = monthly_spend_usd * _fx()
-            if total_brl >= max_cost_brl:
-                return False, f"Teto custo estimado R${max_cost_brl:.0f} atingido (uso R${total_brl:.2f} no mês) — plano {plan_name}. Upgrade em /dashboard/billing"
+            # Check monthly cost guardrail (BRL estimate: USD * 5.5)
+            if max_cost_brl and max_cost_brl != 999999:
+                total_brl = monthly_spend_usd * _fx()
+                if total_brl >= max_cost_brl:
+                    return False, f"Teto custo estimado R${max_cost_brl:.0f} atingido (uso R${total_brl:.2f} no mês) — plano {plan_name}. Upgrade em /dashboard/billing"
 
-        # Budget check — informativo, nunca bloqueia (usuário pode pagar mais). Apenas alerta.
-        # creation (one_off) e operation (monthly) são só forecast/controle, não gate.
-        try:
-            from aios.db.models import Budget
+            # Budget check — informativo, nunca bloqueia (usuário pode pagar mais). Apenas alerta.
+            # creation (one_off) e operation (monthly) são só forecast/controle, não gate.
+            try:
+                from aios.db.models import Budget
 
-            budgets = (await db.execute(select(Budget).where(Budget.org_id == org_id))).scalars().all()
-            alertable = [b for b in budgets if b.type != "creation" and not (b.scope and b.scope.get("agents"))]
-            if alertable:
-                spent_brl = monthly_spend_usd * _fx()
-                for b in alertable:
-                    pct = (spent_brl / b.amount_brl * 100) if b.amount_brl else 0
-                    if pct >= 80:
-                        logger.warning("Budget %s %s%% org %s (R$%.2f/R$%.0f)", b.name, round(pct), org_id, spent_brl, b.amount_brl)
-                        # alerta 80/90/100 sem bloquear
-                        try:
-                            from aios.tasks.queue import enqueue_job
+                budgets = (await usage_db.execute(select(Budget).where(Budget.org_id == org_id))).scalars().all()
+                alertable = [b for b in budgets if b.type != "creation" and not (b.scope and b.scope.get("agents"))]
+                if alertable:
+                    spent_brl = monthly_spend_usd * _fx()
+                    for b in alertable:
+                        pct = (spent_brl / b.amount_brl * 100) if b.amount_brl else 0
+                        if pct >= 80:
+                            logger.warning("Budget %s %s%% org %s (R$%.2f/R$%.0f)", b.name, round(pct), org_id, spent_brl, b.amount_brl)
+                            # alerta 80/90/100 sem bloquear
+                            try:
+                                from aios.tasks.queue import enqueue_job
 
-                            await enqueue_job("aios.tasks.jobs.budget_alert_job", {"org_id": org_id, "budget_id": b.id, "pct": round(pct), "spent_brl": spent_brl})
-                        except Exception:
-                            pass
-        except Exception:
-            pass
+                                await enqueue_job("aios.tasks.jobs.budget_alert_job", {"org_id": org_id, "budget_id": b.id, "pct": round(pct), "spent_brl": spent_brl})
+                            except Exception:
+                                pass
+            except Exception:
+                pass
 
     # soft limit warnings (80/90) without blocking
     try:

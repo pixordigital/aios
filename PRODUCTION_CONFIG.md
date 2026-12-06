@@ -110,6 +110,63 @@ default that is room for at most six such processes. Raising replicas, the pool
 size, or the overflow without raising `max_connections` leaves the extra
 processes failing to connect under load.
 
+App and worker read `SHOW max_connections` at startup and log an error when the
+per-process budget already exceeds the server cap (or a warning when it only
+leaves room for one process). The Runtime page shows the same numbers, so the
+misconfiguration is visible before it turns into random connection timeouts.
+Behind a transaction pooler that refuses `SHOW`, the check is skipped.
+
+### Concurrency budget
+
+Inbound messages are enqueued in Redis and processed by ARQ workers. Live
+concurrency is:
+
+```
+worker replicas × worker_max_jobs   (agent turns in flight)
+processes × (pool + overflow)       (Postgres connections)
+```
+
+Each inbound turn holds one DB connection from the first LLM call to the end of
+the turn, so the connection budget is the real ceiling, not CPU. Two code
+paths that used to serialize or multiply load are fixed as of this change:
+
+- `check_org_limits` reads and locks `usage_records` on a **short separate
+  transaction**, not on the caller's turn session. Before, every concurrent
+  turn of one org queued behind another turn's first model response.
+- The WhatsApp guard rate windows, opt-outs and cooldowns live in Redis when
+  `AIOS_REDIS_URL` is configured. Before, each replica enforced its own copy,
+  so N replicas multiplied the effective send rate and weakened ban protection.
+  The recording path is a single `EVAL` (check + count atomically), so two
+  replicas cannot both take the last slot of a window; a Redis outage trips a
+  30s breaker and falls back to process-local counters instead of making every
+  send wait through the reconnect retries.
+
+Adjust the knobs from **Dashboard → Admin → Runtime** (superadmin). Values are
+stored in `platform_settings`, read by `deploy/entrypoint.sh` before app/worker
+start, and require a restart/redeploy to take effect. The same env vars remain
+valid as defaults: `AIOS_WORKER_MAX_JOBS`, `AIOS_DB_POOL_SIZE`,
+`AIOS_DB_MAX_OVERFLOW`.
+
+Live reconfiguration is not offered, and not because the UI is missing a
+button: ARQ builds its concurrency semaphore in `Worker.main`, and SQLAlchemy
+2.1's async pool has no `resize` (only `dispose`, which kills in-flight
+sessions). Both are constructor arguments, so the entrypoint loads the saved
+values into the environment of the next process. Use a redeploy/restart; the
+Runtime page shows the running process value next to the saved one so it is
+clear when they differ.
+
+### Quota overshoot
+
+`check_org_limits` is an admission check, not a reservation. It reads the
+counter and blocks once it has reached the plan limit; N turns of one org that
+start together can all read below the limit and overshoot by at most N. Making
+it exact would mean incrementing at admission, which double-counts against
+`track_usage` (the authoritative, post-turn increment) unless every caller is
+changed to skip its own count — a billing-data risk not worth a few extra
+messages on a soft cap. Token and spend limits are inherently post-hoc: the
+tokens are only known after the model answers.
+
+
 ## Step 3: Post-Deploy Checklist
 
 ```bash

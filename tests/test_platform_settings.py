@@ -1,0 +1,108 @@
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from aios.core import platform_settings as ps
+from aios.db.backend import db_session
+
+
+def test_validate_knob_bounds():
+    assert ps.validate_knob("worker_max_jobs", "10") == 10
+    with pytest.raises(ValueError):
+        ps.validate_knob("worker_max_jobs", "0")
+    with pytest.raises(ValueError):
+        ps.validate_knob("db_pool_size", "lots")
+    with pytest.raises(ValueError):
+        ps.validate_knob("nope", "1")
+
+
+@pytest.mark.asyncio
+async def test_save_and_reload_knobs():
+    async with db_session() as db:
+        await ps.save_knobs(
+            db, {"worker_max_jobs": 12, "db_pool_size": 8, "db_max_overflow": 3}, "u1"
+        )
+    async with db_session() as db:
+        saved = await ps.get_saved_knobs(db)
+    assert saved == {"worker_max_jobs": 12, "db_pool_size": 8, "db_max_overflow": 3}
+    assert ps.effective_knobs(saved)["worker_max_jobs"] == 12
+    # Missing keys fall back to env defaults.
+    assert ps.effective_knobs({})["worker_max_jobs"] == ps.settings.worker_max_jobs
+
+
+async def test_connection_budget_skips_non_postgres(monkeypatch):
+    from aios.db import engine as engine_mod
+
+    monkeypatch.setattr(engine_mod, "_is_postgres", lambda: False)
+    info = await engine_mod.check_connection_budget()
+    assert info["server_max"] is None
+    assert info["per_process"] == ps.settings.db_pool_size + ps.settings.db_max_overflow
+
+
+async def test_connection_budget_flags_overcommit(monkeypatch, caplog):
+    from aios.db import engine as engine_mod
+
+    class _Conn:
+        async def execute(self, stmt):
+            class _Res:
+                def scalar_one(self):
+                    return 60
+
+            return _Res()
+
+    class _Ctx:
+        async def __aenter__(self):
+            return _Conn()
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _Engine:
+        def connect(self):
+            return _Ctx()
+
+    monkeypatch.setattr(engine_mod, "_is_postgres", lambda: True)
+    monkeypatch.setattr(engine_mod, "engine", _Engine())
+    monkeypatch.setattr(ps.settings, "db_pool_size", 50)
+    monkeypatch.setattr(ps.settings, "db_max_overflow", 50)
+
+    with caplog.at_level("ERROR"):
+        info = await engine_mod.check_connection_budget()
+    assert info == {"per_process": 100, "server_max": 60}
+    assert "exceeds server" in caplog.text
+
+
+def test_platform_env_prints_only_valid_rows(tmp_path: Path):
+    db = tmp_path / "runtime.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE platform_settings (key TEXT PRIMARY KEY, value TEXT, updated_by TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO platform_settings (key, value, updated_by) VALUES (?, ?, '')",
+        [
+            ("worker_max_jobs", "9"),
+            ("db_pool_size", "999"),  # out of range -> ignored
+            ("db_max_overflow", "not-a-number"),  # ignored
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    env = dict(os.environ, AIOS_DATABASE_URL=f"sqlite+aiosqlite:///{db}")
+    proc = subprocess.run(
+        [sys.executable, "-m", "aios.core.platform_env"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "export AIOS_WORKER_MAX_JOBS=9" in proc.stdout
+    assert "AIOS_DB_POOL_SIZE" not in proc.stdout
+    assert "AIOS_DB_MAX_OVERFLOW" not in proc.stdout

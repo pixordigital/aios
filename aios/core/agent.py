@@ -1486,8 +1486,14 @@ class AgentRuntime:
             from aios.core.skills import skill_store
             from aios.core.skill_loader import skill_loader
 
-            # Load DB-stored skills (extracted from past runs)
-            db_skills = await skill_store.list(agent_id=self.agent.id, q=user_message[:100])
+            # Load DB-stored skills (extracted from past runs).
+            # Published only: draft skills are for review, not prompt injection.
+            # No task-text substring filter: id-preserving skill rows
+            # (skill.id == agent.id, agent_id NULL, description empty)
+            # would be dropped by q.
+            db_skills = await skill_store.list(
+                agent_id=self.agent.id, status="published"
+            )
 
             # Load project skills (AGENTS.md, CLAUDE.md, etc.) — runtime injection
             # Check if agent has a project path configured

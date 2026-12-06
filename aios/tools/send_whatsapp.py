@@ -76,12 +76,12 @@ class SendWhatsAppTool(BaseTool):
         # dropping a message is recoverable, sending past a guard failure is not.
         try:
             from aios.core.whatsapp.anti_ban.signals import is_quarantined
-            from aios.core.whatsapp_guard import guard_send, record_ban_signal
+            from aios.core.whatsapp_guard import guard_send, record_ban_signal_shared
 
             allowed, reason = await guard_send(number, body, provider="evolution", instance=target)
             if not allowed:
                 if "global" in reason or "warmup" in reason:
-                    record_ban_signal(number, 30)
+                    await record_ban_signal_shared(number, 30)
                 return {"ok": False, "error": f"WhatsApp send blocked: {reason}"}
             if await is_quarantined(org_id, target):
                 return {"ok": False, "error": "Evolution instance is quarantined"}

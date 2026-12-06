@@ -299,6 +299,9 @@ class WorkerSettings:
         from aios.db.engine import init_db
         try:
             await init_db()
+            from aios.db.engine import check_connection_budget
+
+            await check_connection_budget()
         except Exception:
             logging.getLogger(__name__).exception(
                 "worker startup: init_db failed; refusing to boot a worker "

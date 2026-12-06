@@ -66,6 +66,12 @@ async def lifespan(app: FastAPI):
 
     await init_backends()
     await init_db()
+    try:
+        from aios.db.engine import check_connection_budget
+
+        await check_connection_budget()
+    except Exception:
+        logger.debug("connection budget check failed", exc_info=True)
     await ensure_storage()
     try:
         import aios.tools  # noqa: F401 ensure TOOL_REGISTRY populated

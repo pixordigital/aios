@@ -224,12 +224,13 @@ class TestRunGateIsSpendOnly:
         from pathlib import Path
 
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from test_limits_locking import _FakeDB, _Stop
+        from test_limits_locking import _FakeDB, _Stop, _bind_usage
 
         monkeypatch.setattr("aios.config.settings.internal_mode", False)
         from aios.core import limits
 
         db = _FakeDB("postgresql")
+        _bind_usage(monkeypatch, db)
         with pytest.raises(_Stop):
             await limits.check_org_limits("org-1", db)
 
