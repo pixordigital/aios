@@ -3,10 +3,10 @@
 <div class="flex-between mb-4">
   <div>
     <h1>skill.md — {{ skill.name }}</h1>
-    <p style="color:var(--text-tertiary);font-size:0.75rem;margin:0.25rem 0 0">{{ agent.name }} · tipo {{ agent.agent_type }}</p>
+    {% if agent %}<p style="color:var(--text-tertiary);font-size:0.75rem;margin:0.25rem 0 0">{{ agent.name }} · tipo {{ agent.agent_type }}</p>{% endif %}
   </div>
   <div style="display:flex;gap:0.5rem">
-    <a href="/dashboard/agents/{{ agent.id }}/edit" class="btn btn-ghost btn-sm">← Editar agente</a>
+    {% if agent %}<a href="/dashboard/agents/{{ agent.id }}/edit" class="btn btn-ghost btn-sm">← Editar agente</a>{% endif %}
     <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Agentes</a>
   </div>
 </div>

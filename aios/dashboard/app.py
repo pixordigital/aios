@@ -1502,18 +1502,25 @@ async def agent_versions_page(request: Request, aid: str):
 @router.get("/agents/{aid}/skill", response_class=HTMLResponse)
 async def agent_skill_page(request: Request, aid: str):
     """skill.md de um agente: ligada por skill.id == agent.id,
-    skill.agent_id == agent.id ou skill.skill_type == agent.agent_type."""
+    skill.agent_id == agent.id ou skill.skill_type == agent.agent_type.
+    Sem agente, aid pode ser o id de uma skill standalone (edição direta)."""
     org_id = await _org_filter(request)
+    from aios.db.models import Skill as _Skill
     async with db_session() as db:
         agent = await db.get(Agent, aid)
-        if not agent or agent.org_id != org_id:
-            return HTMLResponse("<h2>Agente não encontrado</h2><a href='/dashboard/agents'>Voltar</a>", status_code=404)
-        from aios.db.models import Skill as _Skill
-        skills = (await db.execute(select(_Skill).where(_Skill.org_id == org_id))).scalars().all()
-        skill = next((s for s in skills if s.id == aid or s.agent_id == aid), None)
-        if skill is None:
-            skill = next((s for s in skills if s.skill_type == agent.agent_type), None)
+        skill = None
+        if agent is not None and agent.org_id == org_id:
+            skills = (await db.execute(select(_Skill).where(_Skill.org_id == org_id))).scalars().all()
+            skill = next((s for s in skills if s.id == aid or s.agent_id == aid), None)
+            if skill is None:
+                skill = next((s for s in skills if s.skill_type == agent.agent_type), None)
+        elif agent is None:
+            skill = await db.get(_Skill, aid)
+            if skill is not None and skill.org_id != org_id:
+                skill = None
         if not skill:
+            if agent is None:
+                return HTMLResponse("<h2>Agente não encontrado</h2><a href='/dashboard/agents'>Voltar</a>", status_code=404)
             return HTMLResponse("<h2>skill.md não encontrado para este agente</h2><a href='/dashboard/agents'>Voltar</a>", status_code=404)
     return await _render("agent_skill.html", request, title=f"skill.md — {skill.name}", agent=agent, skill=skill)
 

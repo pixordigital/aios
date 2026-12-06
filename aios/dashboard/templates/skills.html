@@ -14,11 +14,12 @@
 {% else %}
 <div style="display:flex;flex-direction:column;gap:0.75rem">
   {% for s in skills %}
+  {% set edit_aid = s.agent_id or s.id %}
   <div class="card" style="padding:1.25rem">
     <div class="flex-between" style="align-items:flex-start;gap:1.25rem;flex-wrap:wrap">
       <div style="flex:1;min-width:260px">
         <div class="flex-center gap-2" style="flex-wrap:wrap;margin-bottom:0.5rem">
-          <b style="font-size:0.9375rem">{{ s.name }}</b>
+          <b style="font-size:0.9375rem"><a href="/dashboard/agents/{{ edit_aid }}/skill" style="color:inherit;cursor:pointer;text-decoration:none">{{ s.name }}</a></b>
           <span class="badge" style="font-size:0.625rem;background:var(--bg);border-color:var(--border)">{{ s.skill_type }}</span>
           <span class="badge" style="font-size:0.625rem;background:var(--bg);border-color:var(--border)">{{ s.status }}</span>
         </div>
@@ -28,9 +29,7 @@
         {% if s.description %}<div class="font-size:0.8125rem;color:var(--text-secondary)">{{ s.description }}</div>{% endif %}
       </div>
       <div class="flex-center gap-2" style="flex-shrink:0;align-self:flex-start">
-        {% if s.agent_id %}
-        <a href="/dashboard/agents/{{ s.agent_id }}/skill" class="btn btn-ghost btn-sm">Ver skill.md</a>
-        {% endif %}
+        <a href="/dashboard/agents/{{ edit_aid }}/skill" class="btn btn-ghost btn-sm">Ver skill.md</a>
       </div>
     </div>
   </div>
