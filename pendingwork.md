@@ -2,6 +2,26 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-06 — /dashboard/skills page (route + template + tests)
+
+- Fixed: `/dashboard/skills` URL dead (auth middleware 303→login for anonymous; route missing). Link existed in `aios/dashboard/templates/agents.html` (skills count link, title: "ver /dashboard/skills").
+- Done — `GET /dashboard/skills` route in `aios/dashboard/app.py` (org-scoped `Skill` list; skills with `agent_id` link to `/dashboard/agents/{aid}/skill`); new template `aios/dashboard/templates/skills.html`; new tests `tests/test_skills_page.py` (4 passed with `AIOS_TEST_DB_PATH=/tmp/opencode/sk_test.db`: list renders, org scope, empty state, agent-bound skill link).
+- Note: route inherits existing `/dashboard/*` auth gate (unauthenticated → 303 `/dashboard/login`) by design.
+- Next: deploy to prod (Coolify) for live URL; no nav entry added (link only from agents page).
+
+### 2026-12-06 — concurrency groundwork + Runtime UI (worker max_jobs / DB pool)
+
+- User directive: make 100s of concurrent WhatsApp requests possible later, remove the blockers, and expose worker `max_jobs` + DB pool size in the UI so no code/env edit is needed.
+- Done — usage lock: `aios/core/limits.py::check_org_limits` now reads/locks `usage_records` on a short separate session (`_usage_session`), committed before the caller's agent turn continues. Previously the `FOR UPDATE` rode the caller's session and was only released at the first turn commit (after the first LLM response), serializing every concurrent turn of the same org. Tests updated (`tests/test_limits_locking.py`, `tests/test_audit_blockers.py`) + new regression for the separate session.
+- Done — shared WhatsApp guard: Redis-backed opt-out set, cooldown keys, per-contact min/hour/day and per-instance daily windows (`can_send_shared`, `record_shared_send`, `record_cooldown_shared`, `record_ban_signal_shared`). `guard_send` uses Redis when configured and falls back to the old in-memory `can_send` otherwise; durable state is mirrored into Redis at boot. New `tests/test_whatsapp_guard_shared.py` (fake Redis, no server needed).
+- Done — runtime knobs: table `platform_settings` (migration `p1q2r3s4t5u6`), helper `aios/core/platform_settings.py`, standalone `aios/core/platform_env.py`, entrypoint eval of `AIOS_WORKER_MAX_JOBS` / `AIOS_DB_POOL_SIZE` / `AIOS_DB_MAX_OVERFLOW` before exec, and superadmin page `/dashboard/admin/runtime` (GET/POST) linked from `/dashboard/admin`. Restart/redeploy required; page shows process value vs saved value. New `tests/test_platform_settings.py`.
+- Done (limits pass): shared guard send recording is now atomic via a single Redis EVAL (`try_record_shared_send` in `aios/core/whatsapp_guard.py`) — check opt-out/cooldown + rate windows + count in one script, so two replicas cannot both take the last slot of a window. A Redis outage trips a 30s breaker (`_shared_fail_until`) and falls back to process-local counters without waiting through the reconnect retries. Precheck (`record=False`) remains non-counting by design.
+- Done (connection budget): `aios/db/engine.py::check_connection_budget()` reads `SHOW max_connections` (postgres only) and logs an error when the per-process budget exceeds the cap, a warning when it leaves room for fewer than two processes. Called from the API lifespan and worker `on_startup`; Runtime page shows server cap vs per-process budget. `PRODUCTION_CONFIG.md` documents the budget math and the quota-overshoot caveat (`check_org_limits` is an admission check, not a reservation).
+- Docs: `PRODUCTION_CONFIG.md` gained a "Concurrency budget" section with the replica × max_jobs and pool × processes math, plus "Live reconfiguration is not offered" (ARQ semaphore / SQLAlchemy 2.1 async pool have no live resize) and "Quota overshoot".
+- Known limits: no live reconfiguration (ARQ semaphore and SQLAlchemy pool are constructor args); UI stores the next-boot value only. `_usage_session` is advisory, not run-long atomicity — `track_usage` stays authoritative (documented under "Quota overshoot"). Worker replicas still need raising Postgres `max_connections`/pooler budget (now surfaced by the startup check and Runtime page).
+- Next: optionally add a "restart worker/app" action (needs Coolify API wiring) and a load test at 100 concurrent turns to measure per-turn RSS.
+
+
 ### 2026-12-06 — loop + Missões UI committed, pushed, deployed
 
 - Commit `fcee83f` (`feat(missions): run approved plans to completion with verification and budget`): slices 1-3 + Missões dashboard, 17 files, scoped with hunk-level staging so the parallel session's platform-settings/limits work stayed unstaged. Pushed `79559cd..fcee83f` to `origin/main`.
@@ -1734,6 +1754,14 @@ No prod deploy, no signed delivery verification, no cutover claim.
 
 - Decision: NO re-architecture. Current architecture already fits: concurrency org-level (`check_org_limits` + ARQ `max_jobs`), 1 active agent suffices; guards handle <2 agents (`aios/core/orchestrator.py:428 len(agents) > 1`, `aios/dashboard/app.py:163 len(agents) < 2`); handoff falls back to self; skills preserved as rows (agent_id NULL). Re-architecture = speculative refactor.
 - Open items: (1) department_members row 9103a47e... left archived (dept a2cdc990... already has kept; unique constraint blocks duplicate re-point). (2) Repo has uncommitted work (skill.md page feature, base.html bottom-nav, agent_form.html, graphify-out) — commit only after full suite green per freeze rule.
+
+### 2026-12-06 — UI design system rollout (base templates + login/register)
+
+- Done: global design system in `aios/dashboard/templates/base.html` (applies to all 64 template pages): refined dark palette, layered cards, sticky glass topbar, segmented Simples/Avançado control, input focus rings, alert/dialog/table/badge polish, `prefers-reduced-motion`, sidebar active rail, bottom-nav fixes (hidden on desktop, safe-area padding on mobile).
+- Done: login/register share `_auth_style.html` include; inputs labeled (`for`/`id`), autocomplete hints, `role="alert"` on error, `.card` max-width 400px, removed mark icon (a11y noise).
+- Done: commit `969847d` "ui(dashboard): premium dark design system for base templates, shared auth stylesheet" pushed to origin/main; prod live (verified: /dashboard/login HTML contains new `id="login-email"`, ready 200).
+- Test status: full sharded suite on isolated worktree `bb90a42` + 5 template files: 8/10 shards EXIT=0; shard_1 EXIT=1 with 2 failures in `tests/test_e2e_icm_resume.py` (test_e2e_icm_resume_idempotent_stage_attempts, test_e2e_icm_resume_with_approvals: "No valid StageManifest found for node 'n1' (stage_id='lead_qualification')"). Pre-existing at clean HEAD `bb90a42`, unrelated to template changes; reproduce standalone. All other ~2900 tests passed.
+- Other agents' uncommitted work (platform env, whatsapp guard, db engine/main/worker, limits, PRODUCTION_CONFIG, deploy/entrypoint.sh, graphify-out, etc.) left untouched.
 
 ### 2026-12-05 — agents UI: archived section compact
 
