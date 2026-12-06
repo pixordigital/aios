@@ -10,6 +10,7 @@ from aios.core.business_run import (
     BusinessRunSpec,
     BusinessStep,
     advance_business_run,
+    advance_ready_business_runs,
     create_business_run,
     plan_hash,
     run_business_run,
@@ -312,3 +313,144 @@ async def test_run_stops_on_denied_side_effect_and_notifies_owner(
         )
     ).scalar_one()
     assert activity_count == 0
+
+
+# --- Slice 1: approved runs advance without another human click ---------------
+
+
+def _agent_step(env, name: str = "Draft outreach") -> BusinessStep:
+    return BusinessStep(
+        kind="agent",
+        name=name,
+        agent=env.agent.name,
+        department=env.dept.slug,
+        instruction="Work the approved plan",
+        expected_deliverable=f"{name} deliverable",
+    )
+
+
+async def _child(session, run_task_id: str):
+    parent = await session.get(SharedTask, run_task_id)
+    states = parent.inputs["business_run"]["step_states"]
+    assert states and states[-1].get("task_id")
+    return await session.get(SharedTask, states[-1]["task_id"])
+
+
+@pytest.mark.asyncio
+async def test_auto_advance_starts_approved_run(test_session, plan_env, monkeypatch):
+    dispatched = []
+
+    async def _fake_dispatch(task, org_id):
+        dispatched.append(task.id)
+
+    monkeypatch.setattr("aios.api.ocp._dispatch_task_if_agent", _fake_dispatch)
+    created, _ = await _approved_run(test_session, plan_env, _spec(_agent_step(plan_env)))
+
+    summary = await advance_ready_business_runs(test_session)
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    assert summary["advanced"] == 1
+    assert parent.status == "in_progress"
+    assert len(parent.inputs["business_run"]["step_states"]) == 1
+    assert len(dispatched) == 1
+
+
+@pytest.mark.asyncio
+async def test_auto_advance_waits_for_running_step(test_session, plan_env, monkeypatch):
+    dispatched = []
+
+    async def _fake_dispatch(task, org_id):
+        dispatched.append(task.id)
+
+    monkeypatch.setattr("aios.api.ocp._dispatch_task_if_agent", _fake_dispatch)
+    created, _ = await _approved_run(test_session, plan_env, _spec(_agent_step(plan_env)))
+    await advance_ready_business_runs(test_session)
+    child = await _child(test_session, created["run_task_id"])
+    child.status = "in_progress"
+    await test_session.commit()
+
+    summary = await advance_ready_business_runs(test_session)
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    assert summary["advanced"] == 0
+    assert len(parent.inputs["business_run"]["step_states"]) == 1
+    assert len(dispatched) == 1
+
+
+@pytest.mark.asyncio
+async def test_auto_advance_chains_steps_and_completes_mission(
+    test_session, plan_env, monkeypatch
+):
+    async def _fake_dispatch(task, org_id):
+        return None
+
+    monkeypatch.setattr("aios.api.ocp._dispatch_task_if_agent", _fake_dispatch)
+    spec = _spec(_agent_step(plan_env, "Step one"), _agent_step(plan_env, "Step two"))
+    created, _ = await _approved_run(test_session, plan_env, spec)
+
+    await advance_ready_business_runs(test_session)
+    first = await _child(test_session, created["run_task_id"])
+    first.status = "review"
+    await test_session.commit()
+
+    await advance_ready_business_runs(test_session)
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    assert len(parent.inputs["business_run"]["step_states"]) == 2
+    second = await _child(test_session, created["run_task_id"])
+    assert second.id != first.id
+    second.status = "review"
+    await test_session.commit()
+
+    await advance_ready_business_runs(test_session)
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    mission_id = parent.inputs["business_run"]["mission_id"]
+    from aios.governance.mission import Mission
+
+    mission = await test_session.get(Mission, mission_id)
+    assert parent.status == "review"
+    assert mission.state == "completed"
+
+
+@pytest.mark.asyncio
+async def test_auto_advance_blocks_on_failed_step_once(
+    test_session, plan_env, monkeypatch
+):
+    notifications = []
+
+    async def _fake_deliver(org_id, text, **kwargs):
+        notifications.append((org_id, text, kwargs))
+
+    async def _fake_dispatch(task, org_id):
+        return None
+
+    monkeypatch.setattr("aios.core.owner_notify.deliver_owner", _fake_deliver)
+    monkeypatch.setattr("aios.api.ocp._dispatch_task_if_agent", _fake_dispatch)
+    created, _ = await _approved_run(test_session, plan_env, _spec(_agent_step(plan_env)))
+    await advance_ready_business_runs(test_session)
+    child = await _child(test_session, created["run_task_id"])
+    child.status = "blocked"
+    await test_session.commit()
+
+    summary = await advance_ready_business_runs(test_session)
+    await advance_ready_business_runs(test_session)
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    assert summary["blocked"] == 1
+    assert parent.status == "blocked"
+    assert len(notifications) == 1
+    assert notifications[0][2] == {"urgency": "blocker", "requires_ack": True}
+
+
+@pytest.mark.asyncio
+async def test_auto_advance_ignores_unapproved_run(test_session, plan_env):
+    created = await create_business_run(
+        test_session, _spec(_agent_step(plan_env)), plan_env.user.id
+    )
+    await test_session.commit()
+
+    await advance_ready_business_runs(test_session)
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    assert parent.status == "new"
+    assert parent.inputs["business_run"]["step_states"] == []

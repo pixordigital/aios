@@ -161,15 +161,21 @@ async def _conversation(db, task: SharedTask, agent: Agent) -> Conversation | No
     return conv
 
 
-async def _run_agent(db, agent: Agent, conv_id: str, instruction: str) -> str:
+async def _run_agent(
+    db, agent: Agent, conv_id: str, instruction: str, attribution: dict | None = None
+) -> str:
     gov = agent.governance_config or {}
     if gov.get("autonomous", True) or gov.get("autonomy") == "autonomous":
         from aios.core.autonomous_agent import AutonomousAgent
 
-        return await AutonomousAgent(agent).run(conv_id, instruction, db)
+        return await AutonomousAgent(agent, attribution=attribution).run(
+            conv_id, instruction, db
+        )
     from aios.core.agent import AgentRuntime
 
-    return await AgentRuntime(agent, actor_user_id="").run(conv_id, instruction, db)
+    return await AgentRuntime(
+        agent, actor_user_id="", attribution=attribution
+    ).run(conv_id, instruction, db)
 
 
 async def _notify_owner(task: SharedTask, text: str, urgency: str) -> None:
@@ -255,7 +261,13 @@ async def run_shared_task(db, task_id: str) -> dict:
     await db.commit()
 
     try:
-        output = await _run_agent(db, agent, conv.id, instruction)
+        output = await _run_agent(
+            db,
+            agent,
+            conv.id,
+            instruction,
+            attribution={"mission_id": task.mission_id, "task_id": task.id},
+        )
     except Exception as exc:
         logger.exception("shared task %s failed for agent %s", task.id, agent.id)
         db.add(Message(

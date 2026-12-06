@@ -160,7 +160,13 @@ class AgentRuntime:
 
     MAX_ITERATIONS = 10
 
-    def __init__(self, agent: AgentModel, db_session_factory=None, actor_user_id: str = ""):
+    def __init__(
+        self,
+        agent: AgentModel,
+        db_session_factory=None,
+        actor_user_id: str = "",
+        attribution: dict | None = None,
+    ):
         """`db_session_factory` is accepted and unused.
 
         It used to be stored on `self._db_factory` and never read, so callers
@@ -172,8 +178,12 @@ class AgentRuntime:
         `actor_user_id` is the verified authenticated actor for this run. When
         non-empty it overrides static agent actor hints; when empty, seat-gated
         orgs fail closed on runtime spawn.
+
+        `attribution` is merged into every `track_usage` record, so a caller
+        that owns the run (mission task, workflow node) can attribute its cost.
         """
         self.agent = agent
+        self._attribution = dict(attribution or {})
         model = agent.llm_config.get("model", "openai/gpt-4o")
         # Resolve provider class only; runtime enforces org/registry policy before LLM calls.
         if model.startswith("ollama/"):
@@ -257,6 +267,9 @@ class AgentRuntime:
         )
 
     # ─── Syscall wrappers ───
+
+    def _usage_attribution(self, path: str) -> dict:
+        return {**self._attribution, "path": path, "agent_id": self.agent.id}
 
     async def _syscall(self, stype: SyscallType, params: dict,
                        conv_id: str = "", **extra) -> SyscallResponse:
@@ -461,7 +474,7 @@ class AgentRuntime:
                             output_tokens=usage.get("output_tokens", 0),
                             provider=decision.model.split("/")[0] if "/" in decision.model else None,
                             cost_kind="internal",
-                            attribution={"path": "run_structured", "agent_id": self.agent.id},
+                            attribution=self._usage_attribution("run_structured"),
                         )
                     except Exception as _e:
                         logger.warning("usage tracking failed for agent %s: %s", self.agent.id, _e)
@@ -538,7 +551,7 @@ class AgentRuntime:
                                                 output_tokens=usage.get("output_tokens", 0),
                                                 provider=repair.model.split("/")[0] if "/" in repair.model else None,
                                                 cost_kind="internal",
-                                                attribution={"path": "run_structured", "agent_id": self.agent.id},
+                                                attribution=self._usage_attribution("run_structured"),
                                             )
                                         except Exception as _e:
                                             logger.warning("repair usage tracking failed for agent %s: %s", self.agent.id, _e)
@@ -1076,7 +1089,7 @@ class AgentRuntime:
                             output_tokens=actual_usage["output_tokens"],
                             provider=model.split("/")[0] if "/" in str(model) else None,
                             cost_kind="internal",
-                            attribution={"path": "run_stream", "agent_id": self.agent.id},
+                            attribution=self._usage_attribution("run_stream"),
                         )
                     except Exception as _e:
                         logger.warning("usage tracking failed for agent %s: %s", self.agent.id, _e)
@@ -1126,7 +1139,7 @@ class AgentRuntime:
                         output_tokens=actual_usage["output_tokens"],
                         provider=model.split("/")[0] if "/" in str(model) else None,
                         cost_kind="internal",
-                        attribution={"path": "run_stream_exhausted", "agent_id": self.agent.id},
+                        attribution=self._usage_attribution("run_stream_exhausted"),
                     )
                 except Exception as _e:
                     logger.warning("usage tracking failed for agent %s: %s", self.agent.id, _e)

@@ -25,7 +25,12 @@ from aios.core.kpi_instrumentation import (
     record_mission_hours_saved,
     record_mission_outcome,
 )
-from aios.db.models import Agent, PendingAction
+from aios.core.mission_verifier import (
+    ATTEMPT_CAP,
+    criteria_for,
+    verify_deliverable,
+)
+from aios.db.models import Agent, PendingAction, UsageAttribution
 from aios.governance.mission import (
     MISSION_TERMINAL_STATES,
     Mission,
@@ -136,6 +141,29 @@ class MissionOrchestrator:
         self.db = db
         self.mission = mission
 
+    async def _spent_cost(self) -> float:
+        """Sum attributed LLM cost for this mission.
+
+        Recomputed from `usage_attributions` every tick, never incremented: a
+        retried step or a replayed tick cannot double-charge the budget.
+        """
+        stmt = select(UsageAttribution).where(
+            UsageAttribution.org_id == self.mission.org_id
+        )
+        if self.mission.created_at is not None:
+            stmt = stmt.where(
+                UsageAttribution.date >= self.mission.created_at.date().isoformat()
+            )
+        rows = (await self.db.execute(stmt.limit(2000))).scalars().all()
+        # shortcut: 2000-row scan window per org per tick; add an indexed
+        # mission_id column if an org's daily usage volume outgrows it.
+        total = sum(
+            float(row.cost_usd or 0)
+            for row in rows
+            if str((row.attribution or {}).get("mission_id") or "") == self.mission.id
+        )
+        return round(total, 6)
+
     async def evaluate(self) -> dict[str, Any]:
         """Refuse to run a mission whose deadline or budget is already spent."""
         mission = self.mission
@@ -150,7 +178,11 @@ class MissionOrchestrator:
                     return {"ok": False, "blocked": "deadline", "state": mission.state}
             return {"ok": False, "blocked": "deadline", "state": mission.state}
 
-        spent = float((mission.extra_data or {}).get("spent") or 0)
+        spent = await self._spent_cost()
+        extra = dict(mission.extra_data or {})
+        if extra.get("spent") != spent:
+            extra["spent"] = spent
+            mission.extra_data = extra
         if mission.budget is not None and spent >= float(mission.budget):
             if mission.state not in {"blocked", "failed", "cancelled", "expired", "completed"}:
                 try:
@@ -313,6 +345,122 @@ class MissionOrchestrator:
             dispatched.append(task.task_key)
         return dispatched
 
+    async def _verify(self, task: MissionTask, shared: SharedTask) -> bool:
+        """Gate a `review` deliverable; False means it was retried or blocked."""
+        verdict = await verify_deliverable(self.mission, task, shared)
+        attempts = int(task.attempt or 0)
+        task.outcome_evidence = {
+            **(task.outcome_evidence or {}),
+            "verification": {
+                "ok": verdict.ok,
+                "source": verdict.source,
+                "reason": verdict.reason[:500],
+                "attempt": attempts,
+            },
+        }
+        if verdict.ok:
+            return True
+        self.db.add(
+            mission_event(
+                self.mission,
+                event_type="mission.task_verification_failed",
+                actor_type="system",
+                actor_id="",
+                payload={
+                    "task_key": task.task_key,
+                    "attempt": attempts,
+                    "source": verdict.source,
+                    "reason": verdict.reason[:300],
+                },
+            )
+        )
+        if attempts >= ATTEMPT_CAP:
+            await self._block_failed_task(task, shared, verdict)
+        else:
+            await self._retry_task(task, shared, verdict)
+        return False
+
+    async def _retry_task(
+        self, task: MissionTask, shared: SharedTask, verdict
+    ) -> None:
+        """One more bounded attempt: reuse the task, feed the failure back."""
+        task.attempt = int(task.attempt or 0) + 1
+        task.status = "dispatched"
+        if shared.status == "review":
+            # review has no direct `ready` edge: review -> in_progress -> blocked -> ready.
+            transition_task(
+                shared, "in_progress", "system", "mission_verifier", "verification failed"
+            )
+            transition_task(
+                shared, "blocked", "system", "mission_verifier", "verification failed"
+            )
+            transition_task(
+                shared, "ready", "system", "mission_verifier", "verification retry"
+            )
+        shared.blocked_reason = ""
+        shared.inputs = {
+            **(shared.inputs or {}),
+            "verification_feedback": {
+                "attempt": task.attempt,
+                "reason": verdict.reason[:500],
+                "criteria": criteria_for(self.mission, task),
+            },
+        }
+        self.db.add(shared)
+        self.db.add(
+            mission_event(
+                self.mission,
+                event_type="mission.task_retried",
+                actor_type="system",
+                actor_id="",
+                payload={"task_key": task.task_key, "attempt": task.attempt},
+            )
+        )
+        from aios.api.ocp import _dispatch_task_if_agent
+
+        await _dispatch_task_if_agent(shared, shared.org_id)
+
+    async def _block_failed_task(
+        self, task: MissionTask, shared: SharedTask, verdict
+    ) -> None:
+        attempts = int(task.attempt or 0)
+        reason = f"verification failed {attempts}x: {verdict.reason[:300]}"
+        task.status = "blocked"
+        task.outcome_evidence = {
+            **(task.outcome_evidence or {}),
+            "blocked_reason": reason,
+        }
+        if shared.status == "review":
+            transition_task(shared, "in_progress", "system", "mission_verifier", reason)
+            transition_task(shared, "blocked", "system", "mission_verifier", reason)
+        shared.blocked_reason = reason
+        self.db.add(shared)
+        self.db.add(
+            mission_event(
+                self.mission,
+                event_type="mission.task_blocked",
+                actor_type="system",
+                actor_id="",
+                reason=reason,
+                payload={"task_key": task.task_key, "reason": reason},
+            )
+        )
+        try:
+            from aios.core.owner_notify import deliver_owner
+
+            await deliver_owner(
+                self.mission.org_id,
+                f"Mission {self.mission.title or self.mission.id} task "
+                f"{task.task_key} blocked after {attempts} verification attempts: "
+                f"{verdict.reason[:200]}",
+                urgency="blocker",
+                requires_ack=True,
+            )
+        except Exception:
+            logger.exception(
+                "mission %s blocked-task owner notification failed", self.mission.id
+            )
+
     async def collect(self, actor_id: str = "", actor_type: str = "system") -> dict[str, int]:
         """Fold shared-task state back into the mission graph."""
         tasks = await load_mission_tasks(self.db, self.mission.id)
@@ -330,27 +478,32 @@ class MissionOrchestrator:
                 continue
             mapped = _shared_task_status(shared)
             if mapped is not None and mapped != task.status:
-                task.status = mapped
-                task.outcome_evidence = {
-                    **(task.outcome_evidence or {}),
-                    "shared_task_id": shared.id,
-                    "shared_status": shared.status,
-                    "needs_review": shared.status == "review",
-                    "run": (shared.inputs or {}).get("ocp_last_run", {}),
-                }
-                self.db.add(
-                    mission_event(
-                        self.mission,
-                        event_type="mission.task_collected",
-                        actor_type=actor_type,
-                        actor_id=actor_id,
-                        payload={
-                            "task_key": task.task_key,
-                            "shared_status": shared.status,
-                            "status": task.status,
-                        },
+                if shared.status == "review" and task.status not in MISSION_TASK_TERMINAL:
+                    await self._verify(task, shared)
+                    # A retry leaves the shared task ready; a block leaves it blocked.
+                    mapped = _shared_task_status(shared)
+                if mapped is not None and mapped != task.status:
+                    task.status = mapped
+                    task.outcome_evidence = {
+                        **(task.outcome_evidence or {}),
+                        "shared_task_id": shared.id,
+                        "shared_status": shared.status,
+                        "needs_review": shared.status == "review",
+                        "run": (shared.inputs or {}).get("ocp_last_run", {}),
+                    }
+                    self.db.add(
+                        mission_event(
+                            self.mission,
+                            event_type="mission.task_collected",
+                            actor_type=actor_type,
+                            actor_id=actor_id,
+                            payload={
+                                "task_key": task.task_key,
+                                "shared_status": shared.status,
+                                "status": task.status,
+                            },
+                        )
                     )
-                )
             if task.status in MISSION_TASK_TERMINAL:
                 counts["completed" if task.status in MISSION_TASK_DONE else "blocked"] += 1
             elif task.status == "blocked":

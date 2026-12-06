@@ -783,6 +783,7 @@ async def conversation_turn_job(ctx, payload: dict):
 
 async def mission_tick_job(ctx, payload: dict | None = None):
     """Durable mission driver. Claims each mission with a CAS lease."""
+    from aios.core.business_run import advance_ready_business_runs
     from aios.core.mission_orchestrator import mission_tick
     from aios.db.engine import async_session
 
@@ -790,7 +791,9 @@ async def mission_tick_job(ctx, payload: dict | None = None):
     limit = int(payload.get("limit") or 25)
     owner = str(payload.get("owner") or "") or None
     async with async_session() as db:
-        return await mission_tick(db, limit=limit, owner=owner)
+        out = await mission_tick(db, limit=limit, owner=owner)
+        out["business_runs"] = await advance_ready_business_runs(db)
+        return out
 
 
 async def workflow_run_job(ctx, payload: dict):

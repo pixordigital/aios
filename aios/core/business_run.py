@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import uuid
 from collections import deque
@@ -37,6 +38,7 @@ from aios.governance.ocp import (
     transition_task,
 )
 from aios.governance.mission import (
+    MISSION_TERMINAL_STATES,
     Mission,
     MissionSpec,
     MissionTask,
@@ -45,6 +47,8 @@ from aios.governance.mission import (
     mission_event,
     awalk_mission_to,
 )
+
+logger = logging.getLogger(__name__)
 
 CHANGE_TYPE = "execute_approved_process"
 _PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
@@ -778,3 +782,138 @@ async def run_business_run(db, run_task_id: str, actor_id: str) -> dict[str, Any
             break
         steps_run += 1
     return {**last, "steps_run": steps_run}
+
+
+# Auto-advance: an approved plan keeps executing without another human click.
+# The founder's DecisionRecord is the approval; continuing it is execution.
+_STEP_ACTIVE = {"new", "triage", "ready", "in_progress"}
+_STEP_FAILED = {"blocked", "cancelled"}
+_STEP_DELIVERED = {"review", "completed"}
+_AUTO_ACTOR = "business_run_auto"
+
+
+async def _block_run(db, task: SharedTask, step: Any, child_status: str) -> None:
+    """Stop an approved run on a failed step and report once (parent leaves the scan set)."""
+    reason = f"business run step {step} child task {child_status}"
+    _transition_to(
+        task, "blocked", actor_type="system", actor_id=_AUTO_ACTOR, reason=reason
+    )
+    record_org_event(
+        db,
+        org_id=task.org_id,
+        event_type="business_run.step_failed",
+        actor_type="system",
+        actor_id=_AUTO_ACTOR,
+        entity_type="shared_task",
+        entity_id=task.id,
+        payload={"run_task_id": task.id, "step": step, "child_status": child_status},
+    )
+    await db.commit()
+    try:
+        from aios.core.owner_notify import deliver_owner
+
+        await deliver_owner(
+            task.org_id,
+            f"Business run {task.id} blocked at step {step}: step task {child_status}.",
+            urgency="blocker",
+            requires_ack=True,
+        )
+    except Exception:
+        logger.exception("business run %s owner notification failed", task.id)
+
+
+async def _advance_run_if_ready(
+    db, task: SharedTask, spec: BusinessRunSpec, actor_id: str
+) -> str:
+    """Advance while the current step has delivered; stop at the first active/failed step."""
+    run = (task.inputs or {}).get("business_run") or {}
+    states = [s for s in (run.get("step_states") or []) if isinstance(s, dict)]
+    if states:
+        last = states[-1]
+        child_id = last.get("task_id")
+        child = await db.get(SharedTask, str(child_id)) if child_id else None
+        if child is not None:
+            if child.status in _STEP_FAILED:
+                await _block_run(db, task, last.get("index"), child.status)
+                return "blocked"
+            if child.status not in _STEP_DELIVERED:
+                return "waiting"
+
+    # Consecutive business steps execute inline, so one pass may chain several.
+    for _ in range(len(spec.steps) + 1):
+        result = await advance_business_run(db, task.id, actor_id)
+        if result.get("ok") is False:
+            return "blocked" if result.get("status") == "blocked" else "failed"
+        await db.commit()
+        if result.get("status") in {"waiting", "dispatched", "completed"}:
+            return str(result.get("status"))
+    return "done"
+
+
+async def advance_ready_business_runs(db, limit: int = 25) -> dict[str, int]:
+    """Advance every approved run whose current step is done or not yet started.
+
+    Runs are leased through their mission so two workers cannot dispatch the
+    same step twice. Returns counters only; never raises for one bad run.
+    """
+    from aios.core.mission_orchestrator import (
+        claim_mission_lease,
+        release_mission_lease,
+    )
+
+    rows = (
+        await db.execute(
+            select(SharedTask)
+            .where(SharedTask.status.in_(("new", "in_progress")))
+            .order_by(SharedTask.created_at)
+            .limit(max(1, min(limit, 200)))
+        )
+    ).scalars().all()
+
+    summary = {"checked": 0, "advanced": 0, "blocked": 0}
+    for task in rows:
+        run = (task.inputs or {}).get("business_run")
+        if not isinstance(run, dict) or not run.get("spec"):
+            continue
+        summary["checked"] += 1
+        decision_id = run.get("decision_id")
+        decision = await db.get(DecisionRecord, str(decision_id)) if decision_id else None
+        if (
+            decision is None
+            or decision.org_id != task.org_id
+            or decision.status != "approved"
+            or not str(decision.decided_by or "").strip()
+        ):
+            continue
+        try:
+            spec = BusinessRunSpec.model_validate(run["spec"])
+        except Exception:
+            logger.warning("business run %s has an unreadable spec", task.id)
+            continue
+
+        mission_id = str(run.get("mission_id") or task.mission_id or "")
+        owner = f"business-run:{task.id}"
+        leased = False
+        if mission_id:
+            leased = await claim_mission_lease(db, mission_id, owner)
+            if not leased:
+                mission = await db.get(Mission, mission_id)
+                if mission is None or mission.state not in MISSION_TERMINAL_STATES:
+                    continue
+        try:
+            outcome = await _advance_run_if_ready(
+                db, task, spec, decision.decided_by
+            )
+        except Exception:
+            logger.exception("business run %s auto-advance failed", task.id)
+            await db.rollback()
+            outcome = "failed"
+        finally:
+            if leased:
+                await release_mission_lease(db, mission_id, owner)
+        if outcome == "blocked":
+            summary["blocked"] += 1
+        elif outcome not in {"waiting", "failed"}:
+            summary["advanced"] += 1
+    return summary
+

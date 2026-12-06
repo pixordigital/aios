@@ -148,9 +148,14 @@ Reflexão:"""
 class AutonomousAgent:
     """Wrapper 100% autônomo com HITL."""
 
-    def __init__(self, agent: AgentModel, db_session_factory=None):
+    def __init__(
+        self,
+        agent: AgentModel,
+        db_session_factory=None,
+        attribution: dict | None = None,
+    ):
         self.agent = agent
-        self.runtime = AgentRuntime(agent, db_session_factory)
+        self.runtime = AgentRuntime(agent, db_session_factory, attribution=attribution)
         self.evaluator = Evaluator()
         self.reflector = Reflector(agent)
         self.max_trials = agent.governance_config.get("max_trials", MAX_TRIALS) if agent.governance_config else MAX_TRIALS
