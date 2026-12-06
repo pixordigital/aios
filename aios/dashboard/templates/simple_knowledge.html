@@ -2,19 +2,19 @@
 {% block content %}
 <div class="flex-between mb-4">
     <div>
-        <h1 style="font-size:1.5rem">📚 Conhecimento da Empresa</h1>
+        <h1 style="font-size:1.5rem">Conhecimento da Empresa</h1>
         <p class="text-sm text-secondary mt-1">Ensine seus atendentes sobre preços, cardápios, políticas de troca e perguntas frequentes.</p>
     </div>
 </div>
 
 <!-- Upload de Catálogo / Arquivos -->
 <div class="card mb-4">
-    <h2 style="font-size:1.125rem;margin-bottom:0.25rem">📄 Documentos do Negócio (PDF, Word ou Texto)</h2>
+    <h2 style="font-size:1.125rem;margin-bottom:0.25rem">Documentos do Negócio (PDF, Word ou Texto)</h2>
     <p class="text-sm text-secondary mb-3">Envie arquivos com catálogo, lista de preços, cardápio ou regulamentos. Os arquivos ficam guardados na base do seu negócio.</p>
 
     <form method="POST" action="/dashboard/simple/knowledge/upload" enctype="multipart/form-data" style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap">
         <input type="file" name="file" class="input" style="max-width:350px" accept=".pdf,.doc,.docx,.txt" required>
-        <button type="submit" class="btn btn-primary">📤 Enviar arquivo</button>
+        <button type="submit" class="btn btn-primary">Enviar arquivo</button>
     </form>
 
     {% if files %}
@@ -22,7 +22,6 @@
         {% for f in files %}
         <div style="background:var(--bg-raised);padding:0.65rem 1rem;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;border:1px solid var(--border)">
             <div style="display:flex;align-items:center;gap:0.5rem">
-                <span>📄</span>
                 <strong>{{ f.filename }}</strong>
                 <span class="text-xs text-secondary">({{ (f.size_bytes / 1024)|round(1) }} KB)</span>
             </div>
@@ -41,7 +40,7 @@
 <div class="card mb-4">
     <div class="flex-between mb-2">
         <div>
-            <h2 style="font-size:1.125rem;margin:0">📝 Respostas Padrão (anotações)</h2>
+            <h2 style="font-size:1.125rem;margin:0">Respostas Padrão (anotações)</h2>
             <p class="text-sm text-secondary mt-1">Anote respostas oficiais para as dúvidas mais comuns. Ainda não são usadas automaticamente pelo atendente e não viram conhecimento governado automaticamente.</p>
         </div>
         <button class="btn btn-primary btn-sm" onclick="document.getElementById('faq-modal').showModal()">+ Adicionar Dúvida</button>
@@ -81,14 +80,14 @@
 </dialog>
 <script>
 window.aiosI18n.register({
-    '📚 Conhecimento da Empresa': '📚 Conocimiento de la Empresa',
+    'Conhecimento da Empresa': 'Conocimiento de la Empresa',
     'Ensine seus atendentes sobre preços, cardápios, políticas de troca e perguntas frequentes.': 'Enseña a tus atendientes sobre precios, menús, políticas de cambio y preguntas frecuentes.',
-    '📄 Documentos do Negócio (PDF, Word ou Texto)': '📄 Documentos del Negocio (PDF, Word o Texto)',
+    'Documentos do Negócio (PDF, Word ou Texto)': 'Documentos del Negocio (PDF, Word o Texto)',
     'Envie arquivos com catálogo, lista de preços, cardápio ou regulamentos. Os arquivos ficam guardados na base do seu negócio.': 'Envía archivos con catálogo, lista de precios, menú o reglamentos. Los archivos se guardan en la base de tu negocio.',
-    '📤 Enviar arquivo': '📤 Enviar archivo',
+    'Enviar arquivo': 'Enviar archivo',
     'Remover este arquivo?': '¿Eliminar este archivo?',
     'Excluir': 'Eliminar',
-    '📝 Respostas Padrão (anotações)': '📝 Respuestas Estándar (anotaciones)',
+    'Respostas Padrão (anotações)': 'Respuestas Estándar (anotaciones)',
     'Anote respostas oficiais para as dúvidas mais comuns. Ainda não são usadas automaticamente pelo atendente.': 'Anota respuestas oficiales para las dudas más comunes. Aún no se usan automáticamente por el atendiente.',
     '+ Adicionar Dúvida': '+ Agregar duda',
     'Nenhuma pergunta cadastrada ainda. Adicione perguntas como horários de entrega, formas de pagamento e localização.': 'Aún no hay ninguna pregunta registrada. Agrega preguntas como horarios de entrega, formas de pago y ubicación.',

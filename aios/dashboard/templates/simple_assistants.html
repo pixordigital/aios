@@ -2,7 +2,7 @@
 {% block content %}
 <div class="flex-between mb-4">
     <div>
-        <h1 style="font-size:1.5rem">🤖 Meus Atendentes</h1>
+        <h1 style="font-size:1.5rem">Meus Atendentes</h1>
         <p class="text-sm text-secondary mt-1">Gerencie os funcionários virtuais que atendem no seu WhatsApp.</p>
     </div>
     <a href="/dashboard/simple/wizard" class="btn btn-primary">
@@ -22,7 +22,7 @@
 </div>
 {% elif request.query_params.get('deploy') == 'ok' %}
 <div class="card mb-4" style="border-left:4px solid var(--green)">
-    <strong style="font-size:0.875rem">Atendente ativado e verificado ✅</strong>
+    <strong style="font-size:0.875rem">Atendente ativado e verificado</strong>
 </div>
 {% endif %}
 {% if assistants %}
@@ -33,10 +33,10 @@
             <div class="flex-between mb-3">
                 <div style="display:flex;align-items:center;gap:0.75rem">
                     <div style="width:42px;height:42px;border-radius:var(--radius-sm);background:var(--bg-raised);display:flex;align-items:center;justify-content:center;font-size:1.5rem;border:1px solid var(--border)">
-                        {% if a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'sdr_vendedor' %}🎯
-                        {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'agendador' %}🗓️
-                        {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'recuperador' %}🔄
-                        {% else %}🛍️{% endif %}
+                        {% if a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'sdr_vendedor' %}
+                        {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'agendador' %}
+                        {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'recuperador' %}
+                        {% else %}{% endif %}
                     </div>
                     <div>
                         <div style="font-weight:600;font-size:1rem">{{ a.name }}</div>
@@ -46,12 +46,12 @@
 
                 {% if a.status == 'draft' %}
                 <span class="badge" style="border-color:var(--amber);color:var(--amber);font-size:0.6875rem" title="Aguardando ativação: o provedor de IA precisa responder ao teste">
-                    ⚠️ Aguardando ativação
+                    Aguardando ativação
                 </span>
                 {% else %}
                 <form method="POST" action="/dashboard/simple/assistants/{{ a.id }}/toggle" style="margin:0">
                     <button type="submit" class="btn btn-sm {% if a.status == 'active' %}btn-primary{% else %}btn-ghost{% endif %}" style="font-weight:600">
-                        {{ '🟢 Ligado' if a.status == 'active' else '⏸️ Pausado' }}
+                        {{ 'Ligado' if a.status == 'active' else 'Pausado' }}
                     </button>
                 </form>
                 {% endif %}
@@ -67,24 +67,24 @@
 
             <div class="flex gap-2 mb-3" style="flex-wrap:wrap">
                 <span class="badge" style="font-size:0.6875rem">
-                    Inteligência: {{ (a.extra_data.get('simple_config',{}) if a.extra_data else {}).get('intelligence_level', 'fast') == 'deep' and '🧠 Alta Precisão' or '⚡ Rápido' }}
+                    Inteligência: {{ (a.extra_data.get('simple_config',{}) if a.extra_data else {}).get('intelligence_level', 'fast') == 'deep' and 'Alta Precisão' or 'Rápido' }}
                 </span>
                 <span class="badge" style="font-size:0.6875rem">
                     Horário: {{ (a.extra_data.get('simple_config',{}) if a.extra_data else {}).get('business_hours', 'Comercial') }}
                 </span>
                 {% if a.extra_data and a.extra_data.get('customized_in_pro') %}
                 <span class="badge" style="border-color:var(--accent);color:var(--accent);font-size:0.6875rem">
-                    ⚡ Personalizado no Modo Avançado
+                    Personalizado no Modo Avançado
                 </span>
                 {% endif %}
             </div>
         </div>
 
         <div class="flex-between" style="border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.5rem">
-            <a href="/dashboard/simple/inbox" class="btn btn-ghost btn-sm">💬 Ver Conversas</a>
+            <a href="/dashboard/simple/inbox" class="btn btn-ghost btn-sm">Ver Conversas</a>
             <div class="flex-center gap-2">
                 <a href="/dashboard/agents/{{ a.id }}" class="btn btn-ghost btn-sm" title="Abrir configurações de engenharia" style="font-size:0.7rem;color:var(--text-tertiary)">
-                    🛠️ Modo Avançado
+                    Modo Avanzado
                 </a>
             </div>
         </div>
@@ -93,7 +93,6 @@
 </div>
 {% else %}
 <div class="card" style="text-align:center;padding:3rem 1.5rem">
-    <div style="font-size:2.5rem;margin-bottom:0.5rem">🤖</div>
     <h3>Nenhum atendente virtual criado ainda</h3>
     <p class="text-sm text-secondary" style="max-width:380px;margin:0 auto 1.5rem">
         Crie seu primeiro atendente em menos de 1 minuto e comece a atender no WhatsApp imediatamente.
@@ -105,23 +104,23 @@
 {% endif %}
 <script>
 window.aiosI18n.register({
-    '🤖 Meus Atendentes': '🤖 Mis Atendientes',
+    'Meus Atendentes': 'Mis Atendentes',
     'Gerencie os funcionários virtuais que atendem no seu WhatsApp.': 'Gestiona los empleados virtuales que atienden en tu WhatsApp.',
     '+ Novo Atendente': '+ Nuevo Atendente',
     'Atendente criado, mas ainda não ativado': 'Atendiente creado, pero aún no activado',
     'Verifique a chave do provedor de IA nas configurações e tente ativar novamente.': 'Verifica la clave del proveedor de IA en la configuración e intenta activarlo de nuevo.',
-    'Atendente ativado e verificado ✅': 'Atendiente activado y verificado ✅',
+    'Atendente ativado e verificado': 'Atendente activado y verificado',
     'Aguardando ativação: o provedor de IA precisa responder ao teste': 'Esperando activación: el proveedor de IA debe responder a la prueba',
-    '⚠️ Aguardando ativação': '⚠️ Esperando activación',
-    '🟢 Ligado': '🟢 Activado',
+    'Aguardando ativação': 'Esperando activación',
+    'Ligado': 'Activado',
     'Atendente configurado para suporte e atendimento rápido.': 'Atendiente configurado para soporte y atención rápida.',
-    'Inteligência: 🧠 Alta Precisão': 'Inteligencia: 🧠 Alta Precisión',
-    'Inteligência: ⚡ Rápido': 'Inteligencia: ⚡ Rápido',
+    'Inteligência: Alta Precisão': 'Inteligencia: Alta Precisión',
+    'Inteligência: Rápido': 'Inteligencia: Rápido',
     'Horário: Comercial': 'Horario: Comercial',
-    '⚡ Personalizado no Modo Avançado': '⚡ Personalizado en Modo Avanzado',
-    '💬 Ver Conversas': '💬 Ver conversaciones',
+    'Personalizado no Modo Avançado': 'Personalizado en Modo Avanzado',
+    'Ver Conversas': 'Ver conversas',
     'Abrir configurações de engenharia': 'Abrir configuraciones de ingeniería',
-    '🛠️ Modo Avançado': '🛠️ Modo Avanzado',
+    'Modo Avançado': 'Modo Avanzado',
     'Nenhum atendente virtual criado ainda': 'Ningún atendiente virtual creado todavía',
     'Crie seu primeiro atendente em menos de 1 minuto e comece a atender no WhatsApp imediatamente.': 'Crea tu primer atendiente en menos de 1 minuto y empieza a atender en WhatsApp de inmediato.',
     '+ Criar Atendente em 1 Minuto': '+ Crear Atendente en 1 Minuto'

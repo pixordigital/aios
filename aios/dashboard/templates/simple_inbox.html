@@ -2,12 +2,12 @@
 {% block content %}
 <div class="flex-between mb-3">
     <div>
-        <h1 style="font-size:1.5rem">💬 Atendimento & Conversas</h1>
+        <h1 style="font-size:1.5rem">Atendimento & Conversas</h1>
         <p class="text-sm text-secondary mt-1">Converse com clientes do WhatsApp e assuma o atendimento com 1 clique quando necessário.</p>
     </div>
     <div style="display:flex;gap:0.5rem">
-        <span class="badge" style="border-color:var(--green);color:var(--green)">🤖 Robô Atendendo</span>
-        <span class="badge" style="border-color:var(--amber);color:var(--amber)">👤 Humano no Controle</span>
+        <span class="badge" style="border-color:var(--green);color:var(--green)">Robô Atendendo</span>
+        <span class="badge" style="border-color:var(--amber);color:var(--amber)">Humano no Controle</span>
     </div>
 </div>
 
@@ -18,7 +18,7 @@
 
         <div style="display:flex;gap:0.35rem;margin-bottom:0.25rem">
             <button class="btn btn-ghost btn-sm" onclick="setFilter('')" style="flex:1;font-size:0.7rem">Todas</button>
-            <button class="btn btn-ghost btn-sm" onclick="setFilter('human')" style="flex:1;font-size:0.7rem;color:var(--amber);border-color:var(--amber)">⚠️ Pendentes</button>
+            <button class="btn btn-ghost btn-sm" onclick="setFilter('human')" style="flex:1;font-size:0.7rem;color:var(--amber);border-color:var(--amber)">Pendentes</button>
         </div>
 
         <div id="conv-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:0.35rem">
@@ -32,7 +32,6 @@
                  style="padding:0.65rem 0.75rem;border-radius:var(--radius-sm);cursor:pointer;border:1px solid {% if selected_conv and selected_conv.id == c.id %}var(--accent){% else %}var(--border){% endif %};background:{% if handover_status == 'human' %}var(--amber-subtle){% else %}var(--bg-raised){% endif %}">
                 <div class="flex-between">
                     <div style="display:flex;align-items:center;gap:0.5rem">
-                        <span style="font-size:1.1rem">📱</span>
                         <strong style="font-size:0.8125rem">WhatsApp {{ c.id[:12] }}</strong>
                     </div>
                     <span class="badge" style="font-size:0.55rem;border-color:{% if handover_status == 'human' %}var(--amber){% else %}var(--green){% endif %};color:{% if handover_status == 'human' %}var(--amber){% else %}var(--green){% endif %}">
@@ -60,12 +59,11 @@
         <div style="padding:0.75rem 1.25rem;background:var(--bg-raised);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
             <div style="display:flex;align-items:center;gap:0.75rem">
                 <div style="width:36px;height:36px;border-radius:99px;background:var(--bg-elevated);display:flex;align-items:center;justify-content:center;font-size:1.25rem;border:1px solid var(--border)">
-                    👤
                 </div>
                 <div>
                     <div style="font-weight:600;font-size:0.9375rem">Cliente WhatsApp ({{ selected_conv.id[:14] }}…)</div>
                     <span class="text-xs" style="color:{% if is_human %}var(--amber){% else %}var(--green){% endif %}">
-                        {{ '⚠️ Atendente Humano no controle' if is_human else '🤖 Robô respondendo automaticamente' }}
+                        {{ 'Atendente Humano no controle' if is_human else 'Robô respondendo automaticamente' }}
                     </span>
                 </div>
             </div>
@@ -75,14 +73,14 @@
                 <form method="POST" action="/dashboard/simple/inbox/{{ selected_conv.id }}/handover" style="margin:0">
                     <input type="hidden" name="action" value="release">
                     <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--green);border-color:var(--green)">
-                        🤖 Devolver para a IA
+                        Devolver para a IA
                     </button>
                 </form>
                 {% else %}
                 <form method="POST" action="/dashboard/simple/inbox/{{ selected_conv.id }}/handover" style="margin:0">
                     <input type="hidden" name="action" value="take">
                     <button type="submit" class="btn btn-primary btn-sm" style="background:var(--amber);color:#0a0a0a;border-color:var(--amber)">
-                        👤 Assumir Atendimento
+                        Assumir Atendimento
                     </button>
                 </form>
                 {% endif %}
@@ -101,7 +99,7 @@
                 </div>
                 <span class="text-xs text-secondary mt-1" style="font-size:0.6rem;{% if m.role == 'user' %}text-align:right{% endif %}">
                     {{ m.created_at.strftime('%H:%M') if m.created_at else '' }}
-                    {% if m.role == 'assistant' %}• 🤖 Atendente{% elif m.role == 'user' %}• 👤 Cliente{% endif %}
+                    {% if m.role == 'assistant' %}• Atendente{% elif m.role == 'user' %}• Cliente{% endif %}
                 </span>
             </div>
             {% else %}
@@ -123,7 +121,6 @@
 
         {% else %}
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);padding:2rem;text-align:center">
-            <div style="font-size:3rem;margin-bottom:0.5rem">💬</div>
             <h3 style="font-size:1.125rem;margin-bottom:0.25rem">Selecione uma conversa</h3>
             <p class="text-sm">Clique em qualquer conversa na lista à esquerda para ler e responder.</p>
         </div>
@@ -156,20 +153,20 @@ window.addEventListener('DOMContentLoaded', () => {
     if (box) box.scrollTop = box.scrollHeight;
 });
 window.aiosI18n.register({
-  '💬 Atendimento & Conversas': '💬 Atención & Conversaciones',
+  'Atendimento & Conversas': 'Atención & Conversaciones',
   'Converse com clientes do WhatsApp e assuma o atendimento com 1 clique quando necessário.': 'Habla con clientes de WhatsApp y asume la atención con 1 clic cuando sea necesario.',
-  '🤖 Robô Atendendo': '🤖 Bot Atendiendo',
-  '👤 Humano no Controle': '👤 Humano al Control',
+  'Robô Atendendo': 'Bot Atendiendo',
+  'Humano no Controle': 'Humano al Control',
   'Buscar por número ou mensagem...': 'Buscar por número o mensaje...',
-  '⚠️ Pendentes': '⚠️ Pendientes',
+  'Pendentes': 'Pendentes',
   'Robô': 'Bot',
   'mensagens': 'mensajes',
   'Nenhuma conversa recebida ainda no WhatsApp.': 'Ninguna conversa recibida aún en WhatsApp.',
   'Cliente WhatsApp (': 'Cliente de WhatsApp (',
-  '⚠️ Atendente Humano no controle': '⚠️ Atendente humano al control',
-  '🤖 Robô respondendo automaticamente': '🤖 Bot respondiendo automáticamente',
-  '🤖 Devolver para a IA': '🤖 Devolver a la IA',
-  '👤 Assumir Atendimento': '👤 Asumir Atención',
+  'Atendente Humano no controle': 'Atendente humano al control',
+  'Robô respondendo automaticamente': 'Bot respondiendo automáticamente',
+  'Devolver para a IA': 'Devolver a la IA',
+  'Assumir Atendimento': 'Asumir Atención',
   'Nenhuma mensagem nesta conversa.': 'Ningún mensaje en esta conversa.',
   'Digite sua mensagem para o cliente no WhatsApp...': 'Escribe tu mensaje para el cliente en WhatsApp...',
   'Enviar no WhatsApp': 'Enviar por WhatsApp',

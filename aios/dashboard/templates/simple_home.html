@@ -3,7 +3,7 @@
 <div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
     <div>
         <h1 style="font-size:1.5rem;display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-            👋 Painel da Empresa
+            Painel da Empresa
             <span class="badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border);font-size:0.75rem">Modo Simples</span>
         </h1>
         <p class="text-sm text-secondary mt-1">Visão geral dos seus funcionários virtuais, conversas de WhatsApp e alertas.</p>
@@ -45,7 +45,6 @@
 <!-- WhatsApp Status Banner -->
 <div class="card mb-4" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-left:4px solid {% if whatsapp_connected %}var(--accent){% else %}var(--amber){% endif %}">
     <div style="display:flex;align-items:center;gap:0.75rem">
-        <div style="font-size:1.5rem">📱</div>
         <div>
             <div style="font-weight:600;font-size:0.9375rem">
                 WhatsApp: {% if whatsapp_connected %}<span style="color:var(--accent)">Conectado e Ativo</span>{% else %}<span style="color:var(--amber)">Aguardando Leitura de QR Code</span>{% endif %}
@@ -63,7 +62,7 @@
         {% if whatsapp_connected %}
         <a href="/dashboard/whatsapp" class="btn btn-ghost btn-sm">Ver Conexão</a>
         {% else %}
-        <a href="/dashboard/whatsapp" class="btn btn-primary btn-sm">📲 Ler QR Code Agora</a>
+        <a href="/dashboard/whatsapp" class="btn btn-primary btn-sm">Ler QR Code Agora</a>
         {% endif %}
     </div>
 </div>
@@ -86,10 +85,10 @@
                 <div class="flex-between mb-2">
                     <div style="display:flex;align-items:center;gap:0.5rem">
                         <span style="font-size:1.25rem">
-                            {% if a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'sdr_vendedor' %}🎯
-                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'agendador' %}🗓️
-                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'recuperador' %}🔄
-                            {% else %}🛍️{% endif %}
+                            {% if a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'sdr_vendedor' %}
+                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'agendador' %}
+                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'recuperador' %}
+                            {% else %}{% endif %}
                         </span>
                         <div>
                             <div style="font-weight:600;font-size:0.9375rem">{{ a.name }}</div>
@@ -98,7 +97,7 @@
                     </div>
                     <div>
                         <span class="badge" style="{% if a.status == 'active' %}border-color:var(--green);color:var(--green){% else %}border-color:var(--text-tertiary);color:var(--text-tertiary){% endif %}">
-                            {{ 'Ativo 🟢' if a.status == 'active' else 'Pausado ⏸️' }}
+                            {{ 'Ativo' if a.status == 'active' else 'Pausado' }}
                         </span>
                     </div>
                 </div>
@@ -113,11 +112,11 @@
 
                 <div class="flex gap-2 mb-3" style="flex-wrap:wrap">
                     <span class="badge" style="font-size:0.6875rem">
-                        <span>Inteligência:</span> {{ (a.extra_data.get('simple_config',{}) if a.extra_data else {}).get('intelligence_level', 'fast') == 'deep' and '🧠 Alta Precisão' or '⚡ Rápido' }}
+                        <span>Inteligência:</span> {{ (a.extra_data.get('simple_config',{}) if a.extra_data else {}).get('intelligence_level', 'fast') == 'deep' and 'Alta Precisão' or 'Rápido' }}
                     </span>
                     {% if a.extra_data and a.extra_data.get('customized_in_pro') %}
                     <span class="badge" style="border-color:var(--accent);color:var(--accent);font-size:0.6875rem">
-                        ⚡ Personalizado no Modo Avançado
+                        Personalizado no Modo Avançado
                     </span>
                     {% endif %}
                 </div>
@@ -126,13 +125,13 @@
             <div class="flex-between" style="border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.5rem">
                 <form method="POST" action="/dashboard/simple/assistants/{{ a.id }}/toggle" style="margin:0">
                     <button type="submit" class="btn btn-ghost btn-sm">
-                        {{ '⏸️ Pausar' if a.status == 'active' else '▶️ Ligar' }}
+                        {{ 'Pausar' if a.status == 'active' else 'Ligar' }}
                     </button>
                 </form>
                 <div class="flex-center gap-2">
-                    <a href="/dashboard/simple/wizard?edit_id={{ a.id }}" class="btn btn-ghost btn-sm">✏️ Ajustar</a>
+                    <a href="/dashboard/simple/wizard?edit_id={{ a.id }}" class="btn btn-ghost btn-sm">Ajustar</a>
                     <a href="/dashboard/agents/{{ a.id }}" class="btn btn-ghost btn-sm" title="Abrir configurações de engenharia" style="font-size:0.7rem;color:var(--text-tertiary)">
-                        🛠️ Modo Avançado
+                        Modo Avanzado
                     </a>
                 </div>
             </div>
@@ -141,7 +140,6 @@
     </div>
     {% else %}
     <div class="card" style="text-align:center;padding:2.5rem 1.5rem">
-        <div style="font-size:2rem;margin-bottom:0.5rem">🤖</div>
         <h3 style="margin-bottom:0.25rem">Você ainda não tem nenhum atendente virtual</h3>
         <p class="text-sm text-secondary" style="max-width:400px;margin:0 auto 1.25rem">
             Coloque seu primeiro funcionário de IA para atender clientes no WhatsApp em menos de 1 minuto!
@@ -154,7 +152,7 @@
 </div>
 <script>
 window.aiosI18n.register({
-    '👋 Painel da Empresa': '👋 Panel de la Empresa',
+    'Painel da Empresa': 'Panel de la Empresa',
     'Modo Simples': 'Modo Simple',
     'Visão geral dos seus funcionários virtuais, conversas de WhatsApp e alertas.': 'Resumen de tus empleados virtuales, conversaciones de WhatsApp y alertas.',
     '+ Criar Atendente em 1 Minuto': '+ Crear Atendente en 1 Minuto',
@@ -174,17 +172,17 @@ window.aiosI18n.register({
     'Seu número está recebendo mensagens e os atendentes virtuais respondem automaticamente.': 'Tu número está recibiendo mensajes y los atendientes virtuales responden automáticamente.',
     'Escaneie o QR Code com o aplicativo do WhatsApp no celular para começar a atender clientes.': 'Escanea el QR Code con la aplicación de WhatsApp en el celular para empezar a atender clientes.',
     'Ver Conexão': 'Ver conexión',
-    '📲 Ler QR Code Agora': '📲 Leer QR Code ahora',
+    'Ler QR Code Agora': 'Leer QR Code ahora',
     'Meus Atendentes': 'Mis Atendientes',
     'Controle quem está atendendo seus clientes no WhatsApp.': 'Controla quién está atendiendo a tus clientes en WhatsApp.',
-    'Ativo 🟢': 'Activo 🟢',
+    'Ativo': 'Activo',
     'Atendente configurado para suporte e atendimento rápido.': 'Atendiente configurado para soporte y atención rápida.',
     'Inteligência:': 'Inteligencia:',
-    '🧠 Alta Precisão': '🧠 Alta precisión',
-    '⚡ Personalizado no Modo Avançado': '⚡ Personalizado en Modo Avanzado',
-    '▶️ Ligar': '▶️ Activar',
+    'Alta Precisão': 'Alta precisão',
+    'Personalizado no Modo Avançado': 'Personalizado en Modo Avanzado',
+    'Ligar': 'Activar',
     'Abrir configurações de engenharia': 'Abrir configuraciones de ingeniería',
-    '🛠️ Modo Avançado': '🛠️ Modo Avanzado',
+    'Personalizado no Modo Avançado': 'Personalizado en Modo Avanzado',
     'Você ainda não tem nenhum atendente virtual': 'Aún no tienes ningún atendiente virtual',
     'Coloque seu primeiro funcionário de IA para atender clientes no WhatsApp em menos de 1 minuto!': '¡Pon tu primer empleado de IA a atender clientes en WhatsApp en menos de 1 minuto!'
 });
