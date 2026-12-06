@@ -1813,3 +1813,9 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Tests: new `tests/test_skill_store_id_preserving.py` (2 passed); `test_skill_store_status`, `test_learning_loop`, `test_org_pack_skills`, skill page/lifecycle files green. Ruff clean on touched files (agent.py F821 pre-existing).
 - Known limits: prod skill rows (37) are status='draft' → still excluded from prompt injection (published-only gate). Publish via `/tmp/opencode/prod_db.py "UPDATE aios.skills SET status='published'"` (confirm with user first).
 - Tradeoff: db skill lines no longer task-text filtered; all published agent skills listed, display capped at first 3.
+
+### 2026-12-06 — agents page: Nome column shows role label
+
+- Done: `aios/dashboard/templates/agents.html` Nome cell of main agent table now shows `agent_type_label(a.agent_type)` (papeis: SDR, Closer, Produtor de Conteúdo, etc.) instead of `a.name`; fallback `a.name` for `custom`/empty type (decisão: reusar `_agent_type_label` PT). Link "Editar" mantido; coluna Tipo, listas de blueprints e "Agentes arquivados" intocadas.
+- Tests: new `tests/test_agents_page_nome_role.py` (2 passed: sdr agent shows `>SDR</a>`, custom keeps name); `tests/test_agent_skill_page.py` green (4 passed total). graphify update rodado.
+- Not done: "dinâmico por papel atual da tarefa" (derivar papel da última atividade) — escopo maior, não implementado.
