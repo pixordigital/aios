@@ -1,11 +1,68 @@
 import logging
+import os
 import time
+import uuid
 from collections import OrderedDict, defaultdict, deque
 
 logger = logging.getLogger(__name__)
 
 OPT_OUT_KEYWORDS = {"sair", "stop", "cancelar", "parar", "descadastrar", "unsubscribe", "opt out"}
 OPT_IN_KEYWORDS = {"sim", "aceito", "quero", "opt in"}
+
+# Shared guard state (Redis). The in-memory structures below are the fallback
+# and the fast path for a single process; with more than one worker replica
+# they each enforced their own copy of the per-contact/instance limits, so
+# adding replicas silently multiplied the effective send rate and the ban
+# protection. Redis is authoritative when configured; every helper degrades to
+# the old in-memory behaviour if it is unreachable.
+_GUARD_PREFIX = "aios:wa:"
+_KEY_OPT_OUT = _GUARD_PREFIX + "optout"
+_KEY_COOLDOWN = _GUARD_PREFIX + "cooldown:"
+_KEY_SEND = _GUARD_PREFIX + "send:"
+_KEY_GLOBAL = _GUARD_PREFIX + "global:"
+_shared_pool_override = None
+
+# Circuit breaker: get_redis_pool() retries with backoff, so a Redis outage made
+# every send (and every test) stall through the retry ladder. One failed dial
+# disables the shared path for a short window and the memory fallback takes over.
+_SHARED_RETRY_AFTER_S = 30
+_shared_fail_until = 0.0
+
+
+def _shared_configured() -> bool:
+    from aios.config import settings
+
+    return bool(settings.redis_url or os.getenv("REDIS_URL") or os.getenv("REDIS_HOST"))
+
+
+def _shared_down(exc: Exception | None = None) -> None:
+    global _shared_fail_until
+    now = time.time()
+    first = now >= _shared_fail_until
+    _shared_fail_until = now + _SHARED_RETRY_AFTER_S
+    if exc is not None and first:
+        logger.warning(
+            "WhatsApp guard: Redis unavailable (%s) — using process-local state for %ss",
+            type(exc).__name__,
+            _SHARED_RETRY_AFTER_S,
+        )
+
+
+async def _shared_pool():
+    if _shared_pool_override is not None:
+        return _shared_pool_override
+    if not _shared_configured():
+        return None
+    if time.time() < _shared_fail_until:
+        return None
+    try:
+        from aios.tasks.queue import get_redis_pool
+
+        return await get_redis_pool()
+    except Exception as exc:
+        _shared_down(exc)
+        return None
+
 
 _contact_queues: dict[str, deque] = defaultdict(lambda: deque(maxlen=100))
 _opt_out: set[str] = set()
@@ -57,12 +114,14 @@ async def persist_opt_out(org_id: str, contact: str, reason: str = "user request
     _opt_out.add(contact)
     _opt_in.discard(contact)
     await _store_contact(org_id, contact, "opted_out", reason, None)
+    await _shared_opt_out(contact, True)
 
 
 async def persist_opt_in(org_id: str, contact: str):
     _opt_in.add(contact)
     _opt_out.discard(contact)
     await _store_contact(org_id, contact, "active", "", None)
+    await _shared_opt_out(contact, False)
 
 
 async def persist_cooldown(org_id: str, contact: str, minutes: int, reason: str = "ban signal"):
@@ -74,6 +133,7 @@ async def persist_cooldown(org_id: str, contact: str, minutes: int, reason: str 
         org_id, contact, "cooldown", reason,
         datetime.datetime.utcfromtimestamp(until),
     )
+    await record_cooldown_shared(contact, minutes)
 
 
 async def _store_contact(org_id: str, contact: str, state: str, reason: str, until):
@@ -133,6 +193,22 @@ async def load_durable_state(org_id: str):
                 if ts > now:
                     _blocked_until[r.number] = ts
                     counts["cooldown"] += 1
+        # Mirror durable state into Redis so a replica that boots later sees
+        # opt-outs from before it existed, not only after the next 5-min resync.
+        pool = await _shared_pool()
+        if pool is not None and (counts["opted_out"] or counts["cooldown"]):
+            try:
+                pipe = pool.pipeline()
+                for r in rows:
+                    if r.state == "opted_out":
+                        pipe.sadd(_KEY_OPT_OUT, r.number)
+                    elif r.state == "cooldown" and r.until is not None:
+                        ts = r.until.replace(tzinfo=__import__("datetime").timezone.utc).timestamp()
+                        if ts > now:
+                            pipe.set(_KEY_COOLDOWN + r.number, str(ts), ex=max(1, int(ts - now)))
+                await pipe.execute()
+            except Exception:
+                logger.debug("whatsapp guard: could not mirror durable state to redis", exc_info=True)
         if counts["opted_out"] or counts["cooldown"]:
             logger.info(
                 "whatsapp guard: rehydrated %d opt-outs, %d cooldowns",
@@ -204,6 +280,210 @@ def can_send(contact: str, now: float | None = None, provider: str = "meta", ins
     return True, ""
 
 
+def _limit_reason(counts: dict[str, int], provider: str, instance: str, now: float) -> str | None:
+    """Same rule table as can_send(), fed by whichever counter backend."""
+    if provider == "evolution":
+        per_min, per_hour, per_day = _warmup_limits(instance, now)
+        if counts["min"] >= per_min:
+            return f"evolution {per_min}/min"
+        if counts["hour"] >= per_hour:
+            return f"evolution {per_hour}/h"
+        if counts["day"] >= per_day:
+            return f"evolution {per_day}/d warmup"
+    else:
+        if counts["min"] >= 3:
+            return "rate 3/min"
+        if counts["hour"] >= 10:
+            return "rate 10/h"
+        if counts["day"] >= 50:
+            return "rate 50/d"
+    return None
+
+
+async def can_send_shared(
+    contact: str, now: float | None = None, provider: str = "meta", instance: str = ""
+) -> tuple[bool, str] | None:
+    """Redis-backed decision shared by all replicas.
+
+    Returns None when Redis is not configured or fails, so guard_send falls back
+    to the process-local can_send(). Redis is authoritative otherwise.
+    """
+    pool = await _shared_pool()
+    if pool is None:
+        return None
+    now = now or time.time()
+    try:
+        # Local state is still authoritative for this process if a Redis write
+        # failed after the memory update (or Redis was down at record time).
+        if check_opt_out(contact):
+            return False, "opt-out"
+        if _blocked_until.get(contact, 0) > now:
+            return False, "cooldown"
+        if await pool.sismember(_KEY_OPT_OUT, contact):
+            return False, "opt-out"
+        until = await pool.get(_KEY_COOLDOWN + contact)
+        if until and float(until) > now:
+            return False, "cooldown"
+
+        key = _KEY_SEND + contact
+        await pool.zremrangebyscore(key, 0, now - 86400)
+        counts = {
+            "min": int(await pool.zcount(key, now - 60, "+inf")),
+            "hour": int(await pool.zcount(key, now - 3600, "+inf")),
+            "day": int(await pool.zcount(key, now - 86400, "+inf")),
+        }
+        reason = _limit_reason(counts, provider, instance, now)
+        if reason:
+            return False, reason
+        if provider == "evolution" and instance:
+            gkey = _KEY_GLOBAL + instance
+            await pool.zremrangebyscore(gkey, 0, now - 86400)
+            _, _, daily = _warmup_limits(instance, now)
+            if int(await pool.zcount(gkey, now - 86400, "+inf")) >= daily:
+                return False, f"global {daily}/d warmup"
+        return True, ""
+    except Exception as exc:
+        _shared_down(exc)
+        return None
+
+
+# One EVAL for "check the shared windows and, if allowed, count this send".
+# The old can_send_shared + record_shared_send pair was two commands, so two
+# replicas could both read 2/3 and both send — the per-minute cap silently
+# multiplied by the replica count. The script only compares against limits and
+# reason strings computed in Python (`_limit_reason`), so the rule table lives
+# in one place.
+_SHARED_SEND_LUA = """
+local optout, cooldown, send, global_ = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
+local contact = ARGV[1]
+local now = tonumber(ARGV[2])
+local min_limit, hour_limit, day_limit =
+    tonumber(ARGV[3]), tonumber(ARGV[4]), tonumber(ARGV[5])
+local min_reason, hour_reason, day_reason = ARGV[6], ARGV[7], ARGV[8]
+local global_daily = tonumber(ARGV[9])
+local global_reason = ARGV[10]
+local member = ARGV[11]
+
+if redis.call('SISMEMBER', optout, contact) == 1 then return 'opt-out' end
+local until_ = redis.call('GET', cooldown)
+if until_ and tonumber(until_) > now then return 'cooldown' end
+
+redis.call('ZREMRANGEBYSCORE', send, '-inf', now - 86400)
+if redis.call('ZCOUNT', send, now - 60, '+inf') >= min_limit then return min_reason end
+if redis.call('ZCOUNT', send, now - 3600, '+inf') >= hour_limit then return hour_reason end
+if redis.call('ZCOUNT', send, now - 86400, '+inf') >= day_limit then return day_reason end
+
+if global_daily > 0 then
+    redis.call('ZREMRANGEBYSCORE', global_, '-inf', now - 86400)
+    if redis.call('ZCOUNT', global_, now - 86400, '+inf') >= global_daily then
+        return global_reason
+    end
+end
+
+redis.call('ZADD', send, now, member)
+redis.call('EXPIRE', send, 90000)
+if global_daily > 0 then
+    redis.call('ZADD', global_, now, member)
+    redis.call('EXPIRE', global_, 90000)
+end
+return ''
+"""
+
+
+async def try_record_shared_send(
+    contact: str, provider: str = "meta", instance: str = "", now: float | None = None
+) -> tuple[bool, str] | None:
+    """Atomically check the shared windows and count the send.
+
+    Returns None when Redis is unavailable, so guard_send keeps using the
+    process-local can_send()/record path. Empty reason means allowed.
+    """
+    pool = await _shared_pool()
+    if pool is None:
+        return None
+    now = now or time.time()
+    if provider == "evolution":
+        per_min, per_hour, per_day = _warmup_limits(instance, now)
+        min_reason = f"evolution {per_min}/min"
+        hour_reason = f"evolution {per_hour}/h"
+        day_reason = f"evolution {per_day}/d warmup"
+        global_daily = per_day if instance else 0
+    else:
+        per_min, per_hour, per_day = 3, 10, 50
+        min_reason, hour_reason, day_reason = "rate 3/min", "rate 10/h", "rate 50/d"
+        global_daily = 0
+    try:
+        result = await pool.eval(
+            _SHARED_SEND_LUA,
+            4,
+            _KEY_OPT_OUT,
+            _KEY_COOLDOWN + contact,
+            _KEY_SEND + contact,
+            _KEY_GLOBAL + (instance or contact),
+            contact,
+            str(now),
+            str(per_min),
+            str(per_hour),
+            str(per_day),
+            min_reason,
+            hour_reason,
+            day_reason,
+            str(global_daily),
+            f"global {global_daily}/d warmup",
+            f"{now}:{uuid.uuid4().hex}",
+        )
+    except Exception as exc:
+        _shared_down(exc)
+        return None
+    reason = result.decode() if isinstance(result, bytes) else str(result)
+    return (reason == ""), reason
+
+
+async def record_shared_send(contact: str, instance: str = "") -> None:
+    """A send that passed can_send_shared; must be called once per send."""
+    pool = await _shared_pool()
+    if pool is None:
+        return
+    now = time.time()
+    member = f"{now}:{uuid.uuid4().hex}"
+    try:
+        pipe = pool.pipeline()
+        pipe.zadd(_KEY_SEND + contact, {member: now})
+        pipe.expire(_KEY_SEND + contact, 90_000)
+        if instance:
+            pipe.zadd(_KEY_GLOBAL + instance, {member: now})
+            pipe.expire(_KEY_GLOBAL + instance, 90_000)
+        await pipe.execute()
+    except Exception:
+        logger.debug("whatsapp guard: could not record shared send", exc_info=True)
+
+
+async def record_cooldown_shared(contact: str, minutes: int) -> None:
+    """Share a ban cooldown with every replica (memory stays the fallback)."""
+    until = time.time() + minutes * 60
+    _blocked_until[contact] = until
+    pool = await _shared_pool()
+    if pool is None:
+        return
+    try:
+        await pool.set(_KEY_COOLDOWN + contact, str(until), ex=minutes * 60)
+    except Exception:
+        logger.debug("whatsapp guard: could not record shared cooldown", exc_info=True)
+
+
+async def _shared_opt_out(contact: str, opted_out: bool) -> None:
+    pool = await _shared_pool()
+    if pool is None:
+        return
+    try:
+        if opted_out:
+            await pool.sadd(_KEY_OPT_OUT, contact)
+        else:
+            await pool.srem(_KEY_OPT_OUT, contact)
+    except Exception:
+        logger.debug("whatsapp guard: could not mirror opt-out to redis", exc_info=True)
+
+
 def is_duplicate(contact: str, text: str, window: int = 300) -> bool:
     last, ts = _last_text.get(contact, ("", 0))
     if text.strip() == last and time.time() - ts < window:
@@ -243,6 +523,12 @@ def humanize_delay(text: str) -> float:
 def record_ban_signal(contact: str, minutes: int = 60):
     import time
     _blocked_until[contact] = time.time() + minutes * 60
+
+
+async def record_ban_signal_shared(contact: str, minutes: int = 60):
+    """Ban cooldown for every replica: memory immediately, Redis for the rest."""
+    record_ban_signal(contact, minutes)
+    await record_cooldown_shared(contact, minutes)
 
 def record_global_send(instance: str):
     if instance:
@@ -318,12 +604,31 @@ async def guard_send(
         logger.warning("Spam signal %s for %s", spam, contact)
         if provider == "evolution":
             return False, f"spam {spam}"
-    ok, reason = can_send(contact, provider=provider, instance=instance)
+    if not record:
+        decision = await can_send_shared(contact, provider=provider, instance=instance)
+        if decision is None:
+            ok, reason = can_send(contact, provider=provider, instance=instance)
+        else:
+            ok, reason = decision
+        if not ok:
+            logger.warning("WhatsApp guard block %s [%s]: %s", contact, provider, reason)
+            return False, reason
+        return True, ""
+
+    # Recording call: one atomic Redis check-and-count where available, so two
+    # replicas cannot both pass the last slot of a window.
+    if check_opt_out(contact):
+        return False, "opt-out"
+    if _blocked_until.get(contact, 0) > time.time():
+        return False, "cooldown"
+    decision = await try_record_shared_send(contact, provider=provider, instance=instance)
+    if decision is None:
+        ok, reason = can_send(contact, provider=provider, instance=instance)
+    else:
+        ok, reason = decision
     if not ok:
         logger.warning("WhatsApp guard block %s [%s]: %s", contact, provider, reason)
         return False, reason
-    if not record:
-        return True, ""
     record_send(contact)
     record_global_send(instance)
     _last_text[contact] = (text.strip(), time.time())

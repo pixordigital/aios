@@ -11,7 +11,7 @@ Caller owns commit/rollback: dry-run is a real rollback.
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from aios.core.content_scan import check_store_text
 from aios.core.org_pack import SLUG_RE, _slug
@@ -113,7 +113,7 @@ async def apply_org_skills(db, spec: OrgSkillsSpec) -> dict:
         row = (await db.execute(
             select(Skill).where(
                 Skill.org_id == org.id,
-                Skill.agent_id == agent.id,
+                or_(Skill.agent_id == agent.id, Skill.id == agent.id),
                 Skill.name == item.name,
             )
         )).scalars().first()

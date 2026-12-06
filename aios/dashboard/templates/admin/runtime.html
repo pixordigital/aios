@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex-center gap-3 mb-4" style="border-bottom:1px solid var(--border);padding-bottom:0.75rem">
+    <a href="/dashboard/admin" class="btn btn-sm btn-ghost" style="border-radius:999px">Organizações</a>
+    <a href="/dashboard/admin/fleet" class="btn btn-sm btn-ghost" style="border-radius:999px">Frota de Clientes</a>
+    <a href="/dashboard/admin/backup" class="btn btn-sm btn-ghost" style="border-radius:999px">Backup & Restore</a>
+    <a href="/dashboard/admin/runtime" class="btn btn-sm btn-primary" style="border-radius:999px">Runtime</a>
+</div>
+
+<div class="flex-between mb-4">
+    <div>
+        <h1>Runtime</h1>
+        <p class="text-sm text-secondary mt-1">Concorrência do worker e orçamento de conexões do banco.</p>
+    </div>
+    {% if saved %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green)">Salvo — aplica no próximo restart</span>{% endif %}
+</div>
+
+{% if error %}
+<div class="card" style="border-left:3px solid var(--red);margin-bottom:1rem">
+    <p class="text-sm" style="margin:0">{{ error }}</p>
+</div>
+{% endif %}
+
+<form method="POST" action="/dashboard/admin/runtime" style="display:flex;flex-direction:column;gap:1rem;max-width:760px">
+    <div class="card">
+        <h3 style="margin-bottom:0.25rem">Worker — jobs ARQ simultâneos</h3>
+        <p class="text-xs text-tertiary" style="margin:0 0 1rem">
+            Cada job é uma conversa/LLM call em andamento. A concorrência total é
+            <strong>réplicas × este valor</strong>. Acima do que o host aguenta, o Redis enfileira — nada se perde, só espera.
+        </p>
+        {% for r in rows if r.key == 'worker_max_jobs' %}
+        <label for="{{ r.key }}">{{ r.label }}</label>
+        <input class="input" id="{{ r.key }}" name="{{ r.key }}" type="number" min="{{ r.min }}" max="{{ r.max }}"
+               value="{{ r.saved if r.saved is not none else r.process }}" required>
+        <p class="text-xs text-tertiary" style="margin-top:0.375rem">
+            Processo atual: <strong>{{ r.process }}</strong> · padrão env: {{ r.default }} · faixa {{ r.min }}–{{ r.max }}
+        </p>
+        {% endfor %}
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:0.25rem">Banco — pool por processo</h3>
+        <p class="text-xs text-tertiary" style="margin:0 0 1rem">
+            Cada turno segura uma conexão do início ao fim. O total é
+            <strong>(pool + overflow) × processos</strong> (app + workers). Mantenha abaixo de
+            <code>max_connections</code> do Postgres — senão os processos extra falham ao conectar.
+        </p>
+        <div class="grid-2">
+            {% for r in rows if r.key in ('db_pool_size', 'db_max_overflow') %}
+            <div>
+                <label for="{{ r.key }}">{{ r.label }}</label>
+                <input class="input" id="{{ r.key }}" name="{{ r.key }}" type="number" min="{{ r.min }}" max="{{ r.max }}"
+                       value="{{ r.saved if r.saved is not none else r.process }}" required>
+                <p class="text-xs text-tertiary" style="margin-top:0.375rem">
+                    Processo atual: <strong>{{ r.process }}</strong> · padrão env: {{ r.default }}
+                </p>
+            </div>
+            {% endfor %}
+        </div>
+        {% if budget %}
+        <p class="text-xs" style="margin:0.75rem 0 0">
+            {% if budget.server_max %}
+                Servidor: <code>max_connections={{ budget.server_max }}</code> · este processo abre no máximo
+                <strong>{{ budget.per_process }}</strong> conexões.
+                {% if budget.per_process > budget.server_max %}
+                <span style="color:var(--red)"><strong>Orçamento maior que o servidor</strong> — os processos além do primeiro falham ao conectar sob carga.</span>
+                {% elif budget.per_process * 2 > budget.server_max %}
+                <span style="color:var(--amber)">Só cabe um processo com folga; réplicas adicionais saturam o servidor.</span>
+                {% endif %}
+            {% else %}
+                Não foi possível ler <code>max_connections</code> (pooler/PDB remoto). Orçamento por processo: <strong>{{ budget.per_process }}</strong>.
+            {% endif %}
+        </p>
+        {% endif %}
+    </div>
+
+    <div class="card" style="border-left:3px solid var(--amber)">
+        <p class="text-sm" style="margin:0">
+            <strong>Requer restart.</strong> Estes valores são argumentos de construção do worker e do engine:
+            o ARQ cria o semáforo de concorrência e o SQLAlchemy cria o pool no boot, e não há resize em
+            processo. O entrypoint lê esta tabela antes de iniciar app/worker; salvar aqui não altera
+            processos em execução. Faça um redeploy/restart para aplicar. Os valores atuais do processo
+            aparecem acima para comparação.
+        </p>
+    </div>
+
+    <div style="display:flex;gap:0.5rem">
+        <button class="btn btn-primary" type="submit">Salvar</button>
+        <a href="/dashboard/admin" class="btn btn-ghost">Voltar</a>
+    </div>
+</form>
+
+<script>
+window.aiosI18n.register({
+    'Organizações': 'Organizaciones',
+    'Frota de Clientes': 'Flota de Clientes',
+    'Backup & Restore': 'Backup y restauración',
+    'Runtime': 'Runtime',
+    'Salvo — aplica no próximo restart': 'Guardado — aplica en el próximo reinicio',
+    'Requer restart.': 'Requiere reinicio.'
+});
+</script>
+{% endblock %}

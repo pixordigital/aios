@@ -1712,3 +1712,19 @@ class BusinessIdempotencyRecord(Base):
     __table_args__ = (
         UniqueConstraint("scope", "idempotency_key", name="uq_business_idempotency_scope_key"),
     )
+
+
+class PlatformSetting(Base, TimestampMixin):
+    """Operator-tunable process knobs, persisted for the next boot.
+
+    Worker concurrency and DB pool size are constructor/engine arguments: they
+    cannot change in a live process. The container entrypoint reads this table
+    before starting app/worker, so the dashboard writes here instead of asking
+    an operator to edit compose env and redeploy.
+    """
+
+    __tablename__ = "platform_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255), default="")
+    updated_by: Mapped[str] = mapped_column(String(36), default="")

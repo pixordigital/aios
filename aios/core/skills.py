@@ -5,7 +5,7 @@ They're searchable, versioned by usage_count, and injectable into context.
 """
 
 import logging
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from aios.core.content_scan import check_store_text
 from aios.db.backend import db_session
@@ -21,7 +21,8 @@ class SkillStore:
         """Targeted name check (the auto-extractor's dedup; list() pages)."""
         async with db_session() as db:
             stmt = select(Skill.id).where(
-                Skill.agent_id == agent_id, Skill.name == name,
+                or_(Skill.agent_id == agent_id, Skill.id == agent_id),
+                Skill.name == name,
             )
             if org_id:
                 stmt = stmt.where(Skill.org_id == org_id)
@@ -67,13 +68,23 @@ class SkillStore:
             result = await db.execute(stmt)
             return result.scalar_one_or_none()
 
-    async def list(self, agent_id: str = "", q: str = "", limit: int = 50, org_id: str = "") -> list[Skill]:
+    async def list(
+        self,
+        agent_id: str = "",
+        q: str = "",
+        limit: int = 50,
+        org_id: str = "",
+        status: str | None = None,
+    ) -> list[Skill]:
         async with db_session() as db:
             stmt = select(Skill)
             if org_id:
                 stmt = stmt.where(Skill.org_id == org_id)
             if agent_id:
-                stmt = stmt.where(Skill.agent_id == agent_id)
+                # id-preserving skill rows (skill.id == agent.id) have agent_id NULL
+                stmt = stmt.where(or_(Skill.agent_id == agent_id, Skill.id == agent_id))
+            if status is not None:
+                stmt = stmt.where(Skill.status == status)
             if q:
                 lower_q = f"%{q.lower()}%"
                 stmt = stmt.where(

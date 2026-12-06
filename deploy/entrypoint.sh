@@ -131,4 +131,18 @@ fi
 cat /tmp/alembic.log
 set -e
 
+# Operator knobs from the dashboard (platform_settings). They are constructor
+# arguments for the ARQ worker and the SQLAlchemy pool, so they can only apply
+# to the process that is about to start — never to a live one. The helper reads
+# the DB with asyncpg directly, before any app import builds the engine.
+if [ -n "${AIOS_DATABASE_URL:-}" ]; then
+  _runtime_env=$(python3 -m aios.core.platform_env 2>/dev/null || true)
+  if [ -n "$_runtime_env" ]; then
+    # Values are validated ints printed by the helper; eval is the only way a
+    # child process can export into this shell.
+    eval "$_runtime_env"
+    echo "[entrypoint] runtime knobs loaded from platform_settings"
+  fi
+fi
+
 exec "$@"

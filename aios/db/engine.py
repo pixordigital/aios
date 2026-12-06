@@ -4,6 +4,10 @@ from sqlalchemy import event, inspect, text
 
 from aios.config import settings
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 def _is_postgres() -> bool:
     return "postgresql" in settings.database_url
@@ -68,6 +72,49 @@ def _has_alembic_version(sync_conn) -> bool:
     if sync_conn.dialect.name == "sqlite":
         return insp.has_table("alembic_version")
     return insp.has_table("alembic_version_aios", schema="aios")
+
+
+async def check_connection_budget(log: bool = True) -> dict[str, int | None]:
+    """Per-process pool budget vs the server's max_connections.
+
+    `pool_size + max_overflow` is the most one process can open. With N app
+    workers plus worker replicas the server sees N x budget; past
+    max_connections the extra processes fail to connect under load, which
+    looks like random timeouts rather than a configuration error.
+    """
+    budget = settings.db_pool_size + settings.db_max_overflow
+    info: dict[str, int | None] = {"per_process": budget, "server_max": None}
+    if not _is_postgres():
+        return info
+    try:
+        async with engine.connect() as conn:
+            info["server_max"] = int(
+                (await conn.execute(text("SHOW max_connections"))).scalar_one()
+            )
+    except Exception:
+        logger.debug("could not read max_connections", exc_info=True)
+        return info
+    cap = info["server_max"]
+    if not log or not cap:
+        return info
+    if budget > cap:
+        logger.error(
+            "DB pool budget %d (pool %d + overflow %d) exceeds server "
+            "max_connections %d: each extra process past the first will fail "
+            "to connect under load",
+            budget,
+            settings.db_pool_size,
+            settings.db_max_overflow,
+            cap,
+        )
+    elif budget * 2 > cap:
+        logger.warning(
+            "DB pool budget %d per process leaves room for fewer than two "
+            "processes under max_connections %d",
+            budget,
+            cap,
+        )
+    return info
 
 
 async def init_db():

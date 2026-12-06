@@ -279,7 +279,7 @@ class EvolutionChannel(Channel):
             logger.warning("No recipient number for Evolution Baileys send")
             return None
 
-        from aios.core.whatsapp_guard import guard_send, humanize_delay, vary_text, record_ban_signal, persist_cooldown
+        from aios.core.whatsapp_guard import guard_send, humanize_delay, vary_text, record_ban_signal_shared, persist_cooldown
         from aios.core.whatsapp.anti_ban.signals import record_event, record_response, is_quarantined
 
         try:
@@ -290,7 +290,7 @@ class EvolutionChannel(Channel):
             if not ok:
                 logger.warning("Evolution guard block %s: %s", to, reason)
                 if "global" in reason or "warmup" in reason:
-                    record_ban_signal(to, 30)
+                    await record_ban_signal_shared(to, 30)
                 return None
             # Corroborated ban evidence (not one noisy error) blocks the whole
             # instance. The signal survives restart because it lives in the DB.

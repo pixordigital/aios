@@ -14,11 +14,26 @@ from every local test run.
 
 import asyncio
 import warnings
+from contextlib import asynccontextmanager
 from datetime import date
 
 import pytest
 
 from aios.core import limits
+
+
+def _bind_usage(monkeypatch, db):
+    """Route the short usage-check session at the fake backend.
+
+    Production opens its own session (the row lock must not outlive the check);
+    these tests exercise the SQL, so they hand the fake back unchanged.
+    """
+
+    @asynccontextmanager
+    async def _factory():
+        yield db
+
+    monkeypatch.setattr(limits, "_usage_session_factory", _factory)
 
 
 class _FakeSess:
@@ -197,6 +212,7 @@ async def test_postgres_limit_check_emits_for_update(monkeypatch):
     """The SELECT that reads today's usage must carry FOR UPDATE on Postgres."""
     monkeypatch.setattr("aios.config.settings.internal_mode", False)
     db = _FakeDB("postgresql")
+    _bind_usage(monkeypatch, db)
     with pytest.raises(_Stop):
         await limits.check_org_limits("org-1", db)
     selects = [s for s in db.statements if s.lstrip().upper().startswith("SELECT")]
@@ -208,6 +224,7 @@ async def test_sqlite_limit_check_omits_for_update(monkeypatch):
     """SQLite rejects FOR UPDATE, so it must stay off there."""
     monkeypatch.setattr("aios.config.settings.internal_mode", False)
     db = _FakeDB("sqlite")
+    _bind_usage(monkeypatch, db)
     with pytest.raises(_Stop):
         await limits.check_org_limits("org-1", db)
     selects = [s for s in db.statements if s.lstrip().upper().startswith("SELECT")]
@@ -223,6 +240,7 @@ def test_no_never_awaited_coroutine_warning(monkeypatch):
 
         async def run():
             db = _FakeDB("postgresql")
+            _bind_usage(monkeypatch, db)
             with pytest.raises(_Stop):
                 await limits.check_org_limits("org-1", db)
 
@@ -258,6 +276,36 @@ async def test_track_usage_attribution_failure_keeps_counting():
 
 
 @pytest.mark.asyncio
+async def test_usage_check_uses_and_commits_its_own_session(monkeypatch):
+    """The row lock must not ride on the caller's long-lived turn session."""
+    # Import the backend before patching: its module-level `async_session` is
+    # bound at import time, and _usage_session imports it lazily.
+    import aios.db.backends.sqlalchemy_backend  # noqa: F401
+    import aios.db.engine as engine_mod
+
+    class _Sess:
+        def __init__(self):
+            self.commits = 0
+            self.closed = False
+
+        async def commit(self):
+            self.commits += 1
+
+        async def rollback(self):
+            pass
+
+        async def close(self):
+            self.closed = True
+
+    sess = _Sess()
+    monkeypatch.setattr(engine_mod, "async_session", lambda: sess)
+    monkeypatch.setattr(limits, "_usage_session_factory", None)
+    async with limits._usage_session(object()) as usage_db:
+        assert usage_db is not None
+    assert (sess.commits, sess.closed) == (1, True)
+
+
+@pytest.mark.asyncio
 async def test_monthly_usage_is_aggregated_once_across_all_gates(monkeypatch):
     """Token gate, cost guardrail, budget alert and soft warning share one SUM."""
     monkeypatch.setattr("aios.config.settings.internal_mode", False)
@@ -275,6 +323,7 @@ async def test_monthly_usage_is_aggregated_once_across_all_gates(monkeypatch):
     db = _AggregateDB(
         tokens=850, cost=10.0, whatsapp_cost=2.0, budgets=[_Budget(75)]
     )
+    _bind_usage(monkeypatch, db)
     assert await limits.check_org_limits("org-1", db) == (True, "")
     assert db.commits == 0, "check_org_limits must not commit caller state"
     assert len(db.aggregate_calls) == 1, db.statements
@@ -289,6 +338,7 @@ async def test_monthly_usage_is_aggregated_once_across_all_gates(monkeypatch):
     # Token gate reads the same aggregate, with no second SUM.
     monkeypatch.setitem(plan, "max_tokens_per_month", 800)
     token_db = _AggregateDB(tokens=850, cost=10.0, whatsapp_cost=2.0)
+    _bind_usage(monkeypatch, token_db)
     assert await limits.check_org_limits("org-1", token_db) == (
         False, "Monthly token limit reached (800/free plan)"
     )
@@ -298,6 +348,7 @@ async def test_monthly_usage_is_aggregated_once_across_all_gates(monkeypatch):
     monkeypatch.setitem(plan, "max_tokens_per_month", 999999999)
     monkeypatch.setitem(plan, "max_cost_brl", 60)
     cost_db = _AggregateDB(tokens=850, cost=10.0, whatsapp_cost=2.0)
+    _bind_usage(monkeypatch, cost_db)
     assert await limits.check_org_limits("org-1", cost_db) == (
         False,
         "Teto custo estimado R$60 atingido (uso R$66.00 no mês) — plano free. Upgrade em /dashboard/billing",

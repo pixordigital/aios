@@ -3,7 +3,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from aios.core.agent import AgentRuntime
 from aios.core.limits import check_org_limits, track_usage
@@ -197,7 +197,7 @@ async def get_autonomous_trace(conversation_id: str, db: DatabaseBackend = Depen
         # try to get agent_id from conv
         agent_id = conv.agent_id
         if agent_id:
-            result = await db.execute(_sel2(Skill).where(Skill.agent_id == agent_id).order_by(Skill.created_at.desc()).limit(3))
+            result = await db.execute(_sel2(Skill).where(or_(Skill.agent_id == agent_id, Skill.id == agent_id)).order_by(Skill.created_at.desc()).limit(3))
             skills = [{"name": s.name, "description": s.description, "skill_type": s.skill_type} for s in result.scalars().all()]
         elif conv.team_id:
             from aios.db.models import Team
@@ -205,7 +205,7 @@ async def get_autonomous_trace(conversation_id: str, db: DatabaseBackend = Depen
             team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
             if team and team.agents:
                 for ag in team.agents[:1]:
-                    result = await db.execute(_sel2(Skill).where(Skill.agent_id == ag.id).order_by(Skill.created_at.desc()).limit(3))
+                    result = await db.execute(_sel2(Skill).where(or_(Skill.agent_id == ag.id, Skill.id == ag.id)).order_by(Skill.created_at.desc()).limit(3))
                     skills = [{"name": s.name, "description": s.description, "skill_type": s.skill_type} for s in result.scalars().all()]
                     break
     except Exception:
