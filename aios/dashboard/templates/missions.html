@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
+  <div>
+    <h1>Missões</h1>
+    <p class="text-sm text-secondary mt-1">Loops aprovados executam sozinhos: avançam por etapa, verificam a entrega e param no teto de tentativas. Aprovação e ação de risco continuam humanas.</p>
+  </div>
+  <div class="text-xs text-tertiary font-mono">{{ missions|length }} missão(ões)</div>
+</div>
+
+<div class="grid-2 mb-4" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+  {% for state in ['executing','waiting','awaiting_approval','blocked','completed','failed'] %}
+  <div class="card" style="padding:0.75rem">
+    <div class="text-xs text-tertiary">{{ state }}</div>
+    <div style="font-size:1.35rem;font-weight:600">{{ counts.get(state, 0) }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Missão</th><th>Estado</th><th>Risco</th><th>Orçamento</th><th>Prazo</th><th>Criada</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for m in missions %}
+      <tr>
+        <td>
+          <div style="font-weight:500">{{ m.title or '-' }}</div>
+          <div class="text-xs text-tertiary font-mono">{{ m.id }}</div>
+        </td>
+        <td>
+          <span class="badge" style="border-color:{% if m.state in ['completed'] %}var(--green){% elif m.state in ['blocked','failed','expired'] %}var(--red){% elif m.state in ['executing','waiting','approved'] %}var(--accent){% else %}var(--border){% endif %}">{{ m.state }}</span>
+        </td>
+        <td class="text-xs">{{ m.risk_class }}</td>
+        <td class="text-xs font-mono">
+          {% if m.budget is not none %}{{ '%.2f'|format(m.spent) }} / {{ '%.2f'|format(m.budget) }}{% else %}{{ '%.2f'|format(m.spent) }}{% endif %}
+        </td>
+        <td class="text-xs font-mono">{{ m.deadline.strftime('%d/%m %H:%M') if m.deadline else '-' }}</td>
+        <td class="text-xs font-mono">{{ m.created_at.strftime('%d/%m %H:%M') if m.created_at else '-' }}</td>
+        <td><a class="btn btn-ghost btn-sm" href="/dashboard/missions/{{ m.id }}">Abrir</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="text-secondary text-sm">Nenhuma missão ainda. Crie uma missão com plano aprovado para o loop começar.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

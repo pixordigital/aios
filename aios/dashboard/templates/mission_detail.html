@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap">
+  <a href="/dashboard/missions" class="btn btn-ghost btn-sm">← Voltar</a>
+  <h1 style="flex:1">{{ m.title or 'Missão' }}</h1>
+  <span class="badge" style="border-color:{% if m.state == 'completed' %}var(--green){% elif m.state in ['blocked','failed','expired','cancelled'] %}var(--red){% elif m.state in ['executing','waiting','approved'] %}var(--accent){% else %}var(--border){% endif %}">{{ m.state }}</span>
+  {% if m.state not in ['completed','failed','expired','cancelled'] %}
+  <form method="POST" action="/dashboard/missions/{{ m.id }}/cancel" onsubmit="return confirm('Cancelar esta missão? O loop para e não volta sozinho.')">
+    <button class="btn btn-sm" type="submit">Cancelar missão</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if m.state == 'blocked' %}
+<div class="card mb-4" style="border-color:var(--red);background:var(--red-subtle)">
+  <div class="text-sm"><strong>Loop parado.</strong> Uma etapa falhou na verificação (ou ficou bloqueada) e o dono foi notificado. Replaneje ou cancele.</div>
+  {% if m.blocked_task_keys %}<div class="text-xs font-mono mt-1">tarefas: {{ m.blocked_task_keys|join(', ') }}</div>{% endif %}
+</div>
+{% endif %}
+
+<div class="grid-2 mb-4">
+  <div class="card">
+    <h2 class="mb-2">Objetivo</h2>
+    <div class="text-sm" style="display:grid;gap:0.375rem">
+      <div>{{ m.objective or '-' }}</div>
+      {% if m.desired_outcome %}<div><span class="text-tertiary">resultado:</span> {{ m.desired_outcome }}</div>{% endif %}
+      <div><span class="text-tertiary">id:</span> <span class="font-mono">{{ m.id }}</span></div>
+      <div><span class="text-tertiary">origem:</span> {{ m.origin }} · <span class="text-tertiary">risco:</span> {{ m.risk_class }}</div>
+      <div><span class="text-tertiary">criada:</span> <span class="font-mono">{{ m.created_at or '-' }}</span></div>
+      <div><span class="text-tertiary">prazo:</span> <span class="font-mono">{{ m.deadline or '-' }}</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 class="mb-2">Orçamento e critérios</h2>
+    <div class="text-sm" style="display:grid;gap:0.375rem">
+      <div>
+        <span class="text-tertiary">gasto:</span>
+        <span class="font-mono">{{ '%.4f'|format(m.spent) }} {{ m.budget_currency }}</span>
+        {% if m.budget is not none %}<span class="text-tertiary">/ {{ '%.2f'|format(m.budget) }}</span>{% endif %}
+      </div>
+      {% if m.budget is not none %}
+      <div class="text-xs text-tertiary">O loop bloqueia quando o gasto atribuído atinge o orçamento.</div>
+      {% endif %}
+      {% if m.success_criteria %}
+      <div><span class="text-tertiary">critérios de sucesso:</span></div>
+      <ul style="margin:0;padding-left:1.25rem;font-size:0.8125rem;color:var(--text-secondary)">
+        {% for c in m.success_criteria %}<li>{{ c }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <div class="text-xs text-tertiary">Nenhum critério de sucesso declarado — a verificação só rejeita entrega vazia ou erro.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <h2 class="mb-2">Etapas</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Etapa</th><th>Status</th><th>Agente</th><th>Tentativas</th><th>Verificação</th><th>Depende de</th></tr></thead>
+      <tbody>
+      {% for t in m.tasks %}
+        {% set v = (t.outcome_evidence or {}).get('verification') %}
+        <tr>
+          <td>
+            <div style="font-weight:500">{{ t.title or t.task_key }}</div>
+            <div class="text-xs text-tertiary font-mono">{{ t.task_key }}</div>
+            {% if t.expected_deliverable %}<div class="text-xs text-tertiary">entrega: {{ t.expected_deliverable }}</div>{% endif %}
+          </td>
+          <td><span class="badge" style="border-color:{% if t.status == 'completed' %}var(--green){% elif t.status in ['blocked','failed'] %}var(--red){% elif t.status in ['dispatched','running'] %}var(--accent){% else %}var(--border){% endif %}">{{ t.status }}</span></td>
+          <td class="text-xs">{{ t.agent or '-' }}</td>
+          <td class="text-xs font-mono">{{ t.attempt or 0 }}</td>
+          <td class="text-xs">
+            {% if v %}
+              <div style="color:{{ 'var(--green)' if v.ok else 'var(--red)' }}">{{ 'passou' if v.ok else 'falhou' }} ({{ v.source }})</div>
+              {% if v.reason %}<div class="text-tertiary">{{ v.reason }}</div>{% endif %}
+            {% else %}-{% endif %}
+            {% if (t.outcome_evidence or {}).get('blocked_reason') %}
+              <div style="color:var(--red);margin-top:0.25rem">{{ t.outcome_evidence.blocked_reason }}</div>
+            {% endif %}
+          </td>
+          <td class="text-xs font-mono">{{ (t.depends_on or [])|join(', ') or '-' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-secondary text-sm">Sem etapas.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="mb-2">Eventos recentes</h2>
+  <div class="text-sm" style="display:grid;gap:0.4rem">
+    {% for e in m.recent_events %}
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:baseline">
+      <span class="text-xs font-mono text-tertiary">{{ e.created_at or '-' }}</span>
+      <span class="badge">{{ e.event_type }}</span>
+      {% if e.from_state or e.to_state %}<span class="text-xs font-mono">{{ e.from_state or '-' }} → {{ e.to_state or '-' }}</span>{% endif %}
+      {% if e.reason %}<span class="text-xs text-secondary">{{ e.reason }}</span>{% endif %}
+    </div>
+    {% else %}
+    <div class="text-sm text-tertiary">Nenhum evento.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

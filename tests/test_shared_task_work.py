@@ -40,7 +40,7 @@ async def test_ready_task_runs_and_goes_to_review(test_session, monkeypatch):
     org, agent, task = await _seed(test_session)
     seen = []
 
-    async def _run(db, agent_obj, conv_id, instruction):
+    async def _run(db, agent_obj, conv_id, instruction, attribution=None):
         seen.append((agent_obj.id, conv_id, instruction))
         return "Qualified: fit, budget ok."
 
@@ -161,3 +161,19 @@ def test_job_registered():
     names = {getattr(f, "name", f.__name__) for f in WorkerSettings.functions}
     assert "aios.tasks.jobs.run_shared_task_job" in names
     assert run_shared_task_job in FUNCTIONS
+
+
+@pytest.mark.asyncio
+async def test_run_attributes_cost_to_mission_task(test_session, monkeypatch):
+    org, agent, task = await _seed(test_session)
+    seen = {}
+
+    async def _run(db, agent_obj, conv_id, instruction, attribution=None):
+        seen.update(attribution or {})
+        return "Qualified: fit, budget ok."
+
+    monkeypatch.setattr("aios.core.shared_task_work._run_agent", _run)
+
+    await run_shared_task(test_session, task.id)
+
+    assert seen == {"mission_id": task.mission_id, "task_id": task.id}

@@ -2,6 +2,22 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-06 — Loop dashboard UI + "Missões" page
+
+- Done: read-only loop board `GET /dashboard/missions` (state counts executing/waiting/awaiting_approval/blocked/completed/failed, spent vs budget from `extra_data["spent"]`, deadline, last 200 org missions) + `GET /dashboard/missions/{id}` (objective, budget/currency, `success_criteria`, per-task status/attempt/`outcome_evidence.verification` verdict+reason, blocked reason, last 20 `MissionEvent`s) + `POST /dashboard/missions/{id}/cancel` (human stop switch via `cancel_mission`, hidden for terminal states). Templates `missions.html`, `mission_detail.html`; nav entry in desktop sidebar + mobile bottom nav.
+- Done: `tests/test_dashboard_missions.py` (3 passed): list shows title/state/`0.25 / 1.00`; detail shows criteria + `passou` verdict; cross-org mission absent from list and 404 on detail; cancel POST → `cancelled`.
+- Deliberately not added: mission create/replan UI, filters/pagination (200-row cap), any non-cancel write. Ruff on `aios/dashboard/app.py` still shows only the 3 pre-existing F821s (`get_dashboard_user` L885, `OrganizationMembership` L2828) — none from this change.
+- Next: full-suite shard re-run was requested. First `run_shards.sh` batch died with 8/10 shards producing empty `EXIT=1` output files and no pytest summary (infra: batch/OOM, not test failures; shard 0 rerun standalone = 269 passed, 7 skipped, exit 0). Retry of shards 1-7 ran with `-P2` (`/tmp/opencode/audit/run_shards_retry.sh`): all 7 `EXIT=0` with summaries. **Full suite final: 2873 passed / 0 failed / 31 skipped; all 10 shards exit 0** (shard totals: 269+252+313+309+321+353+252+295+324+185; shards 8-9 from `/tmp/opencode/audit/shards/`, 0 from standalone run, 1-7 from `/tmp/opencode/audit/retry/`). No `FAILED`/`ERROR` lines.
+
+### 2026-12-06 — Slice 3: real mission budget (cost attributed, enforcement works)
+
+- User directive: continue slices; budget must actually stop loops (the `spent` key was read in `evaluate()` but never written, so every budget check passed).
+- Done: cost attribution — `AgentRuntime.__init__` takes optional `attribution: dict`, merged into every `track_usage` call via `_usage_attribution(path)` (4 sites: run_structured ×2, run_stream, run_stream_exhausted). `AutonomousAgent.__init__` forwards it. `shared_task_work._run_agent(..., attribution=...)` passes `{"mission_id": task.mission_id, "task_id": task.id}`; `run_shared_task` supplies it.
+- Done: `MissionOrchestrator._spent_cost()` recomputes spend as the sum of `usage_attributions.cost_usd` whose `attribution["mission_id"]` matches, scoped to org + `date >= mission.created_at.date()`, limit 2000. Recomputed per tick, never incremented → retries/replayed ticks cannot double-charge. `evaluate()` persists it into `mission.extra_data["spent"]` and blocks on `spent >= budget`; `evaluate_outcome`'s `record_mission_cost` now records real cost.
+- Tests: 2 new in `tests/test_mission_orchestrator.py` (over-budget blocks + persists spent; other mission's cost ignored), 1 new in `tests/test_shared_task_work.py` (mission/task attribution reaches `_run_agent`). `test_mission_orchestrator.py` 9 passed; `test_shared_task_work.py` 8 passed; verifier/business-run suites still green.
+- Known limits: attribution sums USD from `estimate_cost_detailed` at write time (same number billing uses); 2000-row scan window per org per tick (comment in code); cost rows written only when the runtime has a db session. A transient `sqlite3.OperationalError: disk I/O error` appeared in one combined test run (host disk at 93%); single-file reruns pass — treat as infra flake, prune docker if it repeats.
+- Next: optional Slice 4 loop digest (missions completed/blocked/failed, pending approvals, steps run) — not started.
+
 ### 2026-12-06 — prod db-down incident fixed; deploy ca80173 green
 
 - Incident: `/health/ready` 503 `db: down`; app logs `SQLAlchemy health check failed: Can't reconnect until invalid transaction is rolled back` — app connection pool poisoned after DB restart, postgres container healthy. Fix: `docker restart app-38908ddf-...-20261205T214727` via SSH key `/tmp/opencode/.prod_coolify_key`; entrypoint ran `alembic upgrade head`; `/health/ready` 200 (db/migrations/redis/rag ok).

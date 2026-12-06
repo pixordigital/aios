@@ -4700,6 +4700,103 @@ async def routine_toggle(request: Request, routine_id: str, enabled: str = Form(
     return RedirectResponse(f"/dashboard/routines/{routine_id}", status_code=303)
 
 
+# ─── Missions (loop control: read-only view + human cancel) ───
+
+@router.get("/missions", response_class=HTMLResponse)
+async def missions_list(request: Request):
+    org_id = await _org_filter(request)
+    from aios.governance.mission import Mission
+
+    async with db_session() as db:
+        rows = (
+            await db.execute(
+                select(Mission)
+                .where(Mission.org_id == org_id)
+                .order_by(Mission.created_at.desc())
+                .limit(200)
+            )
+        ).scalars().all()
+    missions = [
+        {
+            "id": m.id,
+            "title": m.title or m.objective[:80],
+            "state": m.state,
+            "risk_class": m.risk_class,
+            "budget": m.budget,
+            "spent": float((m.extra_data or {}).get("spent") or 0),
+            "deadline": m.deadline,
+            "created_at": m.created_at,
+        }
+        for m in rows
+    ]
+    counts: dict[str, int] = {}
+    for m in missions:
+        counts[m["state"]] = counts.get(m["state"], 0) + 1
+    return await _render(
+        "missions.html", request, title="Missões", missions=missions, counts=counts
+    )
+
+
+@router.get("/missions/{mission_id}", response_class=HTMLResponse)
+async def mission_detail(request: Request, mission_id: str):
+    org_id = await _org_filter(request)
+    from aios.governance.mission import (
+        Mission,
+        MissionEvent,
+        load_mission_tasks,
+        mission_status_to_dict,
+    )
+
+    async with db_session() as db:
+        mission = await db.get(Mission, mission_id)
+        if mission is None or mission.org_id != org_id:
+            return HTMLResponse(
+                "<h2>Missão não encontrada</h2><a href='/dashboard/missions'>Voltar</a>",
+                status_code=404,
+            )
+        tasks = await load_mission_tasks(db, mission.id)
+        events = (
+            await db.execute(
+                select(MissionEvent)
+                .where(MissionEvent.mission_id == mission.id)
+                .order_by(MissionEvent.created_at.desc())
+                .limit(20)
+            )
+        ).scalars().all()
+        status = mission_status_to_dict(mission, tasks, events)
+        status["spent"] = float((mission.extra_data or {}).get("spent") or 0)
+    return await _render(
+        "mission_detail.html", request, title=mission.title or "Missão", m=status
+    )
+
+
+@router.post("/missions/{mission_id}/cancel")
+async def mission_cancel(request: Request, mission_id: str):
+    """Human stop switch for a running loop. Cancellation is not a loop decision."""
+    org_id = await _org_filter(request)
+    from aios.governance.mission import (
+        Mission,
+        MissionTransitionError,
+        cancel_mission,
+    )
+
+    async with db_session() as db:
+        mission = await db.get(Mission, mission_id)
+        if mission is None or mission.org_id != org_id:
+            raise HTTPException(status_code=404, detail="Missão não encontrada")
+        try:
+            await cancel_mission(
+                db,
+                mission,
+                actor_id=getattr(request.state, "user_id", "") or "",
+                reason="cancelled in dashboard",
+            )
+        except MissionTransitionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        await db.commit()
+    return RedirectResponse(f"/dashboard/missions/{mission_id}", status_code=303)
+
+
 @router.get("/wizard", response_class=HTMLResponse)
 async def wizard_page(request: Request):
     return await _render("wizard.html", request, title="Assistente 60s")

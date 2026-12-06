@@ -1,6 +1,7 @@
 """Mission orchestrator: dependency dispatch, leases and bounded replanning."""
 
 import pytest
+from datetime import date
 
 from aios.core.mission_orchestrator import (
     MissionOrchestrator,
@@ -11,7 +12,7 @@ from aios.core.mission_orchestrator import (
     invalidate_mission_task,
     release_mission_lease,
 )
-from aios.db.models import Agent, PendingAction
+from aios.db.models import Agent, PendingAction, UsageAttribution
 from aios.governance.mission import (
     MissionSpec,
     MissionTaskSpec,
@@ -225,3 +226,66 @@ async def test_mission_failure_emits_outcome_kpi(test_session, test_org, test_us
     assert result["ok"] is False
     assert result["failed"] == 1
     assert emitted["outcome"] == ("failed", 0.0)
+
+
+@pytest.mark.asyncio
+async def test_budget_blocks_on_attributed_cost(test_session, test_org, test_user):
+    mission = await create_mission(
+        test_session, _spec(budget=0.5), test_user.id, org_id=test_org.id
+    )
+    await test_session.commit()
+    test_session.add(
+        UsageAttribution(
+            org_id=test_org.id,
+            date=date.today().isoformat(),
+            cost_usd=0.75,
+            attribution={"mission_id": mission.id},
+        )
+    )
+    await test_session.commit()
+
+    orchestrator = MissionOrchestrator(test_session, mission)
+    result = await orchestrator.evaluate()
+    await test_session.commit()
+    await test_session.refresh(mission)
+
+    assert result["ok"] is False
+    assert result["blocked"] == "budget"
+    assert mission.state == "blocked"
+    assert mission.extra_data["spent"] == 0.75
+
+
+@pytest.mark.asyncio
+async def test_budget_ignores_other_missions(test_session, test_org, test_user):
+    mission = await create_mission(
+        test_session, _spec(budget=1.0), test_user.id, org_id=test_org.id
+    )
+    other = await create_mission(
+        test_session, _spec(title="Other"), test_user.id, org_id=test_org.id
+    )
+    await test_session.commit()
+    test_session.add_all(
+        [
+            UsageAttribution(
+                org_id=test_org.id,
+                date=date.today().isoformat(),
+                cost_usd=0.2,
+                attribution={"mission_id": mission.id},
+            ),
+            UsageAttribution(
+                org_id=test_org.id,
+                date=date.today().isoformat(),
+                cost_usd=5.0,
+                attribution={"mission_id": other.id},
+            ),
+        ]
+    )
+    await test_session.commit()
+
+    orchestrator = MissionOrchestrator(test_session, mission)
+    result = await orchestrator.evaluate()
+    await test_session.commit()
+    await test_session.refresh(mission)
+
+    assert result["ok"] is True
+    assert mission.extra_data["spent"] == 0.2
