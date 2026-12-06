@@ -1819,3 +1819,9 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Done: `aios/dashboard/templates/agents.html` Nome cell of main agent table now shows `agent_type_label(a.agent_type)` (papeis: SDR, Closer, Produtor de Conteúdo, etc.) instead of `a.name`; fallback `a.name` for `custom`/empty type (decisão: reusar `_agent_type_label` PT). Link "Editar" mantido; coluna Tipo, listas de blueprints e "Agentes arquivados" intocadas.
 - Tests: new `tests/test_agents_page_nome_role.py` (2 passed: sdr agent shows `>SDR</a>`, custom keeps name); `tests/test_agent_skill_page.py` green (4 passed total). graphify update rodado.
 - Not done: "dinâmico por papel atual da tarefa" (derivar papel da última atividade) — escopo maior, não implementado.
+
+### 2026-12-06 — commit bdca452 pushed + deploy finished (smoke green)
+
+- Commit `bdca452` "feat(dashboard): show role label in agents Nome column" (agents.html, tests/test_agents_page_nome_role.py, pendingwork, graphify-out). Push origin main OK.
+- Deploy: POST /api/v1/deploy?uuid=38908ddf-a875-4105-a93f-a4570513911f&force=true (token from opencode config coolify env). Containers recreated 17:12, image tag bdca45222ae3d720fc76484e712c5074c6fc5676, app/worker healthy.
+- Smoke: container exec via IP 10.0.2.8:8777 -> /health/live {"status":"live"}; /health/ready ok (db/migrations/redis/rag). Proxy /health/* -> /login (known proxy routing).
