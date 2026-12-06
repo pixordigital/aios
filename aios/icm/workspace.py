@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
+from aios.icm.section_routing import extract_sections
+
 _SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 DEFAULT_MAX_FILE_BYTES = 128 * 1024
 DEFAULT_MAX_CONTEXT_CHARS = 48 * 1024
@@ -85,7 +87,7 @@ class WorkspacePaths:
 
 def load_context_files(
     workspace_root: str | Path,
-    files_by_layer: Mapping[str, list[str]],
+    files_by_layer: Mapping[str, list[str | tuple[str, list[str]]]],
     *,
     allowed_layers: list[str] | None = None,
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
@@ -108,6 +110,9 @@ def load_context_files(
         if not isinstance(paths, list):
             raise ValueError(f"context layer {layer!r} must contain a list of paths")
         for relative in paths:
+            headings = None
+            if isinstance(relative, tuple):
+                relative, headings = relative
             candidate = (root / relative).resolve()
             if not candidate.is_relative_to(root):
                 raise ValueError(f"context path escapes workspace: {relative}")
@@ -117,11 +122,13 @@ def load_context_files(
             if len(content_bytes) > max_file_bytes:
                 raise ValueError(f"context file exceeds size limit: {relative}")
             content = content_bytes.decode("utf-8")
+            if headings:
+                content = extract_sections(content, list(headings))
             if total_chars + len(content) > max_total_chars:
                 raise ValueError("assembled context exceeds configured character budget")
             total_chars += len(content)
             rel = candidate.relative_to(root).as_posix()
-            fingerprints[rel] = hashlib.sha256(content_bytes).hexdigest()
+            fingerprints[rel] = hashlib.sha256(content.encode("utf-8")).hexdigest()
             sections.append(f"## {layer}: {rel}\n\n{content.strip()}")
 
     return "\n\n".join(sections), fingerprints

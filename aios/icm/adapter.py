@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from aios.icm.contracts import StageManifest, load_stage_manifest, manifest_fingerprint
+from aios.icm.section_routing import apply_stage_inputs
 from aios.icm.schemas import SchemaValidationError, validate_schema
 from aios.icm.workspace import WorkspacePaths, load_context_files
 
@@ -351,7 +352,7 @@ class ICMStageAdapter:
             logger.debug("ICM context workspace missing, skipping: %s", ws_dir)
             required_layers = []
         if required_layers and ws_dir.is_dir():
-            layer_map: dict[str, list[str]] = {
+            layer_map: dict[str, list] = {
                 "identity": ["L0/WORKSPACE.md"],
                 "routing": ["L1/ROUTES.md"],
                 "stage": [f"L2/stages/{self.stage_id}/CONTEXT.md"],
@@ -362,6 +363,9 @@ class ICMStageAdapter:
                     p.relative_to(ws_dir).as_posix()
                     for p in sorted(l3_dir.glob("*.md"))
                 ]
+
+            # Stage CONTEXT.md Inputs table scopes which files/sections load.
+            layer_map = apply_stage_inputs(ws_dir, self.stage_id, layer_map)
 
             text, hashes = load_context_files(
                 ws_dir,
