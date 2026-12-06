@@ -2,12 +2,22 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-06 skill_loader SKILL.md + frontmatter; draft-skill filter; ICM section routing
+
+- Done: `aios/core/skill_loader.py` now finds directory-form skills (`skills/<n>/SKILL.md`, `.claude/skills/<n>/SKILL.md`, `.opencode/skills/<n>/SKILL.md`, `codex/skills/<n>/SKILL.md`) and exposes sibling files under the skill dir; `parse_skill_file` parses YAML frontmatter (name/description/tags) and returns one LoadedSkill per SKILL.md.
+- Done: `SkillStore.list` gained optional `status=` filter; prompt injection in `aios/core/agent.py` passes `status="published"` (drafts no longer injected).
+- Done: ICM section routing — new `aios/icm/section_routing.py` (`parse_inputs_table`, `scope_headings`, `extract_sections`, `resolve_input_file`, `apply_stage_inputs`); `load_context_files` accepts `(path, [headings])` entries; `ICMStageAdapter.pre_execute` applies the stage CONTEXT.md Inputs table.
+- Tests: `tests/test_skill_loader.py`, `tests/test_skill_store_status.py`, `tests/test_icm_section_routing.py` (10 passed with isolated DB); ICM suite `test_icm_x/enforcement/team_workspaces/agent_binding` 73 passed, 0 failed (earlier 14 errors were DB-file contention from concurrent rm, not code).
+- Known limit (kept): directory-row locations like `../01-script/output/` (dir) are skipped; `Most recent script file (full)` and similar non-file rows produce no entry.
+- Left open: MCP endpoint (JSON-RPC Streamable HTTP) and MCP client adapter (external MCP servers as namespaced AIOS tools).
+
 ### 2026-12-06 — /dashboard/skills page (route + template + tests)
 
 - Fixed: `/dashboard/skills` URL dead (auth middleware 303→login for anonymous; route missing). Link existed in `aios/dashboard/templates/agents.html` (skills count link, title: "ver /dashboard/skills").
 - Done — `GET /dashboard/skills` route in `aios/dashboard/app.py` (org-scoped `Skill` list; skills with `agent_id` link to `/dashboard/agents/{aid}/skill`); new template `aios/dashboard/templates/skills.html`; new tests `tests/test_skills_page.py` (4 passed with `AIOS_TEST_DB_PATH=/tmp/opencode/sk_test.db`: list renders, org scope, empty state, agent-bound skill link).
 - Note: route inherits existing `/dashboard/*` auth gate (unauthenticated → 303 `/dashboard/login`) by design.
-- Next: deploy to prod (Coolify) for live URL; no nav entry added (link only from agents page).
+- Deploy: pushed `c9cbb8f` (rebased onto origin/main design-system commits `5bd6ee2`), Coolify deploy `zd46do2b` finished 14:19:59Z. Smoke: `/health/live` 200, `/health/ready` 200, `/dashboard/login` 200; `/dashboard/skills` unauthenticated → 303 `/dashboard/login` (auth gate, by design).
+- Follow-up: pushed `c777df2` (edit standalone skills from /dashboard/skills), Coolify deploy `dln8ihfv` finished; smoke `/health/live` 200, `/health/ready` 200 (502 transient during startup).
 
 ### 2026-12-06 — concurrency groundwork + Runtime UI (worker max_jobs / DB pool)
 
@@ -1755,6 +1765,13 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Decision: NO re-architecture. Current architecture already fits: concurrency org-level (`check_org_limits` + ARQ `max_jobs`), 1 active agent suffices; guards handle <2 agents (`aios/core/orchestrator.py:428 len(agents) > 1`, `aios/dashboard/app.py:163 len(agents) < 2`); handoff falls back to self; skills preserved as rows (agent_id NULL). Re-architecture = speculative refactor.
 - Open items: (1) department_members row 9103a47e... left archived (dept a2cdc990... already has kept; unique constraint blocks duplicate re-point). (2) Repo has uncommitted work (skill.md page feature, base.html bottom-nav, agent_form.html, graphify-out) — commit only after full suite green per freeze rule.
 
+### 2026-12-06 — emoji sweep on simple-mode templates (base/simple_*)
+
+- Done: decorative emoji removed from `base.html` (mode toggle i18n keys), `simple_home.html`, `simple_assistants.html`, `simple_inbox.html`, `simple_knowledge.html`; emoji-only decorative divs/spans dropped; PT/ES i18n dict keys and values updated to match new source text. No emoji left in these 5 files; jinja compile OK; targeted simple-mode tests 25 passed.
+- Done: commit `1c5a204` "ui(dashboard): remove emoji icons from simple-mode templates; strip emoji from i18n keys" pushed to origin/main; prod deploy re-triggered (containers recreated 2026-12-06T15:16:42Z); smoke green (ready 200 x3, login 200 with new auth markup, unauth API 401).
+- Note: full sharded suite on isolated worktree: 8/10 shards EXIT=0; shard_1 EXIT=1 with the 2 pre-existing `tests/test_e2e_icm_resume.py` failures (fail at clean HEAD too, unrelated).
+- Remaining (not done, out of scope): emoji in other templates (agent_form, crm, lab, etc.) — ~700 occurrences across 40 files.
+
 ### 2026-12-06 — UI design system rollout (base templates + login/register)
 
 - Done: global design system in `aios/dashboard/templates/base.html` (applies to all 64 template pages): refined dark palette, layered cards, sticky glass topbar, segmented Simples/Avançado control, input focus rings, alert/dialog/table/badge polish, `prefers-reduced-motion`, sidebar active rail, bottom-nav fixes (hidden on desktop, safe-area padding on mobile).
@@ -1768,3 +1785,11 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - `aios/dashboard/app.py` `agent_list`: pass `archived_agents` (status=archived list).
 - `aios/dashboard/templates/agents.html`: main agent table loops `{% for a in agents if a.status != 'archived' %}`; archived agents moved to compact card "Agentes arquivados (N)" (name link + status badge, no model/cost/tools/action columns). Empty-state text adjusted ("Nenhum agente em operação").
 - Scratch test (temp, removed) verified: archived agent absent from main table, present once in archived section. `tests/test_agent_skill_page.py` 2 passed.
+
+### 2026-12-06 — id-preserving skill rows (skill.id == agent.id) now match agent lookups
+
+- Done: `SkillStore.list` / `SkillStore.exists` agent_id filter now `or_(Skill.agent_id == agent_id, Skill.id == agent_id)` (`aios/core/skills.py`) — id-preserving rows (skill.id = source agent.id, agent_id NULL) found. Same or_ applied to `aios/core/org_pack_skills.py` upsert lookup and `aios/api/conversations.py` autonomous-trace skill lookups.
+- Done: `AgentRuntime._build_context` db skill query no longer passes `q=user_message[:100]` substring filter (id-preserving rows have empty description; q dropped them). `status="published"` gate kept.
+- Tests: new `tests/test_skill_store_id_preserving.py` (2 passed); `test_skill_store_status`, `test_learning_loop`, `test_org_pack_skills`, skill page/lifecycle files green. Ruff clean on touched files (agent.py F821 pre-existing).
+- Known limits: prod skill rows (37) are status='draft' → still excluded from prompt injection (published-only gate). Publish via `/tmp/opencode/prod_db.py "UPDATE aios.skills SET status='published'"` (confirm with user first).
+- Tradeoff: db skill lines no longer task-text filtered; all published agent skills listed, display capped at first 3.
