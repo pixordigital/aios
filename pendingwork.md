@@ -2,6 +2,13 @@
 
 Snapshot: 2026-12-02.
 
+### 2026-12-06 — loop + Missões UI committed, pushed, deployed
+
+- Commit `fcee83f` (`feat(missions): run approved plans to completion with verification and budget`): slices 1-3 + Missões dashboard, 17 files, scoped with hunk-level staging so the parallel session's platform-settings/limits work stayed unstaged. Pushed `79559cd..fcee83f` to `origin/main`.
+- Coolify: manual deploy `mgucf3xppkwa6euz1f0eijcv` on app `38908ddf-a875-4105-a93f-a4570513911f`, status **finished** on exact commit `fcee83f6d53ee92731d9a921c39dfaa43e0db882` at 2026-12-06T12:02:51Z (initial 502 for ~80s while the container restarted).
+- Prod smoke PASS: `/health/live` 200, `/health/ready` 200 (db/migrations/redis/rag ok), `/` 200, `/dashboard/login` 200, `/dashboard/missions` 303 → login (route + auth gate), `/api/missions` 401 JSON (route present).
+- Note: parallel session still has uncommitted `platform_env/platform_settings/runtime` work in the same worktree; do not fold it into this deploy.
+
 ### 2026-12-06 — Loop dashboard UI + "Missões" page
 
 - Done: read-only loop board `GET /dashboard/missions` (state counts executing/waiting/awaiting_approval/blocked/completed/failed, spent vs budget from `extra_data["spent"]`, deadline, last 200 org missions) + `GET /dashboard/missions/{id}` (objective, budget/currency, `success_criteria`, per-task status/attempt/`outcome_evidence.verification` verdict+reason, blocked reason, last 20 `MissionEvent`s) + `POST /dashboard/missions/{id}/cancel` (human stop switch via `cancel_mission`, hidden for terminal states). Templates `missions.html`, `mission_detail.html`; nav entry in desktop sidebar + mobile bottom nav.
