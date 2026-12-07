@@ -82,12 +82,12 @@ def test_view_mode_toggle_routes():
     assert r.cookies.get("aios_view_mode") == "pro"
 
     # 3. /dashboard/toggle-mode flips simple to pro
-    r = c.get("/dashboard/toggle-mode", cookies={"aios_view_mode": "simple"})
+    r = c.get("/dashboard/toggle-mode", headers={"cookie": "aios_view_mode=simple"})
     assert r.status_code == 303
     assert r.cookies.get("aios_view_mode") == "pro"
 
     # 4. /dashboard/toggle-mode flips pro to simple
-    r = c.get("/dashboard/toggle-mode", cookies={"aios_view_mode": "pro"})
+    r = c.get("/dashboard/toggle-mode", headers={"cookie": "aios_view_mode=pro"})
     assert r.status_code == 303
     assert r.cookies.get("aios_view_mode") == "simple"
 
@@ -122,6 +122,19 @@ def test_simple_wizard_is_three_step_accessible_and_keeps_form_contract():
     ))
     assert "onclick=" not in source
     assert "prefers-reduced-motion: reduce" in source
+
+
+def test_quick_agent_create_is_one_field_and_uses_simple_pipeline():
+    from pathlib import Path
+
+    source = Path("aios/dashboard/templates/quick_agent_modal.html").read_text(encoding="utf-8")
+    form = source.split("<form", 1)[1].split("</form>", 1)[0]
+
+    assert 'action="/dashboard/simple/create"' in form
+    assert form.count('type="text"') == 1
+    assert 'name="business_name"' in form and "required" in form
+    assert not any(f'name="{name}"' in form for name in ("agent_type", "model", "tools", "system_prompt", "temperature", "max_tokens"))
+    assert "Editor completo" in form
 
 
 def test_every_solution_tool_exists_in_registry():
