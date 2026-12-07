@@ -228,15 +228,20 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
         # Params must be bound into the statement: DatabaseBackend.execute(stmt)
         # takes a single argument and rejects a positional params dict.
         async with _usage_session(db) as usage_db:
-            await usage_db.execute(
-                text("""
-                    INSERT INTO usage_records
-                        (id, org_id, date, messages, llm_tokens, llm_calls, cost_usd,
-                         whatsapp_messages, whatsapp_cost_usd)
-                    VALUES (:id, :org_id, :date, 0, 0, 0, 0, 0, 0)
-                    ON CONFLICT (org_id, date) DO NOTHING
-                """).bindparams(id=_uuid.uuid4().hex, org_id=org_id, date=today),
-            )
+            # SQLite: a second connection cannot write while the caller
+            # holds an open transaction (e.g. the task claim in
+            # run_shared_task), so skip the create-if-missing; the row is
+            # created by track_usage on the authoritative path.
+            if not await _is_sqlite(usage_db):
+                await usage_db.execute(
+                    text("""
+                        INSERT INTO usage_records
+                            (id, org_id, date, messages, llm_tokens, llm_calls, cost_usd,
+                             whatsapp_messages, whatsapp_cost_usd)
+                        VALUES (:id, :org_id, :date, 0, 0, 0, 0, 0, 0)
+                        ON CONFLICT (org_id, date) DO NOTHING
+                    """).bindparams(id=_uuid.uuid4().hex, org_id=org_id, date=today),
+                )
 
             # Now lock the row for update. FOR UPDATE is Postgres/MySQL only —
             # SQLite rejects it outright, and it serialises writers anyway.
