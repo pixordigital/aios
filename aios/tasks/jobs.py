@@ -1790,6 +1790,10 @@ async def weekly_standup_job(ctx):
             if mgr_ids:
                 managers = {a.id: a for a in (await db.execute(
                     select(Agent).where(Agent.id.in_(mgr_ids)))).scalars().all()}
+            active = (await db.execute(
+                select(Agent).where(Agent.org_id == org.id, Agent.status == "active")
+            )).scalars().all()
+            default_manager = active[0] if active else None
             seen_channels: set[str] = set()
             for conn in wanted:
                 cfg = conn.config or {}
@@ -1805,6 +1809,8 @@ async def weekly_standup_job(ctx):
                     continue
                 seen_channels.add(dedupe)
                 manager = managers.get(team.manager_agent_id) if team.manager_agent_id else None
+                if manager is None:
+                    manager = default_manager
                 stats = await team_week_stats(db, org.id, team.id)
                 try:
                     goal = await month_progress(db, org.id, team_id=team.id)
@@ -1821,17 +1827,20 @@ async def weekly_standup_job(ctx):
 
 async def _post_team_reports(kind: str, year_month: str | None = None,
                              since=None, until=None) -> dict:
-    """Build + post one report per team to the owner's Slack DM.
+    """Build + post one summary report per org.
 
-    Shared by weekly_report_job and monthly_report_job. Walks orgs → active
-    slack connections → teams, and resolves managers in two batched queries
-    rather than 2N round-trips inside the loop.
+    Shared by weekly_report_job and monthly_report_job. Walks orgs → teams
+    (via active slack connections), resolves each team's manager (falling
+    back to the org's active agent in the single-agent setup), collects
+    stats/goal/narrative, then posts one summary message per org to the
+    owner's DM.
     """
     from aios.core.meetings import (
+        human_slack_targets,
         manager_narrative,
+        org_report_text,
         post_to_slack,
         report_targets,
-        report_text,
         team_stats,
     )
     from aios.core.owner_notify import send_telegram
@@ -1868,16 +1877,22 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
             if mgr_ids:
                 managers = {a.id: a for a in (await db.execute(
                     select(Agent).where(Agent.id.in_(mgr_ids)))).scalars().all()}
+            # Single-agent setup: a team without its own manager reports
+            # through the org's active agent.
+            active = (await db.execute(
+                select(Agent).where(Agent.org_id == org.id, Agent.status == "active")
+            )).scalars().all()
+            default_manager = active[0] if active else None
 
+            entries = []
             for team in teams.values():
                 manager = managers.get(team.manager_agent_id) if team.manager_agent_id else None
+                if manager is None:
+                    manager = default_manager
                 if manager is None:
                     # No manager means no owner for the team and nobody to carry
                     # the remediation plan. Counted, not guessed around.
                     no_manager += 1
-                    continue
-                targets = report_targets(conns, team.id)
-                if not targets:
                     continue
 
                 stats = await team_stats(db, org.id, team.id, days=7, since=since, until=until)
@@ -1892,16 +1907,26 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 narrative = await manager_narrative(manager, team, stats, goal, kind)
                 if not narrative:
                     silent += 1
-                text = report_text(
-                    kind, team.name, manager.name, stats, goal, narrative
-                )
-                for t in targets:
-                    # post_to_slack is sync urllib: keep it off the event loop.
-                    if await _aio.to_thread(post_to_slack, t["token"], t["channel"], text):
-                        posted += 1
-                    else:
-                        failed += 1
-                        await send_telegram(org.id, text)
+                entries.append({
+                    "name": team.name,
+                    "stats": stats,
+                    "goal": goal,
+                    "narrative": narrative or "",
+                })
+            if not entries:
+                continue
+            text = org_report_text(kind, org.name, entries)
+            targets = await human_slack_targets(org.id)
+            if not targets and teams:
+                # No owner DM wired: fall back to the team channels.
+                targets = report_targets(conns, next(iter(teams)))
+            for t in targets:
+                # post_to_slack is sync urllib: keep it off the event loop.
+                if await _aio.to_thread(post_to_slack, t["token"], t["channel"], text):
+                    posted += 1
+                else:
+                    failed += 1
+                    await send_telegram(org.id, text)
     return {
         "kind": kind,
         "posted": posted,

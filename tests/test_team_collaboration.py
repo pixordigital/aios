@@ -14,7 +14,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from aios.core.agent import is_failed_run
-from aios.core.meetings import report_targets, report_text
+from aios.core.meetings import report_targets
 from aios.core.org_bootstrap import ORCHESTRATOR_MARKER
 from aios.db.models import (
     Agent,
@@ -635,30 +635,6 @@ def test_report_targets_ignores_connection_missing_token_or_channel():
     assert report_targets([broken], "t1") == []
 
 
-def test_report_text_carries_goal_and_manager_recovery_plan():
-    stats = {"days": 7, "conversations": 12, "messages": 88, "won_brl": 2000.0}
-    text = report_text(
-        "weekly", "vendas", "ana", stats, _GOAL_BEHIND,
-        "Time parou de prospectar. Vou dobrar a coercao ate sexta eumpesso com o closer.",
-    )
-    assert "Relatorio Semanal" in text and "vendas" in text
-    assert "R$2000.00 de R$10000.00" in text
-    assert "atrasado" in text
-    # The recovery plan is the manager's own words.
-    assert "ate sexta" in text
-    assert "plano de recuperacao" in text
-    # The weekly post doubles as the 1:1 agenda.
-    assert "Pauta da nossa 1:1" in text
-
-
-def test_report_text_says_so_when_manager_stayed_silent():
-    """No manager answer must not read as 'there is no problem'."""
-    stats = {"days": 7, "conversations": 3, "messages": 9, "won_brl": 0.0}
-    text = report_text("weekly", "vendas", "ana", stats, _GOAL_BEHIND, "")
-    assert "gerente nao respondeu" in text
-    assert "plano de acao nao foi reportado" in text
-
-
 # ── a failed agent run must never reach the owner ────────────────────────
 
 @pytest.mark.parametrize(
@@ -732,24 +708,6 @@ async def test_manager_narrative_drops_failed_run(test_session, monkeypatch):
     assert msgs == []
 
 
-def test_monthly_report_uses_previous_month_and_no_1on1_agenda():
-    stats = {"days": 30, "conversations": 40, "messages": 300, "won_brl": 9000.0}
-    goal = dict(_GOAL_BEHIND, year_month="2026-08", status="ahead", pct=90.0)
-    text = report_text("monthly", "vendas", "ana", stats, goal, "Fechamos o mes.")
-    assert "Relatorio Mensal" in text
-    assert "Meta 2026-08" in text
-    assert "mes fechado" in text
-    # The agenda question list is for the weekly 1:1, not the monthly close.
-    assert "Pauta da nossa 1:1" not in text
-
-
-def test_report_text_without_goal_does_not_invent_one():
-    stats = {"days": 7, "conversations": 1, "messages": 2, "won_brl": 0.0}
-    text = report_text("weekly", "red", "bo", stats, None, "Tudo certo.")
-    assert "sem meta cadastrada" in text
-    assert "Meta atrasada" not in text
-
-
 # ── the scheduled jobs actually run ──────────────────────────────────────
 
 async def _wire_report_team(session, org, team_name, with_dm=True):
@@ -801,7 +759,8 @@ async def test_post_team_reports_delivers_to_owner_dm(test_session, monkeypatch)
     assert out["teams_without_manager"] == 0
     channel, text = posted[0]
     assert channel == "D_vendas"
-    assert "Relatorio Semanal" in text
+    assert "Resumo Semanal" in text
+    assert "vendas" in text
     assert "mantenho o ritmo" in text
 
 
@@ -828,6 +787,79 @@ async def test_post_team_reports_counts_team_without_manager(test_session, monke
     assert out["teams_without_manager"] == 1
     assert out["posted"] == 0
     assert posted == []
+
+
+async def test_post_team_reports_falls_back_to_active_agent(test_session, monkeypatch):
+    """A team without manager_agent_id reports through the org's active agent."""
+    from aios.tasks.jobs import _post_team_reports
+
+    org = await _org(test_session, "report-fallback")
+    await _agent(test_session, org, "Orchestrator")  # single active agent
+    team = await _team(test_session, org, "orfaos")  # no manager
+    test_session.add(ChannelConnection(
+        org_id=org.id, label="1on1 orfaos", channel_type="slack", team_id=team.id,
+        config={"bot_token": "x", "slack_channel_id": "D_ORFAOS", "slack_1on1": True},
+        is_active=True,
+    ))
+    await test_session.commit()
+
+    posted = []
+
+    async def _narrative(manager, t, stats, goal, kind):
+        return "Time em dia."
+
+    monkeypatch.setattr("aios.core.meetings.manager_narrative", _narrative)
+    monkeypatch.setattr(
+        "aios.core.meetings.post_to_slack",
+        lambda token, channel, text: posted.append((channel, text)) or True,
+    )
+
+    out = await _post_team_reports("weekly")
+    assert out["teams_without_manager"] == 0
+    assert out["posted"] == 1
+    channel, text = posted[0]
+    assert channel == "D_ORFAOS"
+    assert "Resumo Semanal" in text
+    assert "orfaos" in text
+
+
+async def test_post_team_reports_collapses_teams_into_one_message(test_session, monkeypatch):
+    """All teams of an org go out as one summary message to the owner DM."""
+    from aios.tasks.jobs import _post_team_reports
+
+    org = await _org(test_session, "report-collapse")
+    await _agent(test_session, org, "Orchestrator")
+    for name in ("vendas", "suporte"):
+        team = await _team(test_session, org, name)
+        cfg = {"bot_token": "x", "slack_channel_id": f"D_{name}"}
+        if name == "vendas":
+            cfg["slack_1on1"] = True
+        test_session.add(ChannelConnection(
+            org_id=org.id, label=f"conn {name}", channel_type="slack", team_id=team.id,
+            config=cfg, is_active=True,
+        ))
+    await test_session.commit()
+
+    posted = []
+
+    async def _narrative(manager, t, stats, goal, kind):
+        return "ok"
+
+    monkeypatch.setattr("aios.core.meetings.manager_narrative", _narrative)
+    monkeypatch.setattr(
+        "aios.core.meetings.post_to_slack",
+        lambda token, channel, text: posted.append((channel, text)) or True,
+    )
+
+    out = await _post_team_reports("weekly")
+    assert out["posted"] == 1
+    assert out["failed"] == 0
+    assert len(posted) == 1
+    channel, text = posted[0]
+    assert channel == "D_vendas"
+    assert "vendas" in text
+    assert "suporte" in text
+    assert "Resumo Semanal" in text
 
 
 async def test_post_team_reports_still_delivers_when_manager_silent(test_session, monkeypatch):

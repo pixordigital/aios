@@ -283,84 +283,49 @@ async def manager_narrative(manager, team, stats: dict, goal: dict | None,
         return ""
 
 
-_STATUS_PT = {
-    "ahead": "na frente",
-    "behind": "atrasado",
-    "no_goal": "sem meta",
-    "not_started": "mes ainda nao comecou",
-}
-
-
-def _goal_block(goal: dict | None) -> list[str]:
+def _team_meta_text(goal: dict | None) -> str:
     if not goal or not goal.get("target_brl"):
-        return ["*Meta* — sem meta cadastrada para este periodo."]
-    assert goal is not None
-    # str() once: goal is an untyped dict from the sales layer, so every .get
-    # is Any and the status lookup below would not narrow.
-    status = str(goal.get("status") or "")
-    return [
-        f"*Meta {goal['year_month']}*",
-        (
-            f"R${goal['won_brl']:.2f} de R${goal['target_brl']:.2f} ({goal['pct']}%) · "
-            f"esperado R${goal['expected_brl']:.2f} · {goal['deals_won']} negocio(s) · "
-            f"status *{_STATUS_PT.get(status, status)}*"
-        ),
-        f"Projecao: R${goal['projected_brl']:.2f} · falta R${goal['remaining_brl']:.2f}",
-    ]
+        return "sem meta cadastrada para este periodo."
+    return (
+        f"Meta {goal['year_month']}: R${goal['won_brl']:.2f} de R${goal['target_brl']:.2f} "
+        f"({goal['pct']}%) — {goal.get('status')}"
+    )
 
 
-def report_text(kind: str, team_name: str, manager_name: str, stats: dict,
-                goal: dict | None, narrative: str) -> str:
-    """Compose the Slack report: numbers, goal status, manager's own plan.
+def org_report_text(kind: str, org_name: str, teams: list[dict]) -> str:
+    """One Slack message for all teams of an org (single active agent setup).
 
-    The action plan is the manager's words, never a generated default — if the
-    manager did not answer, the report says so instead of implying a plan
-    exists.
+    `teams` entries: {"name", "stats", "goal", "narrative"}.
     """
-    title = "Relatorio Semanal" if kind == "weekly" else "Relatorio Mensal"
+    title = "Resumo Semanal" if kind == "weekly" else "Resumo Mensal"
     icon = ":bar_chart:" if kind == "weekly" else ":calendar:"
-    window = f"ultimos {stats.get('days', 7)} dias" if kind == "weekly" else "mes fechado"
-
+    window = "ultimos 7 dias" if kind == "weekly" else "mes fechado"
     lines = [
-        f"{icon} *{title} — {team_name}* · gerente: {manager_name}",
-        f"Janela: {window}",
+        f"{icon} *{title} — {org_name}* (janela: {window})",
         "",
-        "*Numeros*",
-        (
-            f"Conversas: {stats['conversations']} · mensagens: {stats['messages']} · "
-            f"ganho: R${stats['won_brl']:.2f}"
-        ),
-        "",
-        *_goal_block(goal),
-        "",
+        "*Times*",
     ]
-
-    behind = bool(goal and goal.get("status") == "behind")
-    if narrative:
-        lines += ["*Leitura do gerente*", narrative, ""]
-        if behind:
-            lines += [
-                (
-                    "*Meta atrasada* — plano de recuperacao acima, do proprio gerente. "
-                    "Se nao fechar o plano aqui, ajuste com ele nesta thread."
-                ),
-                "",
-            ]
-    else:
-        lines += [
-            (
-                "*Leitura do gerente* — o gerente nao respondeu nesta rodada. "
-                "Os numeros acima sao o registro; o plano de acao nao foi reportado."
-            ),
-            "",
-        ]
-
-    if kind == "weekly":
-        lines += [
-            "*Pauta da nossa 1:1*",
-            "1. O time esta no caminho certo, ou o plano precisa mudar?",
-            "2. Precisa de mim em algo especifico (pessoa, dinheiro, prioridade)?",
-            "3. Algum ajuste de meta, escopo ou processo?",
-        ]
-    lines += ["Responda nesta thread — vira tarefa do time se precisar.", "Gerado pelo AIOS."]
+    for t in teams:
+        s = t["stats"]
+        meta = _team_meta_text(t["goal"])
+        leitura = t["narrative"] or "o gerente nao respondeu nesta rodada."
+        lines.append(
+            f"• {t['name']} — Conversas: {s['conversations']} · mensagens: {s['messages']} · "
+            f"ganho: R${s['won_brl']:.2f} | Meta: {meta} | Leitura: {leitura}"
+        )
+    lines += ["", "*Pontos de atencao*"]
+    bullets = []
+    if teams and all(t["stats"]["conversations"] == 0 and t["stats"]["messages"] == 0
+                     and t["stats"]["won_brl"] == 0 for t in teams):
+        bullets.append("Todos os times zerados (0 conversas, 0 mensagens, ganho R$0.00).")
+    n_no_meta = sum(1 for t in teams if not (t["goal"] and t["goal"].get("target_brl")))
+    if n_no_meta:
+        bullets.append(f"{n_no_meta} time(s) sem meta cadastrada para o periodo.")
+    n_silent = sum(1 for t in teams if not t["narrative"])
+    if n_silent:
+        bullets.append(f"{n_silent} time(s) sem leitura do gerente (responder nesta thread vira tarefa do time).")
+        bullets.append(f"{n_silent} time(s) sem plano de acao reportado; para atingir objetivos e metas, definir plano.")
+    if not bullets:
+        bullets.append("Nenhum ponto de atencao identificado.")
+    lines += [f"• {b}" for b in bullets]
     return "\n".join(lines)
