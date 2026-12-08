@@ -36,15 +36,14 @@
 
 <div class="grid-4 mb-4">
     <div class="stat-card">
-        <p class="stat-label">Agentes</p>
-        <p class="stat-value">{{ stats.agents }}</p>
-        <span class="text-xs text-tertiary">{{ stats.verified }} verificados{% if stats.deployed > stats.verified %} · <span style="color:var(--amber)">{{ stats.deployed - stats.verified }} sem verificação</span>{% endif %}</span>
+        <p class="stat-label">Agentes ativos</p>
+        <p class="stat-value">{{ stats.active_agents }}</p>
         <a href="/dashboard/agents" class="stat-link">Gerenciar agentes</a>
     </div>
     <div class="stat-card">
-        <p class="stat-label">Custo est./req</p>
-        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(stats.total_cost*5.5)}}</p>
-        <span class="text-xs text-tertiary">Em todos os agentes</span>
+        <p class="stat-label">Custo (ativos)</p>
+        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(stats.active_cost*5.5)}}</p>
+        <span class="text-xs text-tertiary">Estimado em agentes ativos</span>
     </div>
     <div class="stat-card">
         <p class="stat-label">Mensagens</p>
