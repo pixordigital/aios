@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 _last_backup_day: str | None = None
 _last_proactive_alert_day: str | None = None
 _last_crm_mql_alert_day: str | None = None
+_last_escalation_digest_day: str | None = None
 _lock_sess = None
 
 async def _tick():
@@ -339,6 +340,84 @@ async def _expire_pending_tick():
         logger.exception("expire_pending tick failed")
 
 
+async def _escalation_digest_tick():
+    """Daily escalation digest: orgs with pending HITL items get one bus event.
+
+    Overnight autonomy leaves PendingActions pending; the daily digest turns
+    the pending queue into a single `escalation.digest` fact so the subscribed
+    agent owns the decision (and may notify the human) — same bus pattern as the
+    proactive alerts tick.
+    """
+    global _last_escalation_digest_day
+    now = datetime.now(timezone.utc)
+    # Digest at/after 21:00 UTC, once per day.
+    if now.hour < 21:
+        return
+    today = now.date().isoformat()
+    if _last_escalation_digest_day == today:
+        return
+    _last_escalation_digest_day = today
+    logger.info("escalation digest 21:00 trigger")
+
+    try:
+        from aios.db.engine import async_session
+        from aios.db.models import Organization, PendingAction
+        from sqlalchemy import select
+
+        from aios.core.events import publish as publish_event
+
+        async with async_session() as sess:
+            orgs = (await sess.execute(select(Organization.id).where(Organization.is_active == True))).scalars().all()
+        for org_id in orgs:
+            try:
+                async with async_session() as sess:
+                    rls_token = await bind_session_rls(sess, org_id)
+                    try:
+                        pendings = (await sess.execute(
+                            select(PendingAction).where(
+                                PendingAction.org_id == org_id,
+                                PendingAction.status == "pending",
+                            )
+                        )).scalars().all()
+                    finally:
+                        if rls_token is not None:
+                            reset_rls_org_id(rls_token)
+                try:
+                    from aios.api.operator_inbox import send_owner_digest
+
+                    await send_owner_digest(org_id)
+                except Exception:
+                    logger.exception("owner digest delivery failed org=%s", org_id)
+                if not pendings:
+                    continue
+                await publish_event(
+                    "escalation.digest",
+                    org_id,
+                    {
+                        "digest_date": today,
+                        "pending_count": len(pendings),
+                        "pending": [
+                            {
+                                "id": p.id,
+                                "tool_name": p.tool_name,
+                                "action_type": p.action_type,
+                                "risk": p.risk,
+                                "context_summary": p.context_summary,
+                                "mission_id": p.mission_id,
+                                "task_id": p.task_id,
+                            }
+                            for p in pendings
+                        ],
+                    },
+                    idempotency_key=f"escalation-digest:{org_id}:{today}",
+                )
+                logger.info("escalation.digest published org=%s pending=%d", org_id, len(pendings))
+            except Exception as e:
+                logger.exception("escalation digest failed org=%s: %s", org_id, e)
+    except Exception as e:
+        logger.exception("escalation digest tick failed: %s", e)
+
+
 async def _try_singleton_lock():
     """Take the Postgres advisory lock that elects the cron writer.
 
@@ -396,7 +475,7 @@ async def run_once() -> None:
             logger.debug("cron scheduler: another process holds the lock")
             return
     try:
-        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick):
+        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick, _escalation_digest_tick):
             try:
                 await step()
             except Exception:

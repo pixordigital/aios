@@ -331,6 +331,14 @@ def fixed_tick_routines() -> list[RoutineReadModel]:
             "entrypoint": "aios.core.cron_scheduler._expire_pending_tick",
             "notes": ["global", "02:00 UTC daily"],
         },
+        {
+            "native_id": "escalation_digest_tick",
+            "name": "Escalation digest",
+            "cron_expr": "0 0 21 * * *",
+            "schedule_kind": "daily_fixed",
+            "entrypoint": "aios.core.cron_scheduler._escalation_digest_tick",
+            "notes": ["global", ">=21:00 UTC daily"],
+        },
     ]
     out: list[RoutineReadModel] = []
     for spec in specs:
