@@ -2,6 +2,23 @@
 
 Snapshot: 2026-12-08.
 
+### 2026-12-08 dashboard rework (ui-ux-pro-max): KPIs + revenue goal + remove create-agent (committed + pushed + deployed)
+
+- Applies on top of committed `6a7b51d` active-agents + active-cost change. This turn's scope: make dashboard richer, remove create agent (agents menu has it), show KPIs + LLM cost + business revenue goal + progress bar.
+- `aios/dashboard/app.py::dashboard_home`: `goal_progress` + `current_month` from `aios.core.sales_goals` (`month_progress(db, org_id)`, `current_month()`); try/except fallback `status=no_goal` zeros; kwargs to `dashboard.html`. `month_progress` returns `target_brl`, `won_brl`, `pct`, `remaining_brl`, `expected_brl`, `projected_brl`, `deals_won`, `status` (ahead/behind/no_goal/not_started); revenue = org `crm_deals` closed_won in month vs `sales_goals.target_brl`. NOTE prod `sales_goals` table lives in **public** (not aios); prod pixor currently `no_goal`, 0 closed-won revenue, `crm_deals` empty; `usage_monthly.total_cost` pixor = R$0 LLM this month. Costs shown are estimates; actual cost per-agent `_cost_estimate`, NOT usage attribution.
+- `aios/dashboard/templates/dashboard.html`:
+  - header `+ Criação rápida` button removed; `<!-- Quick Action Cards -->` `Criar agente` + `<!-- Quick Create Modal -->` `quick-create` removed; welcome `Crie seu primeiro agente →` href `/dashboard/agents/new` → `/dashboard/agents`. Base `quick-agent` global modal still included but NOT triggered from dashboard. Header subtitle → "Receita, custos e agentes em um relance".
+  - KPI `grid-4`: `Agentes ativos` (`stats.active_agents`, `stats.agents`, `stats.verified`, `Gerenciar agentes`); `Custo LLM no mês` `R$ (usage_monthly.total_cost or 0)*5.5`, `usage_monthly.total_tokens`; `Custo (ativos)` `R$ stats.active_cost*5.5`, `Estimado em agentes ativos`; `Mensagens` + `conversas`.
+  - `#revenue-goal` `Meta de receita — {{ current_month }}` `Feito no mês vs meta mensal · vendas fechadas`, `Ajustar meta → /dashboard/crm#goals` (CRM `#goals` `set_goal` form); `feito`/`meta`/`restam`, `pct%`, bar `width = [pct,100]|min`, `remaining = [remaining_brl,0]|max`, accent if pct>=100 else amber; `ahead` `· no ritmo`, `behind` `· atrasado`, `esperado até hoje`, `projeção do mês`, `deals_won`; `role=progressbar`; no-goal `Sem meta de receita para o mês.`; `no_goal` because `target=0`.
+  - i18n: removed create-agent keys, added KPI/goal keys; `+ Criação rápida` etc gone.
+- NOTE: restoration! `git checkout HEAD~2` recovered accidental wipe of parallel-session uncommitted changes in app.py + dashboard.html from pre-edit saved diffs (app_mine.diff/dash_mine.diff); worktree re-verified; my committed `6a7b51d` + pushed `a4e5391` unaffected.
+- Verified: ruff clean; jinja parse; standalone render (populated + empty); real FastAPI test (KPIs + goal + no create trigger + no `Criação rápida`, removed throwaway test); earlier prod render baseline. Targeted sweep `tests/test_security_audit.py tests/test_dashboard_missions.py tests/test_agents_page_nome_role.py tests/test_agents.py` **67 passed**. Full suite not re-run.
+- Deploy scope: scoped hunk-level commit `3001033`; parallel-session files NOT committed; pushed `a4e5391..3001033`.
+- Deploy: Coolify `3cd8t0te8bbdirvhmijkpu2l` **finished**; app+worker image `3001033d9df2aff139d84863884552f803d3f67a`; prod smoke `/health/live`, `/health/ready`, `/`, `/dashboard/login` 200 (transient 502 during container restart).
+- Prod render (pixor org owner, advanced view): KPIs render; `Meta de receita`; `Sem meta de receita para o mês.`; `Ajustar meta`; `/dashboard/crm#goals`. Removed `+ Criação rápida`, `Criação rápida`, `Custo est./req`, `Em todos os agentes`, `document.getElementById('quick-agent').showModal()`. Rendered `.showModal()` count=0. `Criar agente` h2 remains inside inert base `quick-agent` modal (no trigger on dashboard).
+- NOT done this turn: full test suite re-run; simple_home view untouched; `usage_monthly` card untouched; KPI truthfulness per repo kpi_instrumentation.
+
+
 ### 2026-12-08 dashboard: ativos count + cost scoped to active agents (committed + pushed + deployed)
 
 - Change: `aios/dashboard/app.py::dashboard_home` — agents list now builds `active_agents = [a for a in agents if a.status == "active"]`; cost sum (`_cost_estimate`) over `active_agents` only; stats dict: added `active_agents`, `active_cost`, `deployed = len(active_agents)`; dropped `total_cost` key.
