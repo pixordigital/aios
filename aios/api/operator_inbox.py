@@ -152,6 +152,79 @@ async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> 
     }
 
 
+def build_owner_digest(inbox: dict, *, max_items: int = 5) -> dict:
+    """One exception-oriented digest instead of per-event pings. Pure; no writes.
+
+    Human attention focuses on what needs a decision: pending approvals,
+    blocked work, escalated notifications, proposed decisions, failures.
+    """
+    pending = list(inbox.get("pending_actions") or [])
+    blocked = list(inbox.get("blocked_tasks") or [])
+    notifications = list(inbox.get("owner_notifications") or [])
+    dead = list(inbox.get("dead_letters") or [])
+    decisions = list(inbox.get("decisions") or [])
+
+    counts = {
+        "pending_actions": len(pending),
+        "blocked_tasks": len(blocked),
+        "owner_notifications": len(notifications),
+        "dead_letters": len(dead),
+        "decisions": len(decisions),
+    }
+
+    highlights: list[str] = []
+    for p in pending[:max_items]:
+        risk = p.get("risk") or "unrated"
+        summary = (p.get("context_summary") or "").replace("\n", " ")[:120]
+        highlights.append(f"APPROVAL [{risk}] {p.get('tool_name','?')}: {summary}")
+    for b in blocked[:max_items]:
+        highlights.append(f"BLOCKED {b.get('title','?')}")
+    for n in notifications[:max_items]:
+        highlights.append(f"NOTIFY [{n.get('urgency','?')}] {(n.get('body') or '')[:120]}")
+    for d in decisions[:max_items]:
+        highlights.append(f"DECISION {d.get('title','?')} ({d.get('status','?')})")
+    for x in dead[:max_items]:
+        highlights.append(f"FAILED {x.get('job_name','?')}")
+
+    summary = (
+        f"{counts['pending_actions']} approvals pending, {counts['blocked_tasks']} blocked, "
+        f"{counts['owner_notifications']} notifications, {counts['decisions']} decisions, "
+        f"{counts['dead_letters']} failed"
+    )
+    return {"summary": summary, "counts": counts, "highlights": highlights}
+
+
+def render_digest_text(digest: dict) -> str:
+    lines = ["aios owner digest", digest.get("summary", "")]
+    lines += [f"- {h}" for h in (digest.get("highlights") or [])]
+    return "\n".join(line for line in lines if line)
+
+
+async def send_owner_digest(org_id: str, *, limit: int = 20, urgency: str = "info") -> dict:
+    """Build org digest and deliver to owner. Skip when nothing needs attention."""
+    from aios.core.owner_notify import deliver_owner
+    from aios.db.engine import async_session
+
+    async with async_session() as db:
+        inbox = await build_operator_inbox(db, org_id, limit)
+    digest = build_owner_digest(inbox)
+    if not any(digest["counts"].values()):
+        return {"sent": False, "reason": "nothing pending", "digest": digest}
+    delivery = await deliver_owner(org_id, render_digest_text(digest), urgency=urgency)
+    return {"sent": bool(delivery.get("ok")), "digest": digest, "delivery": delivery}
+
+
+@router.get("/digest")
+async def operator_digest(
+    limit: int = Query(20, ge=1, le=100),
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+):
+    """Owner digest: exceptions + decisions, not per-step babysitting."""
+    inbox = await build_operator_inbox(db, org_id, limit)
+    return build_owner_digest(inbox)
+
+
 @router.get("")
 async def operator_inbox(
     limit: int = Query(20, ge=1, le=100),
