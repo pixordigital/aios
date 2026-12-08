@@ -115,7 +115,8 @@
         .sidebar.collapsed .sidebar-nav a { justify-content: center; padding: 0.55rem; }
         .sidebar.collapsed .sidebar-nav a.active::before { display: none; }
         .sidebar.collapsed .sidebar-nav a svg { width: 19px; height: 19px; }
-        .sidebar.collapsed .sidebar-nav a .nav-text {
+        .sidebar.collapsed .sidebar-nav a .nav-text,
+        .sidebar.collapsed .sidebar-nav summary .nav-text {
             position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
             margin-left: 0.75rem; white-space: nowrap;
             background: var(--bg-elevated); border: 1px solid var(--border-hover);
@@ -127,9 +128,47 @@
             z-index: 100;
         }
         .sidebar.collapsed .sidebar-nav a:hover .nav-text,
-        .sidebar.collapsed .sidebar-nav a:focus-visible .nav-text { opacity: 1; visibility: visible; }
+        .sidebar.collapsed .sidebar-nav a:focus-visible .nav-text,
+        .sidebar.collapsed .sidebar-nav summary:hover .nav-text,
+        .sidebar.collapsed .sidebar-nav summary:focus-visible .nav-text { opacity: 1; visibility: visible; }
+
+        /* ── Sidebar "Mais" overflow menu (long-tail behind one item) ── */
+        .sidebar-nav details { position: relative; }
+        .sidebar-nav summary {
+            display: flex; align-items: center; gap: 0.625rem;
+            padding: 0.5rem 0.65rem; border-radius: var(--radius-sm);
+            font-size: 0.8125rem; font-weight: 450; color: var(--text-secondary);
+            cursor: pointer; list-style: none; position: relative;
+            transition: background 0.14s ease, color 0.14s ease;
+        }
+        .sidebar-nav summary::-webkit-details-marker { display: none; }
+        .sidebar-nav summary::marker { content: ""; }
+        .sidebar-nav summary:hover { background: var(--bg-hover); color: var(--text); }
+        .sidebar-nav summary svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.6; opacity: 0.9; }
+        .sidebar-nav details.has-active > summary { color: var(--accent); }
+        .sidebar.collapsed .sidebar-nav summary { justify-content: center; padding: 0.55rem; }
+        .sidebar.collapsed .sidebar-nav summary svg { width: 19px; height: 19px; }
+        .nav-more-menu { display: flex; flex-direction: column; gap: 2px; padding: 0.25rem 0 0.25rem 0.75rem; min-width: 200px; }
+        /* Rail mode: menu floats over content; fixed so nav overflow can't clip it.
+           JS repositions on open; 64px/64px is the no-JS fallback spot. */
+        .sidebar.collapsed .nav-more-menu {
+            position: fixed; left: 64px; top: 64px; z-index: 200; padding: 0.35rem;
+            background: var(--bg-elevated); border: 1px solid var(--border);
+            border-radius: var(--radius); box-shadow: var(--shadow-md);
+            max-height: 75vh; overflow-y: auto;
+        }
+        .sidebar.collapsed .nav-more-menu a { justify-content: flex-start; padding: 0.5rem 0.65rem; }
+        /* Inside the floating menu labels must render inline, not as rail tooltips. */
+        .sidebar.collapsed .nav-more-menu a .nav-text {
+            position: static; opacity: 1; visibility: visible; pointer-events: auto;
+            margin: 0; padding: 0; background: none; border: none; box-shadow: none;
+            font-size: 0.8125rem; font-weight: 450; color: inherit; transform: none; white-space: nowrap;
+        }
         .sidebar-foot { padding: 0.85rem 1.1rem; border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 0.3rem; }
-        .sidebar.collapsed .sidebar-foot > *:not(:first-child) { display: none; }
+        /* Inline styles on foot rows beat the plain rule; hide them for real in rail mode. */
+        .sidebar.collapsed .sidebar-foot > *:not(:first-child) { display: none !important; }
+        .sidebar.collapsed .sidebar-foot { padding: 0.6rem 0.5rem; }
+        .sidebar.collapsed .sidebar-foot > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sidebar-toggle { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 0.375rem; cursor: pointer; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; transition: background 0.14s, color 0.14s, border-color 0.14s; }
         .sidebar-toggle:hover { background: var(--bg-hover); border-color: var(--border-hover); color: var(--text); }
         .sidebar-toggle svg { width: 17px; height: 17px; stroke-width: 1.6; }
@@ -187,7 +226,7 @@
         }
         .bottom-nav::-webkit-scrollbar { display: none; }
         .bottom-nav a {
-            flex: 0 0 4.75rem; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+            flex: 0 0 3.25rem; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
             padding: 0.55rem 0.25rem 0.4rem;
             text-decoration: none; color: var(--text-tertiary); font-size: 0.6rem; font-weight: 500;
             transition: color 0.15s; letter-spacing: 0.01em;
@@ -196,6 +235,9 @@
         .bottom-nav a.active { color: var(--accent); }
         .bottom-nav a.active .label { font-weight: 600; }
         .bottom-nav .label { margin-top: 0.125rem; line-height: 1.1; text-align: center; }
+        .bottom-nav .label { display: none; }
+        .bottom-nav a.bn-dim { display: none; }
+        .bottom-nav.expanded a.bn-dim { display: flex; }
 
         /* ── Main ── */
         .main { padding: 1rem; min-height: 100vh; max-width: 1560px; }
@@ -357,7 +399,7 @@
         @media (max-width: 767px) {
             .sidebar { display: none !important; }
             .main { margin-left: 0 !important; padding: 1rem 1rem 1.25rem; }
-            body { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+            body { padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
         }
 
         /* Toggle switch. analytics.html already used .toggle-switch but no rule
@@ -586,119 +628,127 @@ window.aiosI18n.register({
                 <span class="nav-text">Configurações</span>
             </a>
             {% else %}
-            {# ─── NAVEGAÇÃO DO MODO AVANÇADO (ENGENHARIA COMPLETA) ─── #}
+            {# ─── NAVEGAÇÃO DO MODO AVANÇADO: 7 ícones + overflow "Mais" ─── #}
             <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                 <span class="nav-text">Dashboard</span>
             </a>
-            <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span class="nav-text">Começar</span>
-            </a>            <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
+            <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                 <span class="nav-text">Agentes</span>
-            </a>
-            <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
-                <span class="nav-text">Voz</span>
             </a>
             <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                 <span class="nav-text">Conversas</span>
             </a>
-            <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                <span class="nav-text">Canais</span>
-            </a>
-            <a href="/dashboard/connectors" class="{% if request.url.path.startswith('/dashboard/connectors') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-                <span class="nav-text">Conectores</span>
-            </a>
-            <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v7l-4 2v-9L3 4z"/></svg>
-                <span class="nav-text">Funis</span>
-            </a>
-            <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
-                <span class="nav-text">Leads</span>
+            <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span class="nav-text">Automações</span>
             </a>
             <a href="/dashboard/crm" class="{% if request.url.path.startswith('/dashboard/crm') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                 <span class="nav-text">CRM IA</span>
             </a>
-            <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-                <span class="nav-text">Deal Desk (AIOS)</span>
-            </a>
-            <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">Aprovações</span>
-            </a>
-            <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                <span class="nav-text">Contratos</span>
-            </a>
             <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                 <span class="nav-text">WhatsApp</span>
             </a>
-            <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span class="nav-text">Automações</span>
-            </a>
-            <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10M4 18h10"/></svg>
-                <span class="nav-text">Modelos</span>
-            </a>
-            <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">Rotinas</span>
-            </a>
-            <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                <span class="nav-text">Missões</span>
-            </a>
-            <a href="/dashboard/agent-packs" class="{% if request.url.path.startswith('/dashboard/agent-packs') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4M12 22V12"/></svg>
-                <span class="nav-text">Pacotes</span>
-            </a>
-            <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
-                <span class="nav-text">Sandbox</span>
-            </a>
-            <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
-                <span class="nav-text">Lab</span>
-            </a>
-
-            <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <span class="nav-text">Membros</span>
-            </a>
-            {% if billing_enabled %}
-            <a href="/dashboard/billing" class="{% if request.url.path.startswith('/dashboard/billing') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                <span class="nav-text">Cobrança</span>
-            </a>
-            {% endif %}
-            <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                base de conhecimento
-            </a>
             <a href="/dashboard/analytics" class="{% if request.url.path.startswith('/dashboard/analytics') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                Análises
+                <span class="nav-text">Análises</span>
             </a>
-            <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
+            <details class="nav-more">
+                <summary title="Mais">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9h.01M10 9h.01M14 9h.01M6 12h.01M10 12h.01M14 12h.01M6 15h.01M10 15h.01M14 15h.01"/></svg>
+                    <span class="nav-text">Mais</span>
+                </summary>
+                <div class="nav-more-menu">
+                <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span class="nav-text">Começar</span>
+                </a>
+                <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                <span class="nav-text">Voz</span>
+                </a>
+                <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span class="nav-text">Canais</span>
+                </a>
+                <a href="/dashboard/connectors" class="{% if request.url.path.startswith('/dashboard/connectors') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                <span class="nav-text">Conectores</span>
+                </a>
+                <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v7l-4 2v-9L3 4z"/></svg>
+                <span class="nav-text">Funis</span>
+                </a>
+                <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+                <span class="nav-text">Leads</span>
+                </a>
+                <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+                <span class="nav-text">Deal Desk (AIOS)</span>
+                </a>
+                <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="nav-text">Aprovações</span>
+                </a>
+                <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span class="nav-text">Contratos</span>
+                </a>
+                <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10M4 18h10"/></svg>
+                <span class="nav-text">Modelos</span>
+                </a>
+                <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="nav-text">Rotinas</span>
+                </a>
+                <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span class="nav-text">Missões</span>
+                </a>
+                <a href="/dashboard/agent-packs" class="{% if request.url.path.startswith('/dashboard/agent-packs') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4M12 22V12"/></svg>
+                <span class="nav-text">Pacotes</span>
+                </a>
+                <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
+                <span class="nav-text">Sandbox</span>
+                </a>
+                <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                <span class="nav-text">Lab</span>
+                </a>
+                <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                <span class="nav-text">Membros</span>
+                </a>
+                {% if billing_enabled %}
+                <a href="/dashboard/billing" class="{% if request.url.path.startswith('/dashboard/billing') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                <span class="nav-text">Cobrança</span>
+                </a>
+                {% endif %}
+                <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                <span class="nav-text">base de conhecimento</span>
+                </a>
+                <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                Configurações
-            </a>
-            {% if is_superadmin %}
-            <a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}">
+                <span class="nav-text">Configurações</span>
+                </a>
+                {% if is_superadmin %}
+                <a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                Administração
-            </a>
-            {% endif %}
+                <span class="nav-text">Administração</span>
+                </a>
+                {% endif %}
+                </div>
+            </details>
             {% endif %}
         </nav>
         <div class="sidebar-foot" style="display:flex;flex-direction:column;gap:0.25rem">
@@ -895,9 +945,11 @@ window.aiosI18n.register({
         if (!sidebar || !toggle || !main) return;
 
         // Scrolled nav clips collapsed tooltips; pin them to the viewport.
-        sidebar.querySelectorAll('.sidebar-nav a').forEach(function(a) {
+        sidebar.querySelectorAll('.sidebar-nav a, .sidebar-nav summary').forEach(function(a) {
             const label = a.querySelector('.nav-text');
             if (!label) return;
+            // Menu links render labels inline; the floating rail tooltip would duplicate them.
+            if (a.closest('.nav-more-menu')) return;
             a.addEventListener('mouseenter', function() {
                 if (!sidebar.classList.contains('collapsed')) return;
                 const box = a.getBoundingClientRect();
@@ -913,6 +965,25 @@ window.aiosI18n.register({
         const COLLAPSED_W = '56px';
         const EXPANDED_W = '220px';
         
+        // "Mais" overflow menu: accent when it holds the active page, close on
+        // outside click, float beside the rail when collapsed.
+        const more = document.querySelector('.sidebar-nav details.nav-more');
+        if (more) {
+            const moreMenu = more.querySelector('.nav-more-menu');
+            if (more.querySelector('a.active')) more.classList.add('has-active');
+            more.addEventListener('toggle', function() {
+                if (!more.open) { moreMenu.style.left = ''; moreMenu.style.top = ''; return; }
+                if (sidebar.classList.contains('collapsed')) {
+                    const box = more.querySelector('summary').getBoundingClientRect();
+                    moreMenu.style.left = (box.right + 8) + 'px';
+                    moreMenu.style.top = Math.max(8, Math.min(box.top, window.innerHeight - moreMenu.offsetHeight - 8)) + 'px';
+                }
+            });
+            document.addEventListener('click', function(e) {
+                if (more.open && !more.contains(e.target)) more.open = false;
+            });
+        }
+        
         function isDesktop() { return window.innerWidth >= 768; }
         
         function applyMargin() {
@@ -924,9 +995,10 @@ window.aiosI18n.register({
             main.style.marginLeft = collapsed ? COLLAPSED_W : EXPANDED_W;
         }
         
-        // Initialize sidebar state BEFORE any paint (prevent flash) - only on desktop
+        // Initialize sidebar state BEFORE any paint (prevent flash) - only on desktop.
+        // Default: collapsed icon rail (OpenBot-style); 'false' = user chose expanded.
         const saved = localStorage.getItem(STORAGE_KEY);
-        const isCollapsed = saved === 'true';
+        const isCollapsed = saved !== 'false';
         if (isDesktop()) {
             if (isCollapsed) sidebar.classList.add('collapsed');
             applyMargin();
@@ -939,6 +1011,7 @@ window.aiosI18n.register({
             e.stopPropagation();
             const willCollapse = !sidebar.classList.contains('collapsed');
             sidebar.classList.toggle('collapsed', willCollapse);
+            if (more) more.open = false; // rail state changed; float position would be stale
             localStorage.setItem(STORAGE_KEY, willCollapse);
             applyMargin();
             toggle.setAttribute('aria-label', willCollapse ? 'Expandir menu' : 'Colapsar menu');
@@ -959,6 +1032,35 @@ window.aiosI18n.register({
                 e.preventDefault();
                 toggle.click();
             }
+        });
+    })();
+    </script>
+    <script>
+    // Bottom nav (mobile): icon-only rail + "..." overflow disclosure.
+    (function() {
+        var KEY = {
+            "/dashboard": 1,
+            "/dashboard/conversations": 1,
+            "/dashboard/agents": 1,
+            "/dashboard/whatsapp": 1
+        };
+        var nav = document.querySelector('.bottom-nav');
+        if (!nav) return;
+        var more = document.createElement('a');
+        more.href = '#';
+        more.className = 'bn-more';
+        more.setAttribute('aria-label', 'Mais');
+        more.innerHTML = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9h.01M10 9h.01M14 9h.01M6 12h.01M10 12h.01M14 12h.01M6 15h.01M10 15h.01M14 15h.01"/></svg>';
+        more.addEventListener('click', function(e) {
+            e.preventDefault();
+            nav.classList.toggle('expanded');
+        });
+        nav.appendChild(more);
+        nav.querySelectorAll('a').forEach(function(a) {
+            if (a === more) return;
+            if (!KEY[a.getAttribute('href')]) a.classList.add('bn-dim');
+            var label = a.querySelector('.label');
+            if (label && label.textContent.trim()) a.title = label.textContent.trim();
         });
     })();
     </script>
