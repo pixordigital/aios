@@ -622,7 +622,8 @@ async def dashboard_home(request: Request):
             select(Team).options(selectinload(Team.agents)).where(Team.org_id == org_id).order_by(Team.created_at.desc())
         )).scalars().all()
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
-        total_cost = sum(_cost_estimate(a.llm_config.get("model", ""), a.llm_config.get("max_tokens", 4096)) for a in agents if a.llm_config)
+        active_agents = [a for a in agents if a.status == "active"]
+        active_cost = sum(_cost_estimate(a.llm_config.get("model", ""), a.llm_config.get("max_tokens", 4096)) for a in active_agents if a.llm_config)
         from aios.core.limits import get_monthly_usage
         usage_monthly = await get_monthly_usage(org_id, db)
         from aios.core.deployment import latest_instances
@@ -683,8 +684,9 @@ async def dashboard_home(request: Request):
 
     return await _render("dashboard.html", request, title="Dashboard",
                    stats={"agents": ac, "teams": tc, "conversations": cc, "messages": mc,
-                          "total_cost": total_cost,
-                          "deployed": sum(1 for a in agents if a.status == "active"),
+                          "active_agents": len(active_agents),
+                          "active_cost": active_cost,
+                          "deployed": len(active_agents),
                           "verified": sum(
                               1 for a in agents
                               if a.status == "active"
