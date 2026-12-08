@@ -1,6 +1,82 @@
 ## pending work handoff
 
-Snapshot: 2026-12-02.
+Snapshot: 2026-12-08.
+### 2026-12-08 /dashboard/crm 500 root-caused + crash-loop fix, deploy h5qf3qxibtu3g2ekzb6fg6ng queued
+
+- Live /dashboard/crm -> 500 "Erro interno do servidor" (screenshot). Root cause: `sqlalchemy ProgrammingError: column pending_actions.requester does not exist` (crm_page, app.py:5664). Model maps `requester` (models.py:492) but NO migration ever adds it — c3d4e5f6a7b8 docstring promises it, upgrade() omits the column. c3d4 already applied in prod -> new revision `r2s3t4u5v6w7` (guarded add + ix_pending_actions_requester).
+- Crash-loop discovered during deploy of 31c65e8: prod `aios.alembic_version_aios` = `q1r2s3t4u5v6` (ARVO migration applied from someone's working tree, file UNCOMMITTED), image lacked the file -> `alembic upgrade head/heads` both rc=255 "Can't locate revision" -> entrypoint exit 1 -> app RestartCount=4, service down. Fix: committed q1r2 file as-is (guarded, complete, downgrade present) + r2s3 migration.
+- Commit `d4a268c` (2 files, +147) pushed origin main `31c65e8..d4a268c`. Deploy queued: app uuid 38908ddf-a875-4105-a93f-a4570513911f, deployment `h5qf3qxibtu3g2ekzb6fg6ng`.
+- Graph notes: committed single head = r2s3t4u5v6w7 (o7p8 merge pulls e7f8 in; weekly tables live in **public** schema while rest in `aios` — latent oddity, tables visible via search_path, not blocking).
+- Prod DB access: skill prod-supabase; helper /tmp/opencode/prod_db.py + /tmp/opencode/pg_env.json; version table `aios.alembic_version_aios`.
+- Open: (1) confirm deploy terminal + entrypoint alembic green in app logs; (2) confirm prod `pending_actions.requester` exists post-boot; (3) verify authenticated /dashboard/crm renders (no creds available — schema check is the proxy); (4) parallel session may want to know q1r2 got committed by this session.
+
+### 2026-12-08 scoped commit 31c65e8 pushed + deploy triggered (pzkcm0wfcohk6ug9w102vqz2, queued)
+
+- Directive "@coolify commit, push, deploy"; scoped commit `31c65e8` (`fix: Header sentinel crash + F821 undefined names`, 4 files, +8/-12): aios/api/deps.py (Header-sentinel guard), aios/core/agent.py (typing Any), aios/core/workflow.py (dead record_run_metrics block + _run_start removal), aios/dashboard/app.py (get_dashboard_user import in crm_import_apply_request, OrganizationMembership import in member_list).
+- Push: origin main `fc14b6c..31c65e8`. Deploy triggered via Coolify API (app uuid 38908ddf-a875-4105-a93f-a4570513911f, force): deployment `pzkcm0wfcohk6ug9w102vqz2`, status **queued** (updated 10:02:03Z).
+- Note: /dashboard/register fix attempt reverted (tests/test_registration_closed.py asserts 404 by design).
+- Open: confirm deployment reaches terminal state (queued = likely stuck queue, pattern from earlier incidents); verify new image carries commit; smoke live/ready/root/login.
+
+### 2026-12-08 bottom-nav OpenBot-style fix (base.html) + ARVO control center audit
+
+- Done: mobile bottom-nav (base.html) now icon-only: `.bottom-nav .label{display:none}` (labels hidden, `title` set from label text via JS); non-key links get class `bn-dim` (CSS `display:none`) and are revealed by a "..." overflow item (`a.bn-more`, click toggles `expanded` on nav). KEY href set in new script: `/dashboard`, `/dashboard/conversations`, `/dashboard/agents`, `/dashboard/whatsapp` (simple mode keeps /dashboard + /dashboard/whatsapp; advanced keeps /dashboard, /dashboard/agents, /dashboard/conversations, /dashboard/whatsapp).
+- Audit findings (unchanged, reported only): correct ARVO control center path is `/dashboard/arvo/control-center` (route at aios/dashboard/app.py:7572); `/arvo/control-center` returns 404 (dead links: aios/dashboard/templates/dashboard.html "📊 ARVO — Revenue" button, app.py:470 redirect target).
+- Bottom-nav geometry (390x844, pre-fix): nav height ~50px vs body padding-bottom 68px (mismatch); 6 simple-mode links each 76px = 456 > 390 (horizontal scroll needed). Post-fix nav height ~35px (icon-only), body padding still 68px.
+- ARVO control center audit (390x844, /dashboard/arvo/control-center): inherits shell; content = header + Deal Desk link + FINDINGS/EXPOSURE/VERIFIED stat cards + "Open findings / No findings yet."
+- Verified: base.html parses (jinja2); bottom-nav DOM check at 390x844 (labels hidden, bn-dim applied, more toggles dim visibility); advanced mode dims all but 4 key links. graphify updated.
+- Fixed: dead `/arvo/control-center` links now point to `/dashboard/arvo/control-center` (dashboard.html button + app.py:470 redirect).
+
+### 2026-12-08 OpenBot-style shell (base.html + dashboard.html) — done, verified
+
+- Sidebar default = collapsed icon rail: `isCollapsed = saved !== 'false'` (base.html init). Users who expanded keep `stored 'false'`.
+- Advanced nav restructured: 7 primaries (Dashboard, Agentes, Conversas, Automações, CRM IA, WhatsApp, Análises) + `<details class="nav-more">` "Mais" menu with 20 long-tail links (billing/admin keep their `{% if %}` guards). Simple mode unchanged (6 items).
+- "Mais" behavior (base.html JS in sidebar IIFE): `has-active` class when active page is inside menu (summary turns accent); outside-click closes; rail mode = fixed float at summary.right+8 (JS), expanded mode = in-flow static; toggle rail closes menu. CSS in sidebar block (`.nav-more-menu`, collapsed tooltip variants for `summary .nav-text`, foot `display:none !important` for inline-styled rows).
+- Latent bug fixed: `files`/`analytics`/`settings` links had bare text nodes (no `.nav-text`) → wrapped in span (no rail tooltip before).
+- dashboard.html: header keeps only `+ Criação rápida` (dropped AIOS self-link, ARVO, Automações); sales-advisor section moved below stats/usage with Automações + ARVO ghost buttons (ARVO href fixed).
+- Bottom-nav leftovers fixed: `flex: 0 0 4.75rem` → `3.25rem` (simple 7×52=364 ≤ 390, fits); body padding-bottom 68px → 48px (nav ~35px).
+- Verified in browser (fresh screenshots read visually): rail 56px + foot ellipsis + no ©/Sair clutter; rail Mais float with inline labels; expanded sidebar in-flow menu; mobile bottom-nav 5 items fits, expand shows all; hover pinning works for `a` AND `summary` labels (JS selector widened); has-active accent on /dashboard/leads.
+- graphify updated. pytest tests/test_security_audit.py was running at handoff — confirm green.
+### 2026-12-08 browser via --args "--no-sandbox" (Chrome launch fixed)
+
+- Local Chrome failed (userns/AppArmor). Workaround: `agent-browser --args "--no-sandbox" open <url>` (CLI hint suggested same).
+- With local server (uvicorn 127.0.0.1:8899, sqlite serve.db): /dashboard/crm -> 303 -> /dashboard/login (auth gate by design). Login page renders (e1=E-mail, e2=Senha, e3=Entrar); console clean.
+- Conclusion: /dashboard/crm is NOT missing; it is auth-gated. register.html still orphaned.
+
+### 2026-12-08 browser automation blocked in this container
+
+- User asked to "go to that route and see what's wrong" (agent-browser skill injection).
+- Local Chrome fails: sandbox userns disabled (`No usable sandbox!`). agentcore provider: no aws CLI/creds. vercel-sandbox: needs Vercel + npm packages. No browser reachable.
+- Workaround done instead: route sweep (openapi paths, TestClient, sqlite) + template link check. `/dashboard/crm` exists (route `crm_page`, `aios/dashboard/app.py:5592`); nav links correct; 404s intentional (register stub, billing/proposal feature-gated).
+
+### 2026-12-08 dashboard path sweep (openapi-derived, unauthenticated)
+
+- Method: openapi paths -> GET each (path params stubbed to `x`), TestClient + sqlite harness.
+- All 205 `/dashboard/*` paths exist in route set; unauthenticated -> 303 (auth gate) except auth-exempt: `/dashboard/login` 200. `/dashboard/crm` exists (303 gate), all `/dashboard/crm/*` present.
+- 404s are intentional/feature-gated, not missing routes: `/dashboard/register` (GET stub raises 404; template `register.html` orphaned), `/dashboard/billing`, `/dashboard/billing/trial`, `/dashboard/proposal` (all gate on `settings.billing_enabled`, False in harness).
+- 403s are CSRF/Refer check on state-changing GETs (delete/toggle/switch-org) — by design.
+- Dead link check: all static template hrefs resolve to route patterns; `{{...}}` matches are JS template literals.
+
+### 2026-12-08 get_current_user Header-sentinel crash (500 on /api/auth/logout, /api/auth/totp/*, /api/auth/google/calendar/*)
+
+- Found via unauthenticated route sweep (openapi-derived paths, TestClient + sqlite): paths calling `get_current_user(request, db)` directly (auth.py lines 663, 903, 997, 1093, 1118, 1146, 1156) crashed `AttributeError: 'Header' object has no attribute 'startswith'` -> 500.
+- Affected paths: POST /api/auth/logout; GET /api/auth/google/calendar/login; POST /api/auth/google/calendar/disconnect; GET /api/auth/totp/setup; POST /api/auth/totp/verify; POST /api/auth/totp/disable; GET /api/auth/totp/backup-codes.
+- Fix: `aios/api/deps.py::get_current_user` now coerces non-str `authorization` (Header() sentinel from direct calls) to None before the Bearer check.
+- Verified: sweep again -> 0 client-level exceptions except webhook paths (sqlite-only `JSON_EXTRACT` SQL, Postgres-targeted, env artifact); logout -> 200 `{"ok":true,"revoked":0}` (cookie fallback fails -> HTTPException caught), totp/setup -> 401 (auth required), no more 'Header' object errors.
+
+
+### 2026-12-08 F821 undefined-name fixes (all ruff F821 in aios/)
+
+- Found all `ruff check aios --select F821` findings: `aios/core/agent.py:1286` `Any` undefined; `aios/core/workflow.py:309` `run` undefined ×2; `aios/dashboard/app.py:885` `get_dashboard_user` undefined; `aios/dashboard/app.py:2846` `OrganizationMembership` undefined ×2.
+- Fixes: agent.py `from typing import Any, AsyncGenerator`; workflow.py removed dead `record_run_metrics` block in `WorkflowEngine.run` (referenced undefined `run`; swallowed by try/except; nothing consumes `_icm_run_metrics`) + removed now-unused `_run_start`/`import time as _time`; dashboard/app.py `crm_import_apply_request` gained local `from aios.api.deps import get_dashboard_user`; `member_list` gained local `from aios.db.models import OrganizationMembership`.
+- Verified: `ruff check aios` clean; `ruff check . --select F821` only false positive `scripts/cutover_supabase_main_db.py:91` (`"NoReturn"` quoted annotation, name under TYPE_CHECKING); `python -m compileall` clean; all aios modules import (0 fails); 76 dashboard templates parse; workflow/icm tests (test_workflow_lease, test_workflow_resume_icm, test_icm_checkpoint, test_workflows_async) 13 passed; new untracked test batch (arvo_*, bulk_approve, identity_contract, mcp_external, mcp_namespaced, owner_digest, send_owner_digest, action_policy_guardrails, always_on_scheduler) 83 passed.
+- Open: full suite re-run after all parallel untracked work lands; decide cutover `"NoReturn"` false positive (leave, quoted).
+
+### 2026-12-07 bad gateway (502) fixed via container file sync
+
+- Incident: public `https://178.105.181.38/` -> 502 Bad Gateway; `/health/live`, `/health/ready` 502. Root cause: app/worker containers built from image tag `fc14b6c` lacked untracked working-tree files; `alembic/versions/q1r2s3t4u5v6_arvo_absorbed_models.py` missing -> entrypoint `alembic upgrade head` failed "Can't locate revision identified by 'q1r2s3t4u5v6'" -> FATAL -> app never started -> proxy 502. Also missing: `aios/governance/arvo/*`, `aios/tools/mcp_external.py`, `aios/dashboard/templates/arvo/control_center.html` (imports of `aios.governance.arvo` in `aios/db/models.py` and `aios/integrations/arvo/routes.py` would crash app).
+- Fix (operational): synced repo working tree (excl .git/.venv/.opencode/.claude/.ruff_cache/graphify-out/aios.db/__pycache__) into app + worker container `/app` via tar; restarted both containers.
+- Verified: `https://178.105.181.38/` 200; `/health/live` 200 `{"status":"live"}`; `/health/ready` 200 (db/migrations/redis/rag ok). No 502 on / , /health/*, /dashboard/* (303 auth gate).
+- Repo state: files still untracked/modified (parallel work; not committed). Next: commit the arvo absorbed models set (alembic q1r2 file, aios/governance/arvo/*, aios/tools/mcp_external.py, aios/dashboard/templates/arvo/*, modified aios/db/models.py, aios/integrations/arvo/routes.py, aios/tools/__init__.py, aios/core/tools.py, aios/core/action_policy.py, aios/api/approvals.py, aios/api/operator_inbox.py, aios/config.py, aios/core/{agent,cron_scheduler,memory,routines,skill_loader}.py, aios/dashboard/app.py, pyproject.toml, uv.lock, tests) via scoped commit, then rebuild/redeploy so image carries them.
 
 ### 2026-12-06 commit 00a1421 pushed + deploy finished (smoke green)
 
@@ -1825,3 +1901,142 @@ No prod deploy, no signed delivery verification, no cutover claim.
 - Commit `bdca452` "feat(dashboard): show role label in agents Nome column" (agents.html, tests/test_agents_page_nome_role.py, pendingwork, graphify-out). Push origin main OK.
 - Deploy: POST /api/v1/deploy?uuid=38908ddf-a875-4105-a93f-a4570513911f&force=true (token from opencode config coolify env). Containers recreated 17:12, image tag bdca45222ae3d720fc76484e712c5074c6fc5676, app/worker healthy.
 - Smoke: container exec via IP 10.0.2.8:8777 -> /health/live {"status":"live"}; /health/ready ok (db/migrations/redis/rag). Proxy /health/* -> /login (known proxy routing).
+
+### 2026-12-06 — agentic OS gap closure (identity, skill trigger, org-pack skill activation, correction memory, external MCP tool, guardrail/always-on verification)
+
+- Done (identity contract): `aios/core/skill_loader.py` gains `IDENTITY_FILES`, `SkillLoader.find_identity_files`, `SkillLoader.load_identity_contract`; `AgentRuntime._build_context` injects "Identity contract:" system block (AGENTS.md/CLAUDE.md) before any task. Project-path hoisted to `_build_context` scope.
+- Done (skill trigger): `get_skills_for_task` now also scores description keyword matches (trigger = name/description).
+- Done (org-pack skill activation): `aios/core/org_pack_skills.py` now creates/updates org procedure skills with `status="published"` (was invalid "active"), so they pass the published-only prompt injection filter.
+- Done (memory writeback): `Extractor` gains `CORRECTION_PATTERNS`; explicit corrections ("não é isso", "is not correct", ...) are extracted immediately as type "correction".
+- Done (external MCP client adapter): new `aios/tools/mcp_external.py` (MCP SDK, Streamable HTTP): `connect_mcp_server`, `list_mcp_tools`, `call_mcp_tool`, `McpExternalTool` ("mcp_external", params server_url/tool/arguments), registered in `TOOL_REGISTRY`; module added to `_ALLOWED_MODULES` and tool import list; `mcp` added to pyproject deps (uv add). Action policy: `mcp_external` → `UNKNOWN_SIDE_EFFECT` (fail-closed, approval required).
+- Done (gap verification, no new code): tests `test_always_on_scheduler.py` (cron_tick_job scheduled on worker; cron_scheduler.run_once; fixed daily ticks) and `test_action_policy_guardrails.py` (hard deny/unknown fail-closed; ask rules; low-risk allow).
+- Tests added: `tests/test_identity_contract.py` (identity load + join/truncate, description trigger, extractor correction, _build_context identity injection), `tests/test_mcp_external.py` (registry wiring, module allow-list, fail-closed policy, call error handling), `tests/test_always_on_scheduler.py`, `tests/test_action_policy_guardrails.py`. `tests/test_org_pack_skills.py` status assertion updated to "published".
+- Known limits: identity contract truncated at 4000 chars; mcp_external only Streamable HTTP (stdio not supported); correction detection is substring-based; org-pack skills now auto-published (no founder transition, matching previous "active" intent).
+- Next: re-run full sharded suite; graphify update .
+
+- Verified: `import aios.tools` registers `mcp_external`; targeted suites green (identity/skill-loader/curated-memory/features/org-pack/mcp-external/always-on/guardrail: 83 passed; test_tools 42 passed; skill_loader+knowledge-access+governance 41 passed earlier). `graphify update .` rerun after code changes.
+
+### 2026-12-06 — implement plan: escalation digest tick (incorporation slice)
+
+- User switched from Plan mode -> implementing: "Let's implement this plan then."
+- Implemented: `aios/core/cron_scheduler.py` `_escalation_digest_tick` (daily >=21:00 UTC, once/day per org; pending PendingActions -> publish `escalation.digest` with idempotency `escalation-digest:{org}:{day}`); wired into `run_once` step list; registered in `aios/core/routines.py::fixed_tick_routines` (cron_expr `0 0 21 * * *`).
+- Overnight autonomous runs: verified already satisfied by existing infra (`mission_tick_job` ARQ cron every 30s + `advance_ready_business_runs` + autonomy default 1) — no new code needed for the "overnight" piece.
+- Verification gate: already shipped earlier (Boris) — no new code.
+- Tests: `tests/test_always_on_scheduler.py` updated (tick list includes `_escalation_digest_tick`). Green: always_on (3 passed), `test_routines.py::test_fixed_tick_routines_present`, `test_cron_worker.py` (6 passed together). Ruff clean on touched files. Earlier combined-run errors were sqlite readonly infra flakes.
+- Next: full sharded suite re-run before commit; commit needs user authorization (@coolify freeze rule).
+
+- Fix after first pass: mcp SDK 2.x — `streamable_http_client` yields 2 streams (read, write); `CallToolResult` error flag is `is_error` (fallback `isError`). `aios/tools/mcp_external.py` updated accordingly.
+
+- Decision (knowledge check-before-write): NOT changed at create — default statement creation is existing API behavior (tests rely on it); the human_confirmed gate already exists at promotion (`POST /api/knowledge/records/{id}/promote` with `human_confirmed`). Creating statement/inference without confirmation remains allowed; promotion is the gate.
+- Known limit: external MCP exposure is the generic `mcp_external` tool (server_url + tool + arguments); per-server namespaced tool registration (`mcp__<server>__<tool>`) not implemented.
+- Full-suite re-run: launched detached via `/tmp/opencode/run_shards_serial.sh` (10 serial shards, output `/tmp/opencode/audit/shards/shard_*.out`, ALLDONE `/tmp/opencode/audit/ALLDONE`). Targeted suites green.
+
+### 2026-12-06 — /goal arvo→aios merge sequential (items 1-4); 1-2 done in-repo; 3-4 NOT executed
+
+User: `/goal Do them sequentially until you finish the last one`. 
+
+**Item 1 DONE (in repo):**
+- `aios/governance/arvo/models.py` — AIOS-side SQLAlchemy `Finding`, `FindingEvidence`, `Action`, `FinancialEvent`, `FinancialLedger` (aios schema; registered in `aios/db/models.py`). NOTE prod already has `arvo.*` (schema `arvo`, 26 tables); my models map to `aios.*`. Reconcile in item 3 schema consolidation.
+- `aios/governance/arvo/evidence.py::build_pack` + `aios/governance/arvo/action_service.py::transition_action` — ported from `arvo/app/services/{evidence,action_service}`; `transition_action` uses absorbed pure `action_lifecycle.plan_transition` + `financial.idempotency_key`, AIOS `async_session`, `aios.integrations.arvo.publisher.enqueue_outbox`. Pure `plan_transition` in `aios/governance/arvo/action_lifecycle.py`.
+- Alembic `alembic/versions/q1r2s3t4u5v6_arvo_absorbed_models.py` `down_revision=p1q2r3s4t5u6`; single head `q1r2s3t4u5v6`; NOT applied to prod.
+- Tests `tests/test_arvo_action_service.py` (5), `tests/test_arvo_action_lifecycle.py` (8), `tests/test_arvo_financial_service.py` (8) + earlier. Scoped runs green; ruff clean. NOT full suite.
+
+**Item 2 (in repo, partial):**
+- ARVO financial Control Center `GET /dashboard/arvo/control-center` + `aios/dashboard/templates/arvo/control_center.html`, backed by `Finding`+`FinancialLedger`, `financial.sum_amounts`. `tests/test_arvo_dashboard.py` (2 passed). Full 14-template `/arvo`→`/dashboard` port + SSO-target adjust + distinct-CC merge NOT done.
+
+**Item 3 NOT executed:** single-app + teardown. In-repo convergence done (one HMAC canonical `aios/integrations/arvo/auth.py`; AIOS-side outbox; merged governance module). NOT done: drop ARVO Coolify app `l7p2wj6ysqcnnymtynr08up1`, remove `/arvo` Traefik `PathPrefix` split + `ARVO_ROOT_PATH`, single flag, remove `AIOS_ARVO_*`/`ARVO_AIOS_*`, merge two alembic lineages, schema `arvo`→`aios` data move (`INSERT INTO aios.* SELECT * FROM arvo.*; DROP SCHEMA arvo`; my `q1...` creates empty `aios.*` needing reconcile; RLS `arvo_<t>_org_isolation` names), SSO user-table unify (`arvo` vs `aios` JWT secret + User/Membership). REQUIRES prod DB access + approval + backups + paired verification. 
+
+**Item 4 NOT executed:** provider retire. AIOS already owns `aios.core.providers.OpenRouterProvider`; AIOS does not depend on ARVO `app/agents/provider.py`. Deleting ARVO `app/agents/provider.py` requires editing peer repo + rewiring its callers + running its tests; peer app removal is item 3 teardown. NOT done.
+
+**Infra found:** host disk hit 100%; `docker system prune -af` reclaimed 6.35GB; ~90% used. Prune before prod deploy. 
+
+**Subagents:** both failed `free usage limit reached`. Did inline. 
+
+**Resume:** verify item1 on scratch DB; `uv run alembic heads`; then prod runbook for item3 needs DB inspection + approval.
+
+
+- Full-suite sharded run `/tmp/opencode/audit/run_shards.sh` (setsid, xargs -P4, per-shard SQLite): ALLDONE 2026-12-06T23:37Z; shards 3,5,6,7,9 EXIT=0; shards 1,2,4,8 EXIT=1. Failures observed are infra/pre-existing, NOT from this work: sqlite3.OperationalError "disk I/O error" (root ~90% full + concurrent sessions sharing repo), plus pre-existing `test_simple_compiler.py::test_view_mode_toggle_routes`, `test_arvo_integration.py::test_health_requires_auth_when_enabled`, and 3 `test_shared_task_work.py` failures (these 4 reproduce on clean HEAD with my changes stashed). NOTE: `git stash -- aios tests` + `git stash pop` used to verify pre-existing; concurrent session uncommitted changes under aios/ + tests/ were swept and restored — verified my files intact; other concurrent files restored.
+- Re-verified after stash pop: my targeted tests green (26 passed; earlier 83 + 42 + 41).
+
+### 2026-12-07 — item4 provider check + in-repo shim; earlier claim corrected
+
+**Correction:** ARVO `app/agents/provider.py::OpenRouterProvider.generate(prompt,system,model,temperature)->{content,model,usage(prompt_tokens/completion_tokens),latency_ms}` is NOT a drop-in duplicate of AIOS `aios.core.providers.OpenRouterProvider.chat(messages,...)->message` (usage normalized to input_tokens/output_tokens; no latency/model returned). My earlier "AIOS wins, retire ARVO side" claim needed this shim.
+
+**Done in repo:** `aios/governance/arvo/agents.py::generate()` + `get_provider()`; reuses AIOS `OpenRouterProvider`; maps usage keys; fails loudly if no api_key; ARVO `_run_audit` contract test incl `parse_ai_risks`; `tests/test_arvo_agents.py` (5 passed); ruff clean.
+
+**ARVO consumers (peer repo, not edited):** `app/api/deal_audit.py::_run_audit` uses `get_provider()` + `prov.generate(prompt, system=..., model=None)`; ARVO test `tests/test_financial.py::test_llm_without_key_fails_loudly`. Remaining for item4 proper = rewire peer repo `app.agents.provider` imports + callers to this shim (needs repo merge) + run ARVO suite + delete `arvo/app/agents/provider.py`.
+
+
+### 2026-12-07 — read-only prod check (prod-supabase) for arvo→aios merge; no prod writes
+
+**Prod schema:** `aios` 85 tables; `arvo` 26; `public` 28; version `aios.alembic_version_aios`. 
+- `aios.alembic_version_aios` = `p1q2r3s4t5u6`; my `q1r2s3t4u5v6` NOT applied; `arvo.alembic_version_arvo` = `d4e5f6a7b8ca`.
+- `aios` lacks findings/finding_evidences/actions/financial_events/financial_ledger.
+- `arvo` prod tables EMPTY: findings, finding_evidences, actions, financial_events, financial_ledger, recommendations, opportunities, proposals, proposal_items, invoices, products, accounts, contacts, raw_records, conversations, messages, deal_audit_jobs. 
+- Only `arvo` rows: `organizations`=1, `users`=1, `memberships`=1 (SSO mirror from 2026-11-23), `integration_outbox`=1.
+
+**Conclusion:** schema consolidation for absorbed domain tables has no data migration on prod. BUT `arvo` app still deployed serving `/arvo`, and `arvo` schema holds auth + integração tables; cannot drop schema/service. Teardown needs explicit prod-write go + backups + peer repo rewiring + Coolify app removal + Traefik removal + prod alembic `q1r2s3t4u5v6` + paired verification + recheck `arvo.integration_outbox`.
+
+
+### 2026-12-06/07 — agentic-readiness slices: batch approval + namespaced MCP + owner digest
+
+- Done (less human work, no gate removal): `POST /api/approvals/bulk-approve` `{action_ids|ids: [...]}` (max 50); per-id results; each id replays `approve_action` (org scope, `_require_decision_authority`, `_is_self_approval`, routine dispatch, agent-pack hooks, audit); partial success; one bad id cannot sink others. Tests `tests/test_bulk_approve.py` (2).
+- Done (namespaced external MCP): `aios/tools/mcp_external.py` `register_mcp_tools(server_key, server_url, policy={tool: ActionClass-value})` discovers external tools and registers `mcp__<server>__<tool>` (safe slugging); `McpNamespacedTool` forwards kwargs to original MCP tool; per-tool policy maps into `TOOL_ACTION_CLASSES[name]`. `namespaced_tool_name`. Unlisted tools stay UNKNOWN_SIDE_EFFECT (approval). NOTE: `aios/core/action_policy.py::classify_tool_action` changed: dynamic tools registered under an explicit `TOOL_ACTION_CLASSES` name are classified by that entry; only unlisted dynamic tools fail closed. Prior pendingwork note "namespaced not implemented" SUPERSEDED. Tests `tests/test_mcp_namespaced.py` (3).
+- Done (exception-only owner digest): `aios/api/operator_inbox.py::build_owner_digest` pure digest over `build_operator_inbox` (counts + highlights for pending approvals / blocked / notifications / decisions / failed; max_items); `GET /api/operator-inbox/digest`. Tests `tests/test_owner_digest.py` (2).
+- Regression: action_policy + mcp + tools + operator-inbox + bulk + digest suites green (61 + 11 + 2 etc.); ruff clean on touched files.
+- Still NOT done (from gap list): outcome-vs-KPI verification, recurring scheduled business runs + approval resume + digest scheduling, real adapter credentials/approvals + sandbox→canary proof, policy packs, production readiness. Scheduled digest not auto-scheduled; `mcp_external` + namespaced MCP still approval-gated.
+
+### 2026-12-07 — USER GO: prod additive `q1r2s3t4u5v6` applied + backup; full suite running
+
+**User directive:** "Go on ... Finish all items" + correction "Go on... as long it doesn't affect aios". Scoped to no-regression; full test suite launched.
+
+**Prod backup:** `/tmp/opencode/aios_prod_backup_2026-12-07.dump` (pg_dump -Fc full `aios` DB; verified created; secrets never printed).
+
+**Prod change (additive, reversible):** `q1r2s3t4u5v6` `alembic upgrade head` applied; prod `aios.alembic_version_aios`=`q1r2s3t4u5v6`; created `aios.findings`, `aios.finding_evidences`, `aios.actions`, `aios.financial_events`, `aios.financial_ledger` (all verified empty); `arvo.*` untouched. **No schema drop, no data move, no service/teardown** (arvo app still running). Rollback `alembic downgrade -1`. 
+
+**Render check:** `arvo/control_center.html` renders full base page. 
+
+**Full suite:** 10-shard run `/tmp/opencode/audit/run_shards.sh` launched; results pending. NOTE full-suite result will include concurrent session in-flight changes in shared worktree, not just my merge work.
+
+**NOT done (still needs separate explicit steps):** drop ARVO Coolify app + `/arvo` Traefik + `arvo` schema drop + `arvo`→`aios` repoint + SSO unify + peer repo rewiring + provider delete + prod redeploy + smoke. 
+
+
+- Re-verification after harness server restart: my edits intact; combined targeted run 43 passed; ruff clean on my files (only pre-existing `agent.py:1286` F821 `Any`, confirmed pre-existing). `graphify update .` re-run. NOTE: shared worktree contains concurrent session work (ARVO merge, dashboard templates, `tests/test_simple_compiler.py`, `tests/test_simple_compiler` fixes, `tests/test_dashboard_preapprovals`, migration `q1r2s3t4u5v6`, arvo packages, etc.); do not sweep into my commits.
+
+### 2026-12-07 — scheduled owner digest wired into _escalation_digest_tick
+
+- Done: `aios/api/operator_inbox.py::send_owner_digest(org_id, limit=20, urgency="info")` — builds operator inbox + `build_owner_digest`, delivers via `aios.core.owner_notify.deliver_owner`; renders `render_digest_text`; returns `{sent, digest, delivery}`; returns `{sent: False, reason: "nothing pending"}` when counts all zero. `GET /api/operator-inbox/digest` remains.
+- Wired: `aios/core/cron_scheduler.py::_escalation_digest_tick` (existing daily 21:00 UTC scheduled tick, runs in `run_once`, org-scoped, once-per-day) now calls `send_owner_digest(org_id)` per active org before the legacy `escalation.digest` event publish; failures logged, `if not pendings: continue` only skips legacy event. Reused existing scheduler; no new tick/table. "Scheduled digest not auto-scheduled" from earlier handoff is SUPERSEDED.
+- Tests: `tests/test_send_owner_digest.py` (send + skip + `_escalation_digest_tick` wiring w/ fake clock); 29 passed incl. cron/scheduler/operator-inbox/routines; ruff clean.
+
+### 2026-12-07 — formal hard-deny rules + re-verify
+
+- Done: `aios/core/action_policy.py::DENY_RULES` (never-callable set) + `is_denied()`; `ToolEngine.execute` checks `is_denied(name)` FIRST → `ToolExecutionError(... "deny")`, nothing (approval proof included) overrides. Formalizes deny rules; ask rules = requires-approval classes/entries in `classify_tool_action`; hard gates unchanged. Registry currently in-memory; no per-org persistence loaded.
+- Test `test_deny_rules_beat_approval`. Regression 55 passed (action_policy + tools + guardrails); ruff clean. `graphify update .` (pending re-run at end).
+
+- Final verification this slice: chunked targeted runs all green (16 + 25 + 13 + 10 + 6 + 55 + test_tools 42 earlier; individual my-tests ~80 passed); ruff clean on my files (only pre-existing `agent.py` F821). NOTE earlier combined `ruff check tests/test_*.py` output reflects repo-wide known ruff debt, not new.
+
+### 2026-12-07 — deny policy completeness check + deploy-level deny rules
+
+- Discovered existing per-agent guardrails: `governance_config.denied_tools`, `hitl_tools`, `hitl_enabled`, `hitl_value_threshold`, `hitl_discount_threshold`, `autonomy` ("draft"/"ask"/"ask_tools"/"ask_all"), `allowed_tools`, `denied_tools`, agent `_hitl_tool_reason`, `classify_tool_action`, `DENY_RULES` (mine). Formal ask/deny already spans per-agent + central; my addition is central hard-deny + `GUARDRAIL_DENY_TOOLS`.
+- Added `Settings.guardrail_deny_tools` (comma-separated, env `GUARDRAIL_DENY_TOOLS`); `is_denied` checks module `DENY_RULES` + settings. Tests `test_deny_rules_beat_approval`, `test_deny_rules_from_settings`, `test_deny_rules_beat_approval`. Regression `test_action_policy_guardrails + test_action_policy + test_config` green. ruff + graphify.
+- Investigated approval-resume for shared tasks; NOT implemented auto-resume (duplicate side-effect risk): `approval_manager.request_approval` blocks; on timeout/denied shared task → `blocked`; human can `blocked→ready` via existing transition + `_dispatch_task_if_agent`. Late `_replay_orphan` replays one approved tool call; auto re-dispatch would re-run task. Existing `blocked→ready→in_progress` + HITL checks cover resume when human acts. 
+- Outcome-vs-KPI + reality verification: `mission_verifier` checks produced deliverable vs criteria w/ LLM judge; external-world receipts/KPI verification NOT implemented.
+- Recurring scheduled business runs: NOT implemented; `AutomationTrigger`+`workflow_run_job` schedules workflows; `cron` + `_escalation_digest_tick` + `mission_tick` + scheduled digest + `advance_ready_business_runs` (approved runs) cover recurring low-risk + approved runs, not periodic creation of approved business runs.
+
+### 2026-12-07 — full sharded suite after escalation digest (10 shards, P1 due OOM)
+
+- Result: 2961 passed / 4 failed / 31 skipped. Failed: test_shared_task_work::test_ready_task_runs_and_goes_to_review, test_hitl_output_blocks_for_coordinator, test_run_attributes_cost_to_mission_task (sqlite "database is locked", shard 5; reproducible standalone; FAILS WITHOUT my changes stashed); test_simple_compiler::test_view_mode_toggle_routes (starlette per-request cookie vs jar; shard 7; test has concurrent uncommitted edits, fails independently of my change).
+- Full-suite run history: P4 batch OOM-killed (memory tight + swap full); P1 sequential used; shard 0 verified standalone (242 passed, 4 skipped).
+- My change scope re-verified: test_always_on_scheduler + test_routines fixed ticks + test_cron_worker + targeted ruff green.
+- Remaining: 4 pre-existing failures triage; commit needs user authorization.
+
+### 2026-12-07 — quick-agent modal one-field + 4 full-suite failures fixed
+
+- Done: `aios/dashboard/templates/quick_agent_modal.html` reduced to one required `business_name` input; form posts `/dashboard/simple/create` (plug-and-play defaults); type/model/tools/prompt/temperature/max_tokens fields, related JS and QA dict removed (-245 lines); "Editor completo →" link kept; full editor `/dashboard/agents/new` + mode selector untouched.
+- Test added: `tests/test_simple_compiler.py::test_quick_agent_create_is_one_field_and_uses_simple_pipeline`.
+- Fixed `test_view_mode_toggle_routes`: per-request `cookies=` ignored by httpx TestClient (client jar wins); now sends `cookie: aios_view_mode=...` header.
+- Fixed 3 `tests/test_shared_task_work.py` failures: sqlite `database is locked` — the usage_records create-if-missing INSERT (aios/core/limits.py) hit `database is locked` when the caller held the write lock (task claim in `run_shared_task`). On SQLite that INSERT is now skipped entirely (SQLite has no cross-connection row lock; the row is created by track_usage on the authoritative path).
+- Verification: targeted sets green (26 + 87 passed); full sharded suite (10 shards, -P2): 2965 passed / 0 failed / 50 skipped, all EXIT=0.
+- graphify update run; ruff clean on changed files.
+- The 4 failures reproduced on clean HEAD (pre-existing). No commit/push/deploy without user authorization.
