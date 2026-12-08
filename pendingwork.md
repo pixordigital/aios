@@ -2,12 +2,13 @@
 
 Snapshot: 2026-12-08.
 
-### 2026-12-08 dashboard: ativos count + cost scoped to active agents (code done, commit/deploy pending)
+### 2026-12-08 dashboard: ativos count + cost scoped to active agents (committed + pushed + deployed)
 
 - Change: `aios/dashboard/app.py::dashboard_home` — agents list now builds `active_agents = [a for a in agents if a.status == "active"]`; cost sum (`_cost_estimate`) over `active_agents` only; stats dict: added `active_agents`, `active_cost`, `deployed = len(active_agents)`; dropped `total_cost` key.
 - Template `aios/dashboard/templates/dashboard.html` — stat card "Agentes" → "Agentes ativos" (`{{ stats.active_agents }}`); card "Custo est./req" → "Custo (ativos)" (`R$ {{"%.2f"|format(stats.active_cost*5.5)}}`, sub "Estimado em agentes ativos"). Unverified banner (`deployed`/`verified`) untouched. Welcome state (`stats.agents == 0`) untouched.
-- Verified: `ruff check aios/dashboard/app.py` clean; jinja parse OK; `compileall` OK; targeted pytest green (test_security_audit single-run setup errors were known parallel DB-contention flake; single test passed alone).
-- Not done: full suite re-run; commit + `@coolify commit, push, deploy` not requested; simple_home view-mode stats untouched (own context, still total/active + cost_reais).
+- Verified: `ruff check aios/dashboard/app.py` clean; jinja parse OK; `compileall` OK; targeted pytest green (test_security_audit single-run setup errors were known parallel DB-contention flake; single test passed alone). Prod smoke (commit `6a7b51d`, Coolify deploy `dcwlgnfnjzehqzcfrbjaniow` **finished**, app+worker image `6a7b51dec9408be...`): `/health/live`, `/health/ready`, `/`, `/dashboard/login` 200 on https://178.105.181.38; template inside app container contains `Agentes ativos`/`Custo (ativos)`.
+- Not done: full suite re-run; simple_home view-mode stats untouched (own context, still total/active + cost_reais); authenticated render of `/dashboard` not checked (no creds); local parallel-session worktree changes left uncommitted.
+- Deploy scope: scoped hunk-level commit; parallel-session files NOT committed. SSL checks from sandbox needed `-k`.
 - Decision not to re-litigate: cost = per-agent `_cost_estimate` over active agents only (was over all agents incl. inactive).
 
 
