@@ -467,7 +467,7 @@ async def sso_arvo(request: Request):
         logger.warning("ARVO SSO exchange failed: %s", r.status_code)
         raise HTTPException(502, "Falha ao entrar no ARVO")
     is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    resp = RedirectResponse("/arvo/control-center", status_code=303)
+    resp = RedirectResponse("/dashboard/arvo/control-center", status_code=303)
     resp.set_cookie(
         "arvo_token", r.json()["access_token"], max_age=3600,
         httponly=True, secure=is_https, samesite="strict", path="/",

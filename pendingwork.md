@@ -1,6 +1,13 @@
 ## pending work handoff
 
 Snapshot: 2026-12-08.
+### 2026-12-08 OpenBot-style shell — scoped commit + push + deploy (base.html, dashboard.html, app.py redirect)
+
+- Directive "@coolify commit, push, deploy". Scoped commit: `aios/dashboard/templates/base.html`, `aios/dashboard/templates/dashboard.html`, `aios/dashboard/app.py` (only the `/arvo/control-center` -> `/dashboard/arvo/control-center` redirect hunk; the foreign ARVO route addition at app.py:7568 left staged out), `pendingwork.md`. graphify-out left uncommitted (freeze: regenerated graph carries parallel files).
+- base.html: sidebar default = collapsed icon rail (isCollapsed = saved !== 'false'); advanced nav = 7 primaries + `<details class="nav-more">` "Mais" menu (20 links, billing/admin guarded); Mais float in rail mode, in-flow in expanded; has-active accent; summary hover tooltip pinning; foot rows hidden in rail (`display:none !important`); duplicate `function isDesktop` removed.
+- dashboard.html: header keeps only "+ Criação rápida"; sales advisor + Automações + ARVO links moved below stats (ARVO href corrected).
+- Verified: base.html parses; routes 200 incl /dashboard/arvo/control-center; bottom-nav 390px fit; test_security_audit.py 52 passed.
+- Deploy pending after push.
 ### 2026-12-08 deploy qr1tao finished — all fixes live + verified green; agent-browser sandbox fix
 
 - Stuck deploy `h5qf3qxibtu3g2ekzb6fg6ng` (d4a268c, in_progress 32min, idle build container, zero logs) cancelled via `coolify.cancelDeployment` (API timed out but cancel landed: `cancelled-by-user`). Queued deploy `qr1tao9boucgefrcmqtqtpwe` (HEAD = `8e1fdd0`) then ran: **finished 11:27:37Z**.
