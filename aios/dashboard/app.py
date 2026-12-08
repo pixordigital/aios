@@ -630,6 +630,25 @@ async def dashboard_home(request: Request):
 
         deployments = await latest_instances(db, org_id, [a.id for a in agents])
 
+        # Business revenue KPI: monthly closed-won revenue vs SalesGoal target.
+        try:
+            from aios.core.sales_goals import current_month, month_progress
+            goal_progress = await month_progress(db, org_id)
+            month_label = current_month()
+        except Exception:
+            logger.debug("revenue goal progress failed", exc_info=True)
+            goal_progress = {
+                "target_brl": 0.0, "won_brl": 0.0, "deals_won": 0, "pct": 0.0,
+                "remaining_brl": 0.0, "expected_brl": 0.0, "projected_brl": 0.0,
+                "status": "no_goal",
+            }
+            try:
+                from aios.core.sales_goals import current_month
+                month_label = current_month()
+            except Exception:
+                import datetime as _dt
+                month_label = _dt.date.today().strftime("%Y-%m")
+
         if request.cookies.get(VIEW_MODE_COOKIE, "simple") == "simple":
             wa_ch = (await db.execute(
                 select(ChannelConnection).where(
@@ -693,7 +712,8 @@ async def dashboard_home(request: Request):
                               and deployments.get(a.id)
                               and (deployments[a.id].extra_data or {}).get("verified")
                           )},
-                   teams=teams, agents=agents, usage_monthly=usage_monthly)
+                   teams=teams, agents=agents, usage_monthly=usage_monthly,
+                   goal_progress=goal_progress, current_month=month_label)
 
 
 # ─── Analytics Dashboard ───
