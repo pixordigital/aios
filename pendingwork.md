@@ -1,6 +1,12 @@
 ## pending work handoff
 
 Snapshot: 2026-12-08.
+### 2026-12-08 pendingwork commit 504fc85 + redeploy qr1tao9boucgefrcmqtqtpwe queued
+
+- Directive "@coolify commit, push, deploy" (repeat). Scoped commit `504fc85` (`docs(pendingwork): record crm 500 root cause, crash-loop fix, deploy h5qf queued`, 1 file, +216/-1): pendingwork.md only (parallel edits left uncommitted per freeze rule). Push: origin main `d4a268c..504fc85`.
+- Deploy forced: deployment `qr1tao9boucgefrcmqtqtpwe` (app uuid 38908ddf-a875-4105-a93f-a4570513911f), status queued (created ~10:5x). Earlier deploy `h5qf3qxibtu3g2ekzb6fg6ng` (commit d4a268c) still in_progress per recheck check (aut_255539e14001EovvmSqFXsZ5oA, next 11:14:33Z).
+- Repo hygiene this turn: disk full -> removed /home/pixor/ai_projects/claude_projects/simulador_hr4/node_modules (1.4G) and repo .venv (649M, regenerable via `uv sync` from uv.lock). Note: /tmp/opencode write still OK.
+
 ### 2026-12-08 /dashboard/crm 500 root-caused + crash-loop fix, deploy h5qf3qxibtu3g2ekzb6fg6ng queued
 
 - Live /dashboard/crm -> 500 "Erro interno do servidor" (screenshot). Root cause: `sqlalchemy ProgrammingError: column pending_actions.requester does not exist` (crm_page, app.py:5664). Model maps `requester` (models.py:492) but NO migration ever adds it — c3d4e5f6a7b8 docstring promises it, upgrade() omits the column. c3d4 already applied in prod -> new revision `r2s3t4u5v6w7` (guarded add + ix_pending_actions_requester).
