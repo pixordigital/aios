@@ -201,12 +201,9 @@ class WorkflowEngine:
         require_lease: bool = False,
         lease_ttl: float = 300.0,
     ) -> WorkflowResult:
-        import time as _time
-
         lease_owner = uuid.uuid4().hex if require_lease else None
         result = WorkflowResult()
         shared = {"initial_input": initial_input}
-        _run_start = _time.time()
         if resume_outputs:
             result.outputs = dict(resume_outputs)
             shared.update(resume_outputs)
@@ -301,14 +298,6 @@ class WorkflowEngine:
                         await sess.commit()
             except Exception:
                 logger.debug("WorkflowRun persist failed", exc_info=True)
-
-        try:
-            from aios.icm.checkpoint import record_run_metrics
-
-            metrics = result.outputs.setdefault("_icm_run_metrics", {})
-            record_run_metrics(metrics, cost_usd=getattr(run, "cost_usd", None), tokens=getattr(run, "tokens", None), elapsed_ms=int((_time.time() - _run_start) * 1000))
-        except Exception:
-            pass
 
         try:
             from aios.db.engine import async_session

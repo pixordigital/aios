@@ -36,6 +36,11 @@ async def get_current_user(
     db: DatabaseBackend = Depends(get_db_backend),
     authorization: str = Header(None),
 ) -> User:
+    # Direct calls (auth.py totp/logout call get_current_user(request, db))
+    # never pass `authorization`, so the default is the Header() param
+    # sentinel, not None or a str.
+    if not isinstance(authorization, str):
+        authorization = None
     if authorization and authorization.startswith("Bearer "):
         token = authorization[7:]
         payload = _verify_jwt_token(token)
