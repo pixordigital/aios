@@ -9,7 +9,7 @@ import json
 import logging
 import uuid
 
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 from aios.config import settings
 from aios.db.backend import DatabaseBackend
 

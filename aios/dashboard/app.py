@@ -881,6 +881,7 @@ async def crm_import_preview(request: Request):
 
 @router.post("/crm/import/apply-request", response_class=HTMLResponse)
 async def crm_import_apply_request(request: Request):
+    from aios.api.deps import get_dashboard_user
     org_id = await _org_filter(request)
     user = await get_dashboard_user(request)
     if not user:
@@ -2836,6 +2837,7 @@ async def member_list(request: Request):
     org_id = await _org_filter(request)
     from aios.core.limits import org_has_legacy_seats
     from aios.api.deps import get_dashboard_user
+    from aios.db.models import OrganizationMembership
 
     async with db_session() as db:
         org = await db.get(Organization, org_id)
