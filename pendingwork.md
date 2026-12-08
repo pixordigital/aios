@@ -2,6 +2,15 @@
 
 Snapshot: 2026-12-08.
 
+### 2026-12-08 escalation digest tick + owner digest — committed, pushed, deployed
+
+- Commit `dc4deff` (`feat(core): escalation digest tick + owner digest wiring`, 6 files, +282/-1): `aios/core/cron_scheduler.py` (`_escalation_digest_tick`: daily >=21:00 UTC, once/day, org-scoped escalation digest + owner digest), `aios/core/routines.py` (registration in `fixed_tick_routines`), `aios/api/operator_inbox.py` (`build_owner_digest` pure helper), tests (`tests/test_always_on_scheduler.py`, `tests/test_send_owner_digest.py`, `tests/test_owner_digest.py`).
+- Push: origin main `e5a69eb..dc4deff`.
+- Deploy: app uuid `38908ddf-a875-4105-a93f-a4570513911f`, deployment `60jzv3hgnomhzy0k3loqsasg`, status **finished** (commit `dc4deff035c1`). Prod health `/health/ready` 200 `{"status":"ready","checks":{"role":"all","db":"ok","migrations":"ok","redis":"ok","rag":"ok"}}`.
+- Verified: targeted suites green (test_always_on_scheduler + test_send_owner_digest + test_owner_digest: 8 passed); ruff clean on changed files.
+- Concurrent session files left uncommitted (freeze rule).
+
+
 ### 2026-12-08 /dashboard/agents: seções de blueprint e agentes arquivados colapsadas por padrão
 
 - `aios/dashboard/templates/agents.html`: card "Todos os blueprints (N)" e card "Agentes arquivados (N)" viraram `<details class="card ...">` com `<summary>` (título + badge de contagem / 📦). Sem atributo `open` -> colapsadas por padrão; clique no summary expande/fecha (details nativo). Conteúdo interno (grade de blueprints, lista de arquivados, descrição) inalterado; resumo fica visível com contagem.
@@ -2079,3 +2088,29 @@ User: `/goal Do them sequentially until you finish the last one`.
 - Verification: targeted sets green (26 + 87 passed); full sharded suite (10 shards, -P2): 2965 passed / 0 failed / 50 skipped, all EXIT=0.
 - graphify update run; ruff clean on changed files.
 - The 4 failures reproduced on clean HEAD (pre-existing). No commit/push/deploy without user authorization.
+
+### 2026-12-08 — skipped items assessment + business-run receipt completeness check
+
+- Decision (assessment of "See the skipped"): implemented only the cheap, fail-closed item; deferred the rest as design gaps (see bullets).
+- Done: `aios/core/business_run.py` — when a business run's steps are all done (`next_index is None`), every step with `kind == "business"` must have a receipt with matching index and `ok: True`; otherwise `advance_business_run` returns `_fail` ("business run completed without ok receipts for steps [...]") before any review/mission completion write. Normal path already guarantees this (business step state `done` set only after receipt ok); check catches corrupted/incomplete persisted runs (receipt lost or not ok). No lock/gate removal; business steps still need adapter execution + receipt.
+- Test: `tests/test_business_runs.py::test_completed_run_fails_closed_when_business_step_receipt_missing` (tamper receipts after completion → re-advance blocks). Regression: `tests/test_business_runs.py` 13 passed; e2e + mission_verifier 7 passed.
+- Deferred (NOT implemented, reasons): (1) outcome-vs-KPI / external reality beyond receipts — no external-world verifier exists; (2) recurring scheduled business runs — no schedule spec/machinery for periodic creation of approved runs; (3) per-org policy packs (deny rules) — per-agent `denied_tools` + `GUARDRAIL_DENY_TOOLS` already cover deny; org-level persistence would add dead-code risk given no caller; (4) real adapter credentials + sandbox→canary proof — needs live external services, impossible here; (5) full clean suite — infra (disk ~90%, swap full, concurrent work).
+
+### 2026-12-08 — ARVO UI merge item 2 remainder (findings/evidence/financial impact)
+
+- Done: port remaining ARVO pages with no AIOS data-equivalent: routes `/dashboard/arvo/findings`, `/dashboard/arvo/evidence`, `/dashboard/arvo/financial-impact` (aios/dashboard/app.py, after arvo control-center); templates `aios/dashboard/templates/arvo/{findings,evidence,financial_impact}.html`; nav links "Findings ARVO"/"Evidence ARVO"/"Impacto ARVO" added in base.html (both nav variants). Tests: `tests/test_arvo_absorbed_pages.py` (route + template registration, mirrors test_arvo_dashboard.py pattern).
+- Skipped (documented): accounts (→ /dashboard/crm deals + crm_accounts data), actions (→ /dashboard/approvals), deals (→ /dashboard/crm), settings (→ /dashboard/settings + /dashboard/members), login/register (→ /dashboard/login, /register), control_center (already done: /dashboard/arvo/control-center), home (→ /dashboard home), pricing (PLANS in code), integrations (no AIOS adapter config/501 stubs by design; /dashboard/connectors exists).
+- Decisions: data read from aios.governance.arvo.models (Finding, FindingEvidence, FinancialLedger) via db_session + _org_filter; trace id extraction helper `_arvo_trace_id` mirrors ARVO `_trace_id` semantics (provenance/evidence_pack/e.content dicts).
+- Verification: ruff clean on touched py; new tests 8 passed (with test_arvo_dashboard); templates render via `_env` smoke; graphify update run.
+
+### 2026-12-08 — per-org policy packs (deny rules) implemented
+
+- Done: `aios/core/action_policy.py::load_org_deny_tools(org_id)` — reads `Organization.extra_data["guardrail_deny_tools"]` (comma-separated string or list); `ToolEngine.execute` checks it when `self.org_id` is set, after the global `is_denied` check → `ToolExecutionError(... "org deny")`. Global `DENY_RULES` + `GUARDRAIL_DENY_TOOLS` (settings) unchanged and still first. Wired for agent runtime paths (AgentRuntime ToolEngine gets org_id from agent). Persistence convention: set org.extra_data["guardrail_deny_tools"].
+- Tests: `tests/test_action_policy_guardrails.py::test_org_deny_tools_block_execution`, `::test_org_deny_tools_from_list` (7 passed with action_policy suite). ruff clean on touched files.
+- Still deferred (unchanged): recurring scheduled business runs (no schedule spec/machinery), external-world/KPI verification beyond business-run receipts (mission criteria check exists via mission_verifier), real adapter credentials + sandbox→canary proof (needs live services).
+
+### 2026-12-08 — current state summary (after 4-failure resolution)
+
+- The 4 pre-existing suite failures were fixed by commit `fc14b6c` (quick-agent one field; toggle test cookie header; limits.py SQLite skip for usage_records create-if-missing) + full sharded suite green: 2965 passed / 0 failed / 50 skipped. Stale "triage"/"re-verify" handoff sections removed; record kept in the quick-agent one-field section.
+- My escalation digest changes (cron_scheduler.py `_escalation_digest_tick`, routines.py registration, tests/test_always_on_scheduler.py) still UNCOMMITTED; targeted suites green (20 passed: test_always_on_scheduler, test_send_owner_digest, test_routines, test_cron_worker). graphify update run (code changed).
+- Open: commit/push/deploy of my files (freeze rule: user authorization required); register.html orphan decision; authenticated /dashboard/crm render check (no creds); concurrent session's ~40 dirty files (freeze: leave uncommitted).
