@@ -12,11 +12,12 @@
 {% set _wa = [
     ("/dashboard/whatsapp", "Instâncias"),
     ("/dashboard/whatsapp/templates", "Templates"),
+    ("/dashboard/whatsapp/templates/new", "Novo template"),
     ("/dashboard/whatsapp/risco", "Risco de ban"),
 ] %}
 <div class="flex" style="gap:0.25rem;margin-bottom:1rem;border-bottom:1px solid var(--border);padding-bottom:-1px;flex-wrap:wrap">
   {% for href, label in _wa %}
-    {% set _active = (_path == href) or (_path.startswith(href ~ '/') and href != "/dashboard/whatsapp") or (href == "/dashboard/whatsapp" and _path == "/dashboard/whatsapp") %}
+    {% set _active = (_path == href) or (_path.startswith(href ~ '/') and href != "/dashboard/whatsapp" and _path != (href ~ "/new")) or (href == "/dashboard/whatsapp" and _path == "/dashboard/whatsapp") %}
     <a href="{{ href }}"
        style="padding:0.5rem 0.75rem;font-size:0.8125rem;font-weight:{{ '600' if _active else '400' }};
               color:{{ 'var(--accent)' if _active else 'var(--text-secondary)' }};
@@ -31,6 +32,7 @@
   var dict = {
     "Instâncias": "Instancias",
     "Templates": "Plantillas",
+    "Novo template": "Nuevo plantilla",
     "Risco de ban": "Riesgo de baneo"
   };
   if (window.aiosI18n) { window.aiosI18n.register(dict); return; }

@@ -2,6 +2,22 @@
 
 Snapshot: 2026-12-08.
 
+### 2026-12-08 dashboard: ativos count + cost scoped to active agents (code done, commit/deploy pending)
+
+- Change: `aios/dashboard/app.py::dashboard_home` — agents list now builds `active_agents = [a for a in agents if a.status == "active"]`; cost sum (`_cost_estimate`) over `active_agents` only; stats dict: added `active_agents`, `active_cost`, `deployed = len(active_agents)`; dropped `total_cost` key.
+- Template `aios/dashboard/templates/dashboard.html` — stat card "Agentes" → "Agentes ativos" (`{{ stats.active_agents }}`); card "Custo est./req" → "Custo (ativos)" (`R$ {{"%.2f"|format(stats.active_cost*5.5)}}`, sub "Estimado em agentes ativos"). Unverified banner (`deployed`/`verified`) untouched. Welcome state (`stats.agents == 0`) untouched.
+- Verified: `ruff check aios/dashboard/app.py` clean; jinja parse OK; `compileall` OK; targeted pytest green (test_security_audit single-run setup errors were known parallel DB-contention flake; single test passed alone).
+- Not done: full suite re-run; commit + `@coolify commit, push, deploy` not requested; simple_home view-mode stats untouched (own context, still total/active + cost_reais).
+- Decision not to re-litigate: cost = per-agent `_cost_estimate` over active agents only (was over all agents incl. inactive).
+
+
+### 2026-12-08 WhatsApp menu: new "Novo template" tab (write → Meta → reject→resend)
+
+- Done: added tab `("/dashboard/whatsapp/templates/new", "Novo template")` to `_wa` in `aios/dashboard/templates/_whatsapp_tabs.html`; added i18n ES key `"Novo template": "Nuevo plantilla"`; hardened `_active` with `_path != (href ~ "/new")` so composer page doesn't double-highlight "Templates" section tab.
+- Flow now: WhatsApp menu → Novo template tab → composer (save/lint) → save → editor → "Enviar ao Meta" → Meta review (PENDING ≤24h) → REJECTED → correct in editor → "Reenviar ao Meta" (edit_template → re-submit) — all from WhatsApp tab family.
+- Verified: jinja parse OK; no tests cover tab strip (grep clean); targeted suites: 13 passed, 84 errors all DB/DDL setup env issues (unrelated to template-only change).
+- Open: not committed; not deployed. Next: `@coolify commit, push, deploy` if user wants live.
+
 ### 2026-12-08 escalation digest tick + owner digest — committed, pushed, deployed
 
 - Commit `dc4deff` (`feat(core): escalation digest tick + owner digest wiring`, 6 files, +282/-1): `aios/core/cron_scheduler.py` (`_escalation_digest_tick`: daily >=21:00 UTC, once/day, org-scoped escalation digest + owner digest), `aios/core/routines.py` (registration in `fixed_tick_routines`), `aios/api/operator_inbox.py` (`build_owner_digest` pure helper), tests (`tests/test_always_on_scheduler.py`, `tests/test_send_owner_digest.py`, `tests/test_owner_digest.py`).
@@ -2114,3 +2130,18 @@ User: `/goal Do them sequentially until you finish the last one`.
 - The 4 pre-existing suite failures were fixed by commit `fc14b6c` (quick-agent one field; toggle test cookie header; limits.py SQLite skip for usage_records create-if-missing) + full sharded suite green: 2965 passed / 0 failed / 50 skipped. Stale "triage"/"re-verify" handoff sections removed; record kept in the quick-agent one-field section.
 - My escalation digest changes (cron_scheduler.py `_escalation_digest_tick`, routines.py registration, tests/test_always_on_scheduler.py) still UNCOMMITTED; targeted suites green (20 passed: test_always_on_scheduler, test_send_owner_digest, test_routines, test_cron_worker). graphify update run (code changed).
 - Open: commit/push/deploy of my files (freeze rule: user authorization required); register.html orphan decision; authenticated /dashboard/crm render check (no creds); concurrent session's ~40 dirty files (freeze: leave uncommitted).
+
+### 2026-12-08 — ARVO integration finalization sweep (post-merge teardown code phase)
+
+- Context: full ARVO→AIOS merge largely landed (aios/governance/arvo absorbed modules, q1r2s3t4u5v6 additive migration, ARVO UI ports incl. /dashboard/arvo/findings|evidence|financial-impact, ARVO provider shim via aios/governance/arvo/agents.py + peer provider_compat.py + provider.py deleted, prod q1r2s3t4u5v6 applied additively).
+- Done this session (teardown code phase, no prod writes):
+  - Removed ARVO router import/include (aios/api/router.py); removed integration_outbox_cron routine entry (aios/core/routines.py); worker outbox job now no-ops (aios/tasks/worker.py); process_commitment_at_risk returns skip; _enqueue_commitment_outbox raises after audit (aios/tasks/jobs.py); removed CRM deal-created/stage-changed ARVO outbox bridges (aios/dashboard/app.py); removed /arvo/control-center + /arvo/findings|evidence|financial-impact routes + _arvo_trace_id (aios/dashboard/app.py); removed SSO /sso/arvo route + arvo_token cookie delete (aios/dashboard/app.py); stripped arvo nav links (aios/dashboard/templates/base.html, dashboard.html); removed AIOS_ARVO_* settings block (aios/config.py); removed aios.governance.arvo import in aios/db/models.py (kept IntegrationOutbox/Event/Nonce models).
+  - Deleted ARVO-coupled tests: tests/test_commitment_publish_back.py, tests/test_suite_integration.py; trimmed arvo outbox test from tests/test_webhook_signatures.py; trimmed arvo publisher monkeypatches from tests/test_night_shift.py (peer seed "test").
+  - Cleaned docker-compose.suite.yml (single aios service), docker-compose.coolify.yml (ARVO env blocks), .env.example, .env.coolify.example.
+- Verified: `python -m py_compile` OK on touched modules; `import aios.api.router, aios.core.routines, aios.tasks.worker, aios.tasks.jobs, aios.config, aios.db.models, aios.dashboard.app` OK; `pytest --collect-only` 2907 collected OK (no import errors); targeted green: crm_board+night_shift+webhook 22 passed; routines/worker/cron/registry/crm sets 68 passed; dashboard render sets 17 passed. Ruff: only pre-existing F841/F401 flagged on touched files (old_stage now fixed).
+- Not done (blocked / out of scope here):
+  - Full 10-shard suite green re-confirmation — blocked (OOM/swap on this box; shard0 standalone 242 passed before /tmp wipe; full run OOM-killed ~50%).
+  - Prod Phase 2 (arvo schema merge, RLS rename, data copy, drops, version) — BLOCKED: /tmp/opencode/prod_db.py + pg_env.json + backup dump (aios_prod_backup_2026-12-07.dump) WERE WIPED in /tmp cleanup (dir now only has clean_check*.db). Need fresh backup + DSN before any prod write.
+  - Phase 3 peer repo deletion (arvo) — peer repo state: provider.py DELETED, provider_compat.py NEW, deal_audit.py + tests/test_financial.py updated; ARVO suite 124 passed + 10 with aios on path. Peer repo not yet archived/removed.
+  - Remaining doc/website arvo mentions (docs/DEPLOY.md, SUITE.md, website/index.html, docs/TRANSFORMATION/REPOSITORY_BASELINE.md, .opencode skills, pendingwork) — left as-is.
+- User-approved next: "Finish all the tasks needed to finalize the integration" — destructive prod steps (item 3 teardown execution) not yet executed; awaiting prod creds/backup restore + go.
