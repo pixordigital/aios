@@ -7,12 +7,13 @@ Snapshot: 2026-12-08.
 - `aios/dashboard/templates/agents.html`: card "Todos os blueprints (N)" e card "Agentes arquivados (N)" viraram `<details class="card ...">` com `<summary>` (título + badge de contagem / 📦). Sem atributo `open` -> colapsadas por padrão; clique no summary expande/fecha (details nativo). Conteúdo interno (grade de blueprints, lista de arquivados, descrição) inalterado; resumo fica visível com contagem.
 - Agentes de voz card e tabela principal intactos.
 - Verified: jinja parse OK; pytest tests/test_agents_page_nome_role.py tests/test_agent_skill_page.py (4 passed) + tests/test_agents.py (10 passed) + throwaway check com agente archived (details presente, sem `open`).
+- Deploy: commit `8268a9a` (push origin main OK), deploy forced (app uuid 38908ddf-a875-4105-a93f-a4570513911f), deployment `lmswbwloqjb8r1tmof9cefey` status finished; health `/health/ready` 200; app reachable localhost:8777.
 
 ### 2026-12-08 weekly reports reflect single multi-role agent
 
 - Prod Pixor (org `8c4f36ec-...`): 1 active agent "Orchestrator Business" (`b80501d1`); times `manager_agent_id` already re-ponted to it; channel conns re-ponted by `scripts/reduce_to_min_agents.py`. Prod data unchanged by this task.
 - Code: `_post_team_reports` (aios/tasks/jobs.py) now (1) falls back to the org's active agent when a team has no manager, (2) collapses per-team reports into ONE summary message per org via new `org_report_text` (aios/core/meetings.py), posted to owner DM targets (`human_slack_targets`); fallback to team-channel targets (`report_targets`) when no owner DM is wired. `weekly_standup_job` got the same manager fallback (standup text uses the active agent name when a team has no manager).
-- `report_text` kept (unit-tested) though no prod caller after collapse.
+- `report_text` + `_goal_block`/`_STATUS_PT` removed (no prod caller after collapse); their unit tests removed from tests/test_team_collaboration.py.
 - Tests: tests/test_team_collaboration.py 42 passed (incl. new `test_post_team_reports_falls_back_to_active_agent`, `test_post_team_reports_collapses_teams_into_one_message`; `delivers_to_owner_dm` now asserts "Resumo Semanal").
 - Slack side already delivered "Resumo Semanal" to founder-office (`C0CL1SCQQEM`); prod 1on1 conn (team=NULL, slack_1on1=True) targets that channel, so future weekly runs post there automatically.
 - Open: commit/deploy pending (freeze rule: parallel dirty files left uncommitted).
