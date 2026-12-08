@@ -1,6 +1,14 @@
 ## pending work handoff
 
 Snapshot: 2026-12-08.
+### 2026-12-08 deploy qr1tao finished — all fixes live + verified green; agent-browser sandbox fix
+
+- Stuck deploy `h5qf3qxibtu3g2ekzb6fg6ng` (d4a268c, in_progress 32min, idle build container, zero logs) cancelled via `coolify.cancelDeployment` (API timed out but cancel landed: `cancelled-by-user`). Queued deploy `qr1tao9boucgefrcmqtqtpwe` (HEAD = `8e1fdd0`) then ran: **finished 11:27:37Z**.
+- Verification (all green): app+worker containers image `8e1fdd0`, healthy, **RestartCount=0** (crash-loop gone); app logs show healthy uvicorn + `/health/live` 200 (no FATAL, no "Can't locate revision"); prod `aios.alembic_version_aios` = `r2s3t4u5v6w7`; prod `pending_actions.requester` column **exists** (crm 500 root cause resolved — authenticated render still unverified, no creds, schema check is proxy).
+- agent-browser "bad gateway": root cause = local Chrome refuses to start (AppArmor userns sandbox, Ubuntu 23.10+), daemon never comes up. Fix: `export AGENT_BROWSER_ARGS="--no-sandbox"` appended to `~/.bashrc:135`. Verified: `agent-browser open https://example.com` launches + snapshots OK, dashboard `127.0.0.1:4848` → 200.
+- Cleanup: both check automations deleted (`aut_255539e14001EovvmSqFXsZ5oA`, `aut_25545af2f001vJIKT0yaf8IzJL`).
+- Open: (1) authenticated `/dashboard/crm` render check (needs creds); (2) full test suite re-run pending (`.venv` deleted, run `uv sync` first); (3) `register.html` orphan decision open; (4) parallel session's ~40 dirty files still uncommitted (freeze rule).
+
 ### 2026-12-08 pendingwork commit 504fc85 + redeploy qr1tao9boucgefrcmqtqtpwe queued
 
 - Directive "@coolify commit, push, deploy" (repeat). Scoped commit `504fc85` (`docs(pendingwork): record crm 500 root cause, crash-loop fix, deploy h5qf queued`, 1 file, +216/-1): pendingwork.md only (parallel edits left uncommitted per freeze rule). Push: origin main `d4a268c..504fc85`.
@@ -14,7 +22,7 @@ Snapshot: 2026-12-08.
 - Commit `d4a268c` (2 files, +147) pushed origin main `31c65e8..d4a268c`. Deploy queued: app uuid 38908ddf-a875-4105-a93f-a4570513911f, deployment `h5qf3qxibtu3g2ekzb6fg6ng`.
 - Graph notes: committed single head = r2s3t4u5v6w7 (o7p8 merge pulls e7f8 in; weekly tables live in **public** schema while rest in `aios` — latent oddity, tables visible via search_path, not blocking).
 - Prod DB access: skill prod-supabase; helper /tmp/opencode/prod_db.py + /tmp/opencode/pg_env.json; version table `aios.alembic_version_aios`.
-- Open: (1) confirm deploy terminal + entrypoint alembic green in app logs; (2) confirm prod `pending_actions.requester` exists post-boot; (3) verify authenticated /dashboard/crm renders (no creds available — schema check is the proxy); (4) parallel session may want to know q1r2 got committed by this session.
+- Open: (1) ~~confirm deploy terminal + entrypoint alembic green~~ DONE 11:27Z (qr1tao finished, see top section); (2) ~~confirm prod `pending_actions.requester`~~ DONE — column exists; (3) verify authenticated /dashboard/crm renders (no creds available — schema check is the proxy); (4) parallel session may want to know q1r2 got committed by this session.
 
 ### 2026-12-08 scoped commit 31c65e8 pushed + deploy triggered (pzkcm0wfcohk6ug9w102vqz2, queued)
 
