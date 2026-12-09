@@ -630,6 +630,82 @@ async def dashboard_home(request: Request):
 
         deployments = await latest_instances(db, org_id, [a.id for a in agents])
 
+        # ─── Business health KPIs ───
+        kpi = {
+            "open_pipeline_value": 0.0, "open_deals": 0,
+            "closed_won_total": 0, "closed_lost_total": 0, "win_rate": None,
+            "avg_deal": None, "handover_pending": 0,
+            "previous_won_brl": 0.0, "revenue_mom_pct": None, "revenue_delta": 0.0,
+            "cost_brl_month": 0.0, "margin_pct": None, "roas": None,
+            "mission_count": 0, "mission_budgeted_count": 0,
+            "mission_budget_usd": 0.0, "mission_spent_usd": 0.0,
+            "mission_pct": None, "mission_remaining_usd": 0.0,
+            "unanswered_questions": 0, "unanswered_conversations": 0,
+        }
+        try:
+            from aios.db.models import CrmDeal
+            _closed = ["closed_won", "closed_lost"]
+            open_deals, open_value = (await db.execute(
+                select(func.count(CrmDeal.id), func.coalesce(func.sum(CrmDeal.value), 0)).where(
+                    CrmDeal.org_id == org_id, CrmDeal.stage.notin_(_closed),
+                )
+            )).one()
+            kpi["open_deals"] = int(open_deals or 0)
+            kpi["open_pipeline_value"] = round(float(open_value or 0), 2)
+            closed_won, closed_won_value = (await db.execute(
+                select(func.count(CrmDeal.id), func.coalesce(func.sum(CrmDeal.value), 0)).where(
+                    CrmDeal.org_id == org_id, CrmDeal.stage == "closed_won",
+                )
+            )).one()
+            kpi["closed_won_total"] = int(closed_won or 0)
+            closed_won_value = float(closed_won_value or 0)
+            kpi["closed_lost_total"] = int((await db.execute(
+                select(func.count(CrmDeal.id)).where(CrmDeal.org_id == org_id, CrmDeal.stage == "closed_lost")
+            )).scalar() or 0)
+            _closed_total = kpi["closed_won_total"] + kpi["closed_lost_total"]
+            kpi["win_rate"] = round(kpi["closed_won_total"] / _closed_total * 100, 1) if _closed_total else None
+            kpi["avg_deal"] = round(closed_won_value / kpi["closed_won_total"], 2) if kpi["closed_won_total"] else None
+        except Exception:
+            logger.debug("CRM business KPIs failed", exc_info=True)
+        try:
+            kpi["handover_pending"] = int((await db.execute(
+                select(func.count(Conversation.id)).where(
+                    Conversation.org_id == org_id,
+                    Conversation.extra_data["handover"]["status"].as_string() == "human",
+                )
+            )).scalar() or 0)
+        except Exception:
+            logger.debug("handover KPI failed", exc_info=True)
+        try:
+            _convs = (await db.execute(select(Conversation.extra_data).where(Conversation.org_id == org_id))).scalars().all()
+            _unanswered_convs = 0
+            for _extra in _convs:
+                _questions = ((_extra or {}).get("unanswered_questions")) or []
+                if not isinstance(_questions, list):
+                    _questions = [_questions]
+                if _questions:
+                    _unanswered_convs += 1
+                    kpi["unanswered_questions"] += len(_questions)
+            kpi["unanswered_conversations"] = _unanswered_convs
+        except Exception:
+            logger.debug("unanswered KPI failed", exc_info=True)
+        try:
+            from aios.governance.mission import MISSION_TERMINAL_STATES, Mission
+            _missions = (await db.execute(
+                select(Mission).where(Mission.org_id == org_id, Mission.state.notin_(MISSION_TERMINAL_STATES))
+            )).scalars().all()
+            kpi["mission_count"] = len(_missions)
+            _budgeted = [m for m in _missions if m.budget is not None]
+            kpi["mission_budgeted_count"] = len(_budgeted)
+            _budget_total = sum(float(m.budget or 0) for m in _budgeted)
+            _spent_total = sum(float(((m.extra_data or {}).get("spent")) or 0.0) for m in _budgeted)
+            kpi["mission_budget_usd"] = round(_budget_total, 2)
+            kpi["mission_spent_usd"] = round(_spent_total, 2)
+            kpi["mission_pct"] = round(_spent_total / _budget_total * 100, 1) if _budget_total else None
+            kpi["mission_remaining_usd"] = round(_budget_total - _spent_total, 2) if _budget_total else 0.0
+        except Exception:
+            logger.debug("mission KPIs failed", exc_info=True)
+
         # Business revenue KPI: monthly closed-won revenue vs SalesGoal target.
         try:
             from aios.core.sales_goals import current_month, month_progress
@@ -648,6 +724,41 @@ async def dashboard_home(request: Request):
             except Exception:
                 import datetime as _dt
                 month_label = _dt.date.today().strftime("%Y-%m")
+
+        # Revenue month-over-month + LLM/WhatsApp cost + margin + ROAS.
+        try:
+            from sqlalchemy import or_
+            from aios.core.sales_goals import _month_bounds
+            from aios.db.models import CrmDeal
+            import datetime as _dt
+
+            _today = _dt.date.today()
+            _first_this_month = _today.replace(day=1)
+            _prev_ym = (_first_this_month - _dt.timedelta(days=1)).strftime("%Y-%m")
+            _prev_start, _prev_end = _month_bounds(_prev_ym)
+            _prev_won = float((await db.execute(
+                select(func.coalesce(func.sum(CrmDeal.value), 0)).where(
+                    CrmDeal.org_id == org_id, CrmDeal.stage == "closed_won",
+                    or_(
+                        (CrmDeal.close_date.is_not(None)) & (CrmDeal.close_date >= _prev_start) & (CrmDeal.close_date < _prev_end),
+                        (CrmDeal.close_date.is_(None)) & (CrmDeal.updated_at >= _prev_start) & (CrmDeal.updated_at < _prev_end),
+                    ),
+                )
+            )).scalar() or 0.0)
+            _current_won = float(goal_progress.get("won_brl") or 0)
+            kpi["previous_won_brl"] = round(_prev_won, 2)
+            kpi["revenue_delta"] = round(_current_won - _prev_won, 2)
+            kpi["revenue_mom_pct"] = round((_current_won - _prev_won) / _prev_won * 100, 1) if _prev_won else None
+        except Exception:
+            logger.debug("revenue month-over-month KPI failed", exc_info=True)
+        try:
+            _cost_brl = float((usage_monthly or {}).get("total_cost_all") or 0.0) * 5.5  # FX 1 USD = R$5.5, same as template
+            _revenue_brl = float(goal_progress.get("won_brl") or 0.0)
+            kpi["cost_brl_month"] = round(_cost_brl, 2)
+            kpi["margin_pct"] = round((_revenue_brl - _cost_brl) / _revenue_brl * 100, 1) if _revenue_brl else None
+            kpi["roas"] = round(_revenue_brl / _cost_brl, 2) if _cost_brl else None
+        except Exception:
+            logger.debug("margin/ROAS KPIs failed", exc_info=True)
 
         if request.cookies.get(VIEW_MODE_COOKIE, "simple") == "simple":
             wa_ch = (await db.execute(
@@ -713,7 +824,8 @@ async def dashboard_home(request: Request):
                               and (deployments[a.id].extra_data or {}).get("verified")
                           )},
                    teams=teams, agents=agents, usage_monthly=usage_monthly,
-                   goal_progress=goal_progress, current_month=month_label)
+                   goal_progress=goal_progress, current_month=month_label,
+                   kpi=kpi)
 
 
 # ─── Analytics Dashboard ───

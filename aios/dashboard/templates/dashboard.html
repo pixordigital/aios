@@ -56,6 +56,42 @@
     </div>
 </div>
 
+<!-- Business health KPIs -->
+<div class="grid-4 mb-4">
+    <div class="stat-card">
+        <p class="stat-label">Pipeline aberto</p>
+        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.open_pipeline_value)}}</p>
+        <span class="text-xs text-tertiary">{{ kpi.open_deals }} negócio(s) em aberto</span>
+        <a href="/dashboard/crm" class="stat-link">Ver CRM</a>
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Conversão histórica</p>
+        {% if kpi.win_rate is not none %}
+        <p class="stat-value">{{ kpi.win_rate }}%</p>
+        <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} ganhos · {{ kpi.closed_lost_total }} perdidos</span>
+        {% else %}
+        <p class="stat-value">—</p>
+        <span class="text-xs text-tertiary">Sem negócios fechados</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Ticket médio</p>
+        {% if kpi.avg_deal %}
+        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.avg_deal)}}</p>
+        <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} venda(s) fechada(s)</span>
+        {% else %}
+        <p class="stat-value">—</p>
+        <span class="text-xs text-tertiary">Sem vendas fechadas</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Precisam de atendente</p>
+        <p class="stat-value" style="color:{% if kpi.handover_pending %}var(--amber){% endif %}">{{ kpi.handover_pending }}</p>
+        <span class="text-xs text-tertiary">Conversas aguardando humano</span>
+        <a href="/dashboard/conversations" class="stat-link">Abrir conversas</a>
+    </div>
+</div>
+
 <!-- Business revenue goal + progress -->
 <section class="card mb-4" id="revenue-goal" aria-labelledby="revenue-goal-title">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem">
@@ -89,6 +125,60 @@
     </p>
     {% endif %}
 </section>
+
+<!-- Extra KPIs: growth, return, mission budget, attention, WhatsApp -->
+<div class="grid-4 mb-4">
+    <div class="stat-card">
+        <p class="stat-label">Receita vs mês anterior</p>
+        {% if kpi.revenue_mom_pct is not none %}
+        <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.revenue_mom_pct >= 0 else 'var(--red)' }}">{{ kpi.revenue_mom_pct }}%</p>
+        <span class="text-xs text-tertiary">mês ant. R$ {{"%.2f"|format(kpi.previous_won_brl)}} · atual R$ {{"%.2f"|format(goal_progress.won_brl)}}</span>
+        {% else %}
+        <p class="stat-value">—</p>
+        <span class="text-xs text-tertiary">Sem receita no mês anterior</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">ROAS (LLM + WhatsApp)</p>
+        {% if kpi.roas is not none %}
+        <p class="stat-value">{{ kpi.roas }}x</p>
+        <span class="text-xs text-tertiary">receita R$ {{"%.2f"|format(goal_progress.won_brl)}} / custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}</span>
+        {% else %}
+        <p class="stat-value">—</p>
+        <span class="text-xs text-tertiary">Sem custo no mês</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Margem estimada</p>
+        {% if kpi.margin_pct is not none %}
+        <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.margin_pct >= 0 else 'var(--red)' }}">{{ kpi.margin_pct }}%</p>
+        <span class="text-xs text-tertiary">receita - LLM - WhatsApp{% if kpi.cost_brl_month %} · custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}{% endif %}</span>
+        {% else %}
+        <p class="stat-value">—</p>
+        <span class="text-xs text-tertiary">Sem receita no mês</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Orçamento missões</p>
+        {% if kpi.mission_budget_usd and kpi.mission_budget_usd > 0 %}
+        <p class="stat-value" style="font-size:1.25rem">${{"%.2f"|format(kpi.mission_spent_usd)}} / ${{"%.2f"|format(kpi.mission_budget_usd)}}</p>
+        <span class="text-xs text-tertiary">{{ kpi.mission_pct }}% · restam ${{"%.2f"|format([kpi.mission_remaining_usd,0]|max)}} · {{ kpi.mission_budgeted_count }}/{{ kpi.mission_count }} missão(ões)</span>
+        {% else %}
+        <p class="stat-value">{{ kpi.mission_count }}</p>
+        <span class="text-xs text-tertiary">missão(ões) ativa(s) · sem orçamento definido</span>
+        {% endif %}
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">Perguntas sem resposta</p>
+        <p class="stat-value" style="color:{% if kpi.unanswered_questions %}var(--amber){% endif %}">{{ kpi.unanswered_questions }}</p>
+        <span class="text-xs text-tertiary">{{ kpi.unanswered_conversations }} conversa(s) com perguntas abertas</span>
+    </div>
+    <div class="stat-card">
+        <p class="stat-label">WhatsApp no mês</p>
+        <p class="stat-value">{{ usage_monthly.whatsapp_messages or 0 }}</p>
+        <span class="text-xs text-tertiary">mensagens · custo R$ {{"%.2f"|format((usage_monthly.whatsapp_cost_usd or 0)*5.5)}}</span>
+    </div>
+</div>
 
 {% if usage_monthly %}
 <div class="card mb-4" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}">
@@ -145,9 +235,31 @@ window.aiosI18n.register({
     'Custo (ativos)': 'Costo (activos)',
     'Estimado em agentes ativos': 'Estimado en agentes activos',
     'Mensagens': 'Mensajes',
+    'Pipeline aberto': 'Pipeline abierto',
+    'negócio(s) em aberto': 'negocio(s) abierto(s)',
+    'Ver CRM': 'Ver CRM',
+    'Conversão histórica': 'Conversión histórica',
+    'ganhos': 'ganados',
+    'perdidos': 'perdidos',
+    'Sem negócios fechados': 'Sin negocios cerrados',
+    'Ticket médio': 'Ticket medio',
+    'Sem vendas fechadas': 'Sin ventas cerradas',
+    'Precisam de atendente': 'Necesitan atención',
+    'Conversas aguardando humano': 'Conversaciones esperando humano',
+    'Abrir conversas': 'Abrir conversaciones',
     'Feito no mês vs meta mensal · vendas fechadas': 'Logrado en el mes vs meta mensual · ventas cerradas',
     'Ajustar meta →': 'Ajustar meta →',
     'Sem meta de receita para o mês.': 'Sin meta de ingresos para el mes.',
+    'Receita vs mês anterior': 'Ingresos vs mes anterior',
+    'Sem receita no mês anterior': 'Sin ingresos en el mes anterior',
+    'ROAS (LLM + WhatsApp)': 'ROAS (LLM + WhatsApp)',
+    'Sem custo no mês': 'Sin costo en el mes',
+    'Margem estimada': 'Margen estimado',
+    'Sem receita no mês': 'Sin ingresos en el mes',
+    'Orçamento missões': 'Presupuesto misiones',
+    'missão(ões) ativa(s) · sem orçamento definido': 'misión(es) activa(s) · sin presupuesto definido',
+    'Perguntas sem resposta': 'Preguntas sin respuesta',
+    'WhatsApp no mês': 'WhatsApp del mes',
     'Uso no mês • R$': 'Uso del mes • R$',
     '% do limite': '% del límite',
     '• controle interno, sem cobrança': '• control interno, sin cobro',
