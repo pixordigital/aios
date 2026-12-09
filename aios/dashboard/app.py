@@ -3288,6 +3288,58 @@ async def admin_runtime_save(request: Request):
     return RedirectResponse("/dashboard/admin/runtime?saved=1", status_code=303)
 
 
+@router.get("/admin/cost-calculator", response_class=HTMLResponse)
+async def admin_cost_calculator(request: Request):
+    denied = await _require_runtime_operator(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    return await _render(
+        "admin/cost_calculator.html",
+        request,
+        title="Calculadora de custos",
+        models=sorted(MODEL_PRICING.keys()),
+    )
+
+
+@router.get("/admin/cost-estimate")
+async def admin_cost_estimate(request: Request):
+    """JSON scenario estimate for the cost calculator (read-only, no mutation)."""
+    denied = await _require_runtime_operator(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    from aios.core.cost_estimator import estimate as _estimate
+
+    q = request.query_params
+
+    def _num(name, default, cast):
+        raw = q.get(name)
+        if raw is None or raw == "":
+            return default
+        try:
+            return cast(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be a number")
+
+    try:
+        result = _estimate(
+            clients=_num("clients", 20, int),
+            msgs_per_client=_num("msgs_per_client", 500, int),
+            followup_pct=_num("followup_pct", 0.15, float),
+            marketing_pct=_num("marketing_pct", 0.0, float),
+            calls_per_turn=_num("calls_per_turn", 2, int),
+            input_tokens=_num("input_tokens", 4000, int),
+            output_tokens=_num("output_tokens", 300, int),
+            base_model=q.get("base_model") or "openai/gpt-6-luna",
+            thinking_model=q.get("thinking_model") or "openai/gpt-6-sol",
+            thinking_share=_num("thinking_share", 0.10, float),
+            wa_provider=q.get("wa_provider") or "meta",
+            overhead_pct=_num("overhead_pct", 0.20, float),
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse(result)
+
+
 @router.get("/admin/orgs/{oid}", response_class=HTMLResponse)
 async def admin_org_detail(request: Request, oid: str):
     denied = await _require_superadmin(request)
