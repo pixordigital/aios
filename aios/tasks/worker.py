@@ -14,6 +14,7 @@ import logging
 logger = logging.getLogger(__name__)
 import asyncio
 import os
+import sys
 from arq import cron
 from arq.connections import RedisSettings
 from aios.config import settings
@@ -245,6 +246,58 @@ def _registry(functions, namespace: str | None = None):
     return out
 
 
+# --- Runtime knob watcher -------------------------------------------------
+# The dashboard saves worker_max_jobs in platform_settings, but ARQ builds its
+# concurrency semaphore from WorkerSettings.max_jobs at boot — the value cannot
+# change in a live process. Instead of forcing a manual redeploy, the worker
+# polls the saved value and exec-restarts itself (same PID, same container)
+# when it differs. In-flight jobs die with the old image; ARQ retries them
+# after job_timeout and process_inbound resumes incomplete attempts.
+# shortcut: hard exec, no drain — upgrade to drain-aware restart if agent
+# turns routinely outlive the 300s job timeout.
+
+_RUNTIME_RESTART_POLL_S = 15
+
+
+def _saved_max_jobs_restart(saved: dict, current: int) -> int | None:
+    """New `worker_max_jobs` when the saved value differs from this process."""
+    want = saved.get("worker_max_jobs")
+    return want if want is not None and want != current else None
+
+
+def _worker_restart_argv() -> list[str]:
+    return [sys.executable, "-m", "aios.tasks.worker"]
+
+
+async def _runtime_knob_watcher():
+    if os.getenv("AIOS_WORKER_AUTORESTART", "1") == "0":
+        logger.info("worker: runtime knob watcher disabled (AIOS_WORKER_AUTORESTART=0)")
+        return
+    while True:
+        await asyncio.sleep(_RUNTIME_RESTART_POLL_S)
+        try:
+            from aios.core.platform_settings import get_saved_knobs
+            from aios.db.backend import db_session
+
+            async with db_session() as db:
+                saved = await get_saved_knobs(db)
+            new_jobs = _saved_max_jobs_restart(saved, settings.worker_max_jobs)
+            if new_jobs is None:
+                continue
+            logger.warning(
+                "worker: platform_settings worker_max_jobs=%s != process %s — "
+                "restarting worker process to apply",
+                new_jobs, settings.worker_max_jobs,
+            )
+            # Pool knobs ride along: the restarted process re-reads env at boot.
+            for key in ("worker_max_jobs", "db_pool_size", "db_max_overflow"):
+                if key in saved:
+                    os.environ[f"AIOS_{key.upper()}"] = str(saved[key])
+            os.execv(sys.executable, _worker_restart_argv())
+        except Exception:
+            logger.debug("worker: runtime knob watcher poll failed", exc_info=True)
+
+
 class WorkerSettings:
     functions = _registry(FUNCTIONS, namespace="aios.tasks.jobs") + _registry([
         approval_expire_job, autoscale_job, canary_rollback_job,
@@ -353,6 +406,7 @@ class WorkerSettings:
                     )
 
         asyncio.create_task(_guard_resync())
+        asyncio.create_task(_runtime_knob_watcher())
 
     @staticmethod
     async def on_shutdown(ctx):
