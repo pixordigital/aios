@@ -4148,7 +4148,7 @@ async def lab_artifact_raw(request: Request, art_id: str):
 async def automations_list(request: Request, filter: str = "all"):
     org_id = await _org_filter(request)
     from aios.db.models import Workflow, AutomationTrigger, WorkflowRun, Credential
-    from aios.api.automations import AUTOMATION_TEMPLATES
+    from aios.api.automations import AUTOMATION_TEMPLATES, automation_template_readiness
     async with db_session() as db:
         wfs = (await db.execute(select(Workflow).where(Workflow.org_id == org_id).order_by(Workflow.created_at.desc()))).scalars().all()
         trigs = (await db.execute(select(AutomationTrigger).where(AutomationTrigger.org_id == org_id))).scalars().all()
@@ -4185,7 +4185,11 @@ async def automations_list(request: Request, filter: str = "all"):
         runs_today = sum(1 for r in recent_runs if r.created_at and (datetime.now(timezone.utc).replace(tzinfo=None) - r.created_at).days == 0)
         failed_count = sum(1 for r in recent_runs if r.status=="failed")
         active_count = sum(1 for t in trigs if t.is_active)
-    return await _render("automations.html", request, title="Automações", workflows=wfs, triggers=trigs, triggers_map=triggers_map, runs_map=runs_map, recent_runs=recent_runs, credentials=creds, templates=AUTOMATION_TEMPLATES, filter=filter, active_count=active_count, runs_today=runs_today, failed_count=failed_count)
+    templates = {
+        key: {**value, "readiness": automation_template_readiness(key, value)}
+        for key, value in AUTOMATION_TEMPLATES.items()
+    }
+    return await _render("automations.html", request, title="Automações", workflows=wfs, triggers=trigs, triggers_map=triggers_map, runs_map=runs_map, recent_runs=recent_runs, credentials=creds, templates=templates, filter=filter, active_count=active_count, runs_today=runs_today, failed_count=failed_count)
 
 @router.get("/automations/{wf_id}", response_class=HTMLResponse)
 async def automation_detail(request: Request, wf_id: str):
@@ -4198,7 +4202,7 @@ async def automation_detail(request: Request, wf_id: str):
         nodes = (await db.execute(select(WorkflowNode).where(WorkflowNode.workflow_id==wf_id).order_by(WorkflowNode.created_at))).scalars().all()
         triggers = (await db.execute(select(AutomationTrigger).where(AutomationTrigger.workflow_id==wf_id))).scalars().all()
         runs = (await db.execute(select(WorkflowRun).where(WorkflowRun.workflow_id==wf_id).order_by(WorkflowRun.created_at.desc()).limit(20))).scalars().all()
-        agents = (await db.execute(select(Agent).where(Agent.org_id==org_id).order_by(Agent.name))).scalars().all()
+        agents = (await db.execute(select(Agent).where(Agent.org_id==org_id, Agent.status=="active").order_by(Agent.name))).scalars().all()
     return await _render("automation_detail.html", request, title=wf.name, wf=wf, nodes=nodes, triggers=triggers, runs=runs, agents=agents, last_result=request.query_params.get("result",""))
 
 @router.post("/automations/create")
@@ -4212,7 +4216,7 @@ async def automations_create(request: Request):
     from aios.db.models import Workflow, AutomationTrigger
     import uuid
     async with db_session() as db:
-        wf = Workflow(org_id=org_id, name=name, description=desc, timeout_seconds=120)
+        wf = Workflow(org_id=org_id, name=name, description=desc, timeout_seconds=120, status="active" if ttype in ("webhook","cron","event") else "draft")
         db.add(wf)
         await db.flush()
         if ttype == "webhook":
@@ -4237,14 +4241,22 @@ async def automations_create(request: Request):
 @router.post("/automations/from-template/{tid}")
 async def automations_from_template(request: Request, tid: str):
     org_id = await _org_filter(request)
-    from aios.api.automations import AUTOMATION_TEMPLATES
+    from aios.api.automations import AUTOMATION_TEMPLATES, automation_template_readiness
     tpl = AUTOMATION_TEMPLATES.get(tid)
     if not tpl:
         return RedirectResponse("/dashboard/automations", status_code=303)
+    readiness = automation_template_readiness(tid, tpl)
+    if not readiness["runnable"]:
+        from html import escape
+
+        return HTMLResponse(
+            "<h2>Template not ready</h2><pre>" + escape(json.dumps(readiness, ensure_ascii=False, indent=2)) + "</pre>",
+            status_code=422,
+        )
     from aios.db.models import Workflow, WorkflowNode, AutomationTrigger
     import uuid
     async with db_session() as db:
-        wf = Workflow(org_id=org_id, name=tpl["name"], description=tpl["description"], timeout_seconds=120)
+        wf = Workflow(org_id=org_id, name=tpl["name"], description=tpl["description"], timeout_seconds=120, status="active")
         db.add(wf)
         await db.flush()
         prev_id = None
@@ -4286,6 +4298,8 @@ async def automations_add_trigger(request: Request, wf_id: str):
         wf = await db.get(Workflow, wf_id)
         if not wf or wf.org_id != org_id:
             return RedirectResponse("/dashboard/automations", status_code=303)
+        if wf.status == "archived":
+            raise HTTPException(409, detail="workflow is archived")
         if ttype == "webhook":
             db.add(AutomationTrigger(workflow_id=wf_id, org_id=org_id, type="webhook", name=name, config={}, webhook_path=f"wh_{uuid.uuid4().hex[:16]}", is_active=True))
         elif ttype == "cron":
@@ -4299,8 +4313,13 @@ async def automations_add_trigger(request: Request, wf_id: str):
             except Exception:
                 pass
             db.add(tr)
+        elif ttype == "event":
+            if not val.strip():
+                return HTMLResponse("<h2>event type required</h2>", status_code=422)
+            db.add(AutomationTrigger(workflow_id=wf_id, org_id=org_id, type="event", name=name, config={}, event_type=val.strip(), is_active=True))
         else:
-            db.add(AutomationTrigger(workflow_id=wf_id, org_id=org_id, type="event", name=name, config={}, event_type=val, is_active=True))
+            return HTMLResponse("<h2>unknown trigger type</h2>", status_code=422)
+        wf.status = "active"
         await db.commit()
     return RedirectResponse(f"/dashboard/automations/{wf_id}", status_code=303)
 
@@ -4338,12 +4357,20 @@ async def automations_add_node(request: Request, wf_id: str):
         wf = await db.get(Workflow, wf_id)
         if not wf or wf.org_id != org_id:
             return RedirectResponse("/dashboard/automations", status_code=303)
+        if wf.status == "archived":
+            raise HTTPException(409, detail="workflow is archived")
         agent_id = None
         tool_name = None
         if tool_val.startswith("agent:"):
             agent_id = tool_val.split(":",1)[1]
         elif tool_val:
             tool_name = tool_val
+        if agent_id:
+            ag = await db.get(Agent, agent_id)
+            if not ag or ag.org_id != org_id:
+                raise HTTPException(400, detail="agent not found in org")
+            if ag.status != "active":
+                raise HTTPException(409, detail=f"agent {ag.name} is not active")
         # resolve depends_on by label or id
         depends = []
         if deps_raw.strip():
@@ -4444,6 +4471,8 @@ async def automations_run(request: Request, wf_id: str):
         wf = await db.get(Workflow, wf_id, options=[selectinload(Workflow.nodes)])
         if not wf or wf.org_id != org_id:
             return RedirectResponse("/dashboard/automations", status_code=303)
+        if wf.status == "archived":
+            raise HTTPException(409, detail="workflow is archived")
         run = WorkflowRun(workflow_id=wf_id, org_id=org_id, status="pending", inputs={"input": inp})
         db.add(run)
         await db.commit()
@@ -4455,7 +4484,7 @@ async def automations_run(request: Request, wf_id: str):
             from aios.core.workflow import WorkflowDef, WorkflowNode as WNode, WorkflowEngine
             wdef = WorkflowDef(id=wf.id, name=wf.name, timeout=wf.timeout_seconds)
             for n in wf.nodes:
-                wdef.nodes[n.id] = WNode(id=n.id, agent_id=n.agent_id, tool_name=n.tool_name, tool_args=n.tool_args or {}, depends_on=n.depends_on or [], condition=n.condition, output_key=n.output_key, timeout=n.timeout_seconds)
+                wdef.nodes[n.id] = WNode(id=n.id, agent_id=n.agent_id, tool_name=n.tool_name, tool_args=n.tool_args or {}, depends_on=n.depends_on or [], condition=n.condition, output_key=n.output_key, timeout=n.timeout_seconds, on_failure=n.on_failure or "fail", retry_count=n.retry_count or 0)
             eng = WorkflowEngine()
             res = await eng.run(wdef, run.id, inp)
             run.status = "done" if res.ok() else "failed"

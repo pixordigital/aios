@@ -210,6 +210,23 @@ class ToolEngine:
         entry = TOOL_REGISTRY.get(name)
         if not entry:
             raise ToolExecutionError(f"Tool '{name}' not in registry")
+        try:
+            from sqlalchemy import select as _select
+
+            from aios.db.engine import async_session
+            from aios.db.models import Tool as _Tool
+
+            tool_query = _select(_Tool).where(_Tool.name == name)
+            if self.org_id:
+                tool_query = tool_query.where(_Tool.org_id == self.org_id)
+            async with async_session() as sess:
+                db_tool = (await sess.execute(tool_query)).scalars().first()
+        except Exception as exc:
+            raise ToolExecutionError(f"Tool '{name}' status check failed") from exc
+        if db_tool is not None and db_tool.status != "active":
+            raise ToolExecutionError(
+                f"Tool '{name}' is not active (status={db_tool.status})"
+            )
         mod_path = entry["code_reference"]
         module_name = mod_path.rsplit(".", 1)[0]
         if module_name not in _ALLOWED_MODULES:

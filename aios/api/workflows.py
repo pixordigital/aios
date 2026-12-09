@@ -21,11 +21,31 @@ def _require_role(user, allowed: list[str]):
         raise _HE(403, f"role {user.role} not allowed, need {allowed}")
 
 
+async def _require_active_agent(db: DatabaseBackend, org_id: str, agent_id: str) -> Agent:
+    ag = await db.get(Agent, agent_id)
+    if not ag or ag.org_id != org_id:
+        raise HTTPException(400, detail="agent not found in org")
+    if ag.status != "active":
+        raise HTTPException(409, detail=f"agent {ag.name} is not active")
+    return ag
+
+
+WORKFLOW_STATUSES = {"draft", "active", "archived"}
+
+
+def _validate_workflow_status(status: str) -> str:
+    value = (status or "").strip().lower()
+    if value not in WORKFLOW_STATUSES:
+        raise HTTPException(400, detail=f"status must be one of {sorted(WORKFLOW_STATUSES)}")
+    return value
+
+
 class WorkflowCreate(BaseModel):
     name: str
     description: str = ""
     timeout_seconds: int = 120
     entry_node_id: str | None = None
+    status: str | None = None
 
 
 class WorkflowOut(BaseModel):
@@ -83,6 +103,7 @@ async def create_workflow(
         description=body.description,
         timeout_seconds=body.timeout_seconds,
         entry_node_id=body.entry_node_id,
+        status=_validate_workflow_status(body.status or "draft"),
     )
     db.add(wf)
     await db.commit()
@@ -146,6 +167,9 @@ async def get_workflow(
                 "depends_on": n.depends_on,
                 "condition": n.condition,
                 "output_key": n.output_key,
+                "timeout_seconds": n.timeout_seconds,
+                "on_failure": n.on_failure or "fail",
+                "retry_count": n.retry_count or 0,
                 "position": n.position,
             }
             for n in wf.nodes
@@ -176,6 +200,8 @@ async def update_workflow(
     wf.timeout_seconds = body.timeout_seconds
     if body.entry_node_id:
         wf.entry_node_id = body.entry_node_id
+    if body.status is not None:
+        wf.status = _validate_workflow_status(body.status)
     await db.commit()
     await db.refresh(wf)
     return wf
@@ -186,6 +212,7 @@ class WorkflowPatch(BaseModel):
     description: str | None = None
     timeout_seconds: int | None = None
     entry_node_id: str | None = None
+    status: str | None = None
     nodes: list[dict] | None = None
 
 
@@ -216,6 +243,8 @@ async def patch_workflow(
         wf.timeout_seconds = body.timeout_seconds
     if body.entry_node_id is not None:
         wf.entry_node_id = body.entry_node_id
+    if body.status is not None:
+        wf.status = _validate_workflow_status(body.status)
     if body.nodes is not None:
         existing = {n.id: n for n in wf.nodes}
         incoming_ids = set()
@@ -235,6 +264,13 @@ async def patch_workflow(
                 n.position = nd.get("position", n.position or {})
                 n.condition = nd.get("condition", n.condition)
                 n.output_key = nd.get("output_key", n.output_key)
+                if "agent_id" in nd:
+                    n.agent_id = nd.get("agent_id")
+                    if n.agent_id:
+                        await _require_active_agent(db, org_id, n.agent_id)
+                n.timeout_seconds = nd.get("timeout_seconds", n.timeout_seconds)
+                n.on_failure = nd.get("on_failure", n.on_failure or "fail")
+                n.retry_count = nd.get("retry_count", n.retry_count or 0)
                 incoming_ids.add(nid)
             else:
                 # create new node — honour provided id if looks like uuid else generate
@@ -243,16 +279,23 @@ async def patch_workflow(
                 # avoid collision
                 if new_id in existing or new_id in incoming_ids:
                     new_id = str(_uuid.uuid4())
+                agent_id = nd.get("agent_id")
+                if agent_id:
+                    await _require_active_agent(db, org_id, agent_id)
                 node = WorkflowNode(
                     id=new_id,
                     workflow_id=wf_id,
                     label=nd.get("label", ""),
+                    agent_id=agent_id,
                     tool_name=nd.get("tool_name"),
                     tool_args=nd.get("tool_args", {}),
                     depends_on=nd.get("depends_on", []),
                     condition=nd.get("condition"),
                     output_key=nd.get("output_key", "result"),
+                    timeout_seconds=nd.get("timeout_seconds", 60),
                     position=nd.get("position", {}),
+                    on_failure=nd.get("on_failure", "fail"),
+                    retry_count=nd.get("retry_count", 0),
                 )
                 db.add(node)
                 # map temp id to real id for depends_on fixup
@@ -351,9 +394,7 @@ async def add_node(
     )
     _require_role(user, ["admin", "org_admin"])
     if body.agent_id:
-        ag = await db.get(Agent, body.agent_id)
-        if not ag or ag.org_id != org_id:
-            raise HTTPException(400, detail="agent not found in org")
+        ag = await _require_active_agent(db, org_id, body.agent_id)
         from aios.core.agent_health import health_tracker
 
         if not health_tracker.is_available(ag.id):
@@ -374,6 +415,8 @@ async def add_node(
             .scalars()
             .first()
         )
+        if t and t.status != "active":
+            raise HTTPException(409, detail=f"tool {body.tool_name} is not active")
         if t and t.input_schema:
             req = t.input_schema.get("required") or []
             for r in req:
@@ -511,6 +554,8 @@ async def run_workflow(
     )
     if not wf.nodes:
         raise HTTPException(400, detail="workflow has no nodes")
+    if wf.status == "archived":
+        raise HTTPException(409, detail="workflow is archived")
     initial_input = body.get("input") or body.get("message") or ""
     conversation_id = body.get("conversation_id")
     async_mode = body.get("async") if "async" in body else body.get("background", True)
@@ -531,7 +576,7 @@ async def run_workflow(
             depends_on=n.depends_on or [],
             condition=n.condition,
             output_key=n.output_key,
-            timeout=n.timeout_seconds,
+            timeout=n.timeout_seconds, on_failure=n.on_failure or "fail", retry_count=n.retry_count or 0,
         )
     run = WorkflowRun(
         workflow_id=wf.id,
@@ -746,7 +791,7 @@ async def resume_run(
             depends_on=n.depends_on or [],
             condition=n.condition,
             output_key=n.output_key,
-            timeout=n.timeout_seconds,
+            timeout=n.timeout_seconds, on_failure=n.on_failure or "fail", retry_count=n.retry_count or 0,
         )
     orig.status = "running"
     await db.commit()
@@ -784,7 +829,7 @@ async def export_workflow(wf_id: str, db: DatabaseBackend = Depends(get_db_backe
     )
     from aios.db.models import AutomationTrigger
     trigs = (await db.execute(select(AutomationTrigger).where(AutomationTrigger.workflow_id==wf_id))).scalars().all()
-    return {"workflow": {"id": wf.id, "name": wf.name, "description": wf.description, "timeout_seconds": wf.timeout_seconds, "entry_node_id": wf.entry_node_id, "nodes": [{"label": n.label, "tool_name": n.tool_name, "tool_args": n.tool_args, "depends_on": n.depends_on, "condition": n.condition, "output_key": n.output_key, "timeout_seconds": n.timeout_seconds, "position": n.position, "on_failure": n.on_failure, "retry_count": n.retry_count} for n in wf.nodes]}, "triggers": [{"type": t.type, "name": t.name, "config": t.config, "cron_expr": t.cron_expr, "event_type": t.event_type} for t in trigs]}
+    return {"workflow": {"id": wf.id, "name": wf.name, "description": wf.description, "timeout_seconds": wf.timeout_seconds, "entry_node_id": wf.entry_node_id, "nodes": [{"label": n.label, "agent_id": n.agent_id, "tool_name": n.tool_name, "tool_args": n.tool_args, "depends_on": n.depends_on, "condition": n.condition, "output_key": n.output_key, "timeout_seconds": n.timeout_seconds, "position": n.position, "on_failure": n.on_failure, "retry_count": n.retry_count} for n in wf.nodes]}, "triggers": [{"type": t.type, "name": t.name, "config": t.config, "cron_expr": t.cron_expr, "event_type": t.event_type} for t in trigs]}
 
 
 @router.post("/import")
@@ -800,6 +845,7 @@ async def import_workflow(body: dict, db: DatabaseBackend = Depends(get_db_backe
         node = __import__('aios.db.models', fromlist=['WorkflowNode']).WorkflowNode(workflow_id=wf.id, label=nd.get("label",""), tool_name=nd.get("tool_name"), tool_args=nd.get("tool_args",{}), depends_on=[], condition=nd.get("condition"), output_key=nd.get("output_key","result"), timeout_seconds=nd.get("timeout_seconds",60), position=nd.get("position",{}), on_failure=nd.get("on_failure","fail"), retry_count=nd.get("retry_count",0))
         if nd.get("agent_id"):
             node.agent_id = nd.get("agent_id")
+            await _require_active_agent(db, org_id, node.agent_id)
         db.add(node)
         await db.flush()
         id_map[nd.get("id","")] = node.id
@@ -892,7 +938,7 @@ async def replay_run(
                 depends_on=n.depends_on or [],
                 condition=n.condition,
                 output_key=n.output_key,
-                timeout=n.timeout_seconds,
+                timeout=n.timeout_seconds, on_failure=n.on_failure or "fail", retry_count=n.retry_count or 0,
             )
         eng = WorkflowEngine()
         res = await eng.run(

@@ -826,7 +826,7 @@ async def workflow_run_job(ctx, payload: dict):
                     rls_token = await bind_session_rls(sess, org_id)
                 wdef = WorkflowDef(id=wf.id, name=wf.name, timeout=wf.timeout_seconds, entry_node=wf.entry_node_id)
                 for n in wf.nodes:
-                    wdef.nodes[n.id] = WNode(id=n.id, agent_id=n.agent_id, tool_name=n.tool_name, tool_args=n.tool_args or {}, depends_on=n.depends_on or [], condition=n.condition, output_key=n.output_key, timeout=n.timeout_seconds)
+                    wdef.nodes[n.id] = WNode(id=n.id, agent_id=n.agent_id, tool_name=n.tool_name, tool_args=n.tool_args or {}, depends_on=n.depends_on or [], condition=n.condition, output_key=n.output_key, timeout=n.timeout_seconds, on_failure=n.on_failure or "fail", retry_count=n.retry_count or 0)
                 eng = WorkflowEngine()
                 try:
                     res = await eng.run(

@@ -45,6 +45,10 @@
       <div style="font-weight:600;font-size:0.875rem">{{t.name}}</div>
       <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.3">{{t.description}}</div>
       <div style="font-size:0.6875rem;color:var(--text-tertiary)">{{t.nodes|length}} passos • {{t.trigger.type}}</div>
+      {% if t.readiness %}
+      <div style="font-size:0.6875rem;color:{{'var(--green)' if t.readiness.runnable else 'var(--red)'}}">{{t.readiness.status}}</div>
+      {% if t.readiness.blocked %}<div style="font-size:0.625rem;color:var(--text-tertiary)">{{t.readiness.blocked|join(', ')}}</div>{% endif %}
+      {% endif %}
       <button class="btn btn-primary btn-sm" style="margin-top:auto">Usar template</button>
     </form>
     {% endfor %}
@@ -123,6 +127,7 @@
       {% for tid, t in templates.items() %}
       <form method="POST" action="/dashboard/automations/from-template/{{tid}}" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:0.75rem;cursor:pointer" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='var(--border)'">
         <div style="font-size:1.1rem">{{t.icon}}</div><div style="font-weight:600">{{t.name}}</div><div style="font-size:0.75rem;color:var(--text-secondary)">{{t.description}}</div>
+        {% if t.readiness and not t.readiness.runnable %}<div style="font-size:0.6875rem;color:var(--red);margin-top:0.25rem">{{t.readiness.blocked|join(', ')}}</div>{% endif %}
         <button class="btn btn-primary btn-sm" style="margin-top:0.5rem;width:100%">Usar</button>
       </form>
       {% endfor %}

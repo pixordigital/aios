@@ -357,6 +357,8 @@ class WorkflowEngine:
             if not run_id or not await _acquire_run_lease(run_id, lease_owner, lease_ttl):
                 raise WorkflowLeaseError(f"workflow run {run_id} is leased by another worker")
 
+        shared.setdefault("org_id", org_id_hint)
+
         # Async offload lives in aios.tasks.jobs.workflow_run_job, enqueued by
         # the API layer. A "workflow_checkpoint" enqueue used to sit here, but it
         # imported a name that does not exist and named a job that is not
@@ -616,28 +618,20 @@ class WorkflowEngine:
                 async with async_session() as sess:
                     agent_model = await sess.get(AgentModel, node.agent_id)
                     if agent_model:
-                        sess.expunge(agent_model)
-            except Exception:
-                pass
+                        try:
+                            sess.expunge(agent_model)
+                        except Exception:
+                            pass  # detached test doubles / read-only sessions need no expunge
+            except Exception as exc:
+                raise ValueError(f"agent {node.agent_id} could not be loaded") from exc
             if not agent_model:
-                agent_model = type(
-                    "obj",
-                    (object,),
-                    {
-                        "id": node.agent_id,
-                        "name": node.agent_id,
-                        "llm_config": {
-                            "model": "openai/gpt-4o",
-                            "temperature": 0.5,
-                            "max_tokens": 4096,
-                        },
-                        "system_prompt": shared.get("initial_input", ""),
-                        "tools": [],
-                        "memory_config": {},
-                        "governance_config": {},
-                        "org_id": "",
-                    },
-                )()
+                raise ValueError(f"agent {node.agent_id} not found")
+            if str(getattr(agent_model, "status", "") or "").lower() != "active":
+                raise ValueError(f"agent {node.agent_id} is not active")
+            org_id = str(shared.get("org_id") or shared.get("initial_input_org") or "").strip()
+            agent_org_id = str(getattr(agent_model, "org_id", "") or "").strip()
+            if org_id and agent_org_id != org_id:
+                raise PermissionError(f"agent {node.agent_id} is outside organization {org_id}")
             # Use AutonomousAgent if agent is autonomous (100% autônomo)
             try:
                 _gov = getattr(agent_model, "governance_config", None) or {}
