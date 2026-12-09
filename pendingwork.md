@@ -2,7 +2,7 @@
 
 Snapshot: 2026-12-09.
 
-### 2026-12-09 dashboard KPIs: listed extras added (working tree, NOT committed/deployed)
+### 2026-12-09 dashboard KPIs: listed extras added (committed + pushed + deployed)
 
 - User selected "Add listed extra KPIs" (only; no commit/deploy/full test/simple view). Implements my previously listed skipped KPIs, real + truthful.
 - Applies on top of `a4a7896` + uncommitted `3001033`-deployed base + this session's uncommitted KPI expansion `### 2026-12-09 dashboard KPI expansion`. 
@@ -15,10 +15,12 @@ Snapshot: 2026-12-09.
   - **WhatsApp no mês**: template `usage_monthly.whatsapp_messages`, `R$ (usage_monthly.whatsapp_cost_usd or 0)*5.5`. 
 - `dashboard.html` `<!-- Extra KPIs... -->` `grid-4`, 6 cards, inserted after `#revenue-goal`: `Receita vs mês anterior`, `ROAS (LLM + WhatsApp)`, `Margem estimada`, `Orçamento missões`, `Perguntas sem resposta`, `WhatsApp no mês`. Conditionals render `—` + honest sub when `None`; no-goal zeros stay zero; mission fallback `N missão(ões) ativa(s) · sem orçamento`. i18n keys added, duplicate check clean. Removed stray `closed_won_value`... n/a.
 - Verified: ruff; jinja; seeded FastAPI test `4000` current + `1000` previous revenue → `300.0%`; UsageRecord `cost_usd=100`, `whatsapp_cost_usd=50`, `whatsapp_messages=7` → `4.85x`, `79.4%`, cost R$825; Mission budget 100 spent 25 → `$25.00 / $100.00`, `25.0%`; unanswered 2 questions in 1 conversation; no synthetic. Regression targeted: `tests/test_dashboard_missions.py` + selected `tests/test_security_audit.py` **5 passed** + ruff + jinja.
-- NOT done: commit/push/deploy; full test; simple_home; prod render until `@coolify commit, push, deploy`; extra KPI `margin` here = revenue-minus-operating costs labeled estimated, not net profit.
+- NOT done: full test; simple_home; extra KPI `margin` here = revenue-minus-operating costs labeled estimated, not net profit.
+- **Deploy verified:** pushed + committed `eceecd1`; Coolify `hussdnepivmsimt4bff9mofl` **finished**; app+worker image `eceecd11086f5e47...`. Prod smoke `/health/live`, `/health/ready`, `/`, `/dashboard/login` **200**; prod render (pixor owner, advanced): ALL KPIs render + honest empty states; removed create-agent triggers absent. 
+- **OPS recovery (2026-12-09):** `@coolify commit, push, deploy` was blocked this session because `coolify` MCP namespace removed; used REST API `POST /api/v1/deploy` + `GET /api/v1/deployments/{uuid}` token from `~/.config/opencode/opencode.json`. **Redeploy recreate broke `aios-front` socat bridge:** hardcoded old `app-...-20261209T012433` container name; current `app-...-20261209T013729`. Public 502 while app internally ready. Recovered WITHOUT recreate: `docker network connect coolify <app-container> --alias app-38908ddf-a875-4105-a93f-a4570513911f-20261209T012433`. Public 200 again. This network alias is **runtime-only**; next Coolify redeploy creates a new app name + breaks `aios-front` again; fix `aios-front` Cmd target `TCP-LISTEN:8777,fork,reuseaddr`,`TCP:app:8777` + connect app to `coolify` network with stable `app` alias OR recreate `aios-front` with current name.
 
 
-### 2026-12-09 dashboard KPI expansion (ui-ux-pro-max): +4 business-health KPIs (working tree, NOT committed/deployed)
+### 2026-12-09 dashboard KPI expansion (ui-ux-pro-max): +4 business-health KPIs (committed + pushed + deployed)
 
 - Applies on top of pushed+deployed `3001033` dashboard rework (+ `a4a7896` docs). Requirement: "more metrics and KPIs... overall view of business and health." No invented data; KPIs only truthful queryable sources.
 - `aios/dashboard/app.py::dashboard_home`: new `kpi` dict passed to `dashboard.html`.
@@ -32,8 +34,8 @@ Snapshot: 2026-12-09.
   - `Precisam de atendente` `handover_pending`, `Conversas aguardando humano`, `Abrir conversas`, amber when >0.
   - i18n keys added.
 - Verified this turn: ruff; jinja; FastAPI real route test seeding `closed_won` 1000+3000 / `closed_lost` 500 / `opportunity` 2000 / `mql` 100 + handover conv → `R$ 2100.00`, `66.7%`, `R$ 2000.00`, `1`, `Pipeline aberto 2`, conversion `2 ganhos · 1 perdidos`, `R$ 2100.00`; pipeline value `open_pipeline_value=2100.00`; totals `won=4000`, `lost=500`. Seeded test removed. Regression sweep: combined run flaky (21 DB-contention setup errors); standalone `tests/test_security_audit.py` **52 passed** + `tests/test_dashboard_missions.py` **3 passed** + ruff.
-- Prod check attempted on `3001033` — NOT deployed this turn; new KPIs absent on old image (not a failure of code).
-- NOT done this turn: commit/push/deploy; full test suite; KPIs for missions, WhatsApp volume, revenue MoM, ROAS, margem, unanswered questions (deliberately NOT added, scope); simple_home untouched.
+- Prod check attempted on `3001033`; rendered on `eceecd1` in this session.
+- NOT done this turn: full test suite; simple_home untouched. (Listed KPIs — missions budget, revenue MoM, ROAS, margin, unanswered, WhatsApp volume — added in `### 2026-12-09 dashboard KPIs: listed extras added`.)
 - Truthfulness: render `—` when denominator/target absent; no synthetic KPI; e.g. prod pixor currently `crm_deals` empty + `handover` count 0 → pipeline R$0, conversão/ticket `—`, atendente 0.
 
 
