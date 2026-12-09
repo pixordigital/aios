@@ -286,6 +286,7 @@
                 <a href="#governanca">Exemplos</a>
                 <a href="#orientador-vendas">Orientador comercial</a>
                 <a href="#suite-arvo">Controle de receita</a>
+                <a href="#calculadora">Calculadora de custos</a>
                 <a href="/docs">Docs</a>
             </div>
             <div class="cta-group">
@@ -786,6 +787,85 @@
     </div>
 </section>
 
+<!-- Calculadora de custos -->
+<section id="calculadora">
+    <div class="inner">
+        <div class="section-label">Custos — simule você mesmo</div>
+        <h2 class="section-title">Quanto custa operar com agentes?<br><span style="color:var(--cyan)">Simule e compare com a equipe</span></h2>
+        <p class="section-desc">Estime LLM + WhatsApp para o seu volume de mensagens e compare com o custo mensal de funcionários — salário mínimo Brasil 2026 = R$ 1.621 (Decreto 12.797/2025), editável abaixo. <strong>*estimativa</strong>: preços da tabela pública de modelos e taxas oficiais Meta BR; tokens/turno são do cenário.</p>
+
+        <style>
+            #calculadora input, #calculadora select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:inherit; font:inherit; margin-top:6px; }
+            #calculadora label { font-size:13px; color:var(--text-dim); }
+            #calculadora .calc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+            #calculadora .calc-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; margin-bottom:16px; }
+        </style>
+
+        <form id="calc-form" data-endpoint="/api/cost-estimate" data-models-endpoint="/api/cost-models" onsubmit="return false">
+            <div class="calc-card">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+                    <button type="button" class="btn-ghost" data-preset="light">Leve (500 msgs/cliente)</button>
+                    <button type="button" class="btn-ghost" data-preset="heavy">Pesado (2.000 msgs/cliente)</button>
+                </div>
+                <div class="calc-grid">
+                    <div><label for="c-clients">Clientes</label><input id="c-clients" type="number" min="1" max="500" value="20"></div>
+                    <div><label for="c-msgs">Mensagens inbound/cliente/mês</label><input id="c-msgs" type="number" min="0" max="20000" value="500"></div>
+                    <div><label for="c-followup">Follow-ups (% das inbound)</label><input id="c-followup" type="number" min="0" max="200" value="15"></div>
+                    <div><label for="c-marketing">Marketing templates (% dos envios)</label><input id="c-marketing" type="number" min="0" max="100" value="0"></div>
+                    <div><label for="c-calls">Calls por turno</label><input id="c-calls" type="number" min="1" max="10" value="2"></div>
+                    <div><label for="c-input">Tokens de entrada/call (contexto)</label><input id="c-input" type="number" min="100" max="100000" step="100" value="4000"></div>
+                    <div><label for="c-output">Tokens de saída/call</label><input id="c-output" type="number" min="10" max="10000" step="10" value="300"></div>
+                    <div><label for="c-overhead">Overhead rotinas/agente (%)</label><input id="c-overhead" type="number" min="0" max="200" value="20"></div>
+                    <div><label for="c-base">Modelo base</label><select id="c-base"></select></div>
+                    <div><label for="c-thinking">Modelo thinking</label><select id="c-thinking"></select></div>
+                    <div><label for="c-share">Thinking (% dos turnos)</label><input id="c-share" type="number" min="0" max="100" value="10"></div>
+                    <div><label for="c-provider">WhatsApp provider</label>
+                        <select id="c-provider">
+                            <option value="meta" selected>Meta oficial (service/utility/marketing)</option>
+                            <option value="evolution">Evolution self-hosted ($0/msg)</option>
+                            <option value="twilio">Twilio ($0,005/msg)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="calc-card">
+                <h4 style="font-size:14px;font-weight:600;margin-bottom:16px">Comparar com equipe</h4>
+                <div class="calc-grid">
+                    <div><label for="c-employees">Funcionários na equipe</label><input id="c-employees" type="number" min="0" max="10000" value="5"></div>
+                    <div><label for="c-wage">Salário mensal por funcionário (R$)</label><input id="c-wage" type="number" min="0" step="1" value="1621"></div>
+                    <div><label for="c-multiplier">Base de comparação</label>
+                        <select id="c-multiplier">
+                            <option value="1.0" selected>Salário puro (×1,0)</option>
+                            <option value="1.7">Custo total CLT (~×1,7 *estimativa*)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="calc-card" style="border-color:var(--cyan)">
+                <h4 style="font-size:14px;font-weight:600;margin-bottom:16px">Resultado (*estimativa)</h4>
+                <div class="calc-grid" style="font-size:15px">
+                    <div>Total/mês: <strong id="r-total">—</strong></div>
+                    <div>Total/mês (R$): <strong id="r-total-brl">—</strong></div>
+                    <div>Por cliente/mês: <strong id="r-per-client">—</strong></div>
+                    <div>Tokens/cliente/mês: <strong id="r-tokens">—</strong></div>
+                    <div>LLM/mês: <strong id="r-llm">—</strong></div>
+                    <div>WhatsApp/mês: <strong id="r-wa">—</strong></div>
+                    <div>Equipe/mês: <strong id="r-team">—</strong></div>
+                    <div>Agente vs equipe: <strong id="r-team-pct">—</strong></div>
+                </div>
+                <p id="r-team-equiv" style="font-size:13px;color:var(--cyan);margin-top:12px">—</p>
+                <p id="r-wa-detail" style="font-size:13px;color:var(--text-dim);margin-top:8px">—</p>
+                <p id="r-plan" style="font-size:13px;margin-top:4px">—</p>
+                <p id="r-turns" style="font-size:13px;color:var(--text-dim)">—</p>
+                <p id="r-error" style="font-size:13px;color:var(--red,#f66);margin-top:8px"></p>
+            </div>
+        </form>
+        <script src="/static/cost-calculator.js"></script>
+    </div>
+</section>
+
 <!-- CTA -->
 <section class="cta-section">
     <div class="inner">
@@ -859,6 +939,42 @@ const I18N = {
   'Orientador comercial': 'Asesor comercial',
   'Acesso interno': 'Acceso interno',
   'Ver opções de acesso': 'Ver opciones de acceso',
+  'Calculadora de custos': 'Calculadora de costos',
+  'Custos — simule você mesmo': 'Costos — simúlalo tú mismo',
+  'Quanto custa operar com agentes?': '¿Cuánto cuesta operar con agentes?',
+  'Simule e compare com a equipe': 'Simula y compara con el equipo',
+  'Leve (500 msgs/cliente)': 'Ligero (500 msgs/cliente)',
+  'Pesado (2.000 msgs/cliente)': 'Pesado (2.000 msgs/cliente)',
+  'Clientes': 'Clientes',
+  'Mensagens inbound/cliente/mês': 'Mensajes entrantes/cliente/mes',
+  'Follow-ups (% das inbound)': 'Seguimientos (% de las entrantes)',
+  'Marketing templates (% dos envios)': 'Plantillas marketing (% de los envíos)',
+  'Calls por turno': 'Llamadas por turno',
+  'Tokens de entrada/call (contexto)': 'Tokens de entrada/llamada (contexto)',
+  'Tokens de saída/call': 'Tokens de salida/llamada',
+  'Overhead rotinas/agente (%)': 'Overhead rutinas/agente (%)',
+  'Modelo base': 'Modelo base',
+  'Modelo thinking': 'Modelo thinking',
+  'Thinking (% dos turnos)': 'Thinking (% de los turnos)',
+  'WhatsApp provider': 'Proveedor WhatsApp',
+  'Meta oficial (service/utility/marketing)': 'Meta oficial (service/utility/marketing)',
+  'Evolution self-hosted ($0/msg)': 'Evolution self-hosted ($0/msg)',
+  'Twilio ($0,005/msg)': 'Twilio ($0,005/msg)',
+  'Comparar com equipe': 'Comparar con el equipo',
+  'Funcionários na equipe': 'Empleados en el equipo',
+  'Salário mensal por funcionário (R$)': 'Salario mensual por empleado (R$)',
+  'Base de comparação': 'Base de comparación',
+  'Salário puro (×1,0)': 'Salario puro (×1,0)',
+  'Custo total CLT (~×1,7 *estimativa*)': 'Costo total CLT (~×1,7 *estimativa*)',
+  'Resultado (*estimativa)': 'Resultado (*estimativa)',
+  'Total/mês:': 'Total/mes:',
+  'Total/mês (R$):': 'Total/mes (R$):',
+  'Por cliente/mês:': 'Por cliente/mes:',
+  'Tokens/cliente/mês:': 'Tokens/cliente/mes:',
+  'LLM/mês:': 'LLM/mes:',
+  'WhatsApp/mês:': 'WhatsApp/mes:',
+  'Equipe/mês:': 'Equipo/mes:',
+  'Agente vs equipe:': 'Agente vs equipo:',
   '✓ Agentes de IA + controle de receita em uma plataforma': '✓ Agentes de IA + control de ingresos en una plataforma',
   'vendas, atendimento e receita.': 'ventas, atención e ingresos.',
   'O que é:': 'Qué es:',

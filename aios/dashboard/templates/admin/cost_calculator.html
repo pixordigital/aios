@@ -91,6 +91,28 @@
         </div>
     </div>
 
+    <div class="card">
+        <h3 style="margin-bottom:0.25rem">Comparar com equipe</h3>
+        <p class="text-xs text-tertiary" style="margin-bottom:1rem">Salário mínimo BR 2026 = R$ 1.621 (Decreto 12.797/2025) — editável. Multiplicador 1,0 = salário puro; ~1,7 ≈ custo total CLT (*estimativa*).</p>
+        <div class="grid-2">
+            <div>
+                <label for="c-employees">Funcionários na equipe</label>
+                <input class="input" id="c-employees" type="number" min="0" max="10000" value="5">
+            </div>
+            <div>
+                <label for="c-wage">Salário mensal por funcionário (R$)</label>
+                <input class="input" id="c-wage" type="number" min="0" step="1" value="1621">
+            </div>
+            <div>
+                <label for="c-multiplier">Base de comparação</label>
+                <select class="input" id="c-multiplier">
+                    <option value="1.0" selected>Salário puro (×1,0)</option>
+                    <option value="1.7">Custo total CLT (~×1,7 *estimativa*)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
     <div class="card" style="border-left:3px solid var(--green)">
         <h3 style="margin-bottom:0.75rem">Resultado (*estimativa)</h3>
         <div class="grid-2" style="font-size:0.95rem">
@@ -100,7 +122,10 @@
             <div>Tokens/cliente/mês: <strong id="r-tokens">—</strong></div>
             <div>LLM/mês: <strong id="r-llm">—</strong></div>
             <div>WhatsApp/mês: <strong id="r-wa">—</strong></div>
+            <div>Equipe/mês: <strong id="r-team">—</strong></div>
+            <div>Agente vs equipe: <strong id="r-team-pct">—</strong></div>
         </div>
+        <p class="text-xs" style="margin-top:0.375rem" id="r-team-equiv">—</p>
         <p class="text-xs text-tertiary" style="margin-top:0.75rem" id="r-wa-detail">—</p>
         <p class="text-xs" style="margin-top:0.375rem" id="r-plan">—</p>
         <p class="text-xs text-tertiary" id="r-turns">—</p>
@@ -108,63 +133,7 @@
     </div>
 </form>
 
-<script>
-(function(){
-  var $ = function(id){ return document.getElementById(id); };
-  var timer = null;
-  function params(){
-    return new URLSearchParams({
-      clients: $('c-clients').value, msgs_per_client: $('c-msgs').value,
-      followup_pct: (parseFloat($('c-followup').value)||0)/100,
-      marketing_pct: (parseFloat($('c-marketing').value)||0)/100,
-      calls_per_turn: $('c-calls').value,
-      input_tokens: $('c-input').value, output_tokens: $('c-output').value,
-      base_model: $('c-base').value, thinking_model: $('c-thinking').value,
-      thinking_share: (parseFloat($('c-share').value)||0)/100,
-      wa_provider: $('c-provider').value,
-      overhead_pct: (parseFloat($('c-overhead').value)||0)/100
-    });
-  }
-  async function recalc(){
-    $('r-error').textContent = '';
-    try{
-      var r = await fetch('/dashboard/admin/cost-estimate?' + params().toString());
-      var d = await r.json();
-      if(!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
-      $('r-total').textContent = '$' + d.total_usd.toLocaleString('pt-BR');
-      $('r-total-brl').textContent = 'R$ ' + d.total_brl.toLocaleString('pt-BR');
-      $('r-per-client').textContent = '$' + d.total_usd_per_client.toLocaleString('pt-BR') + ' (R$ ' + d.total_brl_per_client.toLocaleString('pt-BR') + ')';
-      $('r-tokens').textContent = d.tokens_per_client.toLocaleString('pt-BR');
-      $('r-llm').textContent = '$' + d.llm_usd.toLocaleString('pt-BR');
-      $('r-wa').textContent = '$' + d.wa.cost_usd.toLocaleString('pt-BR') + ' (R$ ' + d.wa.cost_brl.toLocaleString('pt-BR') + ')';
-      $('r-wa-detail').textContent = 'Envios: ' + d.wa.sends.toLocaleString('pt-BR') +
-        ' · service ' + d.wa.service_msgs.toLocaleString('pt-BR') +
-        ' · utility ' + d.wa.utility_msgs.toLocaleString('pt-BR') +
-        ' · marketing ' + d.wa.marketing_msgs.toLocaleString('pt-BR') + ' · provider ' + d.wa.provider;
-      $('r-plan').textContent = d.fitting_plan
-        ? ('Plano AIOS que cobre o uso/cliente: ' + d.fitting_plan)
-        : 'Nenhum plano cobre o uso/cliente — BYOK do cliente ou plano sob medida.';
-      $('r-turns').textContent = 'Turnos/mês: ' + d.total_turns.toLocaleString('pt-BR') +
-        ' (inbound ' + d.turns.toLocaleString('pt-BR') + ' + follow-ups ' + d.followup_turns.toLocaleString('pt-BR') + ')';
-    }catch(e){ $('r-error').textContent = 'Erro: ' + e.message; }
-  }
-  function schedule(){ clearTimeout(timer); timer = setTimeout(recalc, 250); }
-  document.querySelectorAll('#calc-form input, #calc-form select').forEach(function(el){
-    el.addEventListener('input', schedule); el.addEventListener('change', schedule);
-  });
-  document.querySelectorAll('[data-preset]').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      if(btn.dataset.preset === 'heavy'){
-        $('c-msgs').value = 2000; $('c-calls').value = 3; $('c-input').value = 6000;
-      } else {
-        $('c-msgs').value = 500; $('c-calls').value = 2; $('c-input').value = 4000;
-      }
-      schedule();
-    });
-  });
-  recalc();
-})();
-</script>
+<script src="/static/cost-calculator.js"></script>
 
 <script>
 window.aiosI18n.register({
