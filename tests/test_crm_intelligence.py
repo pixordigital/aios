@@ -308,3 +308,61 @@ async def test_deal_links_prefer_typed_fk_and_reject_cross_org(test_session):
     assert foreign is None
     assert foreign_link["source"] == "typed_fk_invalid"
     assert foreign_link["authoritative"] is False
+
+
+async def test_record_interaction_event_normalizes_tz_aware_occurred_at():
+    """crm_interactions.occurred_at is TIMESTAMP WITHOUT TIME ZONE. A tz-aware
+    value (crm_handoff passes datetime.now(timezone.utc)) made asyncpg fail
+    the flush in prod, poisoning the inbound session and losing the reply."""
+    from datetime import datetime, timedelta, timezone
+
+    from aios.core.crm_intelligence import record_interaction_event
+
+    class _DB:
+        def __init__(self):
+            self.added = []
+
+        def add(self, obj):
+            self.added.append(obj)
+
+        async def flush(self):
+            pass
+
+    db = _DB()
+    aware = datetime(2026, 12, 9, 22, 2, 16, tzinfo=timezone(timedelta(hours=-3)))
+    ev = await record_interaction_event(db, org_id="org-1", summary="Oi", occurred_at=aware)
+    assert ev.occurred_at.tzinfo is None
+    assert ev.occurred_at == datetime(2026, 12, 10, 1, 2, 16)  # converted to UTC
+
+
+async def test_record_interaction_rolls_back_after_event_flush_failure(test_session, monkeypatch):
+    """A swallowed interaction-event flush failure must not leave the caller's
+    session in PendingRollback state (prod: lost the Telegram reply)."""
+    from aios.core import crm_intelligence
+    from aios.core.crm_handoff import record_interaction
+    from aios.db.models import CrmDealVersion
+    from sqlalchemy import select, func
+
+    org = Organization(name="RB", slug="rb", extra_data={"crm_enabled": True})
+    test_session.add(org)
+    await test_session.flush()
+    deal = CrmDeal(org_id=org.id, lead_name="Ana", lead_phone="11999999999", stage="prospection")
+    test_session.add(deal)
+    await test_session.commit()
+    await test_session.refresh(deal)
+    deal_id, org_id = deal.id, org.id
+
+    async def _boom(*a, **kw):
+        raise RuntimeError("flush failed")
+
+    monkeypatch.setattr(crm_intelligence, "record_interaction_event", _boom)
+
+    # Must not raise, and the session must stay usable afterwards.
+    await record_interaction(
+        test_session, deal_id, org_id, "agent-1", inbound_text="Oi", reply_text="Olá, tudo bem?"
+    )
+    await test_session.commit()
+    count = (await test_session.execute(
+        select(func.count()).select_from(CrmDealVersion).where(CrmDealVersion.deal_id == deal_id)
+    )).scalar()
+    assert count == 1

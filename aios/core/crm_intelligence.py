@@ -313,6 +313,12 @@ async def record_interaction_event(
     event_type: str = "message", summary: str = "", occurred_at: datetime | None = None,
     source: str = "crm2", provenance: dict | None = None,
 ) -> InteractionEvent:
+    # occurred_at column is TIMESTAMP WITHOUT TIME ZONE (_now is naive UTC);
+    # a tz-aware caller value (crm_handoff passes datetime.now(timezone.utc))
+    # makes asyncpg fail the flush and poison the caller's session.
+    _at = occurred_at or _now()
+    if _at.tzinfo is not None:
+        _at = _at.astimezone(timezone.utc).replace(tzinfo=None)
     ev = InteractionEvent(
         org_id=org_id,
         deal_id=deal_id,
@@ -322,7 +328,7 @@ async def record_interaction_event(
         direction=(direction or "outbound")[:20],
         event_type=(event_type or "message")[:60],
         summary=(summary or "")[:4000],
-        occurred_at=occurred_at or _now(),
+        occurred_at=_at,
         source=(source or "crm2")[:120],
         provenance=provenance or {},
     )

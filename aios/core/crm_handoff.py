@@ -147,7 +147,13 @@ async def record_interaction(
                 provenance={"agent_id": agent_id},
             )
         except Exception:
-            pass
+            # A failed flush leaves the shared session in PendingRollback
+            # state; every later flush/commit on it (incl. the caller's
+            # delivery path) then fails too. Roll back to usable state.
+            try:
+                await db.rollback()
+            except Exception:
+                pass
         await db.flush()
 
     db.add(

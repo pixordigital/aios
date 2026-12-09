@@ -215,6 +215,9 @@ class AutonomousAgent:
                 # exactly this drain, so behaviour is otherwise unchanged.
                 chunks: List[str] = []
                 trial_tool_calls: List[dict] = []
+                from datetime import datetime, timezone
+
+                _trial_started_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 async for _ev in self.runtime.run_stream(
                     conversation_id, augmented_message, db
                 ):
@@ -230,6 +233,32 @@ class AutonomousAgent:
                     if emit is not None:
                         await emit(_ev)
                 response = "".join(chunks)
+                if len(response.strip()) < 20 and db is not None and conversation_id:
+                    # The runtime persists its final text as a Message even
+                    # when no token events reach us (tool-call iterations,
+                    # syscall streaming): empty chunks != empty answer.
+                    # Prod Telegram /start: runtime saved greetings every
+                    # trial while we collected "" and escalated to HITL.
+                    try:
+                        from sqlalchemy import select as _sel
+
+                        from aios.db.models import Message as _Msg
+
+                        _row = (
+                            await db.execute(
+                                _sel(_Msg.content)
+                                .where(
+                                    _Msg.conversation_id == conversation_id,
+                                    _Msg.role == "assistant",
+                                    _Msg.created_at >= _trial_started_at,
+                                )
+                                .order_by(_Msg.created_at.desc())
+                            )
+                        ).scalars().first()
+                        if _row and len(str(_row).strip()) >= 20:
+                            response = str(_row)
+                    except Exception:
+                        pass
                 if trial_tool_calls:
                     last_tool_calls = trial_tool_calls
 
