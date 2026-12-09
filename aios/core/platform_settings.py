@@ -2,8 +2,9 @@
 
 Values are collected in the dashboard, stored in `platform_settings`, and read
 by the container entrypoint before app/worker import the engine. A live process
-cannot resize its ARQ semaphore or SQLAlchemy pool, so a restart is required —
-the UI says so instead of pretending otherwise.
+cannot resize its ARQ semaphore or SQLAlchemy pool — the worker watcher
+(aios/tasks/worker.py) exec-restarts the worker when `worker_max_jobs`
+changes; pool knobs still apply on the next boot of each process.
 """
 
 import logging

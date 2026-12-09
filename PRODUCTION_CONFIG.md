@@ -143,17 +143,22 @@ paths that used to serialize or multiply load are fixed as of this change:
 
 Adjust the knobs from **Dashboard → Admin → Runtime** (superadmin). Values are
 stored in `platform_settings`, read by `deploy/entrypoint.sh` before app/worker
-start, and require a restart/redeploy to take effect. The same env vars remain
-valid as defaults: `AIOS_WORKER_MAX_JOBS`, `AIOS_DB_POOL_SIZE`,
-`AIOS_DB_MAX_OVERFLOW`.
+start. The same env vars remain valid as defaults: `AIOS_WORKER_MAX_JOBS`,
+`AIOS_DB_POOL_SIZE`, `AIOS_DB_MAX_OVERFLOW`.
 
-Live reconfiguration is not offered, and not because the UI is missing a
-button: ARQ builds its concurrency semaphore in `Worker.main`, and SQLAlchemy
-2.1's async pool has no `resize` (only `dispose`, which kills in-flight
-sessions). Both are constructor arguments, so the entrypoint loads the saved
-values into the environment of the next process. Use a redeploy/restart; the
-Runtime page shows the running process value next to the saved one so it is
-clear when they differ.
+There is still no live resize — ARQ builds its concurrency semaphore in
+`Worker.main`, and SQLAlchemy 2.1's async pool has no `resize` (only
+`dispose`, which kills in-flight sessions). What changed: the **worker**
+watcher (`aios/tasks/worker.py::_runtime_knob_watcher`) polls
+`platform_settings` every 15s and, when saved `worker_max_jobs` differs from
+the running process, exports all three knobs and exec-restarts itself (same
+PID/container, no redeploy). In-flight jobs are killed and retried by ARQ
+after `job_timeout`; `process_inbound` resumes incomplete attempts. Opt out
+with `AIOS_WORKER_AUTORESTART=0`. The API process does not watch, so
+`db_pool_size`/`db_max_overflow` still need a restart/redeploy of app +
+worker (saved pool values ride along on the worker's auto-restart, but the
+app keeps its boot pool until restarted). The Runtime page shows the running
+process value next to the saved one so it is clear when they differ.
 
 ### Quota overshoot
 

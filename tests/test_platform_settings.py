@@ -8,6 +8,7 @@ import pytest
 
 from aios.core import platform_settings as ps
 from aios.db.backend import db_session
+from aios.tasks.worker import _saved_max_jobs_restart, _worker_restart_argv
 
 
 def test_validate_knob_bounds():
@@ -106,3 +107,58 @@ def test_platform_env_prints_only_valid_rows(tmp_path: Path):
     assert "export AIOS_WORKER_MAX_JOBS=9" in proc.stdout
     assert "AIOS_DB_POOL_SIZE" not in proc.stdout
     assert "AIOS_DB_MAX_OVERFLOW" not in proc.stdout
+
+
+def test_worker_watcher_restart_decision():
+    # No saved knob / saved == live process: keep running.
+    assert _saved_max_jobs_restart({}, 5) is None
+    assert _saved_max_jobs_restart({"worker_max_jobs": 5}, 5) is None
+    assert _saved_max_jobs_restart({"db_pool_size": 9}, 5) is None
+    # Saved differs: watcher exports env and exec-restarts with the new value.
+    assert _saved_max_jobs_restart({"worker_max_jobs": 20}, 5) == 20
+    assert _worker_restart_argv() == [sys.executable, "-m", "aios.tasks.worker"]
+
+
+@pytest.mark.asyncio
+async def test_runtime_page_save_chain(monkeypatch):
+    """UI POST -> platform_settings row -> entrypoint export (full apply chain)."""
+    from types import SimpleNamespace
+
+    from aios.dashboard import app as app_mod
+
+    async def _superadmin(_req):
+        return SimpleNamespace(id="root-1")
+
+    monkeypatch.setattr(app_mod, "_require_superadmin", _superadmin)
+
+    class _Req:
+        async def form(self):
+            return {"worker_max_jobs": "20", "db_pool_size": "5", "db_max_overflow": "5"}
+
+    resp = await app_mod.admin_runtime_save(_Req())
+    assert resp.status_code == 303
+    assert resp.headers["location"].endswith("/dashboard/admin/runtime?saved=1")
+
+    async with db_session() as db:
+        saved = await ps.get_saved_knobs(db)
+    assert saved["worker_max_jobs"] == 20
+
+    # GET renders the saved value back into the form (process value differs).
+    req = SimpleNamespace(
+        state=SimpleNamespace(user_id=None, user_email=None, is_superadmin=False, org_id=None),
+        cookies={}, url=SimpleNamespace(scheme="http", path="/dashboard/admin/runtime"), headers={},
+    )
+    html = await app_mod.admin_runtime(req)
+    assert 'name="worker_max_jobs"' in html and 'value="20"' in html
+
+    env = dict(os.environ, AIOS_DATABASE_URL=ps.settings.database_url)
+    proc = subprocess.run(
+        [sys.executable, "-m", "aios.core.platform_env"],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "export AIOS_WORKER_MAX_JOBS=20" in proc.stdout

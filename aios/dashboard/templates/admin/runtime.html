@@ -12,7 +12,7 @@
         <h1>Runtime</h1>
         <p class="text-sm text-secondary mt-1">Concorrência do worker e orçamento de conexões do banco.</p>
     </div>
-    {% if saved %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green)">Salvo — aplica no próximo restart</span>{% endif %}
+    {% if saved %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green)">Salvo</span>{% endif %}
 </div>
 
 {% if error %}
@@ -76,10 +76,10 @@
 
     <div class="card" style="border-left:3px solid var(--amber)">
         <p class="text-sm" style="margin:0">
-            <strong>Requer restart.</strong> Estes valores são argumentos de construção do worker e do engine:
-            o ARQ cria o semáforo de concorrência e o SQLAlchemy cria o pool no boot, e não há resize em
-            processo. O entrypoint lê esta tabela antes de iniciar app/worker; salvar aqui não altera
-            processos em execução. Faça um redeploy/restart para aplicar. Os valores atuais do processo
+            <strong>Como aplica.</strong> <code>worker_max_jobs</code>: o worker percebe a mudança em segundos
+            e se reinicia sozinho (jobs em andamento são repetidos pela fila) — nenhum redeploy manual.
+            Pool do banco (<code>db_pool_size</code>/<code>db_max_overflow</code>): exige restart/redeploy de
+            app + worker, porque o pool nasce no boot dos dois processos. Os valores atuais de cada processo
             aparecem acima para comparação.
         </p>
     </div>
@@ -96,8 +96,8 @@ window.aiosI18n.register({
     'Frota de Clientes': 'Flota de Clientes',
     'Backup & Restore': 'Backup y restauración',
     'Runtime': 'Runtime',
-    'Salvo — aplica no próximo restart': 'Guardado — aplica en el próximo reinicio',
-    'Requer restart.': 'Requiere reinicio.'
+    'Salvo': 'Guardado',
+    'Como aplica.': 'Cómo aplica.'
 });
 </script>
 {% endblock %}
