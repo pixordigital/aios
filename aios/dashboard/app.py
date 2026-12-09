@@ -7059,7 +7059,13 @@ async def settings_save(request: Request):
                 if val and not val.startswith("\u2022"):
                     merged[k] = val
                 elif val == "" and not form.get(f"clear_{k}"):
-                    merged.pop(k, None)
+                    # Password fields render blank (masked placeholder only),
+                    # so an untouched save submits "" for them: popping there
+                    # wiped saved provider keys on any unrelated save. Only
+                    # plain fields (rendered with their value) can be cleared
+                    # by blanking; secrets clear via the explicit limpar box.
+                    if not any(s in k for s in ("token", "key", "secret", "password")):
+                        merged.pop(k, None)
             if form.get(f"clear_{k}"):
                 merged.pop(k, None)
 

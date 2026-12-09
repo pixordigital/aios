@@ -17,7 +17,7 @@
     </select>
   </div>
 
-  <form method="POST" action="/dashboard/settings/save" style="display:flex;flex-direction:column;gap:1rem">
+  <form method="POST" action="/dashboard/settings/save" id="settings-form" style="display:flex;flex-direction:column;gap:1rem">
     <div class="card">
       <h3 style="margin-bottom:0.125rem">LLM — Provedores</h3>
       <p class="text-xs text-tertiary" style="margin:0 0 1rem">Pelo menos 1 obrigatória para agentes rodarem live. OpenRouter recomendado (agrega todos modelos).</p>
@@ -94,15 +94,17 @@
           <h3 style="margin-bottom:0.125rem">Jornada Diária dos Agentes</h3>
           <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Cada agente proactive recebe sua fila de deals e trabalha sozinho às 07:00 UTC.</p>
         </div>
-        <form method="POST" action="/dashboard/settings/workday" id="workday-form">
-          <input type="hidden" name="enabled" value="{% if workday_enabled %}0{% else %}1{% endif %}">
+        <!-- No nested form element here: browsers ignore a form start
+             inside the settings form and its close tag would end the
+             outer form, orphaning the Salvar button. Toggle posts via fetch. -->
+        <div>
           <label class="toggle-switch" title="Ativar ou pausar a jornada diária">
             <input type="checkbox" id="workday-toggle" {% if workday_enabled %}checked{% endif %}
-                   onchange="document.getElementById('workday-form').submit()"
+                   onchange="toggleWorkday(this)"
                    aria-label="Ativar jornada diária dos agentes">
             <span class="toggle-slider"></span>
           </label>
-        </form>
+        </div>
       </div>
 
       <div style="display:flex;gap:1.5rem;margin-top:1rem;flex-wrap:wrap">
@@ -216,10 +218,16 @@ const t=window.aiosI18n.t;
   sel.value=localStorage.getItem('aios_lang')||'pt';
   sel.addEventListener('change',function(){ localStorage.setItem('aios_lang',sel.value); location.reload(); });
 })();
+async function toggleWorkday(el){
+  try{
+    await fetch('/dashboard/settings/workday',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({enabled: el.checked?'1':'0'})});
+  }catch(e){}
+  location.href='/dashboard/settings?workday='+(el.checked?'1':'0');
+}
 async function testKey(provider){
   const el=document.getElementById('test-'+provider);
   el.textContent=t('testando...'); el.style.color='var(--text-tertiary)';
-  const fd=new FormData(document.querySelector('form'));
+  const fd=new FormData(document.getElementById('settings-form')||document.querySelector('form'));
   fd.set('provider', provider);
   try{
     const r=await fetch('/dashboard/settings/test',{method:'POST', body: fd});

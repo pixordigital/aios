@@ -690,3 +690,94 @@ async def test_settings_switch_is_not_reachable_cross_origin(test_org, async_cli
             headers={"Referer": "https://evil.example.com/attack"},
         )
         assert r.status_code == 403, r.text
+
+
+async def test_settings_page_form_wraps_save_button(async_client, test_user):
+    """Nested workday <form> made browsers close the settings form early,
+    orphaning Salvar (submit did nothing) and killing the toggle."""
+    async with _cookie(async_client, test_user):
+        r = await async_client.get("/dashboard/settings")
+    assert r.status_code == 200, r.text
+    assert 'id="settings-form"' in r.text
+    assert 'id="workday-form"' not in r.text
+    assert "toggleWorkday" in r.text
+    import re
+
+    text = re.sub(r"<!--.*?-->", "", r.text, flags=re.S)
+    seg = text[text.index('id="settings-form"'):]
+    # No nested form opens, and the first </form> only closes after Salvar.
+    assert "<form" not in seg[: seg.index("Salvar chaves")]
+    assert seg.index("Salvar chaves") < seg.index("</form>")
+
+
+async def test_settings_save_persists_key_and_untouched_save_keeps_it(test_org, async_client, test_user, test_session):
+    """Typing a key + Salvar must persist it; a later save with the password
+    field left blank (masked placeholder) must not wipe it; limpar clears."""
+    from aios.core.org_settings import get_org_secret
+
+    ref = {"Referer": "http://test/dashboard/settings"}
+    async with _cookie(async_client, test_user):
+        r = await async_client.post(
+            "/dashboard/settings/save",
+            data={"openrouter_api_key": "sk-or-test123"},
+            headers=ref, follow_redirects=False,
+        )
+        assert r.status_code in (200, 303), r.text
+        await test_session.refresh(test_org)
+        assert get_org_secret(test_org.extra_data, "openrouter_api_key") == "sk-or-test123"
+
+        # Untouched password field submits "" — must be "unchanged".
+        r = await async_client.post(
+            "/dashboard/settings/save",
+            data={"openrouter_api_key": "", "smtp_host": "smtp.example.com"},
+            headers=ref, follow_redirects=False,
+        )
+        assert r.status_code in (200, 303), r.text
+        await test_session.refresh(test_org)
+        assert get_org_secret(test_org.extra_data, "openrouter_api_key") == "sk-or-test123"
+
+        # Explicit limpar clears.
+        r = await async_client.post(
+            "/dashboard/settings/save",
+            data={"openrouter_api_key": "", "clear_openrouter_api_key": "1"},
+            headers=ref, follow_redirects=False,
+        )
+        assert r.status_code in (200, 303), r.text
+        await test_session.refresh(test_org)
+        assert get_org_secret(test_org.extra_data, "openrouter_api_key") is None
+
+
+async def test_settings_test_endpoint_uses_typed_key(async_client, test_user, monkeypatch):
+    """Testar must send the typed key, not fall back to (empty) saved secret."""
+    seen = {}
+
+    class _Resp:
+        status_code = 200
+        text = ""
+
+    class _Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            seen["auth"] = (headers or {}).get("Authorization")
+            return _Resp()
+
+        async def post(self, url, headers=None, json=None):
+            seen["auth"] = (headers or {}).get("Authorization")
+            return _Resp()
+
+    monkeypatch.setattr("httpx.AsyncClient", lambda *a, **k: _Client())
+
+    async with _cookie(async_client, test_user):
+        r = await async_client.post(
+            "/dashboard/settings/test",
+            data={"provider": "openrouter", "openrouter_api_key": "sk-or-typed"},
+            headers={"Referer": "http://test/dashboard/settings"},
+        )
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+    assert seen["auth"] == "Bearer sk-or-typed"
