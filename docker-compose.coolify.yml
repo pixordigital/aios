@@ -124,6 +124,20 @@ services:
     build: .
     ports:
       - "8777:8777"
+    networks:
+      - coolify
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.aios-ip.entryPoints=http"
+      - "traefik.http.routers.aios-ip.rule=Host(`178.105.181.38`)"
+      - "traefik.http.routers.aios-ip.service=aios-ip"
+      - "traefik.http.routers.aios-ip.priority=1"
+      - "traefik.http.services.aios-ip.loadbalancer.server.port=8777"
+      - "traefik.http.routers.aios-ip-https.entryPoints=https"
+      - "traefik.http.routers.aios-ip-https.rule=Host(`178.105.181.38`)"
+      - "traefik.http.routers.aios-ip-https.service=aios-ip"
+      - "traefik.http.routers.aios-ip-https.priority=1"
+      - "traefik.http.routers.aios-ip-https.tls=true"
     environment:
       PGHOST: postgres
       PGPORT: "5432"
@@ -306,6 +320,11 @@ services:
   #     VOICE_TTS_ENGINE: ${VOICE_TTS_ENGINE:-xtts}
   #     HF_HOME: /data/hf
   #   volumes:
+
+networks:
+  coolify:
+    external: true
+    name: coolify
 
 volumes:
   postgres-data:

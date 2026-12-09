@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ title }}</h1>
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-title">Evidence packs</h2>
+    {% if packs %}
+    {% for p in packs %}
+    <div class="card mb-4" style="background:var(--surface-2)">
+        <p style="margin:0"><strong>{{ p.title }}</strong> <span class="text-xs text-secondary">({{ p.kind }} · {{ p.status }})</span></p>
+        <p class="mono text-xs">trace: {{ p.trace or '—' }}</p>
+        {% if p.pack %}
+        <pre class="text-xs" style="white-space:pre-wrap">{{ p.pack | tojson(indent=2) }}</pre>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="text-sm text-secondary">Nenhum evidence pack.</p>
+    {% endif %}
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-title">Evidences</h2>
+    {% if evidences %}
+    <table class="table">
+        <thead><tr><th>Finding</th><th>Kind</th><th>Content</th><th>Trace</th></tr></thead>
+        <tbody>
+        {% for e in evidences %}
+        <tr>
+            <td class="mono text-xs">{{ e.finding_id }}</td>
+            <td>{{ e.kind }}</td>
+            <td class="text-xs"><pre style="white-space:pre-wrap;margin:0">{{ e.content | tojson(indent=2) }}</pre></td>
+            <td class="mono text-xs">{{ e.trace or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="text-sm text-secondary">Nenhuma evidência.</p>
+    {% endif %}
+</div>
+
+{% if has_next or offset > 0 %}
+<div class="flex-center gap-2">
+    <a href="/dashboard/arvo/evidence?limit={{ limit }}&offset={{ prev_offset }}" class="btn btn-ghost">← Anterior</a>
+    {% if has_next %}<a href="/dashboard/arvo/evidence?limit={{ limit }}&offset={{ next_offset }}" class="btn btn-ghost">Próxima →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ title }}</h1>
+</div>
+
+<div class="card mb-4">
+    {% if findings %}
+    <table class="table">
+        <thead><tr><th>Título</th><th>Tipo</th><th>Status</th><th>Severidade</th><th>Exposição</th><th>Trace</th></tr></thead>
+        <tbody>
+        {% for f in findings %}
+        <tr>
+            <td>{{ f.title }}</td>
+            <td>{{ f.kind }}</td>
+            <td>{{ f.status }}</td>
+            <td>{{ f.severity }}</td>
+            <td class="mono">{{ f.exposure }} {{ f.currency }}</td>
+            <td class="mono text-xs">{{ f.trace or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="text-sm text-secondary">Nenhum finding.</p>
+    {% endif %}
+</div>
+{% endblock %}
