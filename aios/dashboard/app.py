@@ -3304,7 +3304,7 @@ async def admin_runtime_save(request: Request):
     return RedirectResponse("/dashboard/admin/runtime?saved=1", status_code=303)
 
 
-@router.get("/admin/cost-calculator", response_class=HTMLResponse)
+@router.get("/cost-calculator", response_class=HTMLResponse)
 async def admin_cost_calculator(request: Request):
     # Read-only math over public price tables: any authenticated dashboard
     # user may plan scenarios (Runtime page itself stays operator-gated).
@@ -3320,7 +3320,7 @@ async def admin_cost_calculator(request: Request):
     )
 
 
-@router.get("/admin/cost-estimate")
+@router.get("/cost-estimate")
 async def admin_cost_estimate(request: Request):
     """JSON scenario estimate for the cost calculator (read-only, no mutation)."""
     from aios.api.deps import get_dashboard_user
@@ -3334,6 +3334,18 @@ async def admin_cost_estimate(request: Request):
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse(result)
+
+
+@router.get("/admin/cost-calculator")
+async def admin_cost_calculator_legacy(request: Request):
+    """Calculator moved out of /admin — keep old links/bookmarks working."""
+    return RedirectResponse("/dashboard/cost-calculator", status_code=302)
+
+
+@router.get("/admin/cost-estimate")
+async def admin_cost_estimate_legacy(request: Request):
+    qs = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(f"/dashboard/cost-estimate{qs}", status_code=302)
 
 
 _SCENARIO_LIMIT = 20
@@ -3361,7 +3373,7 @@ async def _store_org_scenarios(org, scenarios: list) -> None:
         await db.commit()
 
 
-@router.get("/admin/cost-scenarios")
+@router.get("/cost-scenarios")
 async def cost_scenarios_list(request: Request):
     """Saved calculator scenarios for the current org (extra_data store)."""
     from aios.api.deps import get_dashboard_user
@@ -3372,7 +3384,7 @@ async def cost_scenarios_list(request: Request):
     return JSONResponse({"scenarios": scenarios})
 
 
-@router.post("/admin/cost-scenarios")
+@router.post("/cost-scenarios")
 async def cost_scenarios_save(request: Request):
     """Save/replace a named scenario for the current org (cap 20)."""
     from aios.api.deps import get_dashboard_user
@@ -3411,7 +3423,7 @@ async def cost_scenarios_save(request: Request):
     return JSONResponse({"ok": True, "scenarios": existing})
 
 
-@router.post("/admin/cost-scenarios/delete")
+@router.post("/cost-scenarios/delete")
 async def cost_scenarios_delete(request: Request):
     """Delete a saved scenario by name for the current org."""
     from aios.api.deps import get_dashboard_user

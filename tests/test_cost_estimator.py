@@ -82,7 +82,7 @@ def test_employee_comparison_minimum_wage():
 async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
     async with _cookie(auth_client, test_user):
         ok = await auth_client.get(
-            "/dashboard/admin/cost-estimate?clients=20&msgs_per_client=500&base_model=openai/gpt-6-luna&employees=5"
+            "/dashboard/cost-estimate?clients=20&msgs_per_client=500&base_model=openai/gpt-6-luna&employees=5"
         )
         assert ok.status_code == 200
         body = ok.json()
@@ -91,40 +91,48 @@ async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
         assert "fitting_plan" in body
         assert body["team"]["monthly_cost_brl"] == pytest.approx(5 * 1621.0)
 
-        bad = await auth_client.get("/dashboard/admin/cost-estimate?base_model=nope/model")
+        bad = await auth_client.get("/dashboard/cost-estimate?base_model=nope/model")
         assert bad.status_code == 400
 
-        page = await auth_client.get("/dashboard/admin/cost-calculator")
+        page = await auth_client.get("/dashboard/cost-calculator")
         assert page.status_code == 200
         assert 'id="c-msgs"' in page.text
         assert 'id="c-employees"' in page.text
         assert "gpt-6-luna" in page.text
+        assert "/dashboard/admin/cost-calculator" not in page.text  # no admin-tab links left
+
+        legacy = await auth_client.get("/dashboard/admin/cost-calculator", follow_redirects=False)
+        assert legacy.status_code == 302
+        assert legacy.headers["location"].endswith("/dashboard/cost-calculator")
+        legacy_api = await auth_client.get("/dashboard/admin/cost-estimate?clients=2", follow_redirects=False)
+        assert legacy_api.status_code == 302
+        assert "clients=2" in legacy_api.headers["location"]
 
 
 @pytest.mark.asyncio
 async def test_saved_scenarios_flow(auth_client, test_user):
-    ref = {"referer": "http://test/dashboard/admin/cost-calculator"}
+    ref = {"referer": "http://test/dashboard/cost-calculator"}
     async with _cookie(auth_client, test_user):
         saved = await auth_client.post(
-            "/dashboard/admin/cost-scenarios",
+            "/dashboard/cost-scenarios",
             json={"name": "Operação atual", "params": {"clients": 3, "msgs_per_client": 100, "employees": 2}},
             headers=ref,
         )
         assert saved.status_code == 200, saved.text
-        listed = await auth_client.get("/dashboard/admin/cost-scenarios")
+        listed = await auth_client.get("/dashboard/cost-scenarios")
         names = [s["name"] for s in listed.json()["scenarios"]]
         assert names == ["Operação atual"]
         assert listed.json()["scenarios"][0]["params"]["clients"] == "3"
 
         bad = await auth_client.post(
-            "/dashboard/admin/cost-scenarios",
+            "/dashboard/cost-scenarios",
             json={"name": "bad", "params": {"base_model": "nope/model"}},
             headers=ref,
         )
         assert bad.status_code == 400
 
         deleted = await auth_client.post(
-            "/dashboard/admin/cost-scenarios/delete",
+            "/dashboard/cost-scenarios/delete",
             json={"name": "Operação atual"}, headers=ref,
         )
         assert deleted.status_code == 200
@@ -141,7 +149,7 @@ async def test_simple_mode_nav_has_calculator(auth_client, test_user):
             auth_client.cookies.delete("aios_view_mode")
         assert page.status_code == 200
         assert "Meus Atendentes" in page.text  # simple nav rendered
-        assert "/dashboard/admin/cost-calculator" in page.text
+        assert "/dashboard/cost-calculator" in page.text
         assert "Calculadora" in page.text
 
 
