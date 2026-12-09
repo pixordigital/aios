@@ -8,6 +8,42 @@
     </div>
 </div>
 
+{% if runtime_can_operate %}
+<div class="card mb-4" style="border:1px solid var(--border);padding:0.875rem 1rem">
+    <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem;align-items:center">
+        <div>
+            <strong style="font-size:0.875rem">Concorrência do worker</strong>
+            <span class="text-xs text-tertiary">jobs simultâneos (conversas/LLM) · processo atual: <strong id="jobs-process">{{ runtime_jobs_process }}</strong> · salvar aplica em ~15s, worker reinicia sozinho · <a href="/dashboard/admin/runtime">detalhes</a></span>
+        </div>
+        <div class="flex-center gap-2">
+            <button type="button" class="btn btn-ghost" id="jobs-down" aria-label="Diminuir jobs">−</button>
+            <input class="input" id="jobs-value" type="number" min="1" max="64" value="{{ runtime_jobs_saved if runtime_jobs_saved is not none else runtime_jobs_process }}" style="width:5.5rem;text-align:center" title="Jobs ARQ simultâneos por worker (1–64)">
+            <button type="button" class="btn btn-ghost" id="jobs-up" aria-label="Aumentar jobs">+</button>
+            <span class="text-xs text-tertiary" id="jobs-status"></span>
+        </div>
+    </div>
+</div>
+<script>
+(function(){
+  var inp=document.getElementById('jobs-value'), st=document.getElementById('jobs-status');
+  if(!inp) return;
+  async function saveJobs(v){
+    v=Math.max(1,Math.min(64,parseInt(v,10)||1)); inp.value=v;
+    st.textContent='Salvando…';
+    try{
+      var body=new URLSearchParams({worker_max_jobs:String(v)});
+      var r=await fetch('/dashboard/admin/runtime',{method:'POST',body:body});
+      if(!r.ok) throw new Error(r.status);
+      st.textContent='Salvo — aplicando (worker reinicia em ~15s)';
+    }catch(e){ st.textContent='Erro ao salvar'; }
+  }
+  document.getElementById('jobs-up').onclick=function(){ saveJobs((parseInt(inp.value,10)||0)+1); };
+  document.getElementById('jobs-down').onclick=function(){ saveJobs((parseInt(inp.value,10)||0)-1); };
+  inp.addEventListener('change',function(){ saveJobs(inp.value); });
+})();
+</script>
+{% endif %}
+
 <div class="card mb-4" style="border:1px solid var(--border);padding:0.875rem 1rem">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem">
         <div style="display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap;font-size:0.8125rem">
@@ -257,6 +293,13 @@ if(fleetActive(FLEET)) pollFleet();
 <script>
 window.aiosI18n.register({
   "Agentes": "Agentes",
+  "Concorrência do worker": "Concurrencia del worker",
+  "jobs simultâneos (conversas/LLM)": "trabajos simultáneos (conversaciones/LLM)",
+  "processo atual:": "proceso actual:",
+  "salvar aplica em ~15s, worker reinicia sozinho": "guardar aplica en ~15s, el worker se reinicia solo",
+  "detalhes": "detalles",
+  "Diminuir jobs": "Reducir trabajos",
+  "Aumentar jobs": "Aumentar trabajos",
   "ativos": "activos",
   "+ Novo Agente": "+ Nuevo Agente",
   "Prontidão para produção": "Preparación para producción",

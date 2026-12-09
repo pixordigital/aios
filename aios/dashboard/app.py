@@ -1535,10 +1535,17 @@ async def agent_list(request: Request):
                 skill = next((s for s in skills if s.agent_id == a.id), None)
             if skill is not None:
                 skill_for_agent[a.id] = skill
+        from aios.core.platform_settings import get_saved_knobs as _get_saved_knobs
+
+        _runtime_saved = await _get_saved_knobs(db)
+        runtime_can_operate = await _can_operate_runtime(request)
     return await _render(
         "agents.html",
         request,
         title="Agentes",
+        runtime_jobs_process=settings.worker_max_jobs,
+        runtime_jobs_saved=_runtime_saved.get("worker_max_jobs"),
+        runtime_can_operate=runtime_can_operate,
         agents=agents,
         teams_map=teams_map,
         deployments=deployments,
@@ -3133,6 +3140,49 @@ async def _require_superadmin(request: Request):
     return user
 
 
+async def _runtime_operator_user(request):
+    """User allowed to operate the global runtime knobs, or None.
+
+    Superadmin, or owner of any org: the knobs are platform-wide, and on this
+    single-operator deployment the org owner is the operator (prod owner role
+    is "owner", not "superadmin" — gating on superadmin alone locked them out
+    of their own worker concurrency control). Value is bounded 1-64 per knob
+    and every save records updated_by.
+    """
+    from aios.api.deps import get_dashboard_user
+
+    user = await get_dashboard_user(request)
+    if not user:
+        return None
+    if user.role == "superadmin":
+        return user
+    from aios.db.models import OrganizationMembership
+
+    async with db_session() as db:
+        row = (
+            await db.execute(
+                select(OrganizationMembership.id).where(
+                    OrganizationMembership.user_id == user.id,
+                    OrganizationMembership.role == "owner",
+                ).limit(1)
+            )
+        ).first()
+    return user if row is not None else None
+
+
+async def _can_operate_runtime(request) -> bool:
+    return await _runtime_operator_user(request) is not None
+
+
+async def _require_runtime_operator(request: Request):
+    """Like _require_superadmin, but org owners may reach the Runtime page."""
+    user = await _runtime_operator_user(request)
+    if user:
+        return user
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse("<h2>Acesso negado</h2><p>Privilégios de superadmin ou dono de organização necessários.</p><a href='/dashboard'>Voltar</a>", status_code=403)
+
+
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(request: Request):
     denied = await _require_superadmin(request)
@@ -3175,7 +3225,7 @@ async def admin_dashboard(request: Request):
 
 @router.get("/admin/runtime", response_class=HTMLResponse)
 async def admin_runtime(request: Request, saved: int = 0, error: str = ""):
-    denied = await _require_superadmin(request)
+    denied = await _require_runtime_operator(request)
     if denied and isinstance(denied, HTMLResponse):
         return denied
     from aios.core.platform_settings import RUNTIME_KNOBS, effective_knobs, get_saved_knobs
@@ -3216,7 +3266,7 @@ async def admin_runtime(request: Request, saved: int = 0, error: str = ""):
 
 @router.post("/admin/runtime")
 async def admin_runtime_save(request: Request):
-    denied = await _require_superadmin(request)
+    denied = await _require_runtime_operator(request)
     if denied and isinstance(denied, HTMLResponse):
         return denied
     from aios.core.platform_settings import RUNTIME_KNOBS, save_knobs, validate_knob
