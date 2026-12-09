@@ -57,6 +57,23 @@ def set_org_secret(org, key: str, value: str):
 
 _SENSITIVE_KEYS = {"access_token","api_key","bot_token","password","secret","signing_secret","token","apikey","apiKey"}
 
+def _unwrap_encrypted(v: str) -> str:
+    # The dashboard edit form echoed the stored `enc:` ciphertext back, and
+    # saving it encrypted that string again. Unwrap every layer so a
+    # double-encrypted row (and an encrypt of an already-encrypted value)
+    # still resolves to the plaintext instead of a credential nobody can use.
+    out = v
+    while out.startswith("enc:"):
+        try:
+            nxt = decrypt_secret(out[4:])
+        except Exception:
+            break
+        if nxt == out:
+            break
+        out = nxt
+    return out
+
+
 def encrypt_channel_config(config: dict) -> dict:
     out = {}
     for k,v in (config or {}).items():
@@ -64,8 +81,14 @@ def encrypt_channel_config(config: dict) -> dict:
             if not v:
                 out[k] = v
                 continue
+            plain = _unwrap_encrypted(str(v))
+            if plain.startswith("enc:"):
+                # Undecryptable ciphertext: keep it as-is rather than
+                # burying it under another layer.
+                out[k] = plain
+                continue
             try:
-                out[k] = "enc:" + encrypt_secret(str(v))
+                out[k] = "enc:" + encrypt_secret(plain)
             except Exception:
                 # Fail CLOSED. Storing the plaintext on error meant a misconfigured
                 # or missing encryption key silently persisted API tokens and SMTP
@@ -87,10 +110,7 @@ def decrypt_channel_config(config: dict) -> dict:
     out: dict[str, Any] = {}
     for k,v in (config or {}).items():
         if isinstance(v, str) and v.startswith("enc:"):
-            try:
-                out[k] = decrypt_secret(v[4:])
-            except Exception:
-                out[k] = v
+            out[k] = _unwrap_encrypted(v)
         elif isinstance(v, dict):
             out[k] = decrypt_channel_config(v)
         else:

@@ -122,6 +122,19 @@ def test_channel_config_is_encrypted_on_write():
     assert decrypt_channel_config(stored)["bot_token"] == "xoxb-secret"
 
 
+def test_channel_config_encrypt_is_idempotent_and_decrypt_unwraps_layers():
+    """The channel edit form echoed `enc:` ciphertext back into the token
+    field; saving re-encrypted it. One decrypt of a re-encrypted value must
+    yield the plaintext, and a legacy double-encrypted row must unwrap."""
+    from aios.core.secrets import decrypt_channel_config, encrypt_channel_config, decrypt_secret, encrypt_secret
+
+    stored = encrypt_channel_config({"bot_token": "9187809372:ABC"})["bot_token"]
+    re_saved = encrypt_channel_config({"bot_token": stored})["bot_token"]
+    assert decrypt_secret(re_saved[4:]) == "9187809372:ABC"
+    double = "enc:" + encrypt_secret(stored)  # legacy row encrypted twice
+    assert decrypt_channel_config({"bot_token": double})["bot_token"] == "9187809372:ABC"
+
+
 # --- tenant isolation in the SQL tool ----------------------------------------
 
 @pytest.mark.parametrize(

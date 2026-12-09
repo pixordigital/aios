@@ -215,3 +215,78 @@ async def test_telegram_start_without_token_opens_no_task():
     ch = TelegramChannel(connection=_Conn())
     await ch.start()
     assert ch._poll_task is None
+
+
+@pytest.mark.asyncio
+async def test_telegram_test_accepts_dashboard_form_key_and_enc_token():
+    """Regression (screenshot): the edit form held `enc:...` in a field named
+    config_telegram_token, the test JS sent it as `telegram_token`, and
+    test() looked only for `bot_token` -> "Missing bot token"."""
+    from aios.core.secrets import encrypt_channel_config
+
+    enc = encrypt_channel_config({"bot_token": "123:ABC"})["bot_token"]
+    ch = TelegramChannel(connection=_Conn(telegram_token=enc))
+    cm, _, get = _http({"ok": True, "result": {"id": 9187809372, "username": "AiosTestingBot"}})
+    with patch("httpx.AsyncClient", return_value=cm):
+        result = await ch.test()
+    assert result["ok"] is True
+    assert result["message"] == "Connected as @AiosTestingBot"
+    assert "bot123:ABC/getMe" in get.await_args[0][0]
+
+
+@pytest.mark.asyncio
+async def test_channels_test_endpoint_maps_telegram_form_keys(auth_client):
+    """POST /api/channels/test with the keys the dashboard JS actually sends."""
+    from aios.core.secrets import encrypt_channel_config
+
+    enc = encrypt_channel_config({"bot_token": "123:ABC"})["bot_token"]
+    cm, _, get = _http({"ok": True, "result": {"id": 9187809372, "username": "AiosTestingBot"}})
+    with patch("httpx.AsyncClient", return_value=cm):
+        resp = await auth_client.post(
+            "/api/channels/test",
+            json={
+                "channel_type": "telegram",
+                "config": {"telegram_token": enc, "telegram_chat_id": "999"},
+            },
+        )
+    assert resp.status_code == 200
+    assert resp.json()["ok"] is True
+    assert "bot123:ABC/getMe" in get.await_args[0][0]
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_dashboard_channel_edit_shows_plaintext_not_ciphertext(async_client, test_session, test_user):
+    """Edit form must render the decrypted token (not `enc:...`) and must
+    not persist plaintext back to the DB row."""
+    import jwt
+    from datetime import datetime, timedelta, timezone
+
+    from aios.config import settings
+    from aios.core.secrets import encrypt_channel_config
+    from aios.db.models import ChannelConnection
+
+    ch = ChannelConnection(
+        org_id=test_user.org_id,
+        channel_type="telegram",
+        label="Agent Test",
+        config=encrypt_channel_config({"bot_token": "123:ABC"}),
+        is_active=True,
+    )
+    test_session.add(ch)
+    await test_session.commit()
+    await test_session.refresh(ch)
+
+    tok = jwt.encode(
+        {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+         "iat": datetime.now(timezone.utc),
+         "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+        settings.jwt_secret, algorithm=settings.jwt_algorithm,
+    )
+    async_client.cookies.set("aios_token", tok)
+    resp = await async_client.get(f"/dashboard/channels/{ch.id}/edit")
+    assert resp.status_code == 200
+    assert "123:ABC" in resp.text
+    assert "enc:" not in resp.text
+
+    await test_session.refresh(ch)
+    assert ch.config["bot_token"].startswith("enc:")
