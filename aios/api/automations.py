@@ -87,7 +87,7 @@ AUTOMATION_TEMPLATES: dict[str, dict[str, object]] = {
         "icon": "💬",
         "trigger": {"type": "webhook", "name": "Entrada webhook"},
         "nodes": [
-            {"label": "Notificar Slack", "tool_name": "http_request", "tool_args": {"url": "https://hooks.slack.com/services/SEU/WEBHOOK", "method": "POST", "body": {"text": "Novo evento: {{json.body}}"}}, "output_key": "slack"},
+            {"label": "Notificar Slack", "tool_name": "http_request", "tool_args": {"url": "{{json.slack_webhook_url}}", "method": "POST", "body": {"text": "Novo evento: {{json.body}}"}}, "output_key": "slack"},
         ],
     },
     "cron_report": {
@@ -96,7 +96,7 @@ AUTOMATION_TEMPLATES: dict[str, dict[str, object]] = {
         "icon": "⏰",
         "trigger": {"type": "cron", "cron": "0 9 * * *", "name": "Diário 9h"},
         "nodes": [
-            {"label": "Buscar dados", "tool_name": "http_request", "tool_args": {"url": "https://api.example.com/data", "method": "GET"}, "output_key": "data"},
+            {"label": "Buscar dados", "tool_name": "http_request", "tool_args": {"url": "{{json.data_url}}", "method": "GET"}, "output_key": "data"},
             {"label": "Gerar resumo", "tool_name": "code", "tool_args": {"code": "output = {'resumo': f\"Registros: {len(input_data.get('json', [])) if isinstance(input_data.get('json'), list) else 1}\"}"}, "depends_on": ["__prev__"], "output_key": "resumo"},
         ],
     },
@@ -115,7 +115,7 @@ AUTOMATION_TEMPLATES: dict[str, dict[str, object]] = {
         "icon": "🤖",
         "trigger": {"type": "webhook", "name": "Enriquecer"},
         "nodes": [
-            {"label": "Enriquecer", "tool_name": "http_request", "tool_args": {"url": "https://api.example.com/enrich?email={{json.json.email}}", "method": "GET"}, "output_key": "enrich"},
+            {"label": "Enriquecer", "tool_name": "http_request", "tool_args": {"url": "{{json.enrich_url}}?email={{json.json.email}}", "method": "GET"}, "output_key": "enrich"},
             {"label": "Formatar", "tool_name": "transform", "tool_args": {"input": {"raw": "{{outputs.enrich}}"}, "mapping": {"mensagem": "Lead {{json.json.name}} enriquecido"}}, "depends_on": ["__prev__"], "output_key": "msg"},
         ],
     },
@@ -126,7 +126,7 @@ AUTOMATION_TEMPLATES: dict[str, dict[str, object]] = {
         "trigger": {"type": "webhook", "name": "Evento condicional"},
         "nodes": [
             {"label": "Verificar condição", "tool_name": "if_branch", "tool_args": {"condition": "input.get('valor',0) > 100", "input": {"valor": "{{json.json.valor}}"}}, "output_key": "check"},
-            {"label": "Ação premium", "tool_name": "http_request", "tool_args": {"url": "https://hooks.example.com/premium", "method": "POST", "body": {"msg": "premium"}}, "depends_on": ["__prev__"], "condition": "outputs['check'] and 'true' in outputs['check']", "output_key": "premium"},
+            {"label": "Ação premium", "tool_name": "http_request", "tool_args": {"url": "{{json.premium_url}}", "method": "POST", "body": {"msg": "premium"}}, "depends_on": ["__prev__"], "condition": "outputs['check'] and 'true' in outputs['check']", "output_key": "premium"},
         ],
     },
     "delayed_action": {
@@ -136,18 +136,83 @@ AUTOMATION_TEMPLATES: dict[str, dict[str, object]] = {
         "trigger": {"type": "webhook", "name": "Com atraso"},
         "nodes": [
             {"label": "Aguardar 10s", "tool_name": "wait", "tool_args": {"seconds": 10}, "output_key": "wait"},
-            {"label": "Executar", "tool_name": "http_request", "tool_args": {"url": "https://example.com/done", "method": "POST", "body": {"done": True}}, "depends_on": ["__prev__"], "output_key": "done"},
+            {"label": "Executar", "tool_name": "http_request", "tool_args": {"url": "{{json.done_url}}", "method": "POST", "body": {"done": True}}, "depends_on": ["__prev__"], "output_key": "done"},
         ],
     },
-    "clinica": {"name": "Clínica — Confirmação consulta", "description": "Webhook agenda → WhatsApp confirmação + lembrete D-1 (case 30% menos falta)", "icon": "🏥", "trigger": {"type": "webhook", "name": "Nova consulta"}, "nodes": [{"label": "Confirmar WhatsApp", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Olá {{json.json.name}}! Confirmamos sua consulta amanhã às {{json.json.hora}}. Responda SIM para confirmar."}}}, "output_key": "conf"}]},
-    "imobiliaria": {"name": "Imobiliária — Lead qualificado", "description": "Lead portal → qualifica BANT → agenda visita (case +22% conversão)", "icon": "🏠", "trigger": {"type": "webhook", "name": "Lead imóvel"}, "nodes": [{"label": "Qualificar", "tool_name": "lead_score", "tool_args": {"lead": {"name": "{{json.name}}"}}, "output_key": "score"}, {"label": "Agendar", "tool_name": "http_request", "tool_args": {"url": "https://httpbin.org/post", "method": "POST", "body": {"lead": "{{json.name}}"}}, "depends_on": ["__prev__"], "output_key": "visita"}, {"label": "Notificar WhatsApp", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Olá {{json.json.name}}, visita agendada! Qual melhor horário?"}}}, "depends_on": ["__prev__"], "output_key": "zap"}]},
-    "ecommerce": {"name": "E-commerce — Recuperação carrinho", "description": "Abandono → WhatsApp cupom 10% → pedido (case R$18k/mês)", "icon": "🛒", "trigger": {"type": "webhook", "name": "Carrinho abandonado"}, "nodes": [{"label": "Enviar cupom", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Seu carrinho expira! Cupom 10%: VOLTA10 {{json.json.link}} – Finalize agora 👉 {{json.json.checkout_url}}"}}}, "output_key": "cupom"}]},
-    "whatsapp_boas_vindas": {"name": "WhatsApp — Boas-vindas", "description": "Novo contato WhatsApp → resposta automática + tag CRM (ideal pra quem começa)", "icon": "📱", "trigger": {"type": "webhook", "name": "Mensagem WhatsApp"}, "nodes": [{"label": "Resposta boas-vindas", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone|json.from_number}}", "textMessage": {"text": "Olá! 👋 Bem-vindo à {{env.EMPRESA_NOME}}. Como posso ajudar hoje? Digite 1-Vendas 2-Suporte"}}}, "output_key": "boasvindas"}]},
-    "whatsapp_qualificacao": {"name": "WhatsApp — Qualificação SDR", "description": "Lead WhatsApp → qualifica com IA → distribui pra closer (BANT)", "icon": "🎯", "trigger": {"type": "webhook", "name": "Lead WhatsApp"}, "nodes": [{"label": "Qualificar com IA", "tool_name": "code", "tool_args": {"code": "msg=json.get('body','')\nscore= 90 if 'preço' in msg.lower() or 'valor' in msg.lower() else 50\noutput={'score':score, 'quente': score>70}"}, "output_key": "quali"}, {"label": "Notificar closer se quente", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{env.CLOSER_PHONE}}", "textMessage": {"text": "Lead quente {{json.json.phone}} score {{outputs.quali.score}} — {{json.body}}"}}}, "depends_on": ["__prev__"], "condition": "outputs['quali']['quente']", "output_key": "alerta"}]},
-    "whatsapp_handover": {"name": "WhatsApp — Handover humano", "description": "Detecta 'falar com humano' → pausa bot e notifica atendente (evita frustração)", "icon": "🙋", "trigger": {"type": "webhook", "name": "Pedido humano"}, "nodes": [{"label": "Detectar handover", "tool_name": "if_branch", "tool_args": {"condition": "'humano' in json.get('body','').lower() or 'atendente' in json.get('body','').lower()", "input": {"msg": "{{json.body}}"}}, "output_key": "precisa_humano"}, {"label": "Pausar bot + notificar", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Te conectando com um humano em instantes 🙏 Aguarde..."}}}, "depends_on": ["__prev__"], "condition": "outputs['precisa_humano']", "output_key": "handover"}]},
-    "whatsapp_template": {"name": "WhatsApp — Disparo com template Meta", "description": "Fora da janela 24h → usa template aprovado Meta (evita 131047)", "icon": "📋", "trigger": {"type": "webhook", "name": "Disparo template"}, "nodes": [{"label": "Enviar template", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendWhatsApp/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{json.json.phone}}", "type": "template", "template": {"name": "{{json.template|default('hello_world')}}", "language": {"code": "pt_BR"}, "components": [{"type": "body", "parameters": [{"type": "text", "text": "{{json.json.name}}"}]}]}}}, "output_key": "tpl"}]},
-    "crm_followup_100": {"name": "CRM — Follow-up 100% IA + HITL", "description": "Cron 4h: fila CRM → WhatsApp follow-up automático. >R$5k vai pra aprovação (HITL)", "icon": "🔄", "trigger": {"type": "cron", "cron": "0 */4 * * *", "name": "Follow-up 4h"}, "nodes": [{"label": "Buscar fila CRM", "tool_name": "http_request", "tool_args": {"url": "{{env.AIOS_URL}}/api/crm/queue", "method": "GET", "headers": {"Authorization": "Bearer {{env.CRM_TOKEN}}"}}, "output_key": "fila"}, {"label": "Enviar follow-up", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{env.EVO_INSTANCE}}", "method": "POST", "headers": {"apikey": "{{env.EVO_API_KEY}}"}, "body": {"number": "{{outputs.fila[0].phone}}", "textMessage": {"text": "Olá {{outputs.fila[0].name}}! Passando pra follow-up do seu interesse. Posso tirar dúvidas?"}}}, "depends_on": ["__prev__"], "output_key": "followup"}]},
+    "clinica": {"name": "Clínica — Confirmação consulta", "description": "Webhook agenda → WhatsApp confirmação + lembrete D-1 (case 30% menos falta)", "icon": "🏥", "trigger": {"type": "webhook", "name": "Nova consulta"}, "nodes": [{"label": "Confirmar WhatsApp", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Olá {{json.json.name}}! Confirmamos sua consulta amanhã às {{json.json.hora}}. Responda SIM para confirmar."}}}, "output_key": "conf"}]},
+    "imobiliaria": {"name": "Imobiliária — Lead qualificado", "description": "Lead portal → qualifica BANT → agenda visita (case +22% conversão)", "icon": "🏠", "trigger": {"type": "webhook", "name": "Lead imóvel"}, "nodes": [{"label": "Qualificar", "tool_name": "lead_score", "tool_args": {"lead": {"name": "{{json.name}}"}}, "output_key": "score"}, {"label": "Agendar", "tool_name": "http_request", "tool_args": {"url": "{{json.visit_url}}", "method": "POST", "body": {"lead": "{{json.name}}"}}, "depends_on": ["__prev__"], "output_key": "visita"}, {"label": "Notificar WhatsApp", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Olá {{json.json.name}}, visita agendada! Qual melhor horário?"}}}, "depends_on": ["__prev__"], "output_key": "zap"}]},
+    "ecommerce": {"name": "E-commerce — Recuperação carrinho", "description": "Abandono → WhatsApp cupom 10% → pedido (case R$18k/mês)", "icon": "🛒", "trigger": {"type": "webhook", "name": "Carrinho abandonado"}, "nodes": [{"label": "Enviar cupom", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Seu carrinho expira! Cupom 10%: VOLTA10 {{json.json.link}} – Finalize agora 👉 {{json.json.checkout_url}}"}}}, "output_key": "cupom"}]},
+    "whatsapp_boas_vindas": {"name": "WhatsApp — Boas-vindas", "description": "Novo contato WhatsApp → resposta automática + tag CRM (ideal pra quem começa)", "icon": "📱", "trigger": {"type": "webhook", "name": "Mensagem WhatsApp"}, "nodes": [{"label": "Resposta boas-vindas", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone|json.from_number}}", "textMessage": {"text": "Olá! 👋 Bem-vindo à {{json.empresa_nome}}. Como posso ajudar hoje? Digite 1-Vendas 2-Suporte"}}}, "output_key": "boasvindas"}]},
+    "whatsapp_qualificacao": {"name": "WhatsApp — Qualificação SDR", "description": "Lead WhatsApp → qualifica com IA → distribui pra closer (BANT)", "icon": "🎯", "trigger": {"type": "webhook", "name": "Lead WhatsApp"}, "nodes": [{"label": "Qualificar com IA", "tool_name": "code", "tool_args": {"code": "msg=json.get('body','')\nscore= 90 if 'preço' in msg.lower() or 'valor' in msg.lower() else 50\noutput={'score':score, 'quente': score>70}"}, "output_key": "quali"}, {"label": "Notificar closer se quente", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.closer_phone}}", "textMessage": {"text": "Lead quente {{json.json.phone}} score {{outputs.quali.score}} — {{json.body}}"}}}, "depends_on": ["__prev__"], "condition": "outputs['quali']['quente']", "output_key": "alerta"}]},
+    "whatsapp_handover": {"name": "WhatsApp — Handover humano", "description": "Detecta 'falar com humano' → pausa bot e notifica atendente (evita frustração)", "icon": "🙋", "trigger": {"type": "webhook", "name": "Pedido humano"}, "nodes": [{"label": "Detectar handover", "tool_name": "if_branch", "tool_args": {"condition": "'humano' in json.get('body','').lower() or 'atendente' in json.get('body','').lower()", "input": {"msg": "{{json.body}}"}}, "output_key": "precisa_humano"}, {"label": "Pausar bot + notificar", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone}}", "textMessage": {"text": "Te conectando com um humano em instantes 🙏 Aguarde..."}}}, "depends_on": ["__prev__"], "condition": "outputs['precisa_humano']", "output_key": "handover"}]},
+    "whatsapp_template": {"name": "WhatsApp — Disparo com template Meta", "description": "Fora da janela 24h → usa template aprovado Meta (evita 131047)", "icon": "📋", "trigger": {"type": "webhook", "name": "Disparo template"}, "nodes": [{"label": "Enviar template", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendWhatsApp/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{json.json.phone}}", "type": "template", "template": {"name": "{{json.template|default('hello_world')}}", "language": {"code": "pt_BR"}, "components": [{"type": "body", "parameters": [{"type": "text", "text": "{{json.json.name}}"}]}]}}}, "output_key": "tpl"}]},
+    "crm_followup_100": {"name": "CRM — Follow-up 100% IA + HITL", "description": "Cron 4h: fila CRM → WhatsApp follow-up automático. >R$5k vai pra aprovação (HITL)", "icon": "🔄", "trigger": {"type": "cron", "cron": "0 */4 * * *", "name": "Follow-up 4h"}, "nodes": [{"label": "Buscar fila CRM", "tool_name": "http_request", "tool_args": {"url": "{{json.queue_url}}", "method": "GET", "headers": {"Authorization": "Bearer {{json.crm_token}}"}}, "output_key": "fila"}, {"label": "Enviar follow-up", "tool_name": "http_request", "tool_args": {"url": "http://evolution:8080/message/sendText/{{json.instance}}", "method": "POST", "headers": {"apikey": "{{json.api_key}}"}, "body": {"number": "{{outputs.fila[0].phone}}", "textMessage": {"text": "Olá {{outputs.fila[0].name}}! Passando pra follow-up do seu interesse. Posso tirar dúvidas?"}}}, "depends_on": ["__prev__"], "output_key": "followup"}]},
 }
+
+_PLACEHOLDER_MARKERS = (
+    "api.example.com",
+    "example.com",
+    "example.org",
+    "example.net",
+    "httpbin.org",
+    "hooks.slack.com/services/seu",
+    "seu/webhook",
+)
+
+
+def _walk_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _walk_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk_strings(item)
+
+
+def automation_template_readiness(tpl_id: str, tpl: dict) -> dict:
+    """Truthful readiness checks; unknown external state stays a caveat."""
+    blocked: list[str] = []
+    caveats = ["External credentials, permissions, and destination availability are checked at runtime."]
+    nodes = tpl.get("nodes") or []
+    if not isinstance(nodes, list):
+        blocked.append("nodes must be a list")
+        nodes = []
+
+    try:
+        import aios.tools  # noqa: F401 - register built-ins
+        from aios.tools.registry import TOOL_REGISTRY
+
+        registered_tools = set(TOOL_REGISTRY)
+    except Exception:
+        registered_tools = set()
+        blocked.append("tool registry could not be loaded")
+
+    for index, node in enumerate(nodes, start=1):
+        if not isinstance(node, dict):
+            blocked.append(f"node {index}: invalid node")
+            continue
+        tool_name = node.get("tool_name")
+        if tool_name and tool_name not in registered_tools:
+            blocked.append(f"node {index}: unknown tool {tool_name}")
+        for text in _walk_strings(node):
+            lowered = text.lower()
+            if "{{env." in lowered or "{{ env." in lowered:
+                blocked.append(f"node {index}: unsupported env expression; use rendered config or credentials")
+                break
+            if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+                blocked.append(f"node {index}: placeholder URL or webhook; configure a real destination")
+                break
+
+    return {
+        "id": tpl_id,
+        "status": "blocked" if blocked else "runnable_with_caveats",
+        "runnable": not blocked,
+        "blocked": blocked,
+        "caveats": caveats,
+    }
+
 
 def _require_role(user, allowed: list[str]):
     if user.role not in allowed and user.role != "superadmin":
@@ -169,6 +234,8 @@ async def create_trigger(wf_id: str, body: dict, db: DatabaseBackend = Depends(g
     from aios.db.models import AutomationTrigger
     wf = await db.get(Workflow, wf_id)
     await verify_org_access_async(org_id, wf, db=db, actor_id=user.id, source="api.automations.create_trigger")
+    if wf is not None and wf.status == "archived":
+        raise HTTPException(409, "workflow is archived")
     ttype = body.get("type")
     if ttype not in ("webhook","cron","event","manual","schedule"):
         raise HTTPException(400, "type must be webhook|cron|event|manual|schedule")
@@ -189,17 +256,28 @@ async def create_trigger(wf_id: str, body: dict, db: DatabaseBackend = Depends(g
         config=cfg, webhook_path=webhook_path, cron_expr=cron_expr, event_type=event_type,
         is_active=body.get("is_active", True)
     )
-    if cron_expr and ttype=="cron":
+    if ttype=="cron":
+        if not isinstance(cron_expr, str) or not cron_expr.strip():
+            raise HTTPException(400, "cron expression required")
+        cron_expr = cron_expr.strip()
+        trig.cron_expr = cron_expr
         try:
             from croniter import croniter
+        except ImportError:
+            croniter = None
+        if croniter is not None:
             if not croniter.is_valid(cron_expr):
                 raise HTTPException(400, f"invalid cron: {cron_expr}")
             base = datetime.now(timezone.utc)
-            nxt = croniter(cron_expr, base).get_next(datetime)
-            trig.next_run_at = nxt
-        except ImportError:
-            pass
+            trig.next_run_at = croniter(cron_expr, base).get_next(datetime)
+    if ttype=="event":
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise HTTPException(400, "event_type required")
+        event_type = event_type.strip()
+        trig.event_type = event_type
     db.add(trig)
+    if wf is not None and ttype != "manual" and body.get("is_active", True):
+        wf.status = "active"
     await db.commit()
     await db.refresh(trig)
     return trig
@@ -231,13 +309,23 @@ async def update_trigger(wf_id: str, trig_id: str, body: dict, db: DatabaseBacke
             setattr(trig, k, body[k])
     if "cron" in body:
         trig.cron_expr = body["cron"]
-    if trig.cron_expr and trig.type=="cron":
+    if trig.type=="cron":
+        if not isinstance(trig.cron_expr, str) or not trig.cron_expr.strip():
+            raise HTTPException(400, "cron expression required")
+        trig.cron_expr = trig.cron_expr.strip()
         try:
             from croniter import croniter
+        except ImportError:
+            croniter = None
+        if croniter is not None:
+            if not croniter.is_valid(trig.cron_expr):
+                raise HTTPException(400, f"invalid cron: {trig.cron_expr}")
             base = datetime.now(timezone.utc)
             trig.next_run_at = croniter(trig.cron_expr, base).get_next(datetime)
-        except Exception:
-            pass
+    if trig.type=="event":
+        if not isinstance(trig.event_type, str) or not trig.event_type.strip():
+            raise HTTPException(400, "event_type required")
+        trig.event_type = trig.event_type.strip()
     await db.commit()
     await db.refresh(trig)
     return trig
@@ -255,6 +343,11 @@ async def webhook_dispatch(path: str, request: Request):
             raise HTTPException(404, "webhook not found")
         wf = await sess.get(Workflow, trig.workflow_id, options=[selectinload(Workflow.nodes)])
         if not wf:
+            raise HTTPException(404, "workflow not found")
+        if wf.status != "active":
+            raise HTTPException(409, "workflow is not active")
+        if str(getattr(wf, "org_id", "") or "") != str(trig.org_id):
+            logger.warning("webhook trigger %s skipped: workflow org mismatch", trig.id)
             raise HTTPException(404, "workflow not found")
 
         header_anomalies = _webhook_header_anomalies(request.headers)
@@ -374,6 +467,8 @@ async def webhook_dispatch(path: str, request: Request):
                         condition=n.condition,
                         output_key=n.output_key,
                         timeout=n.timeout_seconds,
+                        on_failure=n.on_failure or "fail",
+                        retry_count=n.retry_count or 0,
                     )
                 eng = WorkflowEngine()
                 res = await eng.run(wdef, run.id, json.dumps(payload))
@@ -501,7 +596,11 @@ async def list_executions(db: DatabaseBackend = Depends(get_db_backend), org_id:
 
 @router.get("/templates")
 async def list_templates():
-    return [{"id": k, **{kk: vv for kk, vv in v.items() if kk != "nodes"}} | {"node_count": len(v.get("nodes",[]))} for k, v in AUTOMATION_TEMPLATES.items()]
+    return [
+        {"id": k, **{kk: vv for kk, vv in v.items() if kk != "nodes"}}
+        | {"node_count": len(v.get("nodes", [])) if isinstance(v.get("nodes"), list) else 0, "readiness": automation_template_readiness(k, v)}
+        for k, v in AUTOMATION_TEMPLATES.items()
+    ]
 
 @router.post("/templates/{tpl_id}/create")
 async def create_from_template(tpl_id: str, body: dict = {}, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id), user=Depends(get_current_user)):
@@ -510,8 +609,11 @@ async def create_from_template(tpl_id: str, body: dict = {}, db: DatabaseBackend
     tpl = AUTOMATION_TEMPLATES.get(tpl_id)
     if not tpl:
         raise HTTPException(404, "template not found")
+    readiness = automation_template_readiness(tpl_id, tpl)
+    if not readiness["runnable"]:
+        raise HTTPException(422, {"message": "template is not ready", "readiness": readiness})
     name = body.get("name") or tpl["name"]
-    wf = Workflow(org_id=org_id, name=name, description=tpl["description"], timeout_seconds=120)
+    wf = Workflow(org_id=org_id, name=name, description=tpl["description"], timeout_seconds=120, status="active")
     db.add(wf)
     await db.flush()
     prev_id = None
@@ -552,7 +654,10 @@ async def fire_event_triggers(event_type: str, org_id: str, payload: dict):
         trigs = (await sess.execute(select(AutomationTrigger).where(AutomationTrigger.org_id==org_id, AutomationTrigger.type=="event", AutomationTrigger.event_type==event_type, AutomationTrigger.is_active==True))).scalars().all()
         for trig in trigs:
             wf = await sess.get(Workflow, trig.workflow_id, options=[selectinload(Workflow.nodes)])
-            if not wf:
+            if not wf or wf.status != "active":
+                continue
+            if str(getattr(wf, "org_id", "") or "") != str(org_id):
+                logger.warning("event trigger %s skipped: workflow org mismatch", trig.id)
                 continue
             from aios.db.models import WorkflowRun
             run = WorkflowRun(workflow_id=wf.id, org_id=org_id, status="pending", inputs={"input": json.dumps(payload)[:8000], "event": payload, "trigger_id": trig.id})

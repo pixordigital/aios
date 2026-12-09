@@ -19,6 +19,8 @@ async def resolve_scoped_credential(sess, credential_id: str, *, org_id: str, ag
     stmt = select(Credential).where(
         Credential.id == credential_id,
         Credential.org_id == org_id,
+        Credential.status == "active",
+        Credential.revoked_at.is_(None),
     )
     cred = (await sess.execute(stmt)).scalar_one_or_none()
     if cred is None:

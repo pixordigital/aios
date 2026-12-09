@@ -16,7 +16,7 @@ async def test_webhook_anomaly_metric_registered():
 
 @pytest.mark.asyncio
 async def test_webhook_dispatch_signature_anomaly_records_event_preserves_404(async_client, test_db_session, test_org, monkeypatch):
-    wf = Workflow(org_id=test_org.id, name="wf-whsec", description="", timeout_seconds=30)
+    wf = Workflow(org_id=test_org.id, name="wf-whsec", description="", timeout_seconds=30, status="active")
     test_db_session.add(wf)
     await test_db_session.flush()
     trig = AutomationTrigger(

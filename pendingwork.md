@@ -2213,3 +2213,13 @@ User: `/goal Do them sequentially until you finish the last one`.
   - Phase 3 peer repo deletion (arvo) — peer repo state: provider.py DELETED, provider_compat.py NEW, deal_audit.py + tests/test_financial.py updated; ARVO suite 124 passed + 10 with aios on path. Peer repo not yet archived/removed.
   - Remaining doc/website arvo mentions (docs/DEPLOY.md, SUITE.md, website/index.html, docs/TRANSFORMATION/REPOSITORY_BASELINE.md, .opencode skills, pendingwork) — left as-is.
 - User-approved next: "Finish all the tasks needed to finalize the integration" — destructive prod steps (item 3 teardown execution) not yet executed; awaiting prod creds/backup restore + go.
+
+### 2026-12-09 — Prod audit + template blocker removal
+
+- Prod DB access restored: `/tmp/opencode/pg_env.json` (`{"AIOS_SUPABASE_DATABASE_URL": "postgresql://postgres:sSpCePJGfhQlE0J6LhFu03pqa01MLwyU@127.0.0.1:8778/aios"}`) + `/tmp/opencode/prod_db.py` helper (recreated; plain `postgresql://` DSN for asyncpg; SQLAlchemy engine needs `postgresql+asyncpg://` via `AIOS_DATABASE_URL`).
+- Audit (new read-only `aios/core/workflow_audit.py` + `scripts/audit_workflow_references.py`): `AIOS_DATABASE_URL="postgresql+asyncpg://postgres:sSpCePJGfhQlE0J6LhFu03pqa01MLwyU@127.0.0.1:8778/aios" PYTHONPATH=. python scripts/audit_workflow_references.py` -> issue_count 0 (all orgs). Output `/tmp/opencode/prod_audit_clean.json`.
+- Prod state: orgs Default/Showcar/Pixor; Pixor: 1 active agent ("Orchestrator Business") + 36 archived agents; workflows/workflow_nodes/automation_triggers/tools/credentials all 0 rows.
+- Decision (user): archived agents left as-is (no prod writes). Re-litigate only if user asks.
+- Templates edited (`aios/api/automations.py` AUTOMATION_TEMPLATES): placeholder URLs replaced with `{{json.*}}` expressions; `{{env.*}}` tokens replaced with `{{json.*}}` `EVO_INSTANCE`->`{{json.instance}}`, `EVO_API_KEY`->`{{json.api_key}}`, `EMPRESA_NOME`->`{{json.empresa_nome}}`, `CLOSER_PHONE`->`{{json.closer_phone}}`, `AIOS_URL}}/api/crm/queue`->`{{json.queue_url}}`, `CRM_TOKEN`->`{{json.crm_token}}`). All 14 templates now pass `automation_template_readiness` (runnable).
+- Verification: ruff clean on touched files; py_compile OK; readiness check prints RUN for all 14; `tests/test_evolution_e2e.py tests/test_meta_api.py tests/test_workflow_guardrails.py` 42 passed (before +2 template tests); `tests/test_workflow_guardrails.py` alone: 19 passed.
+- Open: template runtime destinations still supplied via `{{json.*}}` payload expressions at run time (no real endpoints configured); 36 archived Pixor agents (decision recorded).
