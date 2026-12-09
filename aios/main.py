@@ -9,7 +9,8 @@ setup_logging()
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from aios.api.errors import _problem, register_error_handlers
 from aios.api.router import api_router
@@ -304,6 +305,18 @@ app.state.business_idempotency_store = get_business_idempotency_store()
 
 from aios.dashboard.app import router as dash_router  # noqa: E402
 app.include_router(dash_router)
+
+# ─── PWA assets (manifest, icons, service worker) ───
+# Served outside the /dashboard auth gate: browsers fetch these pre-login.
+from pathlib import Path as _Path  # noqa: E402
+_STATIC_DIR = _Path(__file__).parent / "dashboard" / "static"
+app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
+
+
+@app.get("/sw.js")
+async def service_worker():
+    """Service worker at root so it can control /dashboard/ scope."""
+    return FileResponse(str(_STATIC_DIR / "sw.js"), media_type="application/javascript")
 from aios.api.evolution_webhook import router as evo_router  # noqa: E402
 app.include_router(evo_router)
 from aios.api.voice_webhook import router as voice_router  # noqa: E402
