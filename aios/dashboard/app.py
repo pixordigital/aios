@@ -7702,7 +7702,7 @@ async def simple_knowledge_delete(request: Request, art_id: str):
 
 # ─── ARVO absorbed revenue control plane pages ───
 
-@router.get("/dashboard/arvo/control-center", response_class=HTMLResponse)
+@router.get("/arvo/control-center", response_class=HTMLResponse)
 async def arvo_control_center(request: Request):
     """ARVO Revenue / financial Control Center absorbed into AIOS (single app)."""
     org_id = await _org_filter(request)
@@ -7736,7 +7736,7 @@ def _arvo_trace_id(*sources: dict | None) -> str | None:
     return None
 
 
-@router.get("/dashboard/arvo/findings", response_class=HTMLResponse)
+@router.get("/arvo/findings", response_class=HTMLResponse)
 async def arvo_findings(request: Request):
     """ARVO findings list (absorbed from ARVO /findings)."""
     org_id = await _org_filter(request)
@@ -7761,7 +7761,7 @@ async def arvo_findings(request: Request):
     return await _render("arvo/findings.html", request, title="Findings", findings=findings)
 
 
-@router.get("/dashboard/arvo/evidence", response_class=HTMLResponse)
+@router.get("/arvo/evidence", response_class=HTMLResponse)
 async def arvo_evidence(request: Request, limit: int = 20, offset: int = 0):
     """ARVO evidence packs (absorbed from ARVO /evidence)."""
     org_id = await _org_filter(request)
@@ -7825,7 +7825,7 @@ async def arvo_evidence(request: Request, limit: int = 20, offset: int = 0):
     )
 
 
-@router.get("/dashboard/arvo/financial-impact", response_class=HTMLResponse)
+@router.get("/arvo/financial-impact", response_class=HTMLResponse)
 async def arvo_financial_impact(request: Request):
     """ARVO financial impact (absorbed from ARVO /financial-impact)."""
     org_id = await _org_filter(request)
