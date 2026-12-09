@@ -14,6 +14,7 @@ _last_backup_day: str | None = None
 _last_proactive_alert_day: str | None = None
 _last_crm_mql_alert_day: str | None = None
 _last_escalation_digest_day: str | None = None
+_last_morning_digest_day: str | None = None
 _lock_sess = None
 
 async def _tick():
@@ -69,7 +70,10 @@ async def _tick():
                         logger.exception("cron claim failed for trigger %s", trig.id)
                         continue
                     wf = await sess.get(Workflow, trig.workflow_id, options=[selectinload(Workflow.nodes)])
-                    if not wf:
+                    if not wf or wf.status != "active":
+                        continue
+                    if str(getattr(wf, "org_id", "") or "") != str(trig.org_id):
+                        logger.warning("cron trigger %s skipped: workflow org mismatch", trig.id)
                         continue
                     run = WorkflowRun(workflow_id=wf.id, org_id=trig.org_id, status="pending", inputs={"input": json.dumps({"trigger": "cron", "trigger_id": trig.id, "cron": trig.cron_expr}), "trigger_id": trig.id})
                     sess.add(run)
@@ -340,6 +344,201 @@ async def _expire_pending_tick():
         logger.exception("expire_pending tick failed")
 
 
+def _recurring_due(item: dict, now: datetime) -> bool:
+    """Pure due check for one recurring schedule item. `now` is naive UTC."""
+    if not isinstance(item, dict):
+        return False
+    if not item.get("enabled", True):
+        return False
+    cron = str(item.get("cron") or "").strip()
+    if not cron:
+        return False
+    last_raw = str(item.get("last_created_at") or "").strip()
+    if not last_raw:
+        # arm for next occurrence instead of backfill; caller stamps last_created_at=now
+        return False
+    try:
+        from croniter import croniter
+    except ImportError:
+        return False
+    try:
+        last = datetime.fromisoformat(last_raw.replace("Z", "+00:00"))
+        if last.tzinfo is not None:
+            last = last.astimezone(timezone.utc).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return False
+    try:
+        nxt = croniter(cron, last).get_next(datetime)
+    except (ValueError, OverflowError):
+        return False
+    return nxt <= now
+
+
+async def _recurring_business_runs_tick():
+    """Create pending-approval business runs for due recurring schedules.
+
+    Schedules live in Organization.extra_data["recurring_business_runs"]; each
+    due item only *creates* a pending-approval run — execution still needs a
+    human-approved DecisionRecord. Never raises for one bad item.
+    """
+    try:
+        from croniter import croniter
+    except ImportError:
+        logger.warning("croniter not installed, recurring business runs disabled")
+        return
+
+    from pydantic import ValidationError
+    from sqlalchemy import select
+
+    from aios.core.business_run import BusinessRunSpec, create_business_run
+    from aios.db.engine import async_session
+    from aios.db.models import Organization
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_iso = now.isoformat()
+
+    async with async_session() as sess:
+        org_ids = list(
+            (await sess.execute(select(Organization.id).where(Organization.is_active == True)))
+            .scalars()
+            .all()
+        )
+        for org_id in org_ids:
+            try:
+                org = await sess.get(Organization, org_id)
+                if org is None:
+                    continue
+                data = dict(org.extra_data or {})
+                raw_recurring = data.get("recurring_business_runs")
+                if not isinstance(raw_recurring, list) or not raw_recurring:
+                    continue
+                org_slug = org.slug
+                recurring = [dict(i) if isinstance(i, dict) else i for i in raw_recurring]
+                for item in recurring:
+                    if not isinstance(item, dict):
+                        logger.warning("recurring business run org=%s: invalid entry %r, skipped", org_id, item)
+                        continue
+                    name = item.get("name")
+                    if not isinstance(name, str) or not name.strip():
+                        logger.warning("recurring business run org=%s: missing name, skipped", org_id)
+                        continue
+                    if not item.get("enabled", True):
+                        continue
+                    cron = str(item.get("cron") or "").strip()
+                    if not cron:
+                        logger.warning("recurring business run %s org=%s: missing cron, skipped", name, org_id)
+                        continue
+                    try:
+                        cron_is_valid = croniter.is_valid(cron)
+                    except ValueError:
+                        cron_is_valid = False
+                    if not cron_is_valid:
+                        logger.warning("recurring business run %s org=%s: invalid cron %r, skipped", name, org_id, cron)
+                        continue
+                    spec_raw = item.get("spec")
+                    if not isinstance(spec_raw, dict):
+                        logger.warning("recurring business run %s org=%s: invalid spec, skipped", name, org_id)
+                        continue
+                    spec_in = dict(spec_raw)
+                    if not str(spec_in.get("org_slug") or "").strip():
+                        spec_in["org_slug"] = org_slug
+                    if not str(spec_in.get("title") or "").strip():
+                        spec_in["title"] = name
+                    if "auto_approve" not in spec_in and isinstance(item.get("auto_approve"), bool):
+                        spec_in["auto_approve"] = bool(item.get("auto_approve"))
+                    try:
+                        spec = BusinessRunSpec.model_validate(spec_in)
+                    except ValidationError as exc:
+                        logger.warning("recurring business run %s org=%s: invalid spec: %s, skipped", name, org_id, exc)
+                        continue
+
+                    created_by = str(item.get("created_by") or data.get("founder_user_id") or "")
+
+                    last_value = item.get("last_created_at")
+                    if last_value is None:
+                        last_raw = ""
+                    elif isinstance(last_value, str):
+                        last_raw = last_value.strip()
+                    else:
+                        logger.warning("recurring business run %s org=%s: invalid last_created_at %r, skipped", name, org_id, last_value)
+                        continue
+                    if not last_raw:
+                        old_last = last_value
+                        item["last_created_at"] = now_iso  # arm; no backfill
+                        org.extra_data = {**data, "recurring_business_runs": recurring}
+                        try:
+                            await sess.commit()
+                        except Exception:
+                            await sess.rollback()
+                            item["last_created_at"] = old_last
+                            logger.exception("recurring business run %s org=%s: arming failed", name, org_id)
+                        continue
+
+                    try:
+                        datetime.fromisoformat(last_raw.replace("Z", "+00:00"))
+                    except (ValueError, OverflowError):
+                        logger.warning("recurring business run %s org=%s: invalid last_created_at %r, skipped", name, org_id, last_raw)
+                        continue
+
+                    if not _recurring_due(item, now):
+                        continue
+
+                    try:
+                        await create_business_run(sess, spec, created_by)
+                    except Exception as exc:
+                        await sess.rollback()
+                        logger.warning("recurring business run %s org=%s: create failed, skipped: %s", name, org_id, exc)
+                        continue
+
+                    old_last = item.get("last_created_at")
+                    item["last_created_at"] = now_iso
+                    org.extra_data = {**data, "recurring_business_runs": recurring}
+                    try:
+                        await sess.commit()
+                    except Exception:
+                        await sess.rollback()
+                        item["last_created_at"] = old_last
+                        logger.exception("recurring business run %s org=%s: stamping last_created_at failed", name, org_id)
+            except Exception:
+                await sess.rollback()
+                logger.exception("recurring business runs tick failed org=%s", org_id)
+                continue
+
+
+async def _morning_digest_tick():
+    """Daily proactive morning digest: orgs get one exception-oriented digest.
+
+    Reuses existing owner digest delivery. Read-only; no side effects. Runs at
+    or after 09:00 UTC once per day.
+    """
+    global _last_morning_digest_day
+    now = datetime.now(timezone.utc)
+    if now.hour < 9:
+        return
+    today = now.date().isoformat()
+    if _last_morning_digest_day == today:
+        return
+    _last_morning_digest_day = today
+    logger.info("morning digest 09:00 trigger")
+
+    try:
+        from aios.db.engine import async_session
+        from aios.db.models import Organization
+        from sqlalchemy import select
+
+        async with async_session() as sess:
+            orgs = (await sess.execute(select(Organization.id).where(Organization.is_active == True))).scalars().all()
+        for org_id in orgs:
+            try:
+                from aios.api.operator_inbox import send_owner_digest
+
+                await send_owner_digest(org_id)
+            except Exception:
+                logger.exception("morning digest delivery failed org=%s", org_id)
+    except Exception:
+        logger.exception("morning digest tick failed")
+
+
 async def _escalation_digest_tick():
     """Daily escalation digest: orgs with pending HITL items get one bus event.
 
@@ -475,7 +674,7 @@ async def run_once() -> None:
             logger.debug("cron scheduler: another process holds the lock")
             return
     try:
-        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick, _escalation_digest_tick):
+        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick, _morning_digest_tick, _escalation_digest_tick, _recurring_business_runs_tick):
             try:
                 await step()
             except Exception:

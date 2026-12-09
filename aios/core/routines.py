@@ -332,6 +332,14 @@ def fixed_tick_routines() -> list[RoutineReadModel]:
             "notes": ["global", "02:00 UTC daily"],
         },
         {
+            "native_id": "morning_digest_tick",
+            "name": "Morning digest",
+            "cron_expr": "0 0 9 * * *",
+            "schedule_kind": "daily_fixed",
+            "entrypoint": "aios.core.cron_scheduler._morning_digest_tick",
+            "notes": ["global", ">=09:00 UTC daily"],
+        },
+        {
             "native_id": "escalation_digest_tick",
             "name": "Escalation digest",
             "cron_expr": "0 0 21 * * *",
