@@ -15,6 +15,46 @@ from aios.config import settings
 
 logger = logging.getLogger(__name__)
 
+_SKILL_STOPWORDS = {
+    "para", "com", "sem", "por", "que", "dos", "das", "nos", "nas", "uma",
+    "uns", "umas", "the", "and", "for", "with", "you", "your",
+}
+
+
+def _task_tokens(text: str) -> set[str]:
+    return {
+        w for w in re.findall(r"[a-zà-ÿ0-9_]+", (text or "").lower())
+        if len(w) >= 3 and w not in _SKILL_STOPWORDS
+    }
+
+
+def rank_skills_for_task(skills, task: str, limit: int = 3) -> list:
+    """Rank DB skills by keyword overlap with the task (name > description > body).
+
+    Same zero-extra-token hint budget as the old first-N slice, but the
+    skills shown are the ones matching this run's task. Falls back to
+    input order when nothing scores (preserves prior behaviour).
+    """
+    items = list(skills or [])
+    tokens = _task_tokens(task)
+    if not tokens or not items:
+        return items[:limit]
+    scored = []
+    for i, s in enumerate(items):
+        score = (
+            3 * len(tokens & _task_tokens(getattr(s, "name", "") or ""))
+            + 2 * len(tokens & _task_tokens(getattr(s, "description", "") or ""))
+            + len(tokens & _task_tokens((getattr(s, "content", "") or "")[:4000]))
+        )
+        scored.append((-score, i, s))
+    scored.sort(key=lambda t: (t[0], t[1]))
+    ranked = [s for neg, _i, s in scored if neg < 0]
+    if not ranked:
+        return items[:limit]
+    seen = {id(s) for s in ranked}
+    ranked += [s for s in items if id(s) not in seen]
+    return ranked[:limit]
+
 # Standard skill file names (ordered by priority)
 SKILL_FILES = [
     "AGENTS.md",

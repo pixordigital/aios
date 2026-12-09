@@ -1,9 +1,32 @@
 """Base tool class all tools inherit from."""
 
+import copy
 from abc import ABC, abstractmethod
 from typing import Any
 
 from pydantic import BaseModel
+
+# Schema descriptions are resent on every LLM call (input tokens). Cap them:
+# names/types/required stay exact, prose is truncated.
+_SCHEMA_DESC_MAX = 240
+_PARAM_DESC_MAX = 120
+
+
+def _cap_desc(text: Any, limit: int) -> Any:
+    if isinstance(text, str) and len(text) > limit:
+        return text[: limit - 1].rstrip() + "…"
+    return text
+
+
+def _slim_descriptions(node: Any, limit: int = _PARAM_DESC_MAX) -> Any:
+    if isinstance(node, dict):
+        return {
+            k: (_cap_desc(v, limit) if k == "description" else _slim_descriptions(v, limit))
+            for k, v in node.items()
+        }
+    if isinstance(node, list):
+        return [_slim_descriptions(v, limit) for v in node]
+    return node
 
 
 class BaseTool(ABC):
@@ -50,12 +73,12 @@ class BaseTool(ABC):
         else:
             legacy = getattr(self, "parameters", None)
             if isinstance(legacy, dict) and legacy.get("properties"):
-                params = legacy
+                params = copy.deepcopy(legacy)
         return {
             "type": "function",
             "function": {
                 "name": self.name,
-                "description": self.description,
-                "parameters": params,
+                "description": _cap_desc(self.description, _SCHEMA_DESC_MAX),
+                "parameters": _slim_descriptions(params),
             },
         }

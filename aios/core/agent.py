@@ -220,6 +220,7 @@ class AgentRuntime:
         # governance
         gov = agent.governance_config or {}
         self._autonomy = gov.get("autonomy", "draft")
+        self._tool_intent_filter = bool(gov.get("tool_intent_filter"))
         self._denied_tools = set(gov.get("denied_tools", []) or [])
         self._allowed_tools = gov.get("allowed_tools", "__all__")
         self._max_tokens = gov.get("max_tokens_per_run", 500_000)
@@ -265,6 +266,21 @@ class AgentRuntime:
                 max_tool_calls=self.MAX_TOOL_CALLS,
             )
         )
+
+    def _offered_tools(self, user_message: str) -> list[dict]:
+        """Tool schemas to offer this run (intent-filtered when opted in)."""
+        if not self.tool_engine.tools:
+            return []
+        schemas = self.tool_engine.schemas()
+        if not self._tool_intent_filter:
+            return schemas
+        from aios.core.tool_intent import classify_tool_intent
+
+        names = {s["function"]["name"] for s in schemas}
+        allowed = classify_tool_intent(user_message, names)
+        if allowed is None:
+            return schemas
+        return [s for s in schemas if s["function"]["name"] in allowed]
 
     # ─── Syscall wrappers ───
 
@@ -380,7 +396,7 @@ class AgentRuntime:
                 "parameters": output_schema,
             },
         }
-        existing_tools = self.tool_engine.schemas() if self.tool_engine.tools else []
+        existing_tools = self._offered_tools(user_message)
         all_tools = existing_tools + [output_tool]
 
         # Route on the agent's real tools only. `_output` is the structured
@@ -720,7 +736,7 @@ class AgentRuntime:
                 floor = ceiling
 
             for iteration in range(self.MAX_ITERATIONS):
-                tools = self.tool_engine.schemas() if self.tool_engine.tools else None
+                tools = self._offered_tools(user_message) or None
 
                 # Route per iteration, not once per run: whether tools are
                 # attached is only known here, and it is the signal that decides
@@ -1488,11 +1504,15 @@ class AgentRuntime:
 
             # Load DB-stored skills (extracted from past runs).
             # Published only: draft skills are for review, not prompt injection.
-            # No task-text substring filter: id-preserving skill rows
-            # (skill.id == agent.id, agent_id NULL, description empty)
-            # would be dropped by q.
-            db_skills = await skill_store.list(
-                agent_id=self.agent.id, status="published"
+            # Ranked by task-keyword overlap (name > description > body) so the
+            # 3 hint lines shown are relevant to this run; bodies load on
+            # demand via the read_skill tool, not by injection.
+            from aios.core.skill_loader import rank_skills_for_task
+
+            db_skills = rank_skills_for_task(
+                await skill_store.list(agent_id=self.agent.id, status="published"),
+                user_message,
+                limit=3,
             )
 
             # Load project skills (AGENTS.md, CLAUDE.md, etc.) — runtime injection
@@ -1502,7 +1522,7 @@ class AgentRuntime:
 
             all_skill_lines = []
             if db_skills:
-                all_skill_lines.extend([f"- {s.name}: {s.description}" for s in db_skills[:3]])
+                all_skill_lines.extend([f"- {s.name}: {s.description}" for s in db_skills])
             if project_skills:
                 all_skill_lines.extend([f"- {s.name} (project): {s.description}" for s in project_skills[:3]])
 
