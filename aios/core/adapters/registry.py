@@ -533,3 +533,25 @@ def build_business_execution_registry(
     )
 
     return registry
+
+
+def adapter_readiness(
+    *,
+    settings: Any = None,
+    db: Any = None,
+    approved_adapters: Any = None,
+) -> dict[str, dict[str, Any]]:
+    """Unified per-adapter readiness report (configured/approved/missing_config)."""
+    reg = build_business_execution_registry(
+        settings=settings,
+        db=db,
+        approved_adapters=approved_adapters,
+    )
+    out: dict[str, dict[str, Any]] = {}
+    for name, adapter in sorted(reg._adapters.items()):
+        out[name] = {
+            "configured": bool(getattr(adapter, "configured", False)),
+            "approved": bool(getattr(adapter, "approved", False)),
+            "missing_config": list(reg.missing_config.get(name, [])),
+        }
+    return out
