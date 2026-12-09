@@ -264,11 +264,51 @@ async def start_channel(
     return {"ok": True, "running": started}
 
 
+# Dashboard test JS strips the `config_` prefix from form field names
+# (config_telegram_token -> telegram_token), but channel adapters read the
+# canonical keys channel_save stores (bot_token, server_url, ...). Map the
+# form names once here so both dashboard templates share one fix.
+_FORM_KEY_ALIASES = {
+    "telegram_token": "bot_token",
+    "telegram_chat_id": "chat_id",
+    "slack_token": "bot_token",
+    "slack_secret": "signing_secret",
+    "evo_server": "server_url",
+    "evo_key": "api_key",
+    "evo_instance": "instance",
+    "evo_provider": "provider",
+    "evo_meta_token": "meta_token",
+    "evo_meta_phone": "meta_phone_id",
+    "evo_meta_waba": "meta_waba_id",
+    "evo_meta_template": "meta_template",
+    "evo_meta_lang": "meta_lang",
+    "email_imap": "imap_server",
+    "email_smtp": "smtp_server",
+    "email_addr": "email",
+    "email_pass": "password",
+    "voice_provider": "provider",
+    "voice_eleven_key": "elevenlabs_api_key",
+    "voice_id": "elevenlabs_voice_id",
+    "voice_vapi_key": "vapi_api_key",
+    "voice_vapi_asst": "vapi_assistant_id",
+    "voice_vapi_phone": "vapi_phone_number_id",
+    "voice_retell_key": "retell_api_key",
+    "voice_retell_agent": "retell_agent_id",
+    "voice_tts": "tts_url",
+    "voice_stt": "stt_url",
+    "voice_bridge": "bridge_url",
+    "voice_from": "from_number",
+}
+
+
 @router.post("/test")
 async def test_channel(body: dict = Body(...), user=Depends(get_current_user)):
     """Test connection without saving channel. Body: {channel_type, config}"""
     channel_type = body.get("channel_type", "")
-    config = body.get("config", {})
+    config = dict(body.get("config") or {})
+    for alias, canonical in _FORM_KEY_ALIASES.items():
+        if config.get(alias) and not config.get(canonical):
+            config[canonical] = config[alias]
 
     # SSRF guard: reject private/internal URLs in channel config
     from urllib.parse import urlparse

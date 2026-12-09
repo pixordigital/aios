@@ -49,8 +49,21 @@ class TelegramChannel(Channel):
         """
         if self._app is not None:
             return self._app
-        token = self._config.get("bot_token") or self._config.get("token") or settings.telegram_bot_token or ""
-        if not token:
+        # telegram_token: the dashboard form/test JS sends that key name.
+        token = (
+            self._config.get("bot_token")
+            or self._config.get("telegram_token")
+            or self._config.get("token")
+            or settings.telegram_bot_token
+            or ""
+        )
+        if token.startswith("enc:"):
+            # Built without channel_mgr.build (no decrypt pass): the stored
+            # ciphertext is not a credential, unwrap it here too.
+            from aios.core.secrets import decrypt_channel_config
+
+            token = decrypt_channel_config({"bot_token": token})["bot_token"]
+        if not token or token.startswith("enc:"):
             logger.warning("Telegram send skipped: bot_token not configured")
             return ""
         self._app = token
@@ -98,7 +111,7 @@ class TelegramChannel(Channel):
         return str(data.get("result", {}).get("message_id", ""))
 
     async def test(self) -> dict:
-        token = self._config.get("bot_token") or self._config.get("token") or ""
+        token = self._ensure_token()
         if not token:
             return {"ok": False, "message": "Missing bot token"}
         try:

@@ -2780,7 +2780,23 @@ async def channel_edit_form(request: Request, cid: str):
         # echoes those values back, so another org's channel must never render.
         if not channel or channel.org_id != org_id:
             return RedirectResponse("/dashboard/channels", status_code=303)
-    return await _render("channel_form.html", request, title="Editar Canal", channel=channel, agents=agents, teams=teams)
+    # Form echoes config values back into inputs. Stored secrets are `enc:`
+    # ciphertext; rendering that verbatim showed ciphertext as the token and
+    # re-saving encrypted it a second time. Hand the template a detached
+    # copy with plaintext config (never mutate/expire the DB row here).
+    from types import SimpleNamespace
+
+    from aios.core.secrets import decrypt_channel_config
+
+    channel_view = SimpleNamespace(
+        id=channel.id,
+        label=channel.label,
+        channel_type=channel.channel_type,
+        config=decrypt_channel_config(channel.config or {}),
+        agent_id=channel.agent_id,
+        team_id=channel.team_id,
+    )
+    return await _render("channel_form.html", request, title="Editar Canal", channel=channel_view, agents=agents, teams=teams)
 
 
 CHANNEL_CONFIG_FIELDS = {
