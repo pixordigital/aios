@@ -1,6 +1,41 @@
 ## pending work handoff
 
-Snapshot: 2026-12-08.
+Snapshot: 2026-12-09.
+
+### 2026-12-09 dashboard KPIs: listed extras added (working tree, NOT committed/deployed)
+
+- User selected "Add listed extra KPIs" (only; no commit/deploy/full test/simple view). Implements my previously listed skipped KPIs, real + truthful.
+- Applies on top of `a4a7896` + uncommitted `3001033`-deployed base + this session's uncommitted KPI expansion `### 2026-12-09 dashboard KPI expansion`. 
+- `app.py::dashboard_home` `kpi` new keys + queries:
+  - **Receita vs mês anterior**: `_prev_ym`, `_month_bounds`, query `crm_deals` `closed_won` in previous month using `close_date` or `updated_at` (mirrors `month_progress`); `_current_won = goal_progress.won_brl`; `previous_won_brl`; `revenue_delta`; `revenue_mom_pct = (cur - prev)/prev*100`, `None` if no previous revenue; NOT % vs target.
+  - **ROAS (LLM + WhatsApp)**: `_cost_brl = usage_monthly.total_cost_all * 5.5`; `_revenue_brl = goal_progress.won_brl`; `roas = revenue/cost`, `None` if no cost; `cost_brl_month`. 
+  - **Margem estimada**: `margin_pct = (revenue - cost)/revenue*100`, `None` if no revenue; cost = LLM + WhatsApp USD→BRL (FX 5.5 same as template); NOT full business profit.
+  - **Orçamento missões**: active `Mission` (`state.notin_(MISSION_TERMINAL_STATES)`, org); `mission_count`; `mission_budgeted_count`; `mission_budget_usd` + `mission_spent_usd` sums over `budget is not None`, `extra_data["spent"]`; `mission_pct`, `mission_remaining_usd`. **Currency = USD numeric**, `budget_currency` NOT FX-converted; orchestrator checks `spent >= budget` in USD; `budget=None` excluded from budget totals.
+  - **Perguntas sem resposta**: `Conversation.extra_data["unanswered_questions"]`, org-wide, count question entries + conversations, list or scalar; `unanswered_questions`, `unanswered_conversations`. Fails to human? NO — failure to query → 0; no synthetic.
+  - **WhatsApp no mês**: template `usage_monthly.whatsapp_messages`, `R$ (usage_monthly.whatsapp_cost_usd or 0)*5.5`. 
+- `dashboard.html` `<!-- Extra KPIs... -->` `grid-4`, 6 cards, inserted after `#revenue-goal`: `Receita vs mês anterior`, `ROAS (LLM + WhatsApp)`, `Margem estimada`, `Orçamento missões`, `Perguntas sem resposta`, `WhatsApp no mês`. Conditionals render `—` + honest sub when `None`; no-goal zeros stay zero; mission fallback `N missão(ões) ativa(s) · sem orçamento`. i18n keys added, duplicate check clean. Removed stray `closed_won_value`... n/a.
+- Verified: ruff; jinja; seeded FastAPI test `4000` current + `1000` previous revenue → `300.0%`; UsageRecord `cost_usd=100`, `whatsapp_cost_usd=50`, `whatsapp_messages=7` → `4.85x`, `79.4%`, cost R$825; Mission budget 100 spent 25 → `$25.00 / $100.00`, `25.0%`; unanswered 2 questions in 1 conversation; no synthetic. Regression targeted: `tests/test_dashboard_missions.py` + selected `tests/test_security_audit.py` **5 passed** + ruff + jinja.
+- NOT done: commit/push/deploy; full test; simple_home; prod render until `@coolify commit, push, deploy`; extra KPI `margin` here = revenue-minus-operating costs labeled estimated, not net profit.
+
+
+### 2026-12-09 dashboard KPI expansion (ui-ux-pro-max): +4 business-health KPIs (working tree, NOT committed/deployed)
+
+- Applies on top of pushed+deployed `3001033` dashboard rework (+ `a4a7896` docs). Requirement: "more metrics and KPIs... overall view of business and health." No invented data; KPIs only truthful queryable sources.
+- `aios/dashboard/app.py::dashboard_home`: new `kpi` dict passed to `dashboard.html`.
+  - `open_deals`, `open_pipeline_value` — `CrmDeal` org-wide, `stage.notin_(["closed_won","closed_lost"])`, `value`; `open_pipeline_value` R$ sum.
+  - `closed_won_total`, `closed_lost_total`, `win_rate`, `avg_deal`, `closed_won_value`(local) — `closed_won`/`closed_lost`; `win_rate = won/(won+lost)*100` rounded 1; `win_rate=None` no closed; `avg_deal = sum(value closed_won)/won count` rounded 2; `avg_deal=None` no won.
+  - `handover_pending` — `COUNT(conversations)` where `extra_data["handover"]["status"].as_string()=="human"`, org-wide (simple view uses last-50 only; this KPI is exact); try/except per block, KPI failure can't 500 dashboard.
+- `aios/dashboard/templates/dashboard.html` `<!-- Business health KPIs -->` `grid-4` inserted after KPIs, before `#revenue-goal`:
+  - `Pipeline aberto` `R$ open_pipeline_value`, `open_deals` em aberto, `Ver CRM`.
+  - `Conversão histórica` `win_rate %`, `closed_won_total` ganhos `closed_lost_total` perdidos; `—` + `Sem negócios fechados`.
+  - `Ticket médio` `R$ avg_deal`, `closed_won_total`; `—` + `Sem vendas fechadas`.
+  - `Precisam de atendente` `handover_pending`, `Conversas aguardando humano`, `Abrir conversas`, amber when >0.
+  - i18n keys added.
+- Verified this turn: ruff; jinja; FastAPI real route test seeding `closed_won` 1000+3000 / `closed_lost` 500 / `opportunity` 2000 / `mql` 100 + handover conv → `R$ 2100.00`, `66.7%`, `R$ 2000.00`, `1`, `Pipeline aberto 2`, conversion `2 ganhos · 1 perdidos`, `R$ 2100.00`; pipeline value `open_pipeline_value=2100.00`; totals `won=4000`, `lost=500`. Seeded test removed. Regression sweep: combined run flaky (21 DB-contention setup errors); standalone `tests/test_security_audit.py` **52 passed** + `tests/test_dashboard_missions.py` **3 passed** + ruff.
+- Prod check attempted on `3001033` — NOT deployed this turn; new KPIs absent on old image (not a failure of code).
+- NOT done this turn: commit/push/deploy; full test suite; KPIs for missions, WhatsApp volume, revenue MoM, ROAS, margem, unanswered questions (deliberately NOT added, scope); simple_home untouched.
+- Truthfulness: render `—` when denominator/target absent; no synthetic KPI; e.g. prod pixor currently `crm_deals` empty + `handover` count 0 → pipeline R$0, conversão/ticket `—`, atendente 0.
+
 
 ### 2026-12-08 dashboard rework (ui-ux-pro-max): KPIs + revenue goal + remove create-agent (committed + pushed + deployed)
 
