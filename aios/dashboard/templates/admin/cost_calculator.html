@@ -13,12 +13,25 @@
     <p class="text-sm text-secondary mt-1">Estime LLM + WhatsApp por cenário de uso. <strong>*estimativa</strong> — preços da tabela de modelos do AIOS e taxas Meta BR do código; tokens/turno são do cenário, não medidos.</p>
 </div>
 
-<form id="calc-form" style="display:flex;flex-direction:column;gap:1rem;max-width:760px" onsubmit="return false">
+<form id="calc-form" data-scenarios="/dashboard/admin/cost-scenarios" style="display:flex;flex-direction:column;gap:1rem;max-width:760px" onsubmit="return false">
     <div class="card">
         <h3 style="margin-bottom:0.75rem">Cenário</h3>
         <div style="display:flex;gap:0.5rem;margin-bottom:1rem">
             <button type="button" class="btn btn-ghost btn-sm" data-preset="light">Leve (500 msgs/cliente)</button>
             <button type="button" class="btn btn-ghost btn-sm" data-preset="heavy">Pesado (2.000 msgs/cliente)</button>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end;margin-bottom:1rem">
+            <div style="flex:1;min-width:180px">
+                <label for="c-scenario-name">Nome do cenário salvo</label>
+                <input class="input" id="c-scenario-name" placeholder="Ex.: operação atual">
+            </div>
+            <button type="button" class="btn btn-ghost" id="scenario-save">Salvar cenário</button>
+            <div style="flex:1;min-width:180px">
+                <label for="scenario-list">Cenários salvos</label>
+                <select class="input" id="scenario-list"><option value="">—</option></select>
+            </div>
+            <button type="button" class="btn btn-ghost" id="scenario-delete">Excluir</button>
+            <span class="text-xs text-tertiary" id="scenario-status"></span>
         </div>
         <div class="grid-2">
             <div>

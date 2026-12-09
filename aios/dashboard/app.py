@@ -3336,6 +3336,101 @@ async def admin_cost_estimate(request: Request):
     return JSONResponse(result)
 
 
+_SCENARIO_LIMIT = 20
+_SCENARIO_PARAM_KEYS = {
+    "clients", "msgs_per_client", "followup_pct", "marketing_pct",
+    "calls_per_turn", "input_tokens", "output_tokens", "base_model",
+    "thinking_model", "thinking_share", "wa_provider", "overhead_pct",
+    "employees", "monthly_wage_brl", "wage_multiplier",
+}
+
+
+async def _org_scenarios(org_id: str) -> tuple[object | None, list]:
+    async with db_session() as db:
+        org = await db.get(Organization, org_id)
+    if org is None:
+        return None, []
+    return org, list((org.extra_data or {}).get("cost_scenarios") or [])
+
+
+async def _store_org_scenarios(org, scenarios: list) -> None:
+    org.extra_data = {**(org.extra_data or {}), "cost_scenarios": scenarios}
+    async with db_session() as db:
+        merged = await db.get(Organization, org.id)
+        merged.extra_data = org.extra_data
+        await db.commit()
+
+
+@router.get("/admin/cost-scenarios")
+async def cost_scenarios_list(request: Request):
+    """Saved calculator scenarios for the current org (extra_data store)."""
+    from aios.api.deps import get_dashboard_user
+
+    if not await get_dashboard_user(request):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    _, scenarios = await _org_scenarios(await _org_filter(request))
+    return JSONResponse({"scenarios": scenarios})
+
+
+@router.post("/admin/cost-scenarios")
+async def cost_scenarios_save(request: Request):
+    """Save/replace a named scenario for the current org (cap 20)."""
+    from aios.api.deps import get_dashboard_user
+
+    if not await get_dashboard_user(request):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+    name = str(body.get("name") or "").strip()[:80]
+    if not name:
+        return JSONResponse({"error": "name is required"}, status_code=400)
+    params = {
+        k: str(v) for k, v in (body.get("params") or {}).items()
+        if k in _SCENARIO_PARAM_KEYS
+    }
+    from aios.core.cost_estimator import estimate_from_query
+
+    try:
+        estimate_from_query(params)  # validate scenario actually estimates
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    org, scenarios = await _org_scenarios(await _org_filter(request))
+    if org is None:
+        return JSONResponse({"error": "org not found"}, status_code=404)
+    existing = [s for s in scenarios if s.get("name") != name]
+    if len(existing) >= _SCENARIO_LIMIT:
+        return JSONResponse({"error": f"scenario limit ({_SCENARIO_LIMIT}) reached"}, status_code=400)
+    existing.append({
+        "name": name,
+        "params": params,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    })
+    await _store_org_scenarios(org, existing)
+    return JSONResponse({"ok": True, "scenarios": existing})
+
+
+@router.post("/admin/cost-scenarios/delete")
+async def cost_scenarios_delete(request: Request):
+    """Delete a saved scenario by name for the current org."""
+    from aios.api.deps import get_dashboard_user
+
+    if not await get_dashboard_user(request):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+    name = str(body.get("name") or "").strip()
+    org, scenarios = await _org_scenarios(await _org_filter(request))
+    if org is None:
+        return JSONResponse({"error": "org not found"}, status_code=404)
+    remaining = [s for s in scenarios if s.get("name") != name]
+    await _store_org_scenarios(org, remaining)
+    return JSONResponse({"ok": True, "scenarios": remaining})
+
+
 @router.get("/admin/orgs/{oid}", response_class=HTMLResponse)
 async def admin_org_detail(request: Request, oid: str):
     denied = await _require_superadmin(request)
