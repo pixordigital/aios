@@ -4,7 +4,9 @@ import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
+
+from aios.governance.arvo.financial import D
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -359,7 +361,7 @@ async def _handle_action_verified(payload: dict, trace_id: str | None, idempoten
     recovered = False
     if verified is not None:
         try:
-            recovered = Decimal(str(verified)) > 0
+            recovered = D(verified) > 0
         except (InvalidOperation, ValueError):
             recovered = False
     updated_deal = False

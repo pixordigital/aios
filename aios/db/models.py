@@ -1728,3 +1728,5 @@ class PlatformSetting(Base, TimestampMixin):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(String(255), default="")
     updated_by: Mapped[str] = mapped_column(String(36), default="")
+
+from aios.governance.arvo import models as _arvo_models  # noqa: E402,F401

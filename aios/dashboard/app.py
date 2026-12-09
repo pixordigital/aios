@@ -7699,3 +7699,159 @@ async def simple_knowledge_delete(request: Request, art_id: str):
             await db.delete(art)
             await db.commit()
     return RedirectResponse("/dashboard/simple/knowledge", status_code=303)
+
+# ─── ARVO absorbed revenue control plane pages ───
+
+@router.get("/dashboard/arvo/control-center", response_class=HTMLResponse)
+async def arvo_control_center(request: Request):
+    """ARVO Revenue / financial Control Center absorbed into AIOS (single app)."""
+    org_id = await _org_filter(request)
+    async with db_session() as db:
+        from aios.governance.arvo.financial import sum_amounts
+        from aios.governance.arvo.models import FinancialLedger, Finding
+
+        findings = (await db.execute(
+            select(Finding).where(Finding.org_id == org_id).order_by(Finding.severity.desc())
+        )).scalars().all()
+        exposure = sum_amounts([f.exposure_amount for f in findings])
+        verified_amounts = (await db.execute(
+            select(FinancialLedger.amount).where(FinancialLedger.org_id == org_id, FinancialLedger.entry_type == "VERIFIED")
+        )).scalars().all()
+        verified = sum_amounts(list(verified_amounts))
+    return await _render("arvo/control_center.html", request, title="ARVO — Revenue", findings=findings, exposure=exposure, verified=verified)
+
+
+def _arvo_trace_id(*sources: dict | None) -> str | None:
+    """Read stored AIOS business_trace_id from provenance / evidence_pack dicts."""
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        trace = src.get("business_trace_id")
+        if not trace:
+            nested = src.get("payload")
+            if isinstance(nested, dict):
+                trace = nested.get("business_trace_id")
+        if trace:
+            return str(trace)
+    return None
+
+
+@router.get("/dashboard/arvo/findings", response_class=HTMLResponse)
+async def arvo_findings(request: Request):
+    """ARVO findings list (absorbed from ARVO /findings)."""
+    org_id = await _org_filter(request)
+    async with db_session() as db:
+        from aios.governance.arvo.models import Finding
+        rows = (await db.execute(
+            select(Finding).where(Finding.org_id == org_id).order_by(Finding.created_at.desc())
+        )).scalars().all()
+    findings = [
+        {
+            "id": r.id,
+            "title": r.title,
+            "kind": r.kind,
+            "status": r.status,
+            "severity": r.severity,
+            "exposure": r.exposure_amount,
+            "currency": r.currency,
+            "trace": _arvo_trace_id(r.provenance, r.evidence_pack),
+        }
+        for r in rows
+    ]
+    return await _render("arvo/findings.html", request, title="Findings", findings=findings)
+
+
+@router.get("/dashboard/arvo/evidence", response_class=HTMLResponse)
+async def arvo_evidence(request: Request, limit: int = 20, offset: int = 0):
+    """ARVO evidence packs (absorbed from ARVO /evidence)."""
+    org_id = await _org_filter(request)
+    try:
+        limit = max(1, min(int(limit), 100))
+        offset = max(0, int(offset))
+    except (TypeError, ValueError):
+        limit, offset = 20, 0
+    async with db_session() as db:
+        from aios.governance.arvo.models import Finding, FindingEvidence
+        rows = (await db.execute(
+            select(Finding).where(Finding.org_id == org_id)
+        )).scalars().all()
+        evs = (await db.execute(
+            select(FindingEvidence)
+            .join(Finding, FindingEvidence.finding_id == Finding.id)
+            .where(Finding.org_id == org_id)
+        )).scalars().all()
+    ev_by_finding: dict[str, list] = {}
+    for e in evs:
+        ev_by_finding.setdefault(e.finding_id, []).append(e)
+    scoped = [r for r in rows if r.evidence_pack or r.id in ev_by_finding]
+    total = len(scoped)
+    packs = scoped[offset:offset + limit]
+    page_evs = evs[offset:offset + limit]
+    packs_data = [
+        {
+            "id": r.id,
+            "title": r.title,
+            "kind": r.kind,
+            "status": r.status,
+            "exposure_amount": r.exposure_amount,
+            "pack": r.evidence_pack,
+            "provenance": r.provenance,
+            "trace": _arvo_trace_id(r.provenance, r.evidence_pack),
+        }
+        for r in packs
+    ]
+    evs_data = [
+        {
+            "id": e.id,
+            "finding_id": e.finding_id,
+            "kind": e.kind,
+            "content": e.content,
+            "trace": _arvo_trace_id(e.content),
+        }
+        for e in page_evs
+    ]
+    return await _render(
+        "arvo/evidence.html",
+        request,
+        title="Evidence",
+        packs=packs_data,
+        evidences=evs_data,
+        limit=limit,
+        offset=offset,
+        total=total,
+        prev_offset=max(offset - limit, 0),
+        next_offset=offset + limit,
+        has_next=offset + limit < total,
+    )
+
+
+@router.get("/dashboard/arvo/financial-impact", response_class=HTMLResponse)
+async def arvo_financial_impact(request: Request):
+    """ARVO financial impact (absorbed from ARVO /financial-impact)."""
+    org_id = await _org_filter(request)
+    async with db_session() as db:
+        from aios.governance.arvo.models import Finding, FinancialLedger
+        from aios.governance.arvo.financial import D, sum_amounts
+        findings = (await db.execute(
+            select(Finding).where(Finding.org_id == org_id)
+        )).scalars().all()
+        ledger = (await db.execute(
+            select(FinancialLedger).where(FinancialLedger.org_id == org_id)
+        )).scalars().all()
+    exposure = sum_amounts([f.exposure_amount for f in findings])
+    debit = sum_amounts([row.amount for row in ledger if row.entry_type == "DEBIT"])
+    credit = sum_amounts([row.amount for row in ledger if row.entry_type == "CREDIT"])
+    verified = sum_amounts([row.amount for row in ledger if row.entry_type == "VERIFIED"])
+    ex_f = D(exposure)
+    ver_f = D(verified)
+    leak_pct = int(ver_f / ex_f * 100) if ex_f > 0 else 0
+    impact = {
+        "debit": debit,
+        "verified": verified,
+        "credit": credit,
+        "exposure": exposure,
+        "findings": len(findings),
+        "ledger_count": len(ledger),
+        "leak_pct_verified": leak_pct,
+    }
+    return await _render("arvo/financial_impact.html", request, title="Financial Impact", impact=impact)
