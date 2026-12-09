@@ -102,6 +102,50 @@ async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
 
 
 @pytest.mark.asyncio
+async def test_saved_scenarios_flow(auth_client, test_user):
+    ref = {"referer": "http://test/dashboard/admin/cost-calculator"}
+    async with _cookie(auth_client, test_user):
+        saved = await auth_client.post(
+            "/dashboard/admin/cost-scenarios",
+            json={"name": "Operação atual", "params": {"clients": 3, "msgs_per_client": 100, "employees": 2}},
+            headers=ref,
+        )
+        assert saved.status_code == 200, saved.text
+        listed = await auth_client.get("/dashboard/admin/cost-scenarios")
+        names = [s["name"] for s in listed.json()["scenarios"]]
+        assert names == ["Operação atual"]
+        assert listed.json()["scenarios"][0]["params"]["clients"] == "3"
+
+        bad = await auth_client.post(
+            "/dashboard/admin/cost-scenarios",
+            json={"name": "bad", "params": {"base_model": "nope/model"}},
+            headers=ref,
+        )
+        assert bad.status_code == 400
+
+        deleted = await auth_client.post(
+            "/dashboard/admin/cost-scenarios/delete",
+            json={"name": "Operação atual"}, headers=ref,
+        )
+        assert deleted.status_code == 200
+        assert deleted.json()["scenarios"] == []
+
+
+@pytest.mark.asyncio
+async def test_simple_mode_nav_has_calculator(auth_client, test_user):
+    async with _cookie(auth_client, test_user):
+        auth_client.cookies.set("aios_view_mode", "simple")
+        try:
+            page = await auth_client.get("/dashboard/agents")
+        finally:
+            auth_client.cookies.delete("aios_view_mode")
+        assert page.status_code == 200
+        assert "Meus Atendentes" in page.text  # simple nav rendered
+        assert "/dashboard/admin/cost-calculator" in page.text
+        assert "Calculadora" in page.text
+
+
+@pytest.mark.asyncio
 async def test_public_endpoints_and_home(async_client):
     models = await async_client.get("/api/cost-models")
     assert models.status_code == 200

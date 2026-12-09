@@ -1,12 +1,14 @@
 // Cost calculator — shared by /dashboard/admin/cost-calculator and the
 // public home page. Expects the c-*/r-* element ids both pages render.
 // Backend (cost_estimator) is the single source of truth for all math.
+// Saved scenarios (dashboard only): form[data-scenarios] opts in.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var form = $('calc-form');
   if (!form) return;
   var endpoint = form.dataset.endpoint || '/dashboard/admin/cost-estimate';
   var modelsEndpoint = form.dataset.modelsEndpoint || '';
+  var scenariosBase = form.dataset.scenarios || '';
   var timer = null;
 
   async function fillModels() {
@@ -34,20 +36,37 @@
   }
   function pct(id) { return (parseFloat(val(id, '0')) || 0) / 100; }
 
-  function params() {
-    return new URLSearchParams({
-      clients: val('c-clients', 20), msgs_per_client: val('c-msgs', 500),
-      followup_pct: pct('c-followup'), marketing_pct: pct('c-marketing'),
-      calls_per_turn: val('c-calls', 2),
-      input_tokens: val('c-input', 4000), output_tokens: val('c-output', 300),
-      base_model: val('c-base', 'openai/gpt-6-luna'),
-      thinking_model: val('c-thinking', 'openai/gpt-6-sol'),
-      thinking_share: pct('c-share'),
-      wa_provider: val('c-provider', 'meta'),
-      overhead_pct: pct('c-overhead'),
-      employees: val('c-employees', 0),
-      monthly_wage_brl: val('c-wage', 1621),
-      wage_multiplier: val('c-multiplier', 1.0)
+  // param key -> [element id, multiplier from UI value to param value]
+  var FIELDS = {
+    clients: ['c-clients', 1], msgs_per_client: ['c-msgs', 1],
+    followup_pct: ['c-followup', 0.01], marketing_pct: ['c-marketing', 0.01],
+    calls_per_turn: ['c-calls', 1], input_tokens: ['c-input', 1],
+    output_tokens: ['c-output', 1], base_model: ['c-base', 1],
+    thinking_model: ['c-thinking', 1], thinking_share: ['c-share', 0.01],
+    wa_provider: ['c-provider', 1], overhead_pct: ['c-overhead', 0.01],
+    employees: ['c-employees', 1], monthly_wage_brl: ['c-wage', 1],
+    wage_multiplier: ['c-multiplier', 1]
+  };
+
+  function paramsObject() {
+    var o = {};
+    Object.keys(FIELDS).forEach(function (k) {
+      var f = FIELDS[k], el = $(f[0]);
+      if (!el) return;
+      o[k] = f[1] === 1 ? el.value : (parseFloat(el.value) || 0) * f[1];
+    });
+    return o;
+  }
+
+  function params() { return new URLSearchParams(paramsObject()); }
+
+  function applyParams(p) {
+    Object.keys(FIELDS).forEach(function (k) {
+      if (!(k in p)) return;
+      var f = FIELDS[k], el = $(f[0]);
+      if (!el) return;
+      var v = parseFloat(p[k]);
+      el.value = f[1] === 1 ? p[k] : (isNaN(v) ? el.value : v / f[1]);
     });
   }
 
@@ -104,5 +123,72 @@
       schedule();
     });
   });
+
+  // Saved scenarios (dashboard only — home page has no data-scenarios).
+  var savedScenarios = [];
+  function renderScenarioList(selectName) {
+    var list = $('scenario-list');
+    if (!list) return;
+    list.innerHTML = '<option value="">—</option>';
+    savedScenarios.forEach(function (s) {
+      var o = new Option(s.name, s.name);
+      if (s.name === selectName) o.selected = true;
+      list.add(o);
+    });
+  }
+  function scenarioStatus(msg) { var el = $('scenario-status'); if (el) el.textContent = msg; }
+  async function loadScenarios() {
+    var list = $('scenario-list');
+    if (!scenariosBase || !list) return;
+    try {
+      var r = await fetch(scenariosBase);
+      var d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      savedScenarios = d.scenarios || [];
+      renderScenarioList('');
+    } catch (e) { scenarioStatus('Erro ao carregar cenários'); }
+  }
+  async function saveScenario() {
+    var nameEl = $('c-scenario-name');
+    var name = nameEl ? nameEl.value.trim() : '';
+    if (!name) { scenarioStatus('Dê um nome ao cenário'); return; }
+    try {
+      var r = await fetch(scenariosBase, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, params: paramsObject() })
+      });
+      var d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      savedScenarios = d.scenarios || [];
+      renderScenarioList(name);
+      scenarioStatus('Salvo');
+    } catch (e) { scenarioStatus('Erro: ' + e.message); }
+  }
+  async function deleteScenario() {
+    var list = $('scenario-list');
+    var name = list ? list.value : '';
+    if (!name) { scenarioStatus('Selecione um cenário'); return; }
+    try {
+      var r = await fetch(scenariosBase + '/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+      });
+      var d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      savedScenarios = d.scenarios || [];
+      renderScenarioList('');
+      scenarioStatus('Excluído');
+    } catch (e) { scenarioStatus('Erro: ' + e.message); }
+  }
+  if (scenariosBase && $('scenario-save')) {
+    $('scenario-save').addEventListener('click', saveScenario);
+    $('scenario-delete').addEventListener('click', deleteScenario);
+    $('scenario-list').addEventListener('change', function () {
+      var s = savedScenarios.find(function (x) { return x.name === this.value; });
+      if (s) { applyParams(s.params); var n = $('c-scenario-name'); if (n) n.value = s.name; schedule(); }
+    });
+    loadScenarios();
+  }
+
   fillModels().then(recalc);
 })();
