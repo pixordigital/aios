@@ -2,6 +2,18 @@
 
 Snapshot: 2026-12-09.
 
+### 2026-12-09 PWA installable (phone home-screen app) — implemented locally, NOT committed/deployed
+
+- Goal: browser "install app" option on phone (Chrome/Android criteria: HTTPS + manifest + SW fetch handler + icons). Dashboard-only PWA (login + all base.html pages).
+- Assets (new, untracked): `aios/dashboard/static/manifest.webmanifest` (name/short_name AIOS, `start_url: /dashboard`, `scope: /`, `display: standalone`, theme `#00e5a0`, bg `#08090b`, 192+512 `maskable any` icons), `pwa-192.png`/`pwa-512.png` (verified dims 192/512 px, PIL-generated "ai" glyph), `pwa-192-maskable.png`, `sw.js`.
+- `aios/main.py`: `FileResponse`+`StaticFiles` imports; `app.mount("/static", …)` after dash_router include; `GET /sw.js` → FileResponse (root scope so SW controls `/dashboard/`). Outside `/dashboard` auth gate — browsers fetch pre-login; no `AUTH_EXEMPT` change needed.
+- `base.html` + `login.html`: `<link rel="manifest">`, `theme-color`, apple-mobile-web-app tags, apple-touch-icon; SW registration `<script>` before `</body>` (`navigator.serviceWorker.register('/sw.js')`, fail-silent).
+- `sw.js`: network-first; caches ONLY GET same-origin `/sw.js`, `/static/*`, manifest (no cookies/auth header → never caches authenticated HTML); precache manifest+icons+sw; `skipWaiting`+`clients.claim`; offline fallback bare 503 text for non-cacheable.
+- Verified locally (TestClient): `/static/manifest.webmanifest` 200 `application/manifest+json`; icons 200 `image/png`; `/sw.js` 200 `application/javascript`; `/dashboard/login` 200 render contains manifest link + SW registration; manifest JSON valid; jinja parse base+login OK.
+- BLOCKER for real phone install: prod `https://178.105.181.38` serves self-signed `CN=TRAEFIK DEFAULT CERT` (checked 2026-12-09). Chrome requires trustworthy HTTPS for install prompt — PWA will NOT be installable on prod IP until a real domain with valid cert points at the app. Localhost/dev exempt.
+- Next (on user say-so): commit scoped files (`aios/main.py`, `base.html`, `login.html`, `aios/dashboard/static/*`), push, Coolify deploy (app uuid `38908ddf-a875-4105-a93f-a4570513911f`), smoke `/sw.js` + `/static/manifest.webmanifest` 200 on public host, then point real domain + valid cert, test install on phone.
+- Not done: landing page `website/index.html` manifest (out of scope by decision — dashboard is the app); Lighthouse audit; on-device test.
+
 ### 2026-12-09 dashboard KPIs: listed extras added (committed + pushed + deployed)
 
 - User selected "Add listed extra KPIs" (only; no commit/deploy/full test/simple view). Implements my previously listed skipped KPIs, real + truthful.
