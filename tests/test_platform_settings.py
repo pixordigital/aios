@@ -129,7 +129,7 @@ async def test_runtime_page_save_chain(monkeypatch):
     async def _superadmin(_req):
         return SimpleNamespace(id="root-1")
 
-    monkeypatch.setattr(app_mod, "_require_superadmin", _superadmin)
+    monkeypatch.setattr(app_mod, "_require_runtime_operator", _superadmin)
 
     class _Req:
         async def form(self):
@@ -162,3 +162,73 @@ async def test_runtime_page_save_chain(monkeypatch):
     )
     assert proc.returncode == 0, proc.stderr
     assert "export AIOS_WORKER_MAX_JOBS=20" in proc.stdout
+
+
+def _dashboard_cookie(client, user):
+    import contextlib
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+
+    from aios.api.deps import COOKIE_NAME
+
+    @contextlib.asynccontextmanager
+    async def _ctx():
+        now = datetime.now(timezone.utc)
+        token = jwt.encode(
+            {"sub": user.id, "org": user.org_id, "type": "access", "iat": now,
+             "exp": now + timedelta(minutes=60)},
+            "test-secret", algorithm="HS256",
+        )
+        client.cookies.set(COOKIE_NAME, token)
+        try:
+            yield
+        finally:
+            client.cookies.clear()
+
+    return _ctx()
+
+
+@pytest.mark.asyncio
+async def test_agents_page_jobs_control_owner_only(auth_client, test_db_session, test_org, test_user):
+    """Agents page stepper shows for org owners; plain members are denied."""
+    from aios.db.models import OrganizationMembership
+
+    async with _dashboard_cookie(auth_client, test_user):
+        page = await auth_client.get("/dashboard/agents")
+        assert page.status_code == 200
+        assert 'id="jobs-value"' not in page.text
+        denied = await auth_client.post(
+            "/dashboard/admin/runtime", data={"worker_max_jobs": "7"}, follow_redirects=False,
+            headers={"referer": "http://test/dashboard/agents"},
+        )
+        assert denied.status_code == 403
+
+        test_db_session.add(OrganizationMembership(user_id=test_user.id, org_id=test_org.id, role="owner"))
+        await test_db_session.commit()
+
+        page = await auth_client.get("/dashboard/agents")
+        assert page.status_code == 200
+        assert 'id="jobs-value"' in page.text
+        assert 'id="jobs-up"' in page.text and 'id="jobs-down"' in page.text
+
+        saved = await auth_client.post(
+            "/dashboard/admin/runtime", data={"worker_max_jobs": "7"}, follow_redirects=False,
+            headers={"referer": "http://test/dashboard/agents"},
+        )
+        assert saved.status_code == 303
+
+    async with db_session() as db:
+        assert (await ps.get_saved_knobs(db))["worker_max_jobs"] == 7
+
+
+@pytest.mark.asyncio
+async def test_runtime_operator_superadmin_without_membership(auth_client, test_session, test_user):
+    test_user.role = "superadmin"
+    await test_session.commit()
+    async with _dashboard_cookie(auth_client, test_user):
+        saved = await auth_client.post(
+            "/dashboard/admin/runtime", data={"worker_max_jobs": "3"}, follow_redirects=False,
+            headers={"referer": "http://test/dashboard/agents"},
+        )
+        assert saved.status_code == 303
