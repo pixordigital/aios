@@ -1,4 +1,4 @@
-// Cost calculator — shared by /dashboard/admin/cost-calculator and the
+// Cost calculator — shared by /dashboard/cost-calculator and the
 // public home page. Expects the c-*/r-* element ids both pages render.
 // Backend (cost_estimator) is the single source of truth for all math.
 // Saved scenarios (dashboard only): form[data-scenarios] opts in.
@@ -6,7 +6,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var form = $('calc-form');
   if (!form) return;
-  var endpoint = form.dataset.endpoint || '/dashboard/admin/cost-estimate';
+  var endpoint = form.dataset.endpoint || '/dashboard/cost-estimate';
   var modelsEndpoint = form.dataset.modelsEndpoint || '';
   var scenariosBase = form.dataset.scenarios || '';
   var timer = null;
