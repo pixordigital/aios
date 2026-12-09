@@ -245,3 +245,62 @@ async def test_non_resumed_run_still_creates_hitl():
     assert len(hitl_calls) == 1
     assert hitl_calls[0][0] == "conv-1"
     assert "10.000" in hitl_calls[0][2]
+
+
+class _EmptyStreamRuntime:
+    """Runtime produced a reply (persisted as a Message) but streamed no
+    token events to AutonomousAgent — the prod Telegram /start failure."""
+
+    async def run_stream(self, conv_id, message, db=None):
+        if False:
+            yield {"type": "token", "content": ""}
+
+
+class _FallbackDB:
+    def __init__(self, conv, persisted):
+        self.conv = conv
+        self.persisted = persisted
+
+    async def get(self, model, ident, **kwargs):
+        return self.conv
+
+    async def execute(self, stmt):
+        persisted = self.persisted
+
+        class _Scalars:
+            def first(self):
+                return persisted
+
+        class _Result:
+            def scalars(self):
+                return _Scalars()
+
+        return _Result()
+
+    async def commit(self):
+        pass
+
+
+@pytest.mark.asyncio
+async def test_empty_stream_falls_back_to_persisted_reply(monkeypatch):
+    """Empty collected chunks must not escalate to HITL when the runtime
+    already persisted a real assistant reply for this trial."""
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.db import backend as db_backend
+
+    greeting = "Oi! Tudo bem? Me diga a tarefa que você quer executar hoje."
+    conv = _Conv()
+    fake_db = _FallbackDB(conv, greeting)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+
+    auto = AutonomousAgent(_Agent())
+    auto.runtime = _EmptyStreamRuntime()
+
+    result = await auto.run("conv-1", "/start", fake_db)
+
+    assert result == greeting

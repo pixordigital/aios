@@ -472,6 +472,13 @@ async def _process_inbound_once(
                         )
                         await db.commit()
             except Exception as exc:
+                # Fail-soft must also restore the session: a failed flush
+                # leaves it in PendingRollback state and the reply delivery
+                # below must not inherit a dead transaction.
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
                 logger.warning(
                     "crm handoff failed conv=%s: %s", getattr(conv, "id", "?"), exc
                 )
