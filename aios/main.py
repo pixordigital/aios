@@ -725,6 +725,34 @@ async def landing_page():
     return HTMLResponse(content="<h1>AIOS</h1><p><a href='/dashboard'>Dashboard</a></p>", status_code=200)
 
 
+@app.get("/api/cost-models")
+async def public_cost_models():
+    """Public model price list for the landing-page calculator (read-only)."""
+    from fastapi.responses import JSONResponse
+
+    from aios.config import MODEL_COST_IN_OUT
+
+    return JSONResponse({
+        "models": [
+            {"id": mid, "input_per_million": v[0], "output_per_million": v[1]}
+            for mid, v in sorted(MODEL_COST_IN_OUT.items())
+        ]
+    })
+
+
+@app.get("/api/cost-estimate")
+async def public_cost_estimate(request: Request):
+    """Public scenario estimate for the landing-page calculator (pure math)."""
+    from fastapi.responses import JSONResponse
+
+    from aios.core.cost_estimator import estimate_from_query
+
+    try:
+        return JSONResponse(estimate_from_query(request.query_params))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 @app.get("/docs", response_class=HTMLResponse)
 async def docs_page():
     """Serve custom PT-BR documentation page."""

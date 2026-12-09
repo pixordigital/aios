@@ -29,7 +29,13 @@ BOUNDS = {
     "output_tokens": (10, 10_000),
     "thinking_share": (0.0, 1.0),
     "overhead_pct": (0.0, 2.0),
+    "employees": (0, 10_000),
+    "monthly_wage_brl": (0.0, 1_000_000.0),
+    "wage_multiplier": (0.1, 5.0),
 }
+
+# Salário mínimo nacional BR 2026 (Decreto nº 12.797/2025, desde 01/01/2026).
+BR_MINIMUM_WAGE_2026_BRL = 1621.0
 
 
 def _check(name: str, value, lo, hi):
@@ -75,6 +81,9 @@ def estimate(
     thinking_share: float = 0.10,
     wa_provider: str = "meta",
     overhead_pct: float = 0.20,
+    employees: int = 0,
+    monthly_wage_brl: float = BR_MINIMUM_WAGE_2026_BRL,
+    wage_multiplier: float = 1.0,
     fx: float | None = None,
 ) -> dict:
     """Estimate monthly LLM + WhatsApp cost for a usage scenario."""
@@ -88,6 +97,9 @@ def estimate(
         "output_tokens": output_tokens,
         "thinking_share": thinking_share,
         "overhead_pct": overhead_pct,
+        "employees": employees,
+        "monthly_wage_brl": monthly_wage_brl,
+        "wage_multiplier": wage_multiplier,
     }.items():
         _check(name, value, *BOUNDS[name])
     for name, model in (("base_model", base_model), ("thinking_model", thinking_model)):
@@ -124,6 +136,21 @@ def estimate(
 
     total_usd = llm_usd + wa_usd
     total_brl = total_usd * fx
+
+    team = None
+    if employees and employees > 0:
+        per_employee = float(monthly_wage_brl) * float(wage_multiplier)
+        team_monthly_brl = per_employee * int(employees)
+        team = {
+            "employees": int(employees),
+            "monthly_wage_brl": round(float(monthly_wage_brl), 2),
+            "wage_multiplier": float(wage_multiplier),
+            "monthly_cost_brl": round(team_monthly_brl, 2),
+            "pct_of_team": round(total_brl / team_monthly_brl * 100, 1) if team_monthly_brl else None,
+            "equivalent_employees": round(total_brl / per_employee, 2) if per_employee else None,
+            "annual_diff_brl": round((team_monthly_brl - total_brl) * 12, 2),
+        }
+
     return {
         "clients": int(clients),
         "turns": turns,
@@ -147,8 +174,44 @@ def estimate(
         "total_usd_per_client": round(total_usd / clients, 2) if clients else 0.0,
         "total_brl_per_client": round(total_brl / clients, 2) if clients else 0.0,
         "fitting_plan": _fitting_plan(tokens_per_client, total_brl / clients if clients else 0.0),
+        "team": team,
         "fx": fx,
         "base_model": base_model,
         "thinking_model": thinking_model,
         "thinking_share": thinking_share,
     }
+
+
+def estimate_from_query(q) -> dict:
+    """Parse calculator query params (Mapping[str, str]) and estimate.
+
+    Shared by the dashboard endpoint and the public home-page endpoint so
+    both surfaces compute identically. Raises ValueError on bad input.
+    """
+
+    def _num(name, default, cast):
+        raw = q.get(name)
+        if raw is None or raw == "":
+            return default
+        try:
+            return cast(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be a number") from None
+
+    return estimate(
+        clients=_num("clients", 20, int),
+        msgs_per_client=_num("msgs_per_client", 500, int),
+        followup_pct=_num("followup_pct", 0.15, float),
+        marketing_pct=_num("marketing_pct", 0.0, float),
+        calls_per_turn=_num("calls_per_turn", 2, int),
+        input_tokens=_num("input_tokens", 4000, int),
+        output_tokens=_num("output_tokens", 300, int),
+        base_model=q.get("base_model") or "openai/gpt-6-luna",
+        thinking_model=q.get("thinking_model") or "openai/gpt-6-sol",
+        thinking_share=_num("thinking_share", 0.10, float),
+        wa_provider=q.get("wa_provider") or "meta",
+        overhead_pct=_num("overhead_pct", 0.20, float),
+        employees=_num("employees", 0, int),
+        monthly_wage_brl=_num("monthly_wage_brl", BR_MINIMUM_WAGE_2026_BRL, float),
+        wage_multiplier=_num("wage_multiplier", 1.0, float),
+    )

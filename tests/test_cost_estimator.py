@@ -66,25 +66,30 @@ async def _cookie(client, user):
         client.cookies.clear()
 
 
+def test_employee_comparison_minimum_wage():
+    r = estimate(
+        clients=20, msgs_per_client=500, followup_pct=0.0, calls_per_turn=2,
+        input_tokens=4000, base_model="openai/gpt-6-luna", thinking_share=0.0,
+        overhead_pct=0.0, employees=5,
+    )
+    assert r["team"]["monthly_cost_brl"] == pytest.approx(5 * 1621.0)
+    assert r["team"]["equivalent_employees"] == pytest.approx(r["total_brl"] / 1621.0, abs=0.01)
+    assert r["team"]["pct_of_team"] == pytest.approx(r["total_brl"] / (5 * 1621.0) * 100, abs=0.1)
+    assert estimate()["team"] is None  # comparison off by default
+
+
 @pytest.mark.asyncio
-async def test_cost_endpoint_owner_allowed_member_denied(auth_client, test_db_session, test_org, test_user):
-    from aios.db.models import OrganizationMembership
-
+async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
     async with _cookie(auth_client, test_user):
-        denied = await auth_client.get("/dashboard/admin/cost-estimate?clients=20")
-        assert denied.status_code == 403
-
-        test_db_session.add(OrganizationMembership(user_id=test_user.id, org_id=test_org.id, role="owner"))
-        await test_db_session.commit()
-
         ok = await auth_client.get(
-            "/dashboard/admin/cost-estimate?clients=20&msgs_per_client=500&base_model=openai/gpt-6-luna"
+            "/dashboard/admin/cost-estimate?clients=20&msgs_per_client=500&base_model=openai/gpt-6-luna&employees=5"
         )
         assert ok.status_code == 200
         body = ok.json()
         assert body["total_usd"] > 0
         assert body["wa"]["provider"] == "meta"
         assert "fitting_plan" in body
+        assert body["team"]["monthly_cost_brl"] == pytest.approx(5 * 1621.0)
 
         bad = await auth_client.get("/dashboard/admin/cost-estimate?base_model=nope/model")
         assert bad.status_code == 400
@@ -92,4 +97,28 @@ async def test_cost_endpoint_owner_allowed_member_denied(auth_client, test_db_se
         page = await auth_client.get("/dashboard/admin/cost-calculator")
         assert page.status_code == 200
         assert 'id="c-msgs"' in page.text
+        assert 'id="c-employees"' in page.text
         assert "gpt-6-luna" in page.text
+
+
+@pytest.mark.asyncio
+async def test_public_endpoints_and_home(async_client):
+    models = await async_client.get("/api/cost-models")
+    assert models.status_code == 200
+    ids = [m["id"] for m in models.json()["models"]]
+    assert "openai/gpt-6-luna" in ids and "meta/muse-ember-1.1:free" in ids
+
+    est = await async_client.get("/api/cost-estimate?clients=20&msgs_per_client=500&employees=5")
+    assert est.status_code == 200
+    body = est.json()
+    assert body["total_usd"] > 0
+    assert body["team"]["employees"] == 5
+
+    bad = await async_client.get("/api/cost-estimate?base_model=nope/model")
+    assert bad.status_code == 400
+
+    home = await async_client.get("/")
+    assert home.status_code == 200
+    assert 'id="calculadora"' in home.text
+    assert 'id="c-employees"' in home.text
+    assert "/static/cost-calculator.js" in home.text

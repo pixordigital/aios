@@ -3306,9 +3306,12 @@ async def admin_runtime_save(request: Request):
 
 @router.get("/admin/cost-calculator", response_class=HTMLResponse)
 async def admin_cost_calculator(request: Request):
-    denied = await _require_runtime_operator(request)
-    if denied and isinstance(denied, HTMLResponse):
-        return denied
+    # Read-only math over public price tables: any authenticated dashboard
+    # user may plan scenarios (Runtime page itself stays operator-gated).
+    from aios.api.deps import get_dashboard_user
+
+    if not await get_dashboard_user(request):
+        return HTMLResponse("<h2>Acesso negado</h2><p>Login necessário.</p><a href='/dashboard/login'>Voltar</a>", status_code=403)
     return await _render(
         "admin/cost_calculator.html",
         request,
@@ -3320,37 +3323,14 @@ async def admin_cost_calculator(request: Request):
 @router.get("/admin/cost-estimate")
 async def admin_cost_estimate(request: Request):
     """JSON scenario estimate for the cost calculator (read-only, no mutation)."""
-    denied = await _require_runtime_operator(request)
-    if denied and isinstance(denied, HTMLResponse):
+    from aios.api.deps import get_dashboard_user
+
+    if not await get_dashboard_user(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
-    from aios.core.cost_estimator import estimate as _estimate
-
-    q = request.query_params
-
-    def _num(name, default, cast):
-        raw = q.get(name)
-        if raw is None or raw == "":
-            return default
-        try:
-            return cast(raw)
-        except (TypeError, ValueError):
-            raise ValueError(f"{name} must be a number")
+    from aios.core.cost_estimator import estimate_from_query
 
     try:
-        result = _estimate(
-            clients=_num("clients", 20, int),
-            msgs_per_client=_num("msgs_per_client", 500, int),
-            followup_pct=_num("followup_pct", 0.15, float),
-            marketing_pct=_num("marketing_pct", 0.0, float),
-            calls_per_turn=_num("calls_per_turn", 2, int),
-            input_tokens=_num("input_tokens", 4000, int),
-            output_tokens=_num("output_tokens", 300, int),
-            base_model=q.get("base_model") or "openai/gpt-6-luna",
-            thinking_model=q.get("thinking_model") or "openai/gpt-6-sol",
-            thinking_share=_num("thinking_share", 0.10, float),
-            wa_provider=q.get("wa_provider") or "meta",
-            overhead_pct=_num("overhead_pct", 0.20, float),
-        )
+        result = estimate_from_query(request.query_params)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse(result)
