@@ -413,6 +413,31 @@ def provider_health(model: str, api_key: str | None = None) -> dict:
 
 # ─── OpenRouter ───
 
+def _with_cache_control(messages: list[dict], model: str) -> list[dict]:
+    """Mark the first system message for ephemeral prompt caching.
+
+    Only Anthropic models on OpenRouter accept `cache_control` content
+    blocks; other providers ignore/reject them (OpenAI caches repeated
+    prefixes automatically server-side). Returns a copy — caller's
+    message list is never mutated.
+    """
+    if not (model or "").startswith("anthropic/"):
+        return messages
+    out = []
+    marked = False
+    for m in messages:
+        m = dict(m)
+        if not marked and m.get("role") == "system" and isinstance(m.get("content"), str):
+            m["content"] = [{
+                "type": "text",
+                "text": m["content"],
+                "cache_control": {"type": "ephemeral"},
+            }]
+            marked = True
+        out.append(m)
+    return out
+
+
 class OpenRouterProvider(LLMProvider):
     def __init__(self, api_key: str | None = None):
         self.api_key = api_key or settings.openrouter_api_key
@@ -428,7 +453,7 @@ class OpenRouterProvider(LLMProvider):
     ) -> dict:
         body = {
             "model": model,
-            "messages": messages,
+            "messages": _with_cache_control(messages, model),
             "temperature": temperature,
             "max_tokens": min(max_tokens, 16384),
         }
@@ -467,7 +492,7 @@ class OpenRouterProvider(LLMProvider):
     ) -> AsyncGenerator[dict, None]:
         body = {
             "model": model,
-            "messages": messages,
+            "messages": _with_cache_control(messages, model),
             "temperature": temperature,
             "max_tokens": min(max_tokens, 16384),
             "stream": True,
@@ -676,7 +701,10 @@ class AnthropicProvider(LLMProvider):
         anthropic_messages = []
         for m in messages:
             if m["role"] == "system":
-                system = m["content"]
+                # Join all system blocks (prompt + identity + memory + skills
+                # hints): overwriting kept only the last one.
+                text = m["content"] if isinstance(m["content"], str) else str(m["content"])
+                system = f"{system}\n\n{text}" if system else text
             elif m["role"] == "user":
                 anthropic_messages.append({"role": "user", "content": m["content"]})
             elif m["role"] == "assistant":
@@ -721,7 +749,11 @@ class AnthropicProvider(LLMProvider):
             "messages": anthropic_messages,
         }
         if system:
-            body["system"] = system
+            # Ephemeral prompt cache on the (stable) system prefix.
+            body["system"] = [{
+                "type": "text", "text": system,
+                "cache_control": {"type": "ephemeral"},
+            }]
         anthro_tools = self._to_openai_tools(tools)
         if anthro_tools:
             body["tools"] = anthro_tools
@@ -783,7 +815,11 @@ class AnthropicProvider(LLMProvider):
             "stream": True,
         }
         if system:
-            body["system"] = system
+            # Ephemeral prompt cache on the (stable) system prefix.
+            body["system"] = [{
+                "type": "text", "text": system,
+                "cache_control": {"type": "ephemeral"},
+            }]
         anthro_tools = self._to_openai_tools(tools)
         if anthro_tools:
             body["tools"] = anthro_tools
