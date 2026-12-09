@@ -24,6 +24,7 @@ from aios.core.business_execution_service import (
     execute_controlled_business_action,
 )
 from aios.core.kpi_instrumentation import record_mission_outcome
+from aios.core.mission_verifier import verify_business_run_outcome
 from aios.db.models import Agent, Organization
 from aios.governance.ocp import (
     DECISION_PROTOCOL_FIELDS,
@@ -80,12 +81,21 @@ class BusinessRunSpec(BaseModel):
     goal_id: str | None = None
     version: str = "1"
     steps: list[BusinessStep] = Field(min_length=1, max_length=20)
+    # Run-level KPI/outcome criteria checked against actual receipts +
+    # agent deliverables before completion. Empty = per-step checks only.
+    success_criteria: list[str] = Field(default_factory=list, max_length=50)
+    # When True AND the org has auto_approve_business_runs enabled, the run is
+    # approved automatically instead of awaiting a human decision.
+    auto_approve: bool = False
 
 
 def plan_hash(spec: BusinessRunSpec) -> str:
     """Canonical hash of the approved plan. Same plan always hashes the same."""
+    data = spec.model_dump(mode="json")
+    if not data.get("success_criteria"):  # keep legacy hashes byte-identical
+        data.pop("success_criteria", None)
     canonical = json.dumps(
-        spec.model_dump(mode="json"),
+        data,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -201,9 +211,10 @@ def _mission_spec_from_business(spec: BusinessRunSpec, *, objective: str) -> Mis
         title=spec.title,
         objective=objective or spec.title or "business run",
         desired_outcome=spec.title,
-        success_criteria=[
-            s.expected_deliverable for s in spec.steps if s.expected_deliverable
-        ]
+        success_criteria=(
+            [s.expected_deliverable for s in spec.steps if s.expected_deliverable]
+            + list(getattr(spec, "success_criteria", None) or [])
+        )
         or [f"controlled execution of {len(spec.steps)} step(s)"],
         priority=3,
         origin="business_run",
@@ -309,10 +320,19 @@ async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[
         org_id=org.id,
         actor_type="human",
     )
-    await awalk_mission_to(
-        mission, "awaiting_approval", actor_type="human", actor_id=actor_id,
-        reason="business run awaits founder approval", db=db,
+    _auto = bool(getattr(spec, "auto_approve", False)) and bool(
+        (org.extra_data or {}).get("auto_approve_business_runs")
     )
+    if _auto:
+        await awalk_mission_to(
+            mission, "approved", actor_type="system", actor_id=actor_id or "system",
+            reason="org policy auto-approves recurring business run", db=db,
+        )
+    else:
+        await awalk_mission_to(
+            mission, "awaiting_approval", actor_type="human", actor_id=actor_id,
+            reason="business run awaits founder approval", db=db,
+        )
 
     parent = SharedTask(
         org_id=org.id,
@@ -352,6 +372,11 @@ async def create_business_run(db, spec: BusinessRunSpec, actor_id: str) -> dict[
         ),
         evidence={"plan_hash": digest, "goal_id": spec.goal_id, "run_task_id": parent.id},
     )
+    if _auto:
+        from datetime import datetime, timezone
+        decision.status = "approved"
+        decision.decided_by = actor_id or "system"
+        decision.decided_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.add(decision)
     await db.flush()
 
@@ -405,6 +430,30 @@ def _interpolate(value: Any, context: dict[str, str]) -> Any:
     if isinstance(value, list):
         return [_interpolate(v, context) for v in value]
     return value
+
+
+def _declared_criteria(spec: BusinessRunSpec) -> list[str]:
+    """Run-level KPI/outcome criteria actually declared on the run."""
+    return [
+        str(c or "").strip()
+        for c in (getattr(spec, "success_criteria", None) or [])
+        if str(c or "").strip()
+    ]
+
+
+async def _agent_evidence(
+    db, task: SharedTask, spec: BusinessRunSpec, states: list[dict]
+) -> list[str]:
+    """Agent-step deliverables gathered from dispatched child tasks."""
+    ctx = await _run_context(db, task, spec, states)
+    lines: list[str] = []
+    for i, st in enumerate(spec.steps):
+        if st.kind != "agent":
+            continue
+        deliverable = ctx.get(f"steps.{i}.deliverable") or ""
+        if deliverable:
+            lines.append(f"step {i} {st.name}: {deliverable}")
+    return lines
 
 
 async def _run_context(db, task: SharedTask, spec: BusinessRunSpec, states: list[dict]) -> dict[str, str]:
@@ -514,6 +563,33 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
 
     next_index = next((i for i in range(len(spec.steps)) if i not in done), None)
     if next_index is None:
+        # Real-world check: a completed run needs an ok receipt for every
+        # business step (side effect actually executed via its adapter).
+        missing = [
+            i for i in range(len(spec.steps))
+            if str(getattr(spec.steps[i], "kind", "") or "") == "business"
+            and not any(
+                isinstance(r, dict) and str(r.get("index")) == str(i) and bool(r.get("ok"))
+                for r in receipts
+            )
+        ]
+        if missing:
+            return _fail(f"business run completed without ok receipts for steps {missing}")
+        verdict = await verify_business_run_outcome(
+            mission, task, receipts, criteria=_declared_criteria(spec),
+            extra_evidence=await _agent_evidence(db, task, spec, states),
+        )
+        if not verdict.ok:
+            reason = f"outcome verification failed: {verdict.reason}"
+            if str(task.status or "") == "in_progress":
+                _transition_to(
+                    task, "blocked", actor_type="human", actor_id=actor_id, reason=reason,
+                )
+                await awalk_mission_to(
+                    mission, "blocked", actor_type="human", actor_id=actor_id,
+                    reason=reason, db=db,
+                )
+            return _fail(reason)
         _transition_to(
             task, "review", actor_type="human", actor_id=actor_id,
             reason="business run completed",
@@ -689,6 +765,24 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
         return {"ok": False, "status": "blocked", "step": next_index, "reason": blocked_reason}
 
     try:
+        from aios.core.action_policy import load_org_deny_tools
+        from aios.core.mission_verifier import review_sensitive_action
+
+        org = await db.get(Organization, task.org_id)
+        extra = getattr(org, "extra_data", None) or {}
+        if bool(extra.get("auto_review_sensitive_actions")):
+            deny_tools = await load_org_deny_tools(task.org_id)
+            verdict = await review_sensitive_action(
+                org_id=task.org_id,
+                adapter=step.adapter or "",
+                action=step.action or "",
+                payload=payload,
+                instructions=step.instruction or "",
+                criteria=_declared_criteria(spec),
+                deny_tools=deny_tools,
+            )
+            if not verdict.ok:
+                raise ExecutionDenied(f"auto-review blocked: {verdict.reason}")
         result = execute_controlled_business_action(
             adapter=step.adapter or "",
             action=step.action or "",
@@ -719,6 +813,36 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
     new_states = states + [
         {"index": next_index, "kind": "business", "status": "done"}
     ]
+    all_done = {
+        int(s["index"])
+        for s in new_states
+        if str(s.get("index", "")).isdigit()
+    } >= set(range(len(spec.steps)))
+    if all_done:
+        verdict = await verify_business_run_outcome(
+            mission, task, receipts + [receipt],
+            criteria=_declared_criteria(spec),
+            extra_evidence=await _agent_evidence(db, task, spec, new_states),
+        )
+        if not verdict.ok:
+            reason = f"outcome verification failed: {verdict.reason}"
+            _transition_to(
+                task, "blocked", actor_type="human", actor_id=actor_id, reason=reason,
+            )
+            if mission_task is not None:
+                mission_task.status = "blocked"
+                mission_task.outcome_evidence = _safe_receipt(receipt)
+                db.add(mission_event(
+                    mission, event_type="mission.task_blocked",
+                    actor_type="human", actor_id=actor_id,
+                    payload={"task_key": mission_task.task_key, "reason": _brief(reason, 300)},
+                ))
+            await awalk_mission_to(
+                mission, "blocked", actor_type="human", actor_id=actor_id,
+                reason=reason, db=db,
+            )
+            _persist(new_states=new_states, new_receipts=receipts + [receipt])
+            return _fail(reason)
     if mission_task is not None:
         mission_task.status = "done"
         mission_task.outcome_evidence = _safe_receipt(receipt)
@@ -727,11 +851,6 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             actor_type="human", actor_id=actor_id,
             payload={"task_key": mission_task.task_key, "status": receipt["status"]},
         ))
-    all_done = {
-        int(s["index"])
-        for s in new_states
-        if str(s.get("index", "")).isdigit()
-    } >= set(range(len(spec.steps)))
     if all_done:
         _transition_to(
             task, "review", actor_type="human", actor_id=actor_id,

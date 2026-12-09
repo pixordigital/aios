@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from aios.api.deps import get_current_user, verify_org_access_async
 from aios.api.security import _require_founder
 from aios.core.approval import approval_manager
+from aios.core.adapters.registry import adapter_readiness
 from aios.core.audit import log_audit
 from aios.core.routine_enforcement import (
     ROUTINE_SIDE_EFFECT_APPROVAL_TOOL,
@@ -380,6 +381,32 @@ async def approve_action(
     return {"status": "approved", "action_id": action_id}
 
 
+@router.post("/bulk-approve")
+async def bulk_approve_actions(
+    body: dict,
+    db: DatabaseBackend = Depends(get_db_backend),
+    user: User = Depends(get_current_user),
+):
+    """Approve multiple pending tool calls. Per-id results; per-action gates unchanged.
+
+    Batch reduces human clicks, not safeguards: each id goes through
+    `approve_action` (org scope, decision authority, no self-approval,
+    routine/approval proof checks, audit).
+    """
+    raw_ids = body.get("action_ids") or body.get("ids") or []
+    ids = [str(a) for a in raw_ids if a][:50]
+    results = []
+    for action_id in ids:
+        try:
+            out = await approve_action(action_id, db=db, user=user)
+            results.append({"id": action_id, "ok": True, "result": out})
+        except HTTPException as e:
+            results.append({"id": action_id, "ok": False, "error": e.detail, "status": e.status_code})
+        except Exception as e:
+            results.append({"id": action_id, "ok": False, "error": str(e)})
+    return {"approved": sum(1 for r in results if r["ok"]), "results": results}
+
+
 @router.post("/{action_id}/reject")
 async def reject_action(
     action_id: str,
@@ -417,3 +444,12 @@ async def reject_action(
         logger.exception("agent pack reject hook failed for %s", action_id)
 
     return {"status": "rejected", "action_id": action_id}
+
+
+@router.get("/adapters/readiness")
+async def get_adapter_readiness(
+    user: User = Depends(get_current_user),
+):
+    """Per-adapter readiness: configured / approved / missing_config."""
+    out = adapter_readiness(settings=None, db=None, approved_adapters=None)
+    return {"adapters": out}
