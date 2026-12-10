@@ -25,6 +25,29 @@ _API = "https://api.telegram.org"
 _POLL_TIMEOUT_S = 25  # Telegram caps long-poll at 30s; 25 leaves room for RTT
 _MAX_MESSAGE_CHARS = 4096
 
+# Front-desk greeting menu buttons. Labels MUST stay in sync with
+# TeamOrchestrator._frontdesk_options (aios/core/orchestrator.py): a tap
+# dispatches the label as the user's message, and the keyword routing
+# there maps it to SDR/Support/Closer/CS.
+_MENU_BUTTONS = [
+    ("1\ufe0f\u20e3 Quero conhecer a solução", "menu:1"),
+    ("2\ufe0f\u20e3 Já sou cliente e preciso de ajuda (suporte)", "menu:2"),
+    ("3\ufe0f\u20e3 Quero preços e uma proposta", "menu:3"),
+    ("4\ufe0f\u20e3 Renovação ou minha conta (pós-venda)", "menu:4"),
+]
+_MENU_MARKER = "responda com o número"
+
+
+def _menu_reply_markup(text: str) -> dict | None:
+    """Inline keyboard for the front-desk menu reply, else None."""
+    if _MENU_MARKER not in (text or "").lower():
+        return None
+    return {
+        "inline_keyboard": [
+            [{"text": label, "callback_data": data}] for label, data in _MENU_BUTTONS
+        ]
+    }
+
 
 class TelegramChannel(Channel):
     channel_type = "telegram"
@@ -89,6 +112,9 @@ class TelegramChannel(Channel):
 
         extra = message.extra_data or {}
         payload: dict = {"chat_id": chat_id, "text": message.text[:_MAX_MESSAGE_CHARS]}
+        markup = extra.get("reply_markup") or _menu_reply_markup(message.text)
+        if markup:
+            payload["reply_markup"] = markup
         # reply_to_message_id threads the answer under the customer's question.
         if extra.get("reply_to_message_id"):
             payload["reply_to_message_id"] = extra["reply_to_message_id"]
@@ -158,7 +184,7 @@ class TelegramChannel(Channel):
                     json={
                         "url": url,
                         "secret_token": secret,
-                        "allowed_updates": ["message"],
+                        "allowed_updates": ["message", "callback_query"],
                     },
                 )
             data = resp.json()
@@ -169,6 +195,66 @@ class TelegramChannel(Channel):
             logger.warning("Telegram setWebhook rejected: %s", data.get("description"))
             return False
         return True
+
+    async def _handle_callback(self, cq: dict, token: str) -> None:
+        """Front-desk menu tap -> dispatch the button label as the user's
+        message (orchestrator keyword routing maps it to the specialist).
+        Answer + strip the keyboard first so a second tap cannot re-fire;
+        both are best-effort and never block the dispatch."""
+        data = cq.get("data") or ""
+        if not data.startswith("menu:"):
+            return
+        try:
+            idx = int(data.split(":", 1)[1]) - 1
+            label = _MENU_BUTTONS[idx][0]
+        except (ValueError, IndexError):
+            return
+        # Dispatch text is the plain label (no emoji prefix): keyword
+        # routing in the orchestrator maps it to the chosen role.
+        dispatch_text = label.split(" ", 1)[1] if " " in label else label
+
+        orig_msg = cq.get("message") or {}
+        chat = orig_msg.get("chat") or {}
+        chat_id = chat.get("id")
+        if not chat_id:
+            return
+
+        async def _best_effort(path: str, payload: dict) -> None:
+            try:
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    await client.post(f"{_API}/bot{token}/{path}", json=payload)
+            except Exception:
+                logger.debug("telegram callback %s failed", path, exc_info=True)
+
+        await _best_effort("answerCallbackQuery", {
+            "callback_query_id": cq.get("id", ""),
+            "text": dispatch_text,
+        })
+        if orig_msg.get("message_id"):
+            await _best_effort("editMessageText", {
+                "chat_id": chat_id,
+                "message_id": orig_msg["message_id"],
+                "text": f"{orig_msg.get('text', '')}\n\n→ {dispatch_text}",
+            })
+
+        from aios.core.dispatch import dispatch_inbound
+        from aios.core.owner_notify import ack_notification
+
+        await ack_notification(getattr(self.connection, "org_id", ""), "telegram", "telegram")
+        await dispatch_inbound(
+            channel_type="telegram",
+            channel_connection_id=getattr(self.connection, "id", "") or "",
+            conversation_id="",
+            text=dispatch_text,
+            user_id=str((cq.get("from") or {}).get("id", "")),
+            extra_data={
+                "chat_id": chat_id,
+                "message_id": orig_msg.get("message_id"),
+                "msg_id": f"telegram-cb:{cq.get('id', '')}",
+                "chat_type": chat.get("type"),
+                "username": (cq.get("from") or {}).get("username"),
+            },
+        )
 
     async def stop(self) -> None:
         self._running = False
@@ -228,7 +314,7 @@ class TelegramChannel(Channel):
                         params={
                             "timeout": _POLL_TIMEOUT_S,
                             "offset": offset,
-                            "allowed_updates": '["message"]',
+                            "allowed_updates": '["message", "callback_query"]',
                         },
                     )
                 data = resp.json()
@@ -242,6 +328,11 @@ class TelegramChannel(Channel):
                     self._seen.add(update["update_id"])
                     if len(self._seen) > 1000:
                         self._seen = set(list(self._seen)[-500:])
+
+                    cq = update.get("callback_query") or {}
+                    if cq:
+                        await self._handle_callback(cq, token)
+                        continue
 
                     msg = update.get("message") or {}
                     chat = msg.get("chat") or {}
