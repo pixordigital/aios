@@ -8,10 +8,12 @@ setups, since each person gets their own DM channel.
 
 import hashlib
 import hmac
+import json
 import logging
 import time
+from urllib.parse import parse_qs
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from aios.config import settings
 from aios.governance.security import record_auth_failure
@@ -102,10 +104,142 @@ def _channel_id_of(event: dict) -> str:
     return event.get("channel") or (event.get("item", {}) or {}).get("channel", "")
 
 
+def _founder_user_sync(rows):
+    """Prefer an approver-role user; fall back to the org's earliest user.
+
+    Authority is re-checked downstream by approvals._load_approval_or_404
+    (admin role or founder), so a wrong pick fails closed with 403 there.
+    """
+    approvers = {"admin", "org_admin", "superadmin"}
+    for u in rows:
+        if str(getattr(u, "role", "") or "").strip().lower() in approvers:
+            return u
+    return rows[0] if rows else None
+
+
+async def _decide_and_update(org_id: str, verb: str, action_id: str, token: str,
+                             channel_id: str, ts: str, blocks) -> None:
+    """Execute a Slack button decision via the approvals API path, then
+    rewrite the message without that item's buttons.
+
+    Runs as a background task: Slack requires ack <3s, and approve_action
+    may dispatch slow side effects (gateway sends, job enqueues). Reusing
+    approve_action/reject_action keeps authority checks, audit and the
+    tool-specific post-approval dispatches identical to the dashboard.
+    """
+    import asyncio
+
+    from sqlalchemy import select
+
+    from aios.api.approvals import approve_action, reject_action
+    from aios.core.meetings import decided_message_blocks, update_slack_message
+    from aios.db.backend import get_db_backend
+    from aios.db.engine import async_session
+    from aios.db.models import User
+
+    label = "⚠️ Decisão no Slack não aplicada — confira no painel"
+    gen = get_db_backend()
+    backend = await gen.__anext__()
+    try:
+        async with async_session() as sess:
+            rows = (await sess.execute(
+                select(User).where(User.org_id == org_id).order_by(User.created_at)
+            )).scalars().all()
+        founder = _founder_user_sync(rows)
+        if founder is None:
+            logger.warning("slack decide: no founder user for org=%s", org_id)
+        else:
+            try:
+                if verb == "approve":
+                    await approve_action(action_id, db=backend, user=founder)
+                    label = "✅ Aprovado no Slack"
+                else:
+                    await reject_action(action_id, db=backend, user=founder)
+                    label = "❌ Negado no Slack"
+            except HTTPException as e:
+                if e.status_code == 404:
+                    label = "HITL já decidido (Slack ou painel)"
+                logger.warning("slack decide %s action=%s -> HTTP %s",
+                               verb, action_id, e.status_code)
+    except Exception:
+        logger.exception("slack decide failed action=%s", action_id)
+    finally:
+        try:
+            await backend.close()
+        except Exception:
+            pass
+    new_blocks = decided_message_blocks(blocks, action_id, label)
+    await asyncio.to_thread(update_slack_message, token, channel_id, ts, new_blocks, label)
+
+
+async def _handle_interactions(request: Request, raw_body: bytes,
+                               background_tasks: BackgroundTasks) -> dict:
+    """Slack block_actions: founder Approve/Deny buttons on report messages.
+
+    Fail-closed identity gate: the clicker's Slack user id must equal the
+    `slack_user_id` configured on that channel's AIOS connection (the
+    founder's own Slack id, set at connection setup). Signature is verified
+    with the connection's signing secret (global fallback), same as events.
+    """
+    form = parse_qs(raw_body.decode("utf-8", "replace"))
+    payload_raw = (form.get("payload") or [None])[0]
+    if not payload_raw:
+        return {"status": "ok"}
+    try:
+        payload = json.loads(payload_raw)
+    except (ValueError, TypeError):
+        return {"status": "ok"}
+    if payload.get("type") != "block_actions":
+        return {"status": "ok"}
+
+    actions = payload.get("actions") or []
+    if not actions:
+        return {"status": "ok"}
+    verb, _, action_id = str(actions[0].get("value") or "").partition(":")
+    if verb not in ("approve", "reject") or not action_id:
+        return {"status": "ok"}
+
+    channel_id = (payload.get("channel") or {}).get("id", "")
+    message = payload.get("message") or {}
+    clicker_id = (payload.get("user") or {}).get("id", "")
+
+    from aios.db.backend import db_session
+
+    async with db_session() as db:
+        conn = await _find_connection(db, channel_id)
+        conn_secret = (conn.config or {}).get("signing_secret", "") if conn else ""
+        if not _verify_slack_signature(request, raw_body, conn_secret):
+            logger.warning("Slack interaction signature verification failed")
+            raise HTTPException(401, "Invalid signature")
+        if not conn:
+            logger.warning("Slack interaction: no connection for channel %s", channel_id)
+            return {"status": "ok"}
+        cfg = conn.config or {}
+        founder_slack_id = str(cfg.get("slack_user_id") or "")
+        if not founder_slack_id or clicker_id != founder_slack_id:
+            logger.warning(
+                "Slack interaction refused: clicker=%s configured_founder_set=%s channel=%s",
+                clicker_id, bool(founder_slack_id), channel_id,
+            )
+            raise HTTPException(403, "Only the configured founder can decide here")
+        org_id, token = conn.org_id, cfg.get("bot_token", "")
+        ts, blocks = message.get("ts", ""), message.get("blocks") or []
+
+    background_tasks.add_task(
+        _decide_and_update, org_id, verb, action_id, token, channel_id, ts, blocks)
+    return {"status": "ok"}
+
+
 @router.post("/webhook")
-async def slack_webhook(request: Request):
+async def slack_webhook(request: Request, background_tasks: BackgroundTasks):
     """Receive Slack events → dispatch to agent."""
     raw_body = await request.body()
+
+    # Slack button clicks arrive form-encoded (`payload={...}`), not JSON —
+    # the Interactivity Request URL points at this same endpoint.
+    if request.headers.get("content-type", "").startswith(
+            "application/x-www-form-urlencoded"):
+        return await _handle_interactions(request, raw_body, background_tasks)
 
     try:
         body = await request.json()

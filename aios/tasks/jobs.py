@@ -2002,7 +2002,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 targets = report_targets(conns, next(iter(teams)))
             # Dashboard buttons only on the founder/owner target; team-room
             # fallback stays plain text.
-            blocks = (founder_report_blocks(settings.app_url, cur_m["pending_total"] > 0)
+            blocks = (founder_report_blocks(text, settings.app_url, cur_m["pending"])
                       if founder_owned else None)
             for t in targets:
                 # post_to_slack is sync urllib: keep it off the event loop.
