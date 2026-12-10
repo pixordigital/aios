@@ -120,6 +120,9 @@ class OrganizationMembership(Base, TimestampMixin):
 
 class Agent(Base, TimestampMixin, OrgScopedMixin):
     __tablename__ = "agents"
+    # One name per org (DB backstop behind the app-layer 409/422 checks):
+    # logs/approvals/channel attribution must identify exactly one agent.
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_agents_org_name"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(255))
     agent_type: Mapped[str] = mapped_column(String(50), default="custom")

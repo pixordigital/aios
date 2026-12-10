@@ -210,3 +210,26 @@ class TestAgentArchiveReduction:
         assert first.status_code == 200
         second = await auth_client.post("/api/agents", json=payload)
         assert second.status_code == 409
+
+    async def test_db_unique_org_name_constraint(self, test_db_session, test_org, second_org):
+        """DB backstop (uq_agents_org_name): same name+org rejected even when
+        bypassing app-layer checks; same name in another org is fine."""
+        import pytest
+        from sqlalchemy.exc import IntegrityError
+
+        from aios.db.models import Agent
+
+        org1_id, org2_id = test_org.id, second_org.id  # capture before expiry
+
+        def _mk(org_id):
+            return Agent(org_id=org_id, name="Constraint Agent", agent_type="custom",
+                         llm_config={}, system_prompt="p", tools=[], status="active")
+
+        test_db_session.add(_mk(org1_id))
+        await test_db_session.commit()
+        test_db_session.add(_mk(org1_id))
+        with pytest.raises(IntegrityError):
+            await test_db_session.commit()
+        await test_db_session.rollback()
+        test_db_session.add(_mk(org2_id))
+        await test_db_session.commit()
