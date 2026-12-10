@@ -16,7 +16,7 @@
 </div>
 {% endif %}
 
-<form method="POST" action="/dashboard/teams/save">
+<form method="POST" action="/dashboard/agents/teams/save">
     <input type="hidden" name="team_id" value="{{ team.id if team else '' }}">
     <div style="display:grid;grid-template-columns:2fr 1fr;gap:1rem">
 
@@ -106,7 +106,7 @@
             </div>
 
             <div class="flex-between">
-                <a href="/dashboard/teams" class="btn btn-ghost">Cancelar</a>
+                <a href="/dashboard/agents/teams" class="btn btn-ghost">Cancelar</a>
                 <button type="submit" class="btn btn-primary" style="padding:0.5rem 1.5rem">{% if team %}Salvar{% else %}Criar equipe{% endif %}</button>
             </div>
         </div>

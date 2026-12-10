@@ -87,7 +87,7 @@ def test_nodes_carry_links_and_labels():
     g = _team_graph([t], [a])
     team = _by_id(g, "team", "t1")
     assert team["label"] == "Comercial" and team["strategy"] == "supervisor"
-    assert team["url"] == "/dashboard/teams/t1/edit"
+    assert team["url"] == "/dashboard/agents/teams/t1/edit"
     agent = _by_id(g, "agent", "a1")
     assert agent["label"] == "SDR" and agent["status"] == "active"
     assert agent["url"] == "/dashboard/agents/a1/edit"

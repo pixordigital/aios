@@ -2296,7 +2296,7 @@ async def voice_create(request: Request, name: str = Form(...), agent_type: str 
                 team_id_ok = team.id
         await db.commit()
     if team_id_ok:
-        return RedirectResponse(f"/dashboard/teams/{team_id_ok}/edit", status_code=303)
+        return RedirectResponse(f"/dashboard/agents/teams/{team_id_ok}/edit", status_code=303)
     return RedirectResponse("/dashboard/agents", status_code=303)
 
 
@@ -2332,7 +2332,7 @@ def _team_graph(teams, agents):
         nodes.append({
             "id": f"team:{t.id}", "kind": "team", "label": t.name,
             "strategy": getattr(t, "routing_strategy", "") or "",
-            "url": f"/dashboard/teams/{t.id}/edit",
+            "url": f"/dashboard/agents/teams/{t.id}/edit",
         })
         seen = set()
         for role, aid in (
@@ -2360,7 +2360,19 @@ def _team_graph(teams, agents):
     return {"nodes": nodes, "edges": edges}
 
 
-@router.get("/teams/map", response_class=HTMLResponse)
+# Teams live under /dashboard/agents/teams (agents menu). Old /dashboard/teams
+# URLs (bookmarks, external links, cached pages) 307-redirect there, preserving
+# method+body so legacy POST forms keep working.
+@router.api_route("/teams", methods=["GET", "POST"])
+@router.api_route("/teams/{rest:path}", methods=["GET", "POST"])
+async def teams_legacy_redirect(request: Request, rest: str = ""):
+    target = "/dashboard/agents/teams/" + rest if rest else "/dashboard/agents/teams"
+    if request.url.query:
+        target += "?" + request.url.query
+    return RedirectResponse(target, status_code=307)
+
+
+@router.get("/agents/teams/map", response_class=HTMLResponse)
 async def team_map(request: Request):
     org_id = await _org_filter(request)
     async with db_session() as db:
@@ -2555,7 +2567,7 @@ async def _teams_map_ops(db, org_id: str, teams) -> dict:
         return _empty_ops()
 
 
-@router.get("/teams/map/data")
+@router.get("/agents/teams/map/data")
 async def team_map_data(request: Request):
     """Live payload for the map canvas: structure + recent activity.
 
@@ -2574,7 +2586,7 @@ async def team_map_data(request: Request):
     return {"ok": True, "graph": _team_graph(teams, agents), "activity": activity, "ops": ops}
 
 
-@router.get("/teams", response_class=HTMLResponse)
+@router.get("/agents/teams", response_class=HTMLResponse)
 async def team_list(request: Request):
     org_id = await _org_filter(request)
     async with db_session() as db:
@@ -2587,7 +2599,7 @@ async def team_list(request: Request):
     return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS)
 
 
-@router.post("/teams/business-setup")
+@router.post("/agents/teams/business-setup")
 async def team_business_setup(request: Request):
     """Create the coordinator and the missing business functions. Idempotent."""
     org_id = await _org_filter(request)
@@ -2597,13 +2609,13 @@ async def team_business_setup(request: Request):
         result = await ensure_business_setup(org_id)
     except Exception:
         logger.exception("business setup failed org=%s", org_id)
-        return RedirectResponse("/dashboard/teams?error=business-setup", status_code=303)
+        return RedirectResponse("/dashboard/agents/teams?error=business-setup", status_code=303)
     return RedirectResponse(
-        f"/dashboard/teams?business_setup={result['created_teams']}", status_code=303
+        f"/dashboard/agents/teams?business_setup={result['created_teams']}", status_code=303
     )
 
 
-@router.get("/teams/new", response_class=HTMLResponse)
+@router.get("/agents/teams/new", response_class=HTMLResponse)
 async def team_new_form(request: Request):
     org_id = await _org_filter(request)
     async with db_session() as db:
@@ -2612,7 +2624,7 @@ async def team_new_form(request: Request):
                    team=None, agents=agents, strategies=ROUTING_STRATEGIES)
 
 
-@router.get("/teams/{tid}/edit", response_class=HTMLResponse)
+@router.get("/agents/teams/{tid}/edit", response_class=HTMLResponse)
 async def team_edit_form(request: Request, tid: str):
     org_id = await _org_filter(request)
     async with db_session() as db:
@@ -2622,12 +2634,12 @@ async def team_edit_form(request: Request, tid: str):
         )
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
         if not team:
-            return RedirectResponse("/dashboard/teams", status_code=303)
+            return RedirectResponse("/dashboard/agents/teams", status_code=303)
     return await _render("team_form.html", request, title="Editar Equipe",
                    team=team, agents=agents, strategies=ROUTING_STRATEGIES)
 
 
-@router.get("/teams/{tid}/recommend-orchestrator")
+@router.get("/agents/teams/{tid}/recommend-orchestrator")
 async def recommend_orchestrator(request: Request, tid: str):
     """Org-scoped: this renders another org's team and agent names. Previously it
     took no request/user at all, relying only on middleware authentication, and
@@ -2648,7 +2660,7 @@ async def recommend_orchestrator(request: Request, tid: str):
     return HTMLResponse("<div style='font-size:0.8125rem;color:var(--text-tertiary);padding:0.5rem 0'>Selecione os agentes primeiro</div>")
 
 
-@router.post("/teams/save")
+@router.post("/agents/teams/save")
 async def team_save(
     request: Request,
     team_id: str = Form(""),
@@ -2662,10 +2674,10 @@ async def team_save(
     async with db_session() as db:
         agent_count = (await db.execute(select(func.count(Agent.id)).where(Agent.org_id == org_id))).scalar() or 0
         if agent_count > 0 and not orchestrator_agent_id:
-            return RedirectResponse("/dashboard/teams/new?error=orchestrator-required", status_code=303)
+            return RedirectResponse("/dashboard/agents/teams/new?error=orchestrator-required", status_code=303)
         # todo time tem manager: um time sem lider nao escala nem escala sozinho
         if agent_count > 0 and not manager_agent_id:
-            return RedirectResponse("/dashboard/teams/new?error=manager-required", status_code=303)
+            return RedirectResponse("/dashboard/agents/teams/new?error=manager-required", status_code=303)
         # validate orchestrator/manager belong to org and in list
         if orchestrator_agent_id:
             _o = await db.get(Agent, orchestrator_agent_id)
@@ -2711,10 +2723,10 @@ async def team_save(
             for priority, aid in enumerate(all_ids):
                 await db.execute(team_agents.insert().values(team_id=team.id, agent_id=aid, priority=priority))
         await db.commit()
-    return RedirectResponse("/dashboard/teams", status_code=303)
+    return RedirectResponse("/dashboard/agents/teams", status_code=303)
 
 
-@router.post("/teams/quick-create")
+@router.post("/agents/teams/quick-create")
 async def team_quick_create(request: Request, template: str = Form(...)):
     org_id = await _resolve_org_id(request)
     from aios.db.models import Agent
@@ -2745,7 +2757,7 @@ async def team_quick_create(request: Request, template: str = Form(...)):
         # dedupe
         member_ids = list(dict.fromkeys(member_ids))
         if not member_ids:
-            return RedirectResponse("/dashboard/teams/new?error=no-agents", status_code=303)
+            return RedirectResponse("/dashboard/agents/teams/new?error=no-agents", status_code=303)
         # find orchestrator/manager
         orch_id = None
         mgr_id = None
@@ -2760,7 +2772,7 @@ async def team_quick_create(request: Request, template: str = Form(...)):
             mgr_id = by_type[str(cfg["manager_type"])][0].id
         if not mgr_id:
             # todo time tem manager — quick-create nao pode contornar a regra
-            return RedirectResponse("/dashboard/teams/new?error=manager-required", status_code=303)
+            return RedirectResponse("/dashboard/agents/teams/new?error=manager-required", status_code=303)
         # ensure orch/mgr in members
         if orch_id and orch_id not in member_ids:
             member_ids.append(orch_id)
@@ -2777,9 +2789,9 @@ async def team_quick_create(request: Request, template: str = Form(...)):
         for pri, aid in enumerate(member_ids):
             await db.execute(team_agents.insert().values(team_id=team.id, agent_id=aid, priority=pri))
         await db.commit()
-    return RedirectResponse("/dashboard/teams", status_code=303)
+    return RedirectResponse("/dashboard/agents/teams", status_code=303)
 
-@router.post("/teams/preset-install")
+@router.post("/agents/teams/preset-install")
 async def team_preset_install(request: Request):
     org_id = await _resolve_org_id(request)
     from aios.core.team_presets import install_team_preset
@@ -2804,18 +2816,18 @@ async def team_preset_install(request: Request):
             error = "preset-exists"
         else:
             error = "preset-invalid"
-        return RedirectResponse(f"/dashboard/teams?error={error}", status_code=303)
-    return RedirectResponse("/dashboard/teams?preset=1", status_code=303)
+        return RedirectResponse(f"/dashboard/agents/teams?error={error}", status_code=303)
+    return RedirectResponse("/dashboard/agents/teams?preset=1", status_code=303)
 
 
-@router.get("/teams/{tid}/delete")
+@router.get("/agents/teams/{tid}/delete")
 async def team_delete(request: Request, tid: str):
     org_id = await _org_filter(request)
     async with db_session() as db:
         team = await db.get(Team, tid)
         if team and team.org_id == org_id:
             await db.delete(team); await db.commit()
-    return RedirectResponse("/dashboard/teams", status_code=303)
+    return RedirectResponse("/dashboard/agents/teams", status_code=303)
 
 
 # ─── Conversations, Channels (unchanged) ───
