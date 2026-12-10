@@ -267,8 +267,13 @@ async def test_agents_mode_endpoint_sets_org_setup(async_client: AsyncClient, te
     r = await async_client.post("/dashboard/agents/mode", headers=REF,
                                 data={"mode": "multi"}, follow_redirects=False)
     assert r.status_code == 303
+    assert r.headers.get("location", "").endswith("/dashboard/agents/teams")
     await test_session.refresh(test_org)
     assert (test_org.extra_data or {}).get("agent_mode") == "multi"
+    # Bare GET (refresh after submit) redirects to the list, never 404.
+    bare = await async_client.get("/dashboard/agents/mode", follow_redirects=False)
+    assert bare.status_code == 303
+    assert bare.headers.get("location", "").endswith("/dashboard/agents")
     # Page reflects active setup on the toggle.
     page = await async_client.get("/dashboard/agents")
     assert page.status_code == 200 and "Setup ativo" in page.text

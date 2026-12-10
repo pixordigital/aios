@@ -1600,7 +1600,8 @@ ROUTING_STRATEGIES = ["supervisor", "round_robin", "broadcast", "semantic"]
 @router.post("/agents/mode")
 async def agent_mode_set(request: Request, mode: str = Form(...)):
     """Flip the org's active agent setup. Both-bound channels/conversations
-    dispatch by this mode on every entrypoint (see core.dispatch.org_agent_mode)."""
+    dispatch by this mode on every entrypoint (see core.dispatch.org_agent_mode).
+    Multi lands on the teams page; single lands back on the agents list."""
     org_id = await _resolve_org_id(request)
     if mode not in ("single", "multi"):
         return RedirectResponse("/dashboard/agents", status_code=303)
@@ -1609,6 +1610,14 @@ async def agent_mode_set(request: Request, mode: str = Form(...)):
         if org:
             org.extra_data = {**(org.extra_data or {}), "agent_mode": mode}
             await db.commit()
+    target = "/dashboard/agents/teams" if mode == "multi" else "/dashboard/agents"
+    return RedirectResponse(target, status_code=303)
+
+
+@router.get("/agents/mode")
+async def agent_mode_bare(request: Request):
+    """Refresh/back-button landing after a toggle submit: go to the list
+    instead of a bare 404 JSON."""
     return RedirectResponse("/dashboard/agents", status_code=303)
 
 
