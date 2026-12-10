@@ -261,6 +261,49 @@ async def test_agents_list_shows_mode_badges(async_client: AsyncClient, test_ses
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_agents_mode_endpoint_sets_org_setup(async_client: AsyncClient, test_session, test_org, test_user):
+    """POST /dashboard/agents/mode flips org.extra_data.agent_mode."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.post("/dashboard/agents/mode", headers=REF,
+                                data={"mode": "multi"}, follow_redirects=False)
+    assert r.status_code == 303
+    await test_session.refresh(test_org)
+    assert (test_org.extra_data or {}).get("agent_mode") == "multi"
+    # Page reflects active setup on the toggle.
+    page = await async_client.get("/dashboard/agents")
+    assert page.status_code == 200 and "Setup ativo" in page.text
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_channel_save_stores_both_bindings(async_client: AsyncClient, test_session, test_org, test_user):
+    """Both setups coexist on one channel: agent_id + team_id both persist."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from sqlalchemy import select
+    from aios.db.models import Agent, ChannelConnection, Team
+
+    agent = Agent(org_id=test_org.id, name="Both Bind Agent", agent_type="custom",
+                  llm_config={}, system_prompt="p", tools=[], status="active")
+    test_session.add(agent)
+    await test_session.flush()
+    agent_id = str(agent.id)
+    team = Team(org_id=test_org.id, name="Both Bind Team", agents=[agent])
+    test_session.add(team)
+    await test_session.flush()
+    team_id = str(team.id)
+    await test_session.commit()
+
+    r = await async_client.post("/dashboard/channels/save", headers=REF, data={
+        "label": "Both Bind Channel", "channel_type": "web",
+        "agent_id": agent_id, "team_id": team_id,
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    ch = (await test_session.execute(
+        select(ChannelConnection).where(ChannelConnection.label == "Both Bind Channel")
+    )).scalars().one()
+    assert ch.agent_id == agent_id and ch.team_id == team_id
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}

@@ -366,10 +366,17 @@ async def send_message_stream(
 
     async def event_stream():
         try:
-            # Single-agent binding wins over team, mirroring process_inbound
-            # (webhook path) and conversation_turn_job: a both-bound
-            # conversation must run the same agent on every entrypoint.
-            if conv.agent_id:
+            # Direct agent wins in single mode (default), mirroring
+            # process_inbound (webhook path) and conversation_turn_job: a
+            # both-bound conversation must run the same agent on every
+            # entrypoint. Org mode 'multi' flips all three to the team.
+            _conv_agent_id = conv.agent_id
+            if _conv_agent_id and conv.team_id:
+                from aios.core.dispatch import org_agent_mode
+
+                if await org_agent_mode(db, org_id) == "multi":
+                    _conv_agent_id = None
+            if _conv_agent_id:
                 agent_model = await db.get(Agent, conv.agent_id)
                 if agent_model:
                     gov = agent_model.governance_config or {}

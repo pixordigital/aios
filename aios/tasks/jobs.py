@@ -322,9 +322,16 @@ async def _process_inbound_once(
                 return
             raise
 
-        # resolve agent or team
+        # resolve agent or team (both-bound: org's active setup decides —
+        # 'multi' prefers the team, 'single'/default prefers the agent)
         agent_or_team = None
-        if conn.agent_id:
+        _agent_id = conn.agent_id
+        if _agent_id and conn.team_id:
+            from aios.core.dispatch import org_agent_mode
+
+            if await org_agent_mode(db, conn.org_id) == "multi":
+                _agent_id = None
+        if _agent_id:
             agent_or_team = await db.get(Agent, conn.agent_id)
         elif conn.team_id:
             agent_or_team = await db.get(
@@ -755,13 +762,19 @@ async def conversation_turn_job(ctx, payload: dict):
         try:
             from aios.core.agent_health import health_tracker
 
-            if conv.agent_id:
-                # Single-agent binding wins over team, mirroring
+            _conv_agent_id = conv.agent_id
+            if _conv_agent_id and conv.team_id:
+                from aios.core.dispatch import org_agent_mode
+
+                if await org_agent_mode(db, org_id) == "multi":
+                    _conv_agent_id = None
+            if _conv_agent_id:
+                # Direct agent wins in single mode (default), mirroring
                 # _process_inbound_once (the webhook/channel path): a
                 # both-bound conversation (conn.agent_id + conn.team_id are
                 # both copied onto the conversation) must run the same agent
                 # on every entrypoint, not TeamOrchestrator here and the
-                # direct agent on webhooks.
+                # direct agent on webhooks. Org mode 'multi' flips both.
                 agent_model = await db.get(Agent, conv.agent_id)
                 if agent_model:
                     gov = agent_model.governance_config or {}

@@ -121,15 +121,10 @@
 
         <div class="card">
             <h2 class="mb-3">Atribuição</h2>
-            {% set assignment_mode = 'team' if channel and channel.team_id and not channel.agent_id else 'agent' %}
             <div class="flex-col gap-3">
-                <div class="flex-center gap-3" style="flex-wrap:wrap">
-                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="assignment_mode" value="agent" {% if assignment_mode == 'agent' %}checked{% endif %} onchange="setChannelMode(this.value)"> Agente único</label>
-                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="assignment_mode" value="team" {% if assignment_mode == 'team' %}checked{% endif %} onchange="setChannelMode(this.value)"> Equipe</label>
-                </div>
                 <div>
-                    <label>Agente</label>
-                    <select name="agent_id" id="assign-agent" class="input" {% if assignment_mode != 'agent' %}disabled{% endif %}>
+                    <label>Agente direto <span class="text-xs text-tertiary">(setup um agente)</span></label>
+                    <select name="agent_id" id="assign-agent" class="input">
                         <option value="">— Nenhum —</option>
                         {% for a in agents %}
                         <option value="{{ a.id }}" {% if channel and channel.agent_id == a.id %}selected{% endif %}>{{ a.name }}</option>
@@ -137,15 +132,15 @@
                     </select>
                 </div>
                 <div>
-                    <label>Equipe</label>
-                    <select name="team_id" id="assign-team" class="input" {% if assignment_mode != 'team' %}disabled{% endif %}>
+                    <label>Equipe <span class="text-xs text-tertiary">(setup equipes)</span></label>
+                    <select name="team_id" id="assign-team" class="input">
                         <option value="">— Nenhuma —</option>
                         {% for tm in teams|default([], true) %}
                         <option value="{{ tm.id }}" {% if channel and channel.team_id == tm.id %}selected{% endif %}>{{ tm.name }}</option>
                         {% endfor %}
                     </select>
                 </div>
-                <p class="text-xs text-tertiary">A troca vale a partir da próxima mensagem recebida. Agente único responde direto; equipe usa roteamento entre agentes (mais custo/latência).</p>
+                <p class="text-xs text-tertiary">Os dois vínculos podem coexistir. Se ambos estiverem preenchidos, responde o setup ativo da organização (troque em Agentes, no topo da página) a partir da próxima mensagem.</p>
             </div>
         </div>
 
@@ -204,15 +199,7 @@ async function testConnection() {
     }
     var CHANNEL_DESCRIPTIONS = {{ channel_type_descriptions|tojson }};
     function showChannelCreds(t){document.querySelectorAll('.channel-creds').forEach(function(e){e.style.display='none'});var el=document.getElementById('creds-'+t);if(el)el.style.display='flex';if(t==='evolution')showEvoProvider(document.querySelector('select[name="config_evo_provider"]')?.value||'baileys');var descEl=document.getElementById('channel-type-desc');var desc=CHANNEL_DESCRIPTIONS[t]||'';if(descEl)descEl.textContent=window.aiosI18n?window.aiosI18n.t(desc):desc;}
-    function setChannelMode(mode, clearOther){
-        var agent=document.getElementById('assign-agent'), team=document.getElementById('assign-team');
-        if(!agent||!team)return;
-        var isTeam=mode==='team';
-        agent.disabled=isTeam; team.disabled=!isTeam;
-        // Init (clearOther=false) keeps a preselected inactive binding visible; a user switch clears the other select.
-        if(clearOther!==false){if(isTeam)agent.value='';else team.value='';}
-    }
-    document.addEventListener('DOMContentLoaded',function(){showChannelCreds(document.querySelector('select[name="channel_type"]').value);var checked=document.querySelector('input[name="assignment_mode"]:checked');if(checked)setChannelMode(checked.value,false);});
+    document.addEventListener('DOMContentLoaded',function(){showChannelCreds(document.querySelector('select[name="channel_type"]').value);});
 </script>
 <script>
 window.aiosI18n.register({
