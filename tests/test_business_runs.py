@@ -454,3 +454,36 @@ async def test_auto_advance_ignores_unapproved_run(test_session, plan_env):
     parent = await test_session.get(SharedTask, created["run_task_id"])
     assert parent.status == "new"
     assert parent.inputs["business_run"]["step_states"] == []
+
+
+@pytest.mark.asyncio
+async def test_completed_run_fails_closed_when_business_step_receipt_missing(test_session, plan_env, monkeypatch):
+    import aios.core.business_execution_service as svc_mod
+
+    monkeypatch.setattr(settings, "execution_approved_adapters", "crm_internal")
+    monkeypatch.setattr(svc_mod, "_IDEMPOTENCY_STORE", None)
+    monkeypatch.setattr(svc_mod, "_IDEMPOTENCY_STORE_KIND", "unknown")
+    spec = _spec(
+        BusinessStep(
+            kind="business",
+            name="Log outreach",
+            adapter="crm_internal",
+            action="add_activity",
+            payload={"summary": "{{goal.title}}", "notes": "hidden secret"},
+        ),
+        goal_id=plan_env.goal.id,
+    )
+    created, _decision = await _approved_run(test_session, plan_env, spec)
+    first = await advance_business_run(test_session, created["run_task_id"], plan_env.user.id)
+    await test_session.commit()
+    assert first["ok"] is True
+
+    parent = await test_session.get(SharedTask, created["run_task_id"])
+    br = parent.inputs["business_run"]
+    br["receipts"] = []
+    await test_session.commit()
+
+    second = await advance_business_run(test_session, created["run_task_id"], plan_env.user.id)
+    await test_session.commit()
+    assert second["ok"] is False
+    assert "without ok receipts" in second["reason"]

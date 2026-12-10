@@ -42,6 +42,7 @@ dependencies = [
     "pandas>=2.0.0",
     "matplotlib>=3.8.0",
     "aioprometheus>=23.0.0",
+    "mcp>=2.3",
 ]
 
 [project.scripts]

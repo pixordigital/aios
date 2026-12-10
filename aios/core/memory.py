@@ -120,6 +120,11 @@ class Extractor:
                     "salve", "prefiro", "sempre que", "chave",
                     "remember", "note", "important", "my name is", "i am",
                     "don't forget", "save this", "key fact", "user prefers"]
+    # Explicit corrections are written down immediately, without any memory
+    # signal ("não é isso", "corrige...").
+    CORRECTION_PATTERNS = ["não é isso", "nao é isso", "não está certo",
+                            "nao está certo", "não acertou", "nao acertou",
+                            "isso está errado", "is not correct"]
     SKILL_PATTERNS = ["sempre", "nunca", "jamais", "quando ", "como fazer",
                       "passo a passo", "etapas", "fluxo", "você deve",
                       "vc deve", "não esqueça de",
@@ -135,6 +140,8 @@ class Extractor:
         if role != "user":
             return None
         lower = content.lower()
+        if any(p in lower for p in self.CORRECTION_PATTERNS):
+            return {"type": "correction", "content": content[:300]}
         # require an explicit memory signal (remember/note/prefers...) first
         triggered = any(p in lower for p in self.KEY_PATTERNS)
         if not triggered:

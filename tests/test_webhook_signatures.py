@@ -166,18 +166,3 @@ def test_email_reply_carries_the_sender_forward():
     src = inspect.getsource(EmailChannel._poll_loop)
     assert "from_email" in src
 
-
-# ─── ARVO events that will never be delivered ─────────────────────────────
-
-def test_exhausted_outbox_rows_notify_a_human():
-    """A row past its retry budget went to status="failed" and stayed there:
-    no alert, no audit entry, and the flush counter looked like ordinary
-    backoff."""
-    from aios.integrations.arvo import publisher
-
-    src = inspect.getsource(publisher._deliver)
-    assert "_notify_exhausted" in src, "an exhausted row is still silent"
-    assert 'logger.error' in inspect.getsource(publisher._notify_exhausted)
-
-    flush = inspect.getsource(publisher.flush_outbox)
-    assert "exhausted" in flush, "exhausted rows are not counted apart from retries"

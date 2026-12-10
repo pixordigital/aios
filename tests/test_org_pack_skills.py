@@ -3,7 +3,6 @@
 import json
 import sys
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -61,7 +60,7 @@ async def test_apply_twice_updates_without_duplicates(test_session, test_org):
     )).scalars().all()
     assert len(rows) == 1
     assert rows[0].skill_type == "org_procedure"
-    assert rows[0].status == "active"
+    assert rows[0].status == "published"
     assert rows[0].source_conversation_id is None
     assert "org_pack:1" in rows[0].tags
 
