@@ -4,6 +4,10 @@
 - Testes: router+turn+routing+channels+wizard 104 passed (re-run own), wizard pós tier_ladder fix 9 passed.
 - Resíduo: graphify-out regenerado (15263 nodes) NÃO commitado (tree compartilhada c/ sessões paralelas; próximo commit docs sweep). Quick-create modal channels.html segue agent-only. Teams >1 membro/multimodelo fora ladder seguem opt-in não exercitados em prod.
 
+### 2026-12-10 socat bridge keepalive: avaliado, NÃO alterado (evidência nova)
+- Harness isolado (`/tmp/opencode/socat_pause_test.py`, dummy-pg): cenário `docker pause` no client (half-open sem FIN) — cmd atual E variante `keepalive=1,keepidle=5,keepintvl=5,keepcnt=3,nodelay=1` mantêm backend upstream ≥65s. Inspeção de socket no bridge: timer keepalive do kernel ~179s — opções do socat no listen não propagam p/ accepted socket. Kill (SIGKILL) continua ≤2s nas duas (harness anterior).
+- Decisão: bridge prod intocado (`TCP-LISTEN:5432,fork,reuseaddr` → `supabase-db:5432`, socat 1.8.1.3) — benefício não medido, risco no path do DB. Cleanup pós-teste verificado (containers/rede de teste removidos, prod /health/ready ok).
+
 ### 2026-12-10 migration-lock residual HARDENED + DEPLOYED (5690625, deploy jginr5qs finished)
 - Auditoria: órfãos de hoje eram session-locks do cron (chave 53), não do migration lock (xact, chave 54, separada) — "residual" era em parte fantasma. Restos reais: (1) subprocesso alembic sem timeout segurava o xact lock até o healthcheck matar o container (fábrica de órfãos); (2) timeout de lock caía nos paths de falha do entrypoint (heads/stamp) e exit-loopava; (3) mensagem sem identificar o holder.
 - Fix (`aios/db/migration_lock.py`): `LockTimeoutError` → exit rc75 distinto (+holder pid/since/state/query via pg_locks), subprocesso com timeout 600s env-tunável (`AIOS_MIGRATION_TIMEOUT_S`, mata e libera o lock). `deploy/entrypoint.sh`: `alembic_locked` retenta rc75 até 3x/10s. Socat NÃO alterado (harness isolado provou propagação ≤2s; decisão prévia).
