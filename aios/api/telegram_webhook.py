@@ -82,6 +82,44 @@ async def telegram_webhook(connection_id: str, request: Request):
         # Authenticated, but nothing to route to. 200 so Telegram stops retrying.
         return {"ok": True}
 
+    cq = body.get("callback_query") or {}
+    if cq:
+        # Front-desk menu tap (webhook mode): dispatch the button label as
+        # the user's message; orchestrator routing maps it to the role.
+        # No answer/edit here — polling mode owns that UX polish.
+        data = cq.get("data") or ""
+        if data.startswith("menu:"):
+            from aios.channels.telegram import _MENU_BUTTONS
+
+            try:
+                idx = int(data.split(":", 1)[1]) - 1
+                label = _MENU_BUTTONS[idx][0]
+            except (ValueError, IndexError):
+                return {"ok": True}
+            dispatch_text = label.split(" ", 1)[1] if " " in label else label
+            orig_msg = cq.get("message") or {}
+            chat = orig_msg.get("chat") or {}
+            if chat.get("id"):
+                from aios.core.dispatch import dispatch_inbound
+                from aios.core.owner_notify import ack_notification
+
+                await ack_notification(conn.org_id, "telegram", "telegram")
+                await dispatch_inbound(
+                    channel_type="telegram",
+                    channel_connection_id=conn.id,
+                    conversation_id="",
+                    text=dispatch_text,
+                    user_id=str((cq.get("from") or {}).get("id", "")),
+                    extra_data={
+                        "chat_id": chat["id"],
+                        "message_id": orig_msg.get("message_id"),
+                        "msg_id": f"telegram-cb:{cq.get('id', '')}",
+                        "chat_type": chat.get("type"),
+                        "username": (cq.get("from") or {}).get("username"),
+                    },
+                )
+        return {"ok": True}
+
     msg = body.get("message") or {}
     chat = msg.get("chat") or {}
     text = msg.get("text") or ""

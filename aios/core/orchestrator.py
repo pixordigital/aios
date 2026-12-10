@@ -622,6 +622,13 @@ Respond with JSON:
             yield {"type": STREAM_TOKEN, "content": "No agents in team"}
             yield {"type": STREAM_DONE}
             return
+        # Front-desk greeting menu / menu choice: same deterministic turn
+        # as handle_message, yielded as one token for the canvas.
+        handled = await self._frontdesk_turn(conv_id, msg, db)
+        if handled is not None:
+            yield {"type": STREAM_TOKEN, "content": handled}
+            yield {"type": STREAM_DONE}
+            return
         routed = await self._llm_route(msg, conv_id)
         # Clamp both ends. A negative index from the LLM (`min(-5, n-1)`) indexed
         # from the end of the list and raised IndexError on any team with fewer

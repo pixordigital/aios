@@ -308,3 +308,49 @@ async def test_greeting_plus_task_falls_through_to_supervisor(monkeypatch):
     result = await orch.handle_message("conv-1", "oi, quero saber o preço", _MenuDB())
 
     assert result == "ROUTED"
+
+
+@pytest.mark.asyncio
+async def test_stream_greeting_yields_menu_without_llm_route(monkeypatch):
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+    db = _MenuDB()
+
+    async def _boom(*a, **k):
+        raise AssertionError("llm route must not run for pure greeting")
+
+    monkeypatch.setattr(orch, "_llm_route", _boom)
+
+    events = [ev async for ev in orch._supervisor_route_stream("conv-1", "oi", db)]
+    tokens = "".join(ev["content"] for ev in events if ev["type"] == "token")
+    assert tokens.startswith("Olá!")
+    assert "Responda com o número" in tokens
+    assert events[-1]["type"] == "done"
+    assert len(db.added) == 1 and db.added[0].agent_id == "mgr-1"
+
+
+@pytest.mark.asyncio
+async def test_stream_menu_choice_yields_specialist_reply(monkeypatch):
+    import aios.core.orchestrator as O
+
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+    menu = orch._frontdesk_menu(orch._frontdesk_options())
+    db = _MenuDB(last=menu)
+    seen = {}
+
+    class _RT:
+        async def run(self, conv_id, msg, db=None):
+            seen["agent_msg"] = msg
+            return "SUPORTE-RESPONDEU"
+
+    def _fake_runtime(agent, db=None):
+        seen["agent"] = agent.id
+        return _RT()
+
+    monkeypatch.setattr(O, "_get_runtime", _fake_runtime)
+
+    events = [ev async for ev in orch._supervisor_route_stream("conv-1", "2", db)]
+    tokens = "".join(ev["content"] for ev in events if ev["type"] == "token")
+
+    assert seen["agent"] == "sup-1"
+    assert tokens == "SUPORTE-RESPONDEU"
+    assert events[-1]["type"] == "done"

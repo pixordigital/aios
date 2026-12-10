@@ -290,3 +290,81 @@ async def test_dashboard_channel_edit_shows_plaintext_not_ciphertext(async_clien
 
     await test_session.refresh(ch)
     assert ch.config["bot_token"].startswith("enc:")
+
+@pytest.mark.asyncio
+async def test_telegram_send_attaches_menu_keyboard():
+    """Front-desk menu reply gets inline buttons; normal replies don't."""
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    menu = "Olá! Como posso te ajudar hoje?\n\nResponda com o número ou me conte o que você precisa."
+    cm, post, _ = _http({"ok": True, "result": {"message_id": 7}})
+    with patch("httpx.AsyncClient", return_value=cm):
+        await ch.send(OutboundMessage("c1", menu, "conn-1", {"chat_id": 123}))
+    body = post.await_args[1]["json"]
+    kb = body["reply_markup"]["inline_keyboard"]
+    assert [row[0]["callback_data"] for row in kb] == ["menu:1", "menu:2", "menu:3", "menu:4"]
+
+    cm, post, _ = _http({"ok": True, "result": {"message_id": 8}})
+    with patch("httpx.AsyncClient", return_value=cm):
+        await ch.send(OutboundMessage("c1", "resposta normal", "conn-1", {"chat_id": 123}))
+    assert "reply_markup" not in post.await_args[1]["json"]
+
+
+@pytest.mark.asyncio
+async def test_telegram_poll_callback_dispatches_menu_label():
+    """A menu tap (callback_query) dispatches the button label as the
+    user's message, with a stable dedup id, and stops the spinner."""
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    batch = {
+        "ok": True,
+        "result": [{
+            "update_id": 77,
+            "callback_query": {
+                "id": "cb1",
+                "data": "menu:2",
+                "from": {"id": 42, "username": "ana"},
+                "message": {
+                    "message_id": 9,
+                    "chat": {"id": 777, "type": "private"},
+                    "text": "Olá! Como posso te ajudar hoje?\n\nResponda com o número ou me conte o que você precisa.",
+                },
+            },
+        }],
+    }
+    dispatched = []
+
+    async def _fake_dispatch(**kw):
+        dispatched.append(kw)
+
+    sent_posts = []
+
+    async def _get(*a, **k):
+        ch._running = False
+        return MagicMock(json=MagicMock(return_value=batch))
+
+    async def _post(*a, **k):
+        sent_posts.append((a, k))
+        return MagicMock(json=MagicMock(return_value={"ok": True}))
+
+    client = MagicMock()
+    client.get = _get
+    client.post = _post
+    cm = MagicMock()
+    cm.__aenter__ = AsyncMock(return_value=client)
+    cm.__aexit__ = AsyncMock(return_value=False)
+
+    pool = MagicMock()
+    pool.set = AsyncMock(return_value=True)
+    with patch("httpx.AsyncClient", return_value=cm), patch(
+        "aios.core.dispatch.dispatch_inbound", _fake_dispatch
+    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=pool)):
+        ch._running = True
+        await asyncio.wait_for(ch._poll_loop("123:ABC"), timeout=5)
+
+    assert dispatched, "callback tap never dispatched"
+    d = dispatched[0]
+    assert d["text"] == "Já sou cliente e preciso de ajuda (suporte)"
+    assert d["user_id"] == "42"
+    assert d["extra_data"]["msg_id"] == "telegram-cb:cb1"
+    assert d["extra_data"]["chat_id"] == 777
+    paths = [p[0][0].rsplit("/", 1)[-1] for p in sent_posts]
+    assert "answerCallbackQuery" in paths and "editMessageText" in paths
