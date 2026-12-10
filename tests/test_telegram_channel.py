@@ -211,10 +211,79 @@ async def test_telegram_poll_loop_survives_a_transport_error():
 
 
 @pytest.mark.asyncio
-async def test_telegram_start_without_token_opens_no_task():
+async def test_telegram_start_without_token_supervises_and_retries():
+    """Token missing/undecryptable must not silently dead-end the channel:
+    start() launches the supervisor, state reports no_token for health."""
     ch = TelegramChannel(connection=_Conn())
     await ch.start()
-    assert ch._poll_task is None
+    try:
+        assert ch._poll_task is not None
+        assert ch._poll_state == "no_token"
+    finally:
+        await ch.stop()
+
+
+@pytest.mark.asyncio
+async def test_telegram_supervisor_restarts_poll_loop():
+    """Lease loss/crash must not permanently kill polling: the supervisor
+    re-enters _poll_loop until stop() is called."""
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    calls = []
+
+    async def _fake_loop(token):
+        calls.append(token)
+        if len(calls) >= 3:
+            ch._running = False
+
+    ch._poll_loop = _fake_loop
+
+    import aios.channels.telegram as tg
+
+    real_sleep = tg.asyncio.sleep
+
+    async def _fast_sleep(_s):
+        return None
+
+    tg.asyncio.sleep = _fast_sleep
+    try:
+        await ch.start()
+        await asyncio.wait_for(ch._poll_task, timeout=5)
+    finally:
+        tg.asyncio.sleep = real_sleep
+        await ch.stop()
+    assert len(calls) == 3
+
+
+def test_channels_health_reports_dead_poll(monkeypatch):
+    """Readiness must go down when a started telegram poll loop is dead,
+    and stay ok when running fresh / absent / in boot grace."""
+    import time as _time
+    from types import SimpleNamespace
+
+    import aios.main as main_mod
+    from aios.channels.manager import manager as _cm
+
+    monkeypatch.setattr(main_mod, "_PROCESS_STARTED_AT", _time.monotonic() - 1000)
+    orig = dict(_cm._instances)
+    try:
+        _cm._instances = {}
+        assert main_mod._channels_health() == "ok"
+
+        _cm._instances = {"c1": SimpleNamespace(channel_type="telegram", _poll_state="no_token", _last_poll_ok=0.0)}
+        assert main_mod._channels_health() == "down"
+
+        _cm._instances = {"c1": SimpleNamespace(
+            channel_type="telegram", _poll_state="running", _last_poll_ok=_time.monotonic())}
+        assert main_mod._channels_health() == "ok"
+
+        _cm._instances = {"c1": SimpleNamespace(
+            channel_type="telegram", _poll_state="running", _last_poll_ok=_time.monotonic() - 9999)}
+        assert main_mod._channels_health() == "down"
+
+        _cm._instances = {"c1": SimpleNamespace(channel_type="telegram", _poll_state="webhook", _last_poll_ok=0.0)}
+        assert main_mod._channels_health() == "ok"
+    finally:
+        _cm._instances = orig
 
 
 @pytest.mark.asyncio

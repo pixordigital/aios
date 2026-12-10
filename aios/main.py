@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -41,6 +42,8 @@ from aios.db.backend import init_backends, registry
 from aios.db.engine import init_db
 
 logger = logging.getLogger(__name__)
+
+_PROCESS_STARTED_AT = time.monotonic()
 
 import threading
 REQUEST_COUNT = 0
@@ -986,6 +989,33 @@ async def health_live():
     return {"status": "live"}
 
 
+def _channels_health() -> str:
+    """Telegram poll liveness for readiness: ok | starting | down | unknown.
+
+    A dead poll loop (token undecryptable after a secret rotation, lease
+    loss, crashed task) previously looked healthy everywhere except to
+    customers waiting for replies. No telegram instance = nothing to poll.
+    """
+    try:
+        from aios.channels.manager import manager as _cm
+
+        insts = [ch for ch in _cm._instances.values() if getattr(ch, "channel_type", "") == "telegram"]
+        if not insts:
+            return "ok"
+        if time.monotonic() - _PROCESS_STARTED_AT < 120:
+            return "starting"
+        for ch in insts:
+            state = getattr(ch, "_poll_state", "down")
+            if state == "webhook":
+                continue
+            if state == "running" and time.monotonic() - getattr(ch, "_last_poll_ok", 0.0) <= 180:
+                continue
+            return "down"
+        return "ok"
+    except Exception:
+        return "unknown"
+
+
 @app.get("/health/ready")
 async def health_ready():
     """Readiness — DB, migrations and Redis are checked honestly.
@@ -1017,6 +1047,9 @@ async def health_ready():
         checks["rag"] = "ok" if RAG_STATUS.get("hnsw") else "fallback"
     except Exception:
         checks["rag"] = "unknown"
+    checks["channels"] = _channels_health()
+    if checks["channels"] == "down":
+        ok = False
     # fallback is degraded but the app still runs; only down would be fatal
     return JSONResponse(
         status_code=200 if ok else 503,
