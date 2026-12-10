@@ -38,7 +38,8 @@ def upgrade():
         return
     if not _has_column("org_goals", "parent_id"):
         op.add_column("org_goals", sa.Column("parent_id", sa.String(36), nullable=True))
-        op.create_foreign_key("fk_org_goals_parent_id", "org_goals", "org_goals", ["parent_id"], ["id"])
+        if op.get_bind().dialect.name == "postgresql":
+            op.create_foreign_key("fk_org_goals_parent_id", "org_goals", "org_goals", ["parent_id"], ["id"])
     if not _has_index("org_goals", "ix_org_goals_parent_id"):
         op.create_index("ix_org_goals_parent_id", "org_goals", ["parent_id"], unique=False)
     if not _has_column("org_goals", "metric_key"):
@@ -49,7 +50,8 @@ def upgrade():
         op.add_column("org_goals", sa.Column("period", sa.String(40), nullable=True))
     if not _has_column("org_goals", "owner_department_id"):
         op.add_column("org_goals", sa.Column("owner_department_id", sa.String(36), nullable=True))
-        op.create_foreign_key(
+        if op.get_bind().dialect.name == "postgresql":
+            op.create_foreign_key(
             "fk_org_goals_owner_department_id",
             "org_goals",
             "departments",
