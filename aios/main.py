@@ -618,6 +618,14 @@ async def dashboard_csrf(request: Request, call_next):
         host = urlparse(candidate).hostname or ""
         if not origin_ok and (host == "pages.dev" or host.endswith(".pages.dev")):
             origin_ok = True
+        # Pages Function proxy attests the public host via x-public-host:
+        # Workers fetch drops Referer/Origin (forbidden headers) and
+        # cloudflared/Traefik overwrite X-Forwarded-Host, so the candidate
+        # never carries it. A cross-site browser request cannot set custom
+        # headers without a CORS preflight, so this does not weaken CSRF.
+        public_host = (request.headers.get("x-public-host") or "").strip().lower()
+        if not origin_ok and (public_host == "pages.dev" or public_host.endswith(".pages.dev")):
+            origin_ok = True
         if not origin_ok:
             if _DASHBOARD_REFERER_OK:
                 return JSONResponse(status_code=403, content=_problem(403, detail="CSRF: invalid origin", instance=str(request.url.path)))

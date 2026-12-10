@@ -94,6 +94,18 @@ async def test_csrf_accepts_pages_dev_referer(async_client, test_user):
     assert r.status_code == 200, r.text
 
 
+async def test_csrf_accepts_x_public_host_without_referer(async_client, test_user):
+    """Real proxy flow: Workers fetch drops Referer/Origin and cloudflared
+    overwrites X-Forwarded-Host, so only x-public-host carries the origin."""
+    async with _cookie(async_client, test_user):
+        r = await async_client.post(
+            "/dashboard/settings/test",
+            data={"provider": "openrouter", "openrouter_api_key": "sk-or-typed"},
+            headers={"x-public-host": "abos-e8i.pages.dev"},
+        )
+    assert r.status_code == 200, r.text
+
+
 async def test_csrf_rejects_pages_dev_suffix_attack(async_client, test_user):
     async with _cookie(async_client, test_user):
         r = await async_client.post(
