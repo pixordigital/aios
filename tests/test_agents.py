@@ -198,3 +198,15 @@ class TestAgentArchiveReduction:
         with_archived = (await auth_client.get("/api/agents?include_archived=true")).json()
         assert with_archived["total"] == before
         assert agent_id in {i["id"] for i in with_archived["items"]}
+
+    async def test_create_agent_duplicate_name_conflicts(self, auth_client: AsyncClient):
+        payload = {
+            "name": "Dup Name Agent", "agent_type": "custom",
+            "system_prompt": "hi",
+            "llm_config": {"model": "openai/gpt-4o-mini", "temperature": 0.7, "max_tokens": 4096},
+            "tools": [], "memory_config": {},
+        }
+        first = await auth_client.post("/api/agents", json=payload)
+        assert first.status_code == 200
+        second = await auth_client.post("/api/agents", json=payload)
+        assert second.status_code == 409
