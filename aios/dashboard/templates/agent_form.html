@@ -76,6 +76,31 @@ async function verifyFromDetail(btn){
 </script>
 {% endif %}
 
+{% if agent and agent.id %}
+<div class="card mb-4">
+    <h2 class="mb-2">Modo de uso</h2>
+    {% set _bc = bound_channels|default([], true) %}
+    {% set _at = agent_teams|default([], true) %}
+    {% if _bc or _at %}
+      {% for ch in _bc %}
+      <div class="flex-between mb-1">
+        <span>Direto no canal <strong>{{ ch.label }}</strong> <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ channel_type_label(ch.channel_type) }}</span></span>
+        <a href="/dashboard/channels/{{ ch.id }}/edit" class="btn btn-ghost btn-sm" style="text-decoration:none">Alternar modo</a>
+      </div>
+      {% endfor %}
+      {% for tm in _at %}
+      <div class="flex-between mb-1">
+        <span>Membro da equipe <strong>{{ tm.name }}</strong> <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ strategy_label(tm.routing_strategy) }}</span></span>
+        <a href="/dashboard/teams/{{ tm.id }}/edit" class="btn btn-ghost btn-sm" style="text-decoration:none">Ver equipe</a>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="text-sm text-secondary">Não vinculado a nenhum canal nem equipe.</p>
+    {% endif %}
+    <p class="text-xs text-secondary mt-2">A troca entre agente único e equipe é por canal — em Canais → Editar canal → Atribuição.</p>
+</div>
+{% endif %}
+
 <form method="POST" action="/dashboard/agents/save">
     <input type="hidden" name="agent_id" value="{{ agent.id if agent else '' }}">
 

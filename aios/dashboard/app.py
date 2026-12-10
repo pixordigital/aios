@@ -1729,9 +1729,23 @@ async def agent_edit_form(request: Request, aid: str):
             )
         ).scalars().all()
         deployment = deployment_view(agent, latest=history[0] if history else None, history=history)
+        # Mode shortcut card: where this agent is bound (direct channel vs team
+        # member). The single/team switch itself stays per-channel.
+        bound_channels = (await db.execute(
+            select(ChannelConnection)
+            .where(ChannelConnection.org_id == org_id, ChannelConnection.agent_id == aid)
+            .order_by(ChannelConnection.label.asc())
+        )).scalars().all()
+        agent_teams = (await db.execute(
+            select(Team)
+            .where(Team.org_id == org_id,
+                   Team.id.in_(select(team_agents.c.team_id).where(team_agents.c.agent_id == aid)))
+            .order_by(Team.name.asc())
+        )).scalars().all()
     return await _render("agent_form.html", request, title="Editar Agente",
                    agent=agent, agent_types=AGENT_TYPES, agents=agents,
-                   tier_ladder=TIER_LADDER, deployment=deployment)
+                   tier_ladder=TIER_LADDER, deployment=deployment,
+                   bound_channels=bound_channels, agent_teams=agent_teams)
 
 
 @router.get("/agents/{aid}/versions", response_class=HTMLResponse)

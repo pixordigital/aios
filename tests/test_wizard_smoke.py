@@ -211,6 +211,33 @@ async def test_voice_create_duplicate_name_422(async_client: AsyncClient, test_s
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_agent_edit_shows_mode_shortcut_card(async_client: AsyncClient, test_session, test_org, test_user):
+    """Agent page links its bound channels/teams; mode switch stays per-channel."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from aios.db.models import Agent, ChannelConnection, Team
+
+    agent = Agent(org_id=test_org.id, name="Mode Shortcut Agent", agent_type="custom",
+                  llm_config={}, system_prompt="p", tools=[], status="active")
+    test_session.add(agent)
+    await test_session.flush()
+    agent_id = str(agent.id)
+    team = Team(org_id=test_org.id, name="Shortcut Team", agents=[agent])
+    ch = ChannelConnection(org_id=test_org.id, label="Shortcut Channel",
+                           channel_type="web", agent_id=agent.id, is_active=True)
+    test_session.add_all([team, ch])
+    await test_session.commit()
+    ch_id = str(ch.id)
+    team_id = str(team.id)
+
+    r = await async_client.get(f"/dashboard/agents/{agent_id}/edit")
+    assert r.status_code == 200
+    assert "Modo de uso" in r.text
+    assert "Shortcut Channel" in r.text and f"/dashboard/channels/{ch_id}/edit" in r.text
+    assert "Shortcut Team" in r.text and f"/dashboard/teams/{team_id}/edit" in r.text
+    assert "troca entre agente único e equipe é por canal" in r.text
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}
