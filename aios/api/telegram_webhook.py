@@ -89,15 +89,12 @@ async def telegram_webhook(connection_id: str, request: Request):
         # No answer/edit here — polling mode owns that UX polish.
         data = cq.get("data") or ""
         if data.startswith("menu:"):
-            from aios.channels.telegram import _MENU_BUTTONS
+            from aios.channels.telegram import _menu_label_for_callback
 
-            try:
-                idx = int(data.split(":", 1)[1]) - 1
-                label = _MENU_BUTTONS[idx][0]
-            except (ValueError, IndexError):
-                return {"ok": True}
-            dispatch_text = label.split(" ", 1)[1] if " " in label else label
             orig_msg = cq.get("message") or {}
+            dispatch_text = _menu_label_for_callback(data, orig_msg.get("text", ""))
+            if not dispatch_text:
+                return {"ok": True}
             chat = orig_msg.get("chat") or {}
             if chat.get("id"):
                 from aios.core.dispatch import dispatch_inbound
