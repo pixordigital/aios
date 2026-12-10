@@ -681,8 +681,19 @@ async def run_once() -> None:
                 logger.exception("%s failed", step.__name__)
     finally:
         # Session-level lock dies with the connection; holding it between ticks
-        # would pin a pooled connection for the life of the worker.
+        # would pin a pooled connection for the life of the worker. But
+        # AsyncSession.close() only returns the connection to the pool — the
+        # backend (and its session lock) survives, which also blocked the
+        # migration advisory lock sharing this key (2026-12-10 deploys hung).
+        # Unlock explicitly before returning the session to the pool.
         if _lock_sess is not None:
+            try:
+                from sqlalchemy import text as _t
+
+                await _lock_sess.execute(_t("SELECT pg_advisory_unlock(:k)"), {"k": 0x41494F53})
+                await _lock_sess.commit()
+            except Exception:
+                pass
             try:
                 await _lock_sess.close()
             except Exception:

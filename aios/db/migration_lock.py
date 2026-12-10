@@ -26,8 +26,12 @@ from sqlalchemy.pool import NullPool
 
 from aios.config import settings
 
-# Arbitrary but fixed: every container must use the same key. 0x41494F53 = "AIOS".
-LOCK_KEY = 0x41494F53
+# Arbitrary but fixed: every container must use the same key.
+# MUST differ from cron_scheduler's leader-election key (0x41494F53): that
+# one is a session-level lock held on a pooled connection between ticks, and
+# sharing the key made every deploy's migration wait on the cron leader
+# (2026-12-10: repeated deploy hangs). 0x41494F54 = "AIOM".
+LOCK_KEY = 0x41494F54
 
 LOCK_SQL = "SELECT pg_try_advisory_xact_lock(:key)"
 
