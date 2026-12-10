@@ -49,12 +49,28 @@ def _plain_chat_text(text: str) -> str:
     paras = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
     kept: list[str] = []
     filler_seen = False
+    seen_norms: set[str] = set()
     for p in paras:
-        if any(p.lower().startswith(f) for f in _FILLER_INTRO_PREFIXES):
-            if filler_seen:
+        kept_lines: list[str] = []
+        for line in p.split("\n"):
+            s = line.strip()
+            if not s:
                 continue
-            filler_seen = True
-        kept.append(p)
+            norm = s.lower()
+            # Exact-duplicate long lines anywhere in the reply (LLM
+            # repetition loops emit the same sentence twice, screenshot
+            # 2026-12-10) and repeated filler intros: keep only the first.
+            if len(norm) >= 25 and norm in seen_norms:
+                continue
+            if len(norm) >= 25:
+                seen_norms.add(norm)
+            if any(norm.startswith(f) for f in _FILLER_INTRO_PREFIXES):
+                if filler_seen:
+                    continue
+                filler_seen = True
+            kept_lines.append(s)
+        if kept_lines:
+            kept.append("\n".join(kept_lines))
     out = "\n\n".join(kept)
     if len(out) > _CHAT_MAX_CHARS and len(kept) > 2:
         head: list[str] = []

@@ -529,3 +529,20 @@ def test_plain_chat_text_middle_drops_long_replies():
     assert out.startswith("Intro sentence")
     assert out.endswith("shall we book Tuesday?")
     assert "…" in out
+
+
+def test_plain_chat_text_dedupes_repeated_lines():
+    """Screenshot regression: same intro sentence emitted twice in one
+    paragraph (single newlines, no blank lines between)."""
+    from aios.channels.telegram import _plain_chat_text
+
+    src = (
+        "Perfeito, vou te apresentar a solução e já te mostro os próximos passos.\n"
+        "Perfeito, vou te apresentar a solução e já te mostro os próximos passos.\n"
+        "Perfeito, te ajudo a conhecer a solução.\n\n"
+        "Para te mostrar o que faz sentido para você, qual é a principal dor que você quer resolver hoje?"
+    )
+    out = _plain_chat_text(src)
+    assert out.count("Perfeito, vou te apresentar") == 1
+    assert "Perfeito, te ajudo" not in out
+    assert out.endswith("qual é a principal dor que você quer resolver hoje?")
