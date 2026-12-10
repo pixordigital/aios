@@ -259,6 +259,40 @@ async def test_stream_both_bound_conversation_runs_direct_agent_not_team(
     assert _StreamRuntime.instances[0].agent.id == agent.id
 
 
+@pytest.mark.asyncio(loop_scope="function")
+async def test_turn_both_bound_multi_mode_runs_team_not_direct_agent(
+    test_db_session, test_org, both_bound_conv, monkeypatch
+):
+    """Org setup 'multi' flips precedence: both-bound conv runs the team."""
+    _agent, _other, team, conv = both_bound_conv
+    test_org.extra_data = {"agent_mode": "multi"}
+    await test_db_session.commit()
+
+    class _FakeOrch:
+        def __init__(self, team_obj, available):
+            self.team = team_obj
+
+        async def handle_message(self, conversation_id, text, db=None):
+            return "team wins in multi mode"
+
+    def _no_direct(*a, **kw):
+        raise AssertionError("multi mode routed to direct AgentRuntime")
+
+    monkeypatch.setattr("aios.core.orchestrator.TeamOrchestrator", _FakeOrch)
+    monkeypatch.setattr("aios.core.agent.AgentRuntime", _no_direct)
+    msg = await _user_message(test_db_session, conv, test_org.id)
+
+    assert await _run_turn(test_db_session, _agent, conv, msg) == {"ok": True}
+    rows = (
+        await test_db_session.execute(
+            select(Message).where(
+                Message.conversation_id == conv.id, Message.role == "assistant"
+            )
+        )
+    ).scalars().all()
+    assert [r.content for r in rows] == ["team wins in multi mode"]
+
+
 @pytest_asyncio.fixture(loop_scope="function")
 async def team_only_conv(test_db_session, test_org, agent_conv):
     """Team-only conversation with TWO members (prod teams are single-member;

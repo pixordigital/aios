@@ -11,6 +11,24 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+async def org_agent_mode(db, org_id: str) -> str:
+    """Active agent setup for an org: 'single' (direct agent wins) or 'multi'
+    (team wins) for channels/conversations bound to BOTH. Default single —
+    orgs that never flipped keep the historical agent-first precedence.
+    Channels bound to only one setup are unaffected either way (fallthrough).
+    """
+    if not org_id:
+        return "single"
+    try:
+        from aios.db.models import Organization
+
+        org = await db.get(Organization, org_id)
+    except Exception:
+        return "single"
+    mode = (org.extra_data or {}).get("agent_mode") if org else None
+    return mode if mode in ("single", "multi") else "single"
+
+
 async def dispatch_inbound(
     channel_type: str,
     channel_connection_id: str,

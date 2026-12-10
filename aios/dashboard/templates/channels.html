@@ -126,19 +126,17 @@
                 <div class="text-sm text-secondary" style="text-align:center;padding:0.5rem">O Chat Web não precisa de configuração.</div>
             </div>
             <div>
-                <label>Atribuir a <span class="text-xs text-tertiary">(opcional)</span></label>
-                <div class="flex-center gap-3" style="flex-wrap:wrap;margin-bottom:0.375rem">
-                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="quick_assignment_mode" value="agent" checked onchange="setQuickChannelMode(this.value)"> Agente único</label>
-                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="quick_assignment_mode" value="team" onchange="setQuickChannelMode(this.value)"> Equipe</label>
-                </div>
+                <label>Agente direto <span class="text-xs text-tertiary">(setup um agente, opcional)</span></label>
                 <select name="agent_id" id="quick-assign-agent" class="input">
                     <option value="">— Nenhum —</option>
                     {% for a in agents %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
                 </select>
-                <select name="team_id" id="quick-assign-team" class="input" style="margin-top:0.375rem" disabled>
+                <label style="margin-top:0.5rem">Equipe <span class="text-xs text-tertiary">(setup equipes, opcional)</span></label>
+                <select name="team_id" id="quick-assign-team" class="input" style="margin-top:0.25rem">
                     <option value="">— Nenhuma —</option>
                     {% for tm in teams|default([], true) %}<option value="{{ tm.id }}">{{ tm.name }}</option>{% endfor %}
                 </select>
+                <p class="text-xs text-tertiary" style="margin-top:0.375rem">Os dois podem coexistir; vale o setup ativo em Agentes.</p>
             </div>
             <div class="flex-between" style="padding-top:0.5rem;border-top:1px solid var(--border)">
                 <div class="flex-center gap-2">
@@ -170,14 +168,6 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
         if (descEl) descEl.textContent = window.aiosI18n ? window.aiosI18n.t(desc) : desc;
     }
     function closeModal(id) { document.getElementById(id).close(); }
-    function setQuickChannelMode(mode) {
-        var agent = document.getElementById('quick-assign-agent'), team = document.getElementById('quick-assign-team');
-        if (!agent || !team) return;
-        var isTeam = mode === 'team';
-        agent.disabled = isTeam; team.disabled = !isTeam;
-        if (isTeam) agent.value = ''; else team.value = '';
-    }
-    document.addEventListener('DOMContentLoaded', function () { setQuickChannelMode('agent'); });
     async function quickTestConnection() {
         var btn = event.target; var result = document.getElementById("quick-test-result");
         btn.disabled = true; btn.textContent = ""; result.style.display = "none";

@@ -8,6 +8,19 @@
     </div>
 </div>
 
+<form method="POST" action="/dashboard/agents/mode" class="card mb-4" style="padding:0.75rem 1rem">
+    <div class="flex-between" style="flex-wrap:wrap;gap:0.625rem;align-items:center">
+        <div>
+            <strong style="font-size:0.875rem">Setup ativo</strong>
+            <span class="text-xs text-tertiary">canais com agente e equipe vinculados respondem pelo modo escolhido, a partir da próxima mensagem</span>
+        </div>
+        <div class="flex-center gap-1" role="group" aria-label="Setup ativo">
+            <button type="submit" name="mode" value="single" class="btn {% if agent_mode != 'multi' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm">Um agente</button>
+            <button type="submit" name="mode" value="multi" class="btn {% if agent_mode == 'multi' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm">Equipes</button>
+        </div>
+    </div>
+</form>
+
 {% if runtime_can_operate %}
 <div class="card mb-4" style="border:1px solid var(--border);padding:0.875rem 1rem">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem;align-items:center">
