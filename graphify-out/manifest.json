@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "aios/api/slack_webhook.py": {
-    "mtime": 1796937011.9732141,
-    "seen": 1796937638.7470002,
-    "ast_hash": "56a716fbb374ccc749721773f2dbd32b",
+    "mtime": 1796938373.4376886,
+    "seen": 1796938416.8942423,
+    "ast_hash": "ca360c7b8c99acf8657873c07573d992",
     "semantic_hash": ""
   },
   "aios/api/sparc.py": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796937182.3974082,
-    "seen": 1796937638.7689106,
-    "ast_hash": "bce50d54d706ac6750c7de104b03cf7a",
+    "mtime": 1796938006.632202,
+    "seen": 1796938243.0314171,
+    "ast_hash": "13449ee5bd21b5362463c084c8550faa",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -894,9 +894,9 @@
     "semantic_hash": "176aa26e24eb2b8b27ba4513354d3352"
   },
   "aios/tasks/jobs.py": {
-    "mtime": 1796936999.9997087,
-    "seen": 1796937638.775501,
-    "ast_hash": "01290e56df16c9e0aaa4b7c635b3e70c",
+    "mtime": 1796938373.4376886,
+    "seen": 1796938416.9041872,
+    "ast_hash": "aff6204f8f09abdc6a6911baef965359",
     "semantic_hash": ""
   },
   "aios/tasks/learning_worker.py": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "tests/test_wizard_smoke.py": {
-    "mtime": 1796937197.787087,
-    "seen": 1796937638.8082387,
-    "ast_hash": "52f0a40879cc334c65d7c70c92a9b4a7",
+    "mtime": 1796938016.3906138,
+    "seen": 1796938243.1035197,
+    "ast_hash": "418b329988b212ebd7c14ef835a0d71c",
     "semantic_hash": ""
   },
   "tests/test_workflows_async.py": {
@@ -1824,9 +1824,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/agents.html": {
-    "mtime": 1796934165.545337,
-    "seen": 1796934366.8408458,
-    "ast_hash": "4794ba33e2a5dd0cfcb4dd661412c6a3",
+    "mtime": 1796938011.3804023,
+    "seen": 1796938243.1123543,
+    "ast_hash": "41955c0974c04aff700bdc2bcb826467",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/analytics.html": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796936741.7188027,
-    "seen": 1796937638.824887,
-    "ast_hash": "f5bded4f3e3bf2f8474d745148375573",
+    "mtime": 1796938249.7184649,
+    "seen": 1796938416.9343128,
+    "ast_hash": "2db112fb07bcf0e4f15c2f618cfd4263",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -6210,9 +6210,9 @@
     "semantic_hash": ""
   },
   "tests/test_slack_interactions.py": {
-    "mtime": 1796937259.3006546,
-    "seen": 1796937638.806711,
-    "ast_hash": "f7fb6fa9729273b569e0c7a28fd5cd8a",
+    "mtime": 1796938379.9249623,
+    "seen": 1796938416.9233387,
+    "ast_hash": "65c28090135cd938b41895cfe007fa4d",
     "semantic_hash": ""
   }
 }

@@ -1,3 +1,6 @@
+### 2026-12-10 agents-list mode badges DEPLOYED (8ca8628, deploy cwv5jeru finished)
+- Owner não achou o switch na lista (screenshot). Badges de modo na row da lista de agentes: "Direto" (contagem canais bound direto via direct_channel_counts na rota agent_list) + "Equipe <nome>" (teams_map já existia na rota, nunca renderizado); sem vínculo → "Sem vínculo". Card detalhado segue na página de edição. Teste list render incl. badges (wizard smoke 15 passed). Prod verificado container.
+
 ### 2026-12-10 agent-page mode shortcut card DEPLOYED (3ac5b27, deploy tu33e1uf finished)
 - Owner pediu toggle na página do agente (question). Implementado como atalho (decisão registrada): card "Modo de uso" no agent_form lista canais bound direto (link "Alternar modo" → channel edit/Atribuição, onde o radio Agente único/Equipe vive) + equipes-membro (link "+strategy badge"); sem vínculo → nota. Switch continua por canal de propósito (mesmo agente direto num canal e em equipe noutro).
 - Backend agent_edit_form: bound_channels + agent_teams org-scoped passados ao template. Teste wizard smoke incl. card (14 passed). Prod verificado container (Modo de uso presente, health ready ok).
