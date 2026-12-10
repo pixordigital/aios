@@ -106,6 +106,47 @@ def _trim_tool_results(context: list[dict]) -> None:
             )
 
 
+def _missing_required_result(fn_name: str, parsed_args, required: list[str]) -> str | None:
+    """Structured missing/invalid-arg error, or None when args satisfy `required`.
+
+    Pre-dispatch validation: malformed calls otherwise cost a full LLM
+    round-trip to fail inside the tool. The error names the missing fields
+    so the model can correct in one iteration.
+    """
+    if not isinstance(parsed_args, dict):
+        return (
+            f"Tool error: invalid arguments for '{fn_name}'. "
+            f"Required arguments: {', '.join(required)}."
+        )
+    missing = [
+        r for r in required
+        if r not in parsed_args or parsed_args.get(r) in (None, "")
+    ]
+    if not missing:
+        return None
+    return (
+        f"Tool error: missing required argument(s) {', '.join(missing)} "
+        f"for '{fn_name}'. Retry with all required arguments: {', '.join(required)}."
+    )
+
+
+_TOOL_FAILURE_MARKERS = (
+    "Tool error",
+    "was not approved",
+    "approval evidence invalid",
+    "not allowed by governance",
+    "not in the allowed list",
+    '"ok": false',
+    "'ok': false",
+)
+
+
+def _is_tool_failure(result) -> bool:
+    text = str(result or "")
+    low = text.lower()
+    return any(m.lower() in low for m in _TOOL_FAILURE_MARKERS)
+
+
 def _context_tokens(context: list[dict]) -> int:
     """Token count of the assembled context, for the router.
 
@@ -735,8 +776,19 @@ class AgentRuntime:
             ):
                 floor = ceiling
 
+            # No-progress guard: identical failing tool calls repeat forever
+            # on weak models (measured: 10-iteration burn on a missing-arg
+            # call). Second identical failure breaks to the terminal path.
+            _failed_sigs: dict[str, int] = {}
+            _no_progress = False
             for iteration in range(self.MAX_ITERATIONS):
                 tools = self._offered_tools(user_message) or None
+                _required_by_tool: dict[str, list[str]] = {}
+                for _s in tools or []:
+                    _fn = _s.get("function", {})
+                    _r = (_fn.get("parameters") or {}).get("required") or []
+                    if _r and _fn.get("name"):
+                        _required_by_tool[_fn["name"]] = list(_r)
 
                 # Route per iteration, not once per run: whether tools are
                 # attached is only known here, and it is the signal that decides
@@ -861,8 +913,21 @@ class AgentRuntime:
                                 proof_action_id = str(approved_hitl.get("action_id") or "")
                                 approved_hitl = None  # marker covers one call only
 
+                        # Required-arg validation before any dispatch/HITL:
+                        # malformed calls cost a full LLM round-trip to fail
+                        # inside the tool. Return the missing fields so the
+                        # model can correct in one iteration.
+                        _missing_result = None
+                        _req_args = _required_by_tool.get(fn_name)
+                        if _req_args:
+                            _missing_result = _missing_required_result(
+                                fn_name, parsed_args, _req_args
+                            )
+
                         # governance check — deny tool if blocked
-                        if fn_name in self._denied_tools:
+                        if _missing_result is not None:
+                            result = _missing_result
+                        elif fn_name in self._denied_tools:
                             result = f"Tool '{fn_name}' is not allowed by governance policy."
                             logger.warning("Governance blocked tool '%s' for agent %s", fn_name, self.agent.id)
                         elif self._allowed_tools != "__all__" and fn_name not in self._allowed_tools:
@@ -1023,6 +1088,13 @@ class AgentRuntime:
                                     except Exception as e:
                                         logger.exception("Tool execution failed: %s", fn_name)
                                         result = f"Tool error: {e}"
+                        _sig = f"{fn_name}:{fn_args}"
+                        if _is_tool_failure(result):
+                            _failed_sigs[_sig] = _failed_sigs.get(_sig, 0) + 1
+                            if _failed_sigs[_sig] >= 2:
+                                _no_progress = True
+                        else:
+                            _failed_sigs.pop(_sig, None)
                         context.append({
                             "role": "tool",
                             "tool_call_id": tc.get("id"),
@@ -1067,6 +1139,12 @@ class AgentRuntime:
                                 asyncio.create_task(_extract())
                             except Exception:
                                 pass  # skill extraction is best-effort
+                    if _no_progress:
+                        logger.warning(
+                            "no-progress break agent=%s after repeated identical tool failure",
+                            self.agent.id,
+                        )
+                        break
                     scheduler.unblock(self.agent.id)
                     _trim_tool_results(context)
                     yield {"type": STREAM_TOKEN, "content": "\n"}
@@ -1467,6 +1545,22 @@ class AgentRuntime:
         project_path = (self.agent.extra_data or {}).get("project_path") if hasattr(self.agent, "extra_data") else None
         ctx = [{"role": "system", "content": self.agent.system_prompt}]
 
+        # Harness contract: runtime guardrails for every agent regardless of
+        # creation path (stored prompts measured 0/37 with the template
+        # scaffold). Tool-arg lines come from the schemas offered this run.
+        try:
+            from aios.templates import harness_block
+
+            _req: dict[str, list[str]] = {}
+            for _s in self._offered_tools(user_message):
+                _fn = _s.get("function", {})
+                _required = (_fn.get("parameters") or {}).get("required") or []
+                if _required and _fn.get("name"):
+                    _req[_fn["name"]] = list(_required)
+            ctx.append({"role": "system", "content": harness_block(_req)})
+        except Exception:
+            logger.debug("harness block injection failed", exc_info=True)
+
         # Identity contract (AGENTS.md / CLAUDE.md): read before any task.
         try:
             from aios.core.skill_loader import skill_loader
@@ -1515,7 +1609,16 @@ class AgentRuntime:
             and db is not None
             and await _cached_context_is_fresh(db, conversation_id, cached)
         ):
-            ctx = [ctx[0]] + list(cached.message_block)
+            _block = list(cached.message_block)
+            # Cache saved before the harness existed (or without it) must not
+            # silently drop the runtime contract for this run.
+            from aios.templates import HARNESS_MARKER
+
+            if len(ctx) > 1 and HARNESS_MARKER in str(ctx[1].get("content") or "") and not any(
+                HARNESS_MARKER in str(m.get("content") or "") for m in _block
+            ):
+                _block = [ctx[1], *_block]
+            ctx = [ctx[0]] + _block
 
         # Feed the long-term extractor. Nothing else passes a "user" turn to it.
         try:
