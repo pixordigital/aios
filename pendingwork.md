@@ -1,3 +1,10 @@
+### 2026-12-10 DB unique (org_id,name) agents DEPLOYED (ec5c182, deploy zhr1oc2g finished em 37c06c7 c/ nav overhaul paralelo)
+- Migration c7d8e9f0a1b2 = merge revision (parents a9b8 drop-packs + b1c2 merge owner-notifications) → single head restaurado; batch_alter_table (sqlite) / ALTER direto (PG). Downgrade relativo -1 ambíguo em merge (semântica alembic); downgrade p/ parent explícito + re-upgrade verificados em sqlite scratch.
+- Colisão revision id b1c2d3e4f5a6 com merge paralelo detectada por test_no_duplicate_revision_ids → renomeado/reparentado antes do push.
+- Prod pré-check: 0 duplicados (37/37 pares distintos). Pós-deploy verificado: alembic_version_aios=c7d8e9f0a1b2, pg_constraint uq_agents_org_name existe, /health/ready ok.
+- Backstops IntegrityError→422/409 (dashboard flush create/edit+commit, API create/PUT commit) atrás dos pre-checks 422/409 da rodada anterior. Teste DB: dup mesmo org rejeita, mesmo nome outra org OK (fix: capturar ids antes expiry pós-rollback). Suítes: agents+presets+wizard+channels+migrations 77 passed.
+- Resíduo aceito: paths de provisionamento legados (dashboard solution provisioning, scripts seed) sem pre-check próprio — DB constraint agora vira erro alto nesses caminhos se colidir (correto > duplicado silencioso), UX 500 nesses fluxos raros.
+
 ### 2026-12-10 Coolify old `pixor-aios` (38908ddf…) deletion COMPLETED + disk cleanup (24G free)
 
 - Old app `38908ddf-a875-4105-a93f-a4570513911f` deleted Dec 9 (containers/images/volumes); Dec 10 orphan purge replicating `DeleteResourceJob`: env vars 194, application_settings 1, persistent/file vol records 11/7, workdir + docker network removed, `tmp-aios-audit` service deleted via API, `application_deployment_queues` purged (134MB→5MB; table now 0 rows). Authenticated UI verified via TEMP team-0 user (created → dashboard shows AIOS+CODESERVER, no pixor-aios → user deleted; root password untouched, `ROOT_USER_PASSWORD` empty in `.env`). Secret CSV backups shredded after verification.
