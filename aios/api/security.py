@@ -573,6 +573,64 @@ async def put_preapprovals(
     return await _save_preapprovals(db=db, org=org, user=user, preapproved_actions=actions, approvals=approvals)
 
 
+def _normalized_agent_tool_preapprovals(value: Any) -> list[dict[str, Any]]:
+    """Founder-defined scoped pre-approvals for agent tool calls."""
+    if not isinstance(value, list):
+        raise HTTPException(400, "approvals must be a list")
+    out: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise HTTPException(400, "approval entries must be objects")
+        action = str(item.get("action") or item.get("tool_name") or "").strip()
+        if not action:
+            raise HTTPException(400, "approval.action required")
+        rec: dict[str, Any] = {
+            "kind": "agent_tool",
+            "action": action,
+            "approved": bool(item.get("approved", True)),
+        }
+        for key in ("id", "ticket", "note", "expires_at"):
+            if item.get(key) is not None:
+                text = str(item.get(key)).strip()
+                if text:
+                    rec[key] = text
+        scope = item.get("match", item.get("scope"))
+        if scope is not None:
+            if not isinstance(scope, dict):
+                raise HTTPException(400, "approval.match must be an object")
+            rec["match"] = dict(scope)
+        out.append(rec)
+    return out
+
+
+@router.put("/preapprovals/agent-tools")
+async def put_agent_tool_preapprovals(
+    body: dict,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    org = await db.get(Organization, org_id)
+    if org is None:
+        raise HTTPException(404, "org not found")
+    await _require_founder(user, org, db=db, org_id=org_id, source="security.api.preapprovals.agent_tools")
+    incoming = body.get("approvals", body.get("rules", []))
+    agent_records = _normalized_agent_tool_preapprovals(incoming)
+    current = _preapproval_payload(org)
+    current_approvals = [
+        dict(r)
+        for r in current["approvals"]
+        if isinstance(r, dict) and r.get("kind") != "agent_tool"
+    ]
+    return await _save_preapprovals(
+        db=db,
+        org=org,
+        user=user,
+        preapproved_actions=list(current["preapproved_actions"]),
+        approvals=current_approvals + agent_records,
+    )
+
+
 @router.post("/preapprovals/actions")
 async def add_preapproved_action(
     body: dict,

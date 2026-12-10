@@ -850,6 +850,7 @@ class AgentRuntime:
                             parsed_args = None
                         approved_match = False
                         proof_action_id = ""
+                        standing_action_id = ""
                         if isinstance(approved_hitl, dict):
                             if (
                                 approved_hitl.get("tool_name") == fn_name
@@ -869,6 +870,22 @@ class AgentRuntime:
                             logger.warning("Governance blocked tool '%s' (not in allow-list) for agent %s", fn_name, self.agent.id)
                         elif self._autonomy in ("ask", "ask_tools", "ask_all") or hitl_reason or approved_match:
                             # approval mode — block before the side effect runs
+                            if not approved_match and isinstance(parsed_args, dict) and fn_name in self.tool_engine.tools:
+                                from aios.core.approval import apply_standing_preapproval
+                                standing_action_id = await apply_standing_preapproval(
+                                    db,
+                                    org_id=str(getattr(self.agent, "org_id", "") or ""),
+                                    agent_id=str(getattr(self.agent, "id", "") or ""),
+                                    conversation_id=str(conversation_id or ""),
+                                    tool_name=fn_name,
+                                    args=parsed_args,
+                                    requested_by=str(
+                                        self._actor_context_from_agent(self.agent).get("actor_user_id") or ""
+                                    ),
+                                )
+                                if standing_action_id:
+                                    approved_match = True
+                                    proof_action_id = standing_action_id
                             if approved_match:
                                 approved = True
                             else:
@@ -951,6 +968,16 @@ class AgentRuntime:
                                         "Approval evidence rejected tool=%s agent=%s action=%s reason=%s",
                                         fn_name, self.agent.id, proof_action_id, reason,
                                     )
+                                    if standing_action_id:
+                                        try:
+                                            from aios.core.approval import discard_standing_preapproval
+                                            await discard_standing_preapproval(
+                                                db,
+                                                action_id=standing_action_id,
+                                                org_id=str(getattr(self.agent, "org_id", "") or ""),
+                                            )
+                                        except Exception:
+                                            logger.debug("standing pre-approval cleanup failed", exc_info=True)
                                 else:
                                     try:
                                         self._icm_enforce_tool(fn_name, conversation_id)
@@ -1437,7 +1464,18 @@ class AgentRuntime:
         model = self.agent.llm_config.get("model", "openai/gpt-4o")
         ctx_window = _ctx_window(model)
         max_output = self.agent.llm_config.get("max_tokens", 4096)
+        project_path = (self.agent.extra_data or {}).get("project_path") if hasattr(self.agent, "extra_data") else None
         ctx = [{"role": "system", "content": self.agent.system_prompt}]
+
+        # Identity contract (AGENTS.md / CLAUDE.md): read before any task.
+        try:
+            from aios.core.skill_loader import skill_loader
+
+            identity = skill_loader.load_identity_contract(project_path)
+            if identity:
+                ctx.append({"role": "system", "content": "Identity contract:\n" + identity})
+        except Exception:
+            pass
 
         # Frozen curated snapshot (MEMORY.md / USER.md semantics): read once at
         # run start, never refreshed mid-run, so writes made by the memory tool
@@ -1516,8 +1554,6 @@ class AgentRuntime:
             )
 
             # Load project skills (AGENTS.md, CLAUDE.md, etc.) — runtime injection
-            # Check if agent has a project path configured
-            project_path = (self.agent.extra_data or {}).get("project_path") if hasattr(self.agent, 'extra_data') else None
             project_skills = skill_loader.get_skills_for_task(user_message, project_path, max_skills=5)
 
             all_skill_lines = []

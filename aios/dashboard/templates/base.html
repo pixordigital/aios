@@ -603,6 +603,22 @@ window.aiosI18n.register({
         <div class="mode-toggle-wrap">
             <div class="segmented" role="group" aria-label="Modo de visualização">
                 <a href="/dashboard/view-mode/simple" class="seg-item{% if view_mode == 'simple' %} is-active{% endif %}"{% if view_mode == 'simple' %} aria-current="true"{% endif %}>Simples</a>
+                <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="nav-text">ARVO Revenue</span>
+                </a>
+                <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11l3 3L22 4"/></svg>
+                <span class="nav-text">Findings ARVO</span>
+                </a>
+                <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span class="nav-text">Evidence ARVO</span>
+                </a>
+                <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M17 5H9.5a3.5 3.5 0 003.5 7h5a3.5 3.5 0 003.5 7H6"/></svg>
+                <span class="nav-text">Impacto ARVO</span>
+                </a>
                 <a href="/dashboard/view-mode/pro" class="seg-item{% if view_mode != 'simple' %} is-active{% endif %}"{% if view_mode != 'simple' %} aria-current="true"{% endif %}>Avançado</a>
             </div>
         </div>
@@ -704,22 +720,6 @@ window.aiosI18n.register({
                 <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
                 <span class="nav-text">Deal Desk (AIOS)</span>
-                </a>
-<a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">ARVO Revenue</span>
-                </a>
-                <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11l3 3L22 4"/></svg>
-                <span class="nav-text">Findings ARVO</span>
-                </a>
-                <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                <span class="nav-text">Evidence ARVO</span>
-                </a>
-                <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M17 5H9.5a3.5 3.5 0 003.5 7h5a3.5 3.5 0 003.5 7H6"/></svg>
-                <span class="nav-text">Impacto ARVO</span>
                 </a>
                 <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -872,7 +872,7 @@ window.aiosI18n.register({
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
             <span class="label">Deal Desk</span>
         </a>
-<a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
+        <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             <span class="label">ARVO Revenue</span>
         </a>

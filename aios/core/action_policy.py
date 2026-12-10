@@ -110,12 +110,34 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "python_sandbox": ActionClass.REVERSIBLE_INTERNAL,  # refined by args
     # routine/prod
     "routine_side_effect_approve": ActionClass.ROUTINE_SIDE_EFFECT,
+    # external MCP server call: unknown side effect, fail-closed
+    "mcp_external": ActionClass.UNKNOWN_SIDE_EFFECT,
 }
 
 # Tools known to be read-only regardless of unknown registry drift.
 SAFE_READ_ONLY_TOOLS: frozenset[str] = frozenset(
     name for name, cls in TOOL_ACTION_CLASSES.items() if cls == ActionClass.READ_INTERNAL
 )
+
+# Formal deny rules: tools that are never callable, even with approval.
+# (Ask rules are the requires-approval classes / entries in classify_tool_action.)
+DENY_RULES: set[str] = set()
+
+
+def is_denied(tool_name: str) -> bool:
+    """Hard deny checked before any approval; fail-closed name match."""
+    name = str(tool_name or "").strip()
+    if not name:
+        return False
+    denied = set(DENY_RULES)
+    try:
+        from aios.config import settings
+
+        raw = str(getattr(settings, "guardrail_deny_tools", "") or "")
+        denied.update(part.strip() for part in raw.split(",") if part.strip())
+    except Exception:
+        pass
+    return name in denied
 
 
 @dataclass(frozen=True)
@@ -180,7 +202,8 @@ def classify_tool_action(tool_name: str, fn_args: Any = None, *, context: dict[s
 
         entry = TOOL_REGISTRY.get(name)
         if isinstance(entry, dict) and entry.get("dynamic") is True:
-            return ActionDecision(name, ActionClass.UNKNOWN_SIDE_EFFECT, True, f"dynamic tool '{name}' requires approval", fail_closed=True)
+            if name not in TOOL_ACTION_CLASSES:
+                return ActionDecision(name, ActionClass.UNKNOWN_SIDE_EFFECT, True, f"dynamic tool '{name}' requires approval", fail_closed=True)
     except Exception:
         logger.debug("action_policy registry lookup failed for %s", name, exc_info=True)
 
@@ -269,6 +292,28 @@ def requires_human_approval(tool_name: str, fn_args: Any = None, *, context: dic
     return classify_tool_action(tool_name, fn_args, context=context).requires_approval
 
 
+async def load_org_deny_tools(org_id: str) -> set[str]:
+    """Org-level hard-deny names: Organization.extra_data["guardrail_deny_tools"]
+    (comma-separated string or list). Empty set when unset or org missing."""
+    if not org_id:
+        return set()
+    from aios.db.engine import async_session
+    from aios.db.models import Organization
+    from sqlalchemy import select
+
+    async with async_session() as sess:
+        org = (
+            await sess.execute(select(Organization).where(Organization.id == org_id))
+        ).scalars().first()
+    if org is None:
+        return set()
+    extra = org.extra_data if isinstance(org.extra_data, dict) else {}
+    raw = extra.get("guardrail_deny_tools") or ""
+    if isinstance(raw, (list, tuple, set)):
+        return {str(x).strip() for x in raw if str(x).strip()}
+    return {part.strip() for part in str(raw).split(",") if part.strip()}
+
+
 __all__ = [
     "ActionClass",
     "ActionDecision",
@@ -277,4 +322,7 @@ __all__ = [
     "TOOL_ACTION_CLASSES",
     "classify_tool_action",
     "requires_human_approval",
+    "DENY_RULES",
+    "is_denied",
+    "load_org_deny_tools",
 ]

@@ -121,7 +121,7 @@ async def apply_org_skills(db, spec: OrgSkillsSpec) -> dict:
             db.add(Skill(
                 org_id=org.id, agent_id=agent.id, name=item.name,
                 description=item.description, skill_type="org_procedure",
-                content=cleaned, tags=tags, status="active",
+                content=cleaned, tags=tags, status="published",
                 source_conversation_id=None,
             ))
             await db.flush()
@@ -132,7 +132,7 @@ async def apply_org_skills(db, spec: OrgSkillsSpec) -> dict:
             row.skill_type = "org_procedure"
             row.content = cleaned
             row.tags = tags
-            row.status = "active"
+            row.status = "published"
             row.source_conversation_id = None
             report["updated"] += 1
             report["updated_names"].append(item.name)

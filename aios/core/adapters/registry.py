@@ -279,10 +279,19 @@ def build_business_execution_registry(
             missing.append("AIOS_GOOGLE_CALENDAR_ID")
         _mark_missing(gcal_name, *missing)
     gcal_approved = gcal_requested and gcal_configured
+    gcal_client = gcal_sender
+    if gcal_client is None and gcal_approved:
+        from aios.core.adapters.calendar_google import make_google_calendar_client
+
+        gcal_client = make_google_calendar_client(
+            credentials=gcal_creds,
+            calendar_id=str(gcal_calendar_id).strip() if gcal_calendar_id else None,
+            retries=2,
+        )
     gcal_adapter = GoogleCalendarAdapter(
         credentials=gcal_creds,
         calendar_id=str(gcal_calendar_id).strip() if gcal_calendar_id else None,
-        client=gcal_sender,
+        client=gcal_client,
         approved=gcal_approved,
     )
     gcal_adapter.name = gcal_name

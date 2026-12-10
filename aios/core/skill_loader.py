@@ -69,6 +69,15 @@ SKILL_FILES = [
     "INSTRUCTIONS.md",
 ]
 
+# Identity contract files (AGENTS.md / CLAUDE.md family). Loaded before any
+# task, independent of task text (video "Identity (AGENTS.md)" block).
+IDENTITY_FILES = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/AGENTS.md",
+    ".claude/CLAUDE.md",
+)
+
 # Section patterns for parsing
 SECTION_PATTERN = re.compile(r"^#{1,3}\s+(.+)$", re.MULTILINE)
 CODE_BLOCK_PATTERN = re.compile(r"```(\w+)?\n(.*?)\n```", re.DOTALL)
@@ -154,6 +163,28 @@ class SkillLoader:
                             found.append(sib)
 
         return found, base_root
+
+    def find_identity_files(self, project_path: str | None = None) -> list[Path]:
+        """Locate identity contract files (AGENTS.md / CLAUDE.md family)."""
+        root = Path(project_path) if project_path else self.workspace_root
+        return [root / name for name in IDENTITY_FILES if (root / name).is_file()]
+
+    def load_identity_contract(self, project_path: str | None = None, max_chars: int = 4000) -> str:
+        """Identity contract text: all identity files, joined.
+
+        Independent of task text: the agent reads it before any task.
+        Best-effort: unreadable files are skipped, never raises.
+        """
+        parts: list[str] = []
+        for path in self.find_identity_files(project_path):
+            try:
+                parts.append(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+        text = "\n\n".join(parts).strip()
+        if len(text) > max_chars:
+            text = text[:max_chars] + "\n... (truncated)"
+        return text
 
     def parse_skill_file(self, file_path: Path, base_root: Path | None = None) -> list[LoadedSkill]:
         """Parse a markdown skill file into structured skills."""
@@ -299,6 +330,9 @@ class SkillLoader:
                     score += 10
             # Name matching
             if any(word in skill.name.lower() for word in task_lower.split() if len(word) > 3):
+                score += 5
+            # Description matching (trigger: name/description carry the trigger)
+            if any(word in skill.description.lower() for word in task_lower.split() if len(word) > 3):
                 score += 5
             # Content keyword matching (lightweight)
             content_lower = skill.content.lower()

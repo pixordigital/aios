@@ -48,6 +48,7 @@ _ALLOWED_MODULES = {
     "aios.tools.voice_call",
     "aios.tools.whatsapp_template",
     "aios.tools.whatsapp_template_studio",
+    "aios.tools.mcp_external",
 }
 
 # Safety limits
@@ -202,6 +203,11 @@ class ToolEngine:
             allowed, reason = await check_org_limits(self.org_id, db)
             if not allowed:
                 raise ToolExecutionError(reason)
+        from aios.core.action_policy import is_denied, load_org_deny_tools
+        if is_denied(name):
+            raise ToolExecutionError(f"Tool '{name}' blocked by guardrail policy (deny)")
+        if self.org_id and name in await load_org_deny_tools(self.org_id):
+            raise ToolExecutionError(f"Tool '{name}' blocked by org deny policy (deny)")
         tool = self.tools.get(name)
         if not tool:
             raise ToolExecutionError(f"Unknown tool: {name}")

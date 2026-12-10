@@ -50,6 +50,13 @@ class GoogleCalendarAdapter:
         # Adapter-level approval; registry gates on this. Config still fail-closed in execute.
         return bool(self._approved) and self.configured
 
+    def health_check(self) -> dict[str, Any]:
+        if not self.configured:
+            return {"ok": False, "status": "not_configured", "reason": "credentials/calendar_id required"}
+        if not self.approved:
+            return {"ok": False, "status": "denied", "reason": "calendar_google not approved"}
+        return {"ok": True, "status": "ok", "reason": None}
+
     def _deny(self, action: str, idempotency_key: str, reason: str) -> ExecutionResult:
         return ExecutionResult(
             ok=False,
@@ -120,3 +127,60 @@ class GoogleCalendarAdapter:
             status="ok",
             data={"result": result},
         )
+
+
+def make_google_calendar_client(
+    *,
+    credentials: Any = None,
+    calendar_id: str | None = None,
+    retries: int = 2,
+) -> Any:
+    """Real Google Calendar HTTP client (minimal). Retry bounded; fail closed."""
+
+    import time as _time
+
+    import httpx as _httpx
+
+    class _RealGoogleCalendarClient:
+        def _request(self, method: str, path: str, payload: dict | None = None, params: dict | None = None) -> dict:
+            attempt = 0
+            while True:
+                try:
+                    with _httpx.Client(timeout=20.0) as client:
+                        r = client.request(method, f"https://www.googleapis.com/calendar/v3{path}", headers={"Content-Type": "application/json"}, params=params or {}, json=payload or {})
+                    if r.status_code in (200, 201, 204):
+                        try:
+                            return {"ok": True, "status": "ok", "data": r.json()}
+                        except Exception:
+                            return {"ok": True, "status": "ok", "data": {"raw": str(r.text)[:200]}}
+                    return {"ok": False, "status": r.status_code, "error": str(r.text)[:500]}
+                except Exception as exc:
+                    attempt += 1
+                    if attempt > retries:
+                        return {"ok": False, "status": "error", "error": str(exc)}
+                    _time.sleep(0.5 * (2 ** (attempt - 1)))
+
+        def availability(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            cid = str(p.get("calendar_id") or calendar_id or "primary")
+            start = str(p.get("start") or p.get("timeMin") or "")
+            end = str(p.get("end") or p.get("timeMax") or "")
+            if not start or not end:
+                return {"ok": False, "status": "denied", "error": "availability requires start/end"}
+            return self._request("GET", f"/calendars/{cid}/events", params={"timeMin": start, "timeMax": end, "singleEvents": "true"})
+
+        def create(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            cid = str(p.get("calendar_id") or calendar_id or "primary")
+            body = {"summary": str(p.get("summary") or "AIOS booking"), "start": {"dateTime": str(p.get("start") or "")}, "end": {"dateTime": str(p.get("end") or "")}}
+            return self._request("POST", f"/calendars/{cid}/events", payload=body)
+
+        def cancel(self, *, payload: dict[str, Any], idempotency_key: str) -> dict:
+            p = dict(payload or {})
+            cid = str(p.get("calendar_id") or calendar_id or "primary")
+            eid = str(p.get("event_id") or p.get("uid") or "")
+            if not eid:
+                return {"ok": False, "status": "denied", "error": "cancel requires event_id"}
+            return self._request("DELETE", f"/calendars/{cid}/events/{eid}")
+
+    return _RealGoogleCalendarClient()

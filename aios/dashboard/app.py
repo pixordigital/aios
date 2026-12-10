@@ -7940,6 +7940,10 @@ async def simple_knowledge_delete(request: Request, art_id: str):
             await db.commit()
     return RedirectResponse("/dashboard/simple/knowledge", status_code=303)
 
+
+
+
+
 # ─── ARVO absorbed revenue control plane pages ───
 
 @router.get("/arvo/control-center", response_class=HTMLResponse)

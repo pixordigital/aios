@@ -147,7 +147,7 @@ def test_inbound_dedup_only_skips_completed_attempts():
 def test_is_sqlite_is_awaited():
     """A coroutine is truthy, so the missing await disabled FOR UPDATE."""
     src = (ROOT / "aios/core/limits.py").read_text(encoding="utf-8")
-    assert '"" if await _is_sqlite(db) else " FOR UPDATE"' in src
+    assert '"" if await _is_sqlite(usage_db) else " FOR UPDATE"' in src
 
 
 # ── licensing is enforced, not just written ──────────────────────────────

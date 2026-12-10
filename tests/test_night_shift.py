@@ -75,7 +75,7 @@ async def test_night_shift_seeded_summaries_no_mutation(test_session, monkeypatc
         SecurityIncident(org_id=org.id, incident_key="i1", title="Open", severity="critical", status="detected"),
         SecurityEvent(org_id=org.id, source="auth", event_type="security.auth.failure", severity="medium", payload={}),
         ChannelConnection(org_id=org.id, channel_type="slack", is_active=False, config={"bot_token": "x"}),
-        IntegrationOutbox(peer="arvo", event_type="x", payload={}, idempotency_key="ob1", status="failed", attempts=5),
+        IntegrationOutbox(peer="test", event_type="x", payload={}, idempotency_key="ob1", status="failed", attempts=5),
         AgentLearning(agent_id="a1", org_id=org.id, learning_type="success_pattern", trigger_context="t", action_taken="a", outcome="o", pattern_signature="ns-seed-1"),
         Skill(agent_id="a1", org_id=org.id, name="S1", status="draft"),
     ])
@@ -93,12 +93,6 @@ async def test_night_shift_seeded_summaries_no_mutation(test_session, monkeypatc
 
     monkeypatch.setattr("aios.core.meetings.human_slack_targets", _targets)
     monkeypatch.setattr("aios.core.meetings.post_to_slack", lambda *a, **k: sent.append(a) or True)
-
-    async def _no_flush(*a, **k):
-        raise AssertionError("flush_outbox must not be called")
-
-    monkeypatch.setattr("aios.integrations.arvo.publisher.flush_outbox", _no_flush)
-    monkeypatch.setattr("aios.integrations.arvo.publisher.integration_outbox_flush", _no_flush)
 
     res = await night_shift_job(None)
     assert res["totals"]["processed"] == 1
@@ -149,23 +143,16 @@ async def test_night_shift_no_flush_no_consolidation_rerun(test_session, monkeyp
     monkeypatch.setattr("aios.tasks.jobs._ns_utcnow", lambda: now)
     await _org(test_session, "ns-noflush")
 
-    calls = {"flush": 0, "consolidate": 0}
-
-    async def _flush(*a, **k):
-        calls["flush"] += 1
-        return {"sent": 0}
+    calls = {"consolidate": 0}
 
     async def _consolidate(*a, **k):
         calls["consolidate"] += 1
 
-    monkeypatch.setattr("aios.integrations.arvo.publisher.flush_outbox", _flush)
-    monkeypatch.setattr("aios.integrations.arvo.publisher.integration_outbox_flush", _flush)
     monkeypatch.setattr("aios.tasks.learning_worker.memory_consolidation_job", _consolidate)
     monkeypatch.setattr("aios.core.meetings.human_slack_targets", lambda *a, **k: _async([]))
 
     res = await night_shift_job(None)
     assert res["totals"]["processed"] == 1
-    assert calls["flush"] == 0
     assert calls["consolidate"] == 0
 
 

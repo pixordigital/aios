@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import time
+import uuid
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -386,3 +387,166 @@ class ApprovalManager:
 
 # Global instance
 approval_manager = ApprovalManager()
+
+
+async def discard_standing_preapproval(db, *, action_id: str, org_id: str) -> None:
+    """Remove a minted standing pre-approval that was not consumed (fail-closed)."""
+    if not action_id or not org_id:
+        return
+    from sqlalchemy import delete as _delete
+
+    from aios.db.models import PendingAction as DBPendingAction
+
+    async def _delete_row(sess) -> None:
+        await sess.execute(
+            _delete(DBPendingAction)
+            .where(DBPendingAction.id == action_id)
+            .where(DBPendingAction.org_id == str(org_id))
+            .where(DBPendingAction.consumed_at.is_(None))
+        )
+        await sess.flush()
+
+    if db is not None:
+        await _delete_row(db)
+        return
+    from aios.db.engine import async_session as _sess
+
+    async with _sess() as sess:
+        await _delete_row(sess)
+        await sess.commit()
+
+
+async def apply_standing_preapproval(
+    db,
+    *,
+    org_id: str,
+    agent_id: str,
+    conversation_id: str,
+    tool_name: str,
+    args: dict,
+    requested_by: str = "",
+) -> str:
+    """Return per-call approval id when stored scoped standing approval matches.
+
+    Source: Organization.extra_data.security_policy. Founder-managed
+    `preapproved_actions` (name scope) or `approvals` records
+    `{action, approved, id|ticket, match?|scope?}`. `match` (dict subset of
+    call args) narrows scope when present. Any match *mints* a per-call
+    approved PendingAction verified by verify_and_consume_approval; no
+    approval check is skipped. `created_by`/updated_by human provenance
+    (security_policy.updated_by or org.founder_user_id) required.
+    """
+    org_id = str(org_id or "").strip()
+    tool_name = str(tool_name or "").strip()
+    if not org_id or not tool_name or not isinstance(args, dict):
+        return ""
+
+    async def _apply(sess, *, commit: bool = False) -> str:
+        from aios.db.models import Organization, PendingAction as DBPendingAction
+
+        org = await sess.get(Organization, org_id)
+        if org is None:
+            return ""
+        extra = org.extra_data if isinstance(org.extra_data, dict) else {}
+        sec = dict(extra.get("security_policy")) if isinstance(extra.get("security_policy"), dict) else {}
+
+        matched_source: str | None = None
+        match_scope: dict | None = None
+
+        preapproved = sec.get("preapproved_actions")
+        if isinstance(preapproved, list) and tool_name in preapproved:
+            matched_source = "security_policy.preapproved_actions"
+        else:
+            approvals = sec.get("approvals")
+            if isinstance(approvals, list):
+                for rec in approvals:
+                    if not isinstance(rec, dict):
+                        continue
+                    if rec.get("action") != tool_name or rec.get("approved") is not True:
+                        continue
+                    # expiry (optional, ISO; naive UTC assumed when no offset)
+                    exp_raw = str(rec.get("expires_at") or rec.get("expires") or "").strip()
+                    if exp_raw:
+                        try:
+                            from datetime import datetime as _dt, timezone as _tz
+
+                            exp = _dt.fromisoformat(exp_raw.replace("Z", "+00:00"))
+                            exp_naive = (
+                                exp.astimezone(_tz.utc).replace(tzinfo=None)
+                                if exp.tzinfo
+                                else exp
+                            )
+                            if _dt.now(_tz.utc).replace(tzinfo=None) > exp_naive:
+                                continue
+                        except (ValueError, OverflowError):
+                            continue
+                    scope = rec.get("match", rec.get("scope"))
+                    if scope is not None:
+                        if not isinstance(scope, dict):
+                            continue
+                        if not all(args.get(k) == v for k, v in scope.items()):
+                            continue
+                        match_scope = dict(scope)
+                    ref = str(rec.get("id") or rec.get("ticket") or "security_policy.approvals").strip()
+                    matched_source = ref or "security_policy.approvals"
+                    break
+
+        if not matched_source:
+            return ""
+
+        decided_by = str(
+            sec.get("updated_by")
+            or extra.get("founder_user_id")
+            or ""
+        ).strip()
+        if not decided_by:
+            return ""
+
+        action_id = str(uuid.uuid4())
+        approval_args = dict(args)
+        if requested_by:
+            approval_args["_requested_by"] = requested_by
+        import datetime as _datetime_mod
+
+        row = DBPendingAction(
+            id=action_id,
+            org_id=org_id,
+            agent_id=str(agent_id or "") or None,
+            conversation_id=str(conversation_id or "") or None,
+            tool_name=tool_name,
+            tool_args=approval_args,
+            context_summary=f"standing scoped pre-approval ({matched_source})",
+            status="approved",
+            decided_by=decided_by,
+            decided_at=_datetime_mod.datetime.now(_datetime_mod.timezone.utc).replace(tzinfo=None),
+            consumed_at=None,
+            action_type="standing_preapproval",
+            evidence={
+                "standing_preapproval": matched_source,
+                "match": match_scope or {},
+                "human_provenance": "security_policy.updated_by",
+            },
+        )
+        sess.add(row)
+        await sess.flush()
+        try:
+            from aios.core.audit import log_audit
+
+            await log_audit(
+                sess, org_id, "approval.standing_preapproval", "pending_action",
+                user_id=decided_by, resource_id=action_id,
+                details={"tool_name": tool_name, "source": matched_source},
+            )
+            await sess.flush()
+        except Exception:
+            logger.debug("standing pre-approval audit failed", exc_info=True)
+        if commit:
+            await sess.commit()
+        return action_id
+
+    if db is not None:
+        return await _apply(db, commit=False)
+    from aios.db.engine import async_session as _sess
+
+    async with _sess() as sess:
+        return await _apply(sess, commit=True)

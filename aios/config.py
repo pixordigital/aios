@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # DB session and an LLM call, so 20 (the old hardcoded value) oversubscribed
     # a 4 vCPU box. Raise via AIOS_WORKER_MAX_JOBS on bigger hosts.
     worker_max_jobs: int = 5
+
+    guardrail_deny_tools: str = ""  # comma-separated tool names that are never callable
     owner_ack_timeout_minutes: int = 15
     storage_backend: str = "local"  # "local" | "s3"
     # Where long-term vector memories live. "auto" = Postgres uses pgvector,
