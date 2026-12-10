@@ -289,6 +289,21 @@ def _channel_type_label(value: str) -> str:
     return LABELS.get(value, value)
 
 
+_CHANNEL_TYPE_DESCRIPTIONS = {
+    "web": "Chat em tempo real no navegador, sem configuração — para testar o agente ou atender direto na web.",
+    "evolution": "WhatsApp dos clientes via Evolution: Baileys (QR, instável) ou Meta Cloud oficial (recomendado para produção).",
+    "slack": "Agente dentro do Slack da sua equipe — responde em DMs e canais do workspace.",
+    "telegram": "Bot do Telegram — conversa direta com clientes ou equipe, via token do BotFather.",
+    "email": "Caixa de e-mail conectada (IMAP/SMTP) — o agente lê e responde os e-mails recebidos.",
+    "voice": "Chamadas de voz para SDR e suporte: o agente fala (TTS) e ouve (STT); sem bridge/provedor, chamadas ficam queued.",
+}
+
+
+def _channel_type_description(value: str) -> str:
+    """One-line purpose of a channel type, shown on the channels menu/form."""
+    return _CHANNEL_TYPE_DESCRIPTIONS.get(value, "")
+
+
 def _status_label(value: str) -> str:
     """Human-readable label for an agent status DB value."""
     return "Ativo" if value == "active" else ("Rascunho" if value == "draft" else value)
@@ -304,6 +319,8 @@ _env.globals["strategy_label"] = _strategy_label
 _env.globals["plan_label"] = _plan_label
 _env.globals["agent_type_label"] = _agent_type_label
 _env.globals["channel_type_label"] = _channel_type_label
+_env.globals["channel_type_description"] = _channel_type_description
+_env.globals["channel_type_descriptions"] = _CHANNEL_TYPE_DESCRIPTIONS
 _env.globals["status_label"] = _status_label
 
 

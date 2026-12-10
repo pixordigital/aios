@@ -23,6 +23,7 @@
                         <option value="{{ t }}" {% if channel and channel.channel_type == t %}selected{% endif %}>{{ channel_type_label(t) }}</option>
                         {% endfor %}
                     </select>
+                    <p id="channel-type-desc" class="text-xs text-secondary" style="margin-top:0.375rem">{{ channel_type_description(channel.channel_type) if channel else channel_type_description('web') }}</p>
                 </div>
             </div>
         </div>
@@ -201,7 +202,8 @@ async function testConnection() {
         if(v==='meta'){baileys.style.display='none';meta.style.display='flex';}
         else{baileys.style.display='flex';meta.style.display='none';}
     }
-    function showChannelCreds(t){document.querySelectorAll('.channel-creds').forEach(function(e){e.style.display='none'});var el=document.getElementById('creds-'+t);if(el)el.style.display='flex';if(t==='evolution')showEvoProvider(document.querySelector('select[name="config_evo_provider"]')?.value||'baileys');}
+    var CHANNEL_DESCRIPTIONS = {{ channel_type_descriptions|tojson }};
+    function showChannelCreds(t){document.querySelectorAll('.channel-creds').forEach(function(e){e.style.display='none'});var el=document.getElementById('creds-'+t);if(el)el.style.display='flex';if(t==='evolution')showEvoProvider(document.querySelector('select[name="config_evo_provider"]')?.value||'baileys');var descEl=document.getElementById('channel-type-desc');var desc=CHANNEL_DESCRIPTIONS[t]||'';if(descEl)descEl.textContent=window.aiosI18n?window.aiosI18n.t(desc):desc;}
     function setChannelMode(mode, clearOther){
         var agent=document.getElementById('assign-agent'), team=document.getElementById('assign-team');
         if(!agent||!team)return;
@@ -220,6 +222,12 @@ window.aiosI18n.register({
     'WhatsApp de Produção': 'WhatsApp de Producción',
     'Credenciais': 'Credenciales',
     'Os canais web não precisam de configuração.': 'Los canales web no necesitan configuración.',
+    'Chat em tempo real no navegador, sem configuração — para testar o agente ou atender direto na web.': 'Chat en tiempo real en el navegador, sin configuración — para probar el agente o atender directamente en la web.',
+    'WhatsApp dos clientes via Evolution: Baileys (QR, instável) ou Meta Cloud oficial (recomendado para produção).': 'WhatsApp de los clientes vía Evolution: Baileys (QR, inestable) o Meta Cloud oficial (recomendado para producción).',
+    'Agente dentro do Slack da sua equipe — responde em DMs e canais do workspace.': 'Agente dentro del Slack de tu equipo — responde en DMs y canales del workspace.',
+    'Bot do Telegram — conversa direta com clientes ou equipe, via token do BotFather.': 'Bot de Telegram — conversación directa con clientes o equipo, vía token de BotFather.',
+    'Caixa de e-mail conectada (IMAP/SMTP) — o agente lê e responde os e-mails recebidos.': 'Buzón de correo conectado (IMAP/SMTP) — el agente lee y responde los correos recibidos.',
+    'Chamadas de voz para SDR e suporte: o agente fala (TTS) e ouve (STT); sem bridge/provedor, chamadas ficam queued.': 'Llamadas de voz para SDR y soporte: el agente habla (TTS) y escucha (STT); sin bridge/proveedor, las llamadas quedan en cola.',
     'Token do bot': 'Token del bot',
     'Segredo de assinatura': 'Secreto de firma',
     'ID do canal': 'ID del canal',

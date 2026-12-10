@@ -40,6 +40,7 @@
                         {% endif %}
                     </div>
                     <div style="font-size:0.65rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;margin-top:0.125rem">{{ channel_type_label(c.channel_type) }} · {{ c.id[:10] }}</div>
+                    {% if channel_type_description(c.channel_type) %}<div style="font-size:0.75rem;color:var(--text-secondary);margin-top:0.25rem;max-width:560px">{{ channel_type_description(c.channel_type) }}</div>{% endif %}
                 </div>
             </div>
             <div class="flex-center gap-1" style="flex-shrink:0">
@@ -119,6 +120,7 @@
                     </select>
                 </div>
             </div>
+            <p id="quick-channel-desc" class="text-xs text-secondary" style="margin-top:0.5rem">{{ channel_type_description('web') }}</p>
             <div id="channel-fields">
                 <div class="text-sm text-secondary" style="text-align:center;padding:0.5rem">O Chat Web não precisa de configuração.</div>
             </div>
@@ -159,8 +161,12 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
         'email': '<div class="flex-col gap-2"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem"><div><label>Servidor IMAP</label><input type="text" name="config_email_imap" class="input input-mono" placeholder="imap.gmail.com"></div><div><label>Servidor SMTP</label><input type="text" name="config_email_smtp" class="input input-mono" placeholder="smtp.gmail.com"></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem"><div><label>E-mail</label><input type="email" name="config_email_addr" class="input" placeholder="bot@example.com"></div><div><label>Senha</label><input type="password" name="config_email_pass" class="input" placeholder="Senha de aplicativo"></div></div></div>',
         'voice': '<div class="flex-col gap-2"><div><label>Provedor</label><select name="config_voice_provider" class="input"><option value="selfhosted">Self-hosted (Coolify, $0/min)</option><option value="elevenlabs">ElevenLabs</option><option value="vapi">Vapi</option><option value="retell">Retell</option></select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem"><div><label>TTS URL</label><input type="text" name="config_voice_tts" class="input input-mono" placeholder="http://voice-tts:8000"></div><div><label>STT URL</label><input type="text" name="config_voice_stt" class="input input-mono" placeholder="http://voice-stt:9000"></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem"><div><label>ElevenLabs/Vapi/Retell key</label><input type="text" name="config_voice_eleven_key" class="input input-mono" placeholder="sk_..."></div><div><label>Número origem</label><input type="text" name="config_voice_from" class="input input-mono" placeholder="+5511999999999"></div></div></div>',
     };
+    var CHANNEL_DESCRIPTIONS = {{ channel_type_descriptions|tojson }};
     function showChannelFields(type) {
         document.getElementById('channel-fields').innerHTML = CHANNEL_FIELDS[type] || '<div class="text-sm text-secondary" style="text-align:center">Selecione uma plataforma</div>';
+        var descEl = document.getElementById('quick-channel-desc');
+        var desc = CHANNEL_DESCRIPTIONS[type] || '';
+        if (descEl) descEl.textContent = window.aiosI18n ? window.aiosI18n.t(desc) : desc;
     }
     function closeModal(id) { document.getElementById(id).close(); }
     function setQuickChannelMode(mode) {
@@ -380,6 +386,12 @@ window.aiosI18n.register({
     '📧 E-mail': '📧 Correo electrónico',
     '📞 Voz (SDR/Support)': '📞 Voz (SDR/Support)',
     'O Chat Web não precisa de configuração.': 'Chat Web no necesita configuración.',
+    'Chat em tempo real no navegador, sem configuração — para testar o agente ou atender direto na web.': 'Chat en tiempo real en el navegador, sin configuración — para probar el agente o atender directamente en la web.',
+    'WhatsApp dos clientes via Evolution: Baileys (QR, instável) ou Meta Cloud oficial (recomendado para produção).': 'WhatsApp de los clientes vía Evolution: Baileys (QR, inestable) o Meta Cloud oficial (recomendado para producción).',
+    'Agente dentro do Slack da sua equipe — responde em DMs e canais do workspace.': 'Agente dentro del Slack de tu equipo — responde en DMs y canales del workspace.',
+    'Bot do Telegram — conversa direta com clientes ou equipe, via token do BotFather.': 'Bot de Telegram — conversación directa con clientes o equipo, vía token de BotFather.',
+    'Caixa de e-mail conectada (IMAP/SMTP) — o agente lê e responde os e-mails recebidos.': 'Buzón de correo conectado (IMAP/SMTP) — el agente lee y responde los correos recibidos.',
+    'Chamadas de voz para SDR e suporte: o agente fala (TTS) e ouve (STT); sem bridge/provedor, chamadas ficam queued.': 'Llamadas de voz para SDR y soporte: el agente habla (TTS) y escucha (STT); sin bridge/proveedor, las llamadas quedan en cola.',
     'Atribuir a agente': 'Asignar a agente',
     '(opcional)': '(opcional)',
     '— Nenhum —': '— Ninguno —',
