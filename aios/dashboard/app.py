@@ -1609,6 +1609,15 @@ async def agent_list(request: Request):
         for t in result.scalars():
             for a in (t.agents or []):
                 teams_map.setdefault(a.id, []).append(t.name)
+        # Mode badges on the list: channels bound directly to each agent
+        # (team membership comes from teams_map above).
+        direct_channel_counts: dict[str, int] = {}
+        for _aid, _cnt in (await db.execute(
+            select(ChannelConnection.agent_id, func.count(ChannelConnection.id))
+            .where(ChannelConnection.org_id == org_id, ChannelConnection.agent_id.is_not(None))
+            .group_by(ChannelConnection.agent_id)
+        )).all():
+            direct_channel_counts[str(_aid)] = int(_cnt)
         from aios.core.deployment import latest_instances, system_status
 
         deployments = await latest_instances(db, org_id, [a.id for a in agents])
@@ -1655,6 +1664,7 @@ async def agent_list(request: Request):
         runtime_can_operate=runtime_can_operate,
         agents=agents,
         teams_map=teams_map,
+        direct_channel_counts=direct_channel_counts,
         deployments=deployments,
         readiness=readiness,
         active_count=len(active_agents),
