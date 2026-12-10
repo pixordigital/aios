@@ -288,6 +288,7 @@
         .stat-link { font-size: 0.75rem; font-weight: 500; color: var(--accent); text-decoration: none; margin-top: 0.625rem; display: inline-block; }
         .stat-card .stat-link { display: block; }
         .stat-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+        [data-nav] { cursor: pointer; }
 
         /* ── Buttons ── */
         .btn {
@@ -1108,6 +1109,15 @@ window.aiosI18n.register({
             if (label && label.textContent.trim()) a.title = label.textContent.trim();
         });
     })();
+    </script>
+    <script>
+    // Whole-card navigation: clicking a [data-nav] card (outside inner links/buttons) navigates there.
+    document.addEventListener('click', function(e) {
+        if (!(e.target instanceof Element)) return;
+        if (e.target.closest('a') || e.target.closest('button') || e.target.closest('select') || e.target.closest('input')) return;
+        var el = e.target.closest('[data-nav]');
+        if (el) window.location.href = el.getAttribute('data-nav');
+    });
     </script>
     <script>
     // Register service worker for PWA installability (Chrome criteria).
