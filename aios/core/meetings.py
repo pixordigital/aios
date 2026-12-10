@@ -20,8 +20,12 @@ logger = logging.getLogger(__name__)
 SLACK_API = "https://slack.com/api/chat.postMessage"
 
 
-def post_to_slack(bot_token: str, channel: str, text: str) -> bool:
-    """Post a message via Slack Web API. Returns True on ok."""
+def post_to_slack(bot_token: str, channel: str, text: str, blocks=None) -> bool:
+    """Post a message via Slack Web API. Returns True on ok.
+
+    `blocks` (Block Kit) rides along when given; `text` stays the fallback
+    shown in notifications, per chat.postMessage contract.
+    """
     if not bot_token or not channel:
         return False
     if bot_token.startswith("enc:"):
@@ -31,9 +35,12 @@ def post_to_slack(bot_token: str, channel: str, text: str) -> bool:
         except Exception:
             logger.warning("meetings: cannot decrypt slack token")
             return False
+    payload = {"channel": channel, "text": text}
+    if blocks:
+        payload["blocks"] = blocks
     req = urllib.request.Request(
         SLACK_API,
-        data=json.dumps({"channel": channel, "text": text}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
     )
     try:
@@ -126,8 +133,22 @@ def _target_of(conn) -> dict | None:
         "token": token,
         "channel": channel,
         "team_id": getattr(conn, "team_id", None),
+        "label": getattr(conn, "label", "") or "",
         "is_1on1": bool(cfg.get("slack_1on1")),
     }
+
+
+def founder_targets(conns) -> list[dict]:
+    """Where founder reports go: the `founder-office` connection, else any 1:1.
+
+    The founder-office connection is matched by label so a report never lands
+    in a team room just because a team connection happens to exist.
+    """
+    targets = [t for t in (_target_of(c) for c in conns) if t is not None]
+    office = [t for t in targets if (t.get("label") or "").strip().lower() == "founder-office"]
+    if office:
+        return office[:1]
+    return [t for t in targets if t["is_1on1"]]
 
 
 def report_targets(conns, team_id: str) -> list[dict]:
@@ -329,3 +350,245 @@ def org_report_text(kind: str, org_name: str, teams: list[dict]) -> str:
         bullets.append("Nenhum ponto de atencao identificado.")
     lines += [f"• {b}" for b in bullets]
     return "\n".join(lines)
+
+
+# ── Founder report (weekly/monthly, org-level view) ───────────────────────
+# Deterministic numbers only — this layer never invents a figure. Every
+# metric below is a direct count/sum over a named window; the manager
+# narrative (LLM) stays confined to the per-team lines.
+
+
+def _delta(cur, prev) -> str:
+    """`(antes {prev}, +x%)` style comparison; honest when prev is 0."""
+    if prev == 0:
+        return "(antes 0)" if cur == 0 else f"(antes 0, +{cur})"
+    pct = (cur - prev) / prev * 100
+    if abs(pct) >= 1000:
+        return f"(antes {prev}, {cur - prev:+d})"
+    return f"(antes {prev}, {pct:+.0f}%)"
+
+
+def _money(value: float) -> str:
+    return f"R${value:.2f}"
+
+
+async def org_window_metrics(db, org_id: str, start, end) -> dict:
+    """Org-level counts/sums for one window [start, end) + queue snapshots.
+
+    `pending`/`pipeline_open` are point-in-time snapshots taken at `end`'s
+    report moment; the flow counts (won/lost/created/conv/msg/decided) are
+    windowed. Won uses the same close_date-or-updated_at predicate as
+    sales_goals.month_progress so report and goal can never disagree.
+    """
+    from datetime import timedelta
+
+    from sqlalchemy import func, or_
+
+    from aios.db.models import Conversation, CrmDeal, Message, PendingAction
+
+    won_in = or_(
+        (CrmDeal.close_date != None) & (CrmDeal.close_date >= start) & (CrmDeal.close_date < end),  # noqa: E711
+        (CrmDeal.close_date == None) & (CrmDeal.updated_at >= start) & (CrmDeal.updated_at < end),  # noqa: E711
+    )
+    won_count, won_brl = (await db.execute(select(
+        func.count(CrmDeal.id), func.coalesce(func.sum(CrmDeal.value), 0)).where(
+        CrmDeal.org_id == org_id, CrmDeal.stage == "closed_won", won_in))).one()
+    lost_count = (await db.execute(select(func.count(CrmDeal.id)).where(
+        CrmDeal.org_id == org_id, CrmDeal.stage == "closed_lost",
+        CrmDeal.updated_at >= start, CrmDeal.updated_at < end))).scalar() or 0
+    created_count, created_brl = (await db.execute(select(
+        func.count(CrmDeal.id), func.coalesce(func.sum(CrmDeal.value), 0)).where(
+        CrmDeal.org_id == org_id,
+        CrmDeal.created_at >= start, CrmDeal.created_at < end))).one()
+    conv_count = (await db.execute(select(func.count(Conversation.id)).where(
+        Conversation.org_id == org_id,
+        Conversation.created_at >= start, Conversation.created_at < end))).scalar() or 0
+    msg_count = (await db.execute(select(func.count(Message.id)).where(
+        Message.org_id == org_id,
+        Message.created_at >= start, Message.created_at < end))).scalar() or 0
+
+    async def _hitl(status: str, column) -> int:
+        return (await db.execute(select(func.count(PendingAction.id)).where(
+            PendingAction.org_id == org_id, PendingAction.status == status,
+            column >= start, column < end))).scalar() or 0
+
+    approved_n = await _hitl("approved", PendingAction.decided_at)
+    rejected_n = await _hitl("rejected", PendingAction.decided_at)
+    # Expiry stamps no decided_at; count by request date (window requested).
+    expired_n = await _hitl("expired", PendingAction.created_at)
+
+    pending_total = (await db.execute(select(func.count(PendingAction.id)).where(
+        PendingAction.org_id == org_id, PendingAction.status == "pending"))).scalar() or 0
+    from datetime import datetime as _dt
+    now = end or _dt.utcnow()
+    pending_rows = (await db.execute(select(PendingAction).where(
+        PendingAction.org_id == org_id, PendingAction.status == "pending")
+        .order_by(PendingAction.created_at.asc()).limit(5))).scalars().all()
+    pending = [{
+        "id": p.id, "tool": p.tool_name, "risk": p.risk or "low",
+        "summary": (p.context_summary or "")[:100],
+        "age_days": round((now - p.created_at).total_seconds() / 86400, 1) if p.created_at else 0.0,
+    } for p in pending_rows]
+
+    open_stages = CrmDeal.stage.notin_(["closed_won", "closed_lost"])
+    open_count, open_brl = (await db.execute(select(
+        func.count(CrmDeal.id), func.coalesce(func.sum(CrmDeal.value), 0)).where(
+        CrmDeal.org_id == org_id, open_stages))).one()
+    stalled = (await db.execute(select(func.count(CrmDeal.id)).where(
+        CrmDeal.org_id == org_id, open_stages,
+        CrmDeal.updated_at < now - timedelta(days=7)))).scalar() or 0
+    unattributed = (await db.execute(select(func.count(CrmDeal.id)).where(
+        CrmDeal.org_id == org_id, open_stages,
+        CrmDeal.agent_id.is_(None)))).scalar() or 0
+    stage_rows = (await db.execute(select(CrmDeal.stage, func.count(CrmDeal.id)).where(
+        CrmDeal.org_id == org_id).group_by(CrmDeal.stage))).all()
+
+    return {
+        "won_count": int(won_count), "won_brl": round(float(won_brl or 0), 2),
+        "lost_count": int(lost_count),
+        "created_count": int(created_count), "created_brl": round(float(created_brl or 0), 2),
+        "conversations": int(conv_count), "messages": int(msg_count),
+        "hitl_approved": int(approved_n), "hitl_rejected": int(rejected_n),
+        "hitl_expired": int(expired_n),
+        "pending_total": int(pending_total), "pending": pending,
+        "pipeline_open_count": int(open_count), "pipeline_open_brl": round(float(open_brl or 0), 2),
+        "stalled_open": int(stalled), "unattributed_open": int(unattributed),
+        "stages": {s: int(n) for s, n in stage_rows},
+    }
+
+
+def _good_bullets(cur: dict, prev: dict, goal: dict | None) -> list[str]:
+    out = []
+    if cur["won_count"] > 0 and cur["won_count"] > prev["won_count"]:
+        out.append(f"Negocios ganhos subiram: {cur['won_count']} {_money(cur['won_brl'])} {_delta(cur['won_count'], prev['won_count'])}.")
+    if cur["conversations"] > prev["conversations"] > 0:
+        out.append(f"Conversas em alta: {cur['conversations']} {_delta(cur['conversations'], prev['conversations'])}.")
+    if cur["created_count"] > 0:
+        out.append(f"Pipeline movimentado: {cur['created_count']} negocio(s) criado(s), {_money(cur['created_brl'])}.")
+    if cur["hitl_approved"] + cur["hitl_rejected"] > 0:
+        out.append(f"HITL decidido no periodo: {cur['hitl_approved']} aprovado(s), {cur['hitl_rejected']} rejeitado(s).")
+    if goal and goal.get("target_brl") and goal.get("status") == "ahead":
+        out.append(f"Meta do mes a frente do ritmo: {goal['pct']}% ({_money(goal['won_brl'])} de {_money(goal['target_brl'])}).")
+    return out
+
+
+def _attention_bullets(cur: dict, teams: list[dict], goal: dict | None) -> list[str]:
+    out = []
+    if cur["pending_total"]:
+        out.append(f"{cur['pending_total']} HITL aguardando sua decisao (secao Decidir).")
+    if cur["hitl_expired"]:
+        out.append(f"{cur['hitl_expired']} HITL expiraram sem decisao (solicitados no periodo) — fila de aprovacao nao esta sendo drenada.")
+    if cur["stalled_open"]:
+        out.append(f"{cur['stalled_open']} negocio(s) aberto(s) sem atualizacao ha 7d+.")
+    if cur["unattributed_open"]:
+        out.append(f"{cur['unattributed_open']} negocio(s) aberto(s) sem responsavel.")
+    if not cur["conversations"] and not cur["messages"] and not cur["created_count"]:
+        out.append("Periodo zerado em conversas, mensagens e negocios criados.")
+    if goal and goal.get("target_brl"):
+        if goal.get("status") == "behind":
+            out.append(f"Meta do mes atras do ritmo: {goal['pct']}% ({_money(goal['won_brl'])} de {_money(goal['target_brl'])}, esperado {_money(goal['expected_brl'])}).")
+    elif goal is not None:
+        out.append("Sem meta mensal cadastrada para o periodo.")
+    n_silent = sum(1 for t in teams if not t.get("narrative"))
+    if teams and n_silent:
+        out.append(f"{n_silent} time(s) sem leitura do gerente nesta rodada.")
+    return out
+
+
+def founder_report_text(kind: str, org_name: str, window_label: str,
+                        cur: dict, prev: dict, teams: list[dict],
+                        goal: dict | None, *, ytd: dict | None = None,
+                        prev_ytd: dict | None = None) -> str:
+    """Founder report: result vs previous window, good news, attention, HITL."""
+    weekly = kind == "weekly"
+    title = "Resumo Semanal" if weekly else "Resumo Mensal"
+    icon = ":bar_chart:" if weekly else ":calendar:"
+    cmp_label = "semana anterior" if weekly else "mes anterior"
+    avg_ticket = (
+        _money(cur["won_brl"] / cur["won_count"]) if cur["won_count"] else "sem dado (0 ganhos)"
+    )
+    lines = [
+        f"{icon} *{title} — {org_name}* ({window_label})",
+        "",
+        f"*Resultado (vs {cmp_label})*",
+        f"• Conversas: {cur['conversations']} {_delta(cur['conversations'], prev['conversations'])}"
+        f" · Mensagens: {cur['messages']} {_delta(cur['messages'], prev['messages'])}",
+        f"• Negocios ganhos: {cur['won_count']} · {_money(cur['won_brl'])} {_delta(cur['won_count'], prev['won_count'])}"
+        f" · perdidos: {cur['lost_count']} {_delta(cur['lost_count'], prev['lost_count'])}",
+        f"• Criados no periodo: {cur['created_count']} · {_money(cur['created_brl'])}"
+        f" · pipeline aberto agora: {cur['pipeline_open_count']} · {_money(cur['pipeline_open_brl'])}",
+        f"• Ticket medio ganho: {avg_ticket}",
+    ]
+    if cur.get("stages"):
+        lines.append("• Etapa dos negocios: " + ", ".join(
+            f"{s}: {n}" for s, n in sorted(cur["stages"].items())))
+
+    lines += ["", "*O que foi bem*"]
+    good = _good_bullets(cur, prev, goal)
+    lines += [f"• {b}" for b in good] or ["• Sem destaque positivo mensuravel no periodo."]
+
+    lines += ["", "*Precisa de atencao*"]
+    attention = _attention_bullets(cur, teams, goal)
+    lines += [f"• {b}" for b in attention] or ["• Nenhum ponto de atencao identificado."]
+
+    if cur["pending"]:
+        lines += ["", f"*Decidir — HITL pendentes ({cur['pending_total']})*"]
+        for p in cur["pending"]:
+            age = "ha menos de 1 dia" if p["age_days"] < 1 else f"ha {p['age_days']:.0f} dia(s)"
+            summary = f" — {p['summary']}" if p["summary"] else ""
+            lines.append(f"• [{p['risk']}] {p['tool']}{summary} ({age})")
+
+    if ytd is not None and prev_ytd is not None:
+        lines += ["", "*Ano ate agora (YTD vs mesmo periodo do ano anterior)*"]
+        lines.append(
+            f"• Ganho YTD: {_money(ytd['won_brl'])} em {ytd['won_count']} negocio(s) "
+            f"{_delta(ytd['won_count'], prev_ytd['won_count'])}"
+        )
+        lines.append(
+            f"• Conversas YTD: {ytd['conversations']} {_delta(ytd['conversations'], prev_ytd['conversations'])}"
+            f" · Mensagens YTD: {ytd['messages']} {_delta(ytd['messages'], prev_ytd['messages'])}"
+        )
+
+    if goal and goal.get("target_brl"):
+        lines += ["", f"*Meta {goal['year_month']}*: {_money(goal['won_brl'])} de "
+                  f"{_money(goal['target_brl'])} ({goal['pct']}%) — {goal.get('status')}."]
+    elif goal is not None:
+        lines += ["", "*Meta*: sem meta mensal cadastrada."]
+
+    lines += ["", "*Times*"]
+    if teams:
+        for t in teams:
+            s = t["stats"]
+            meta = _team_meta_text(t["goal"])
+            leitura = t["narrative"] or "o gerente nao respondeu nesta rodada."
+            lines.append(
+                f"• {t['name']} — Conversas: {s['conversations']} · mensagens: {s['messages']} · "
+                f"ganho: {_money(s['won_brl'])} | Meta: {meta} | Leitura: {leitura}"
+            )
+    else:
+        lines.append("• Nenhum time com leitura neste periodo.")
+    lines.append("Gerado pelo AIOS.")
+    return "\n".join(lines)
+
+
+def founder_report_blocks(base_url: str, has_pending: bool) -> list[dict] | None:
+    """Block Kit actions row: dashboard buttons (URL buttons decide in AIOS)."""
+    base = (base_url or "").rstrip("/")
+    if not base:
+        return None
+
+    def _btn(label: str, path: str, action_id: str, style: str | None = None) -> dict:
+        b = {"type": "button",
+             "text": {"type": "plain_text", "text": label},
+             "url": f"{base}{path}", "action_id": action_id}
+        if style:
+            b["style"] = style
+        return b
+
+    elements = []
+    if has_pending:
+        elements.append(_btn("Revisar pendencias HITL", "/dashboard/approvals?status=pending",
+                             "open_approvals", "primary"))
+    elements.append(_btn("Abrir CRM", "/dashboard/crm", "open_crm"))
+    elements.append(_btn("Painel", "/dashboard", "open_dashboard"))
+    return [{"type": "actions", "elements": elements}]

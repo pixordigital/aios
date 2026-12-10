@@ -488,7 +488,7 @@ async def test_notify_human_posts_to_owner_dm(test_session, monkeypatch):
     posted = []
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append((channel, text)) or True,
+        lambda token, channel, text, blocks=None: posted.append((channel, text)) or True,
     )
 
     tool = NotifyHumanTool()
@@ -516,7 +516,7 @@ async def test_notify_human_refuses_team_room_for_urgent_message(test_session, m
     posted = []
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append(channel) or True,
+        lambda token, channel, text, blocks=None: posted.append(channel) or True,
     )
 
     tool = NotifyHumanTool()
@@ -541,7 +541,7 @@ async def test_notify_human_never_crosses_org(test_session, monkeypatch):
     posted = []
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append(channel) or True,
+        lambda token, channel, text, blocks=None: posted.append(channel) or True,
     )
 
     tool = NotifyHumanTool()
@@ -598,7 +598,7 @@ async def test_notify_human_survives_null_optional_args(test_session, monkeypatc
     posted = []
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append(text) or True,
+        lambda token, channel, text, blocks=None: posted.append(text) or True,
     )
 
     tool = NotifyHumanTool()
@@ -749,7 +749,7 @@ async def test_post_team_reports_delivers_to_owner_dm(test_session, monkeypatch)
     )
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append((channel, text)) or True,
+        lambda token, channel, text, blocks=None: posted.append((channel, text)) or True,
     )
 
     out = await _post_team_reports("weekly")
@@ -780,7 +780,7 @@ async def test_post_team_reports_counts_team_without_manager(test_session, monke
     posted = []
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append(channel) or True,
+        lambda token, channel, text, blocks=None: posted.append(channel) or True,
     )
 
     out = await _post_team_reports("weekly")
@@ -811,7 +811,7 @@ async def test_post_team_reports_falls_back_to_active_agent(test_session, monkey
     monkeypatch.setattr("aios.core.meetings.manager_narrative", _narrative)
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append((channel, text)) or True,
+        lambda token, channel, text, blocks=None: posted.append((channel, text)) or True,
     )
 
     out = await _post_team_reports("weekly")
@@ -848,7 +848,7 @@ async def test_post_team_reports_collapses_teams_into_one_message(test_session, 
     monkeypatch.setattr("aios.core.meetings.manager_narrative", _narrative)
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append((channel, text)) or True,
+        lambda token, channel, text, blocks=None: posted.append((channel, text)) or True,
     )
 
     out = await _post_team_reports("weekly")
@@ -876,7 +876,7 @@ async def test_post_team_reports_still_delivers_when_manager_silent(test_session
     )
     monkeypatch.setattr(
         "aios.core.meetings.post_to_slack",
-        lambda token, channel, text: posted.append(text) or True,
+        lambda token, channel, text, blocks=None: posted.append(text) or True,
     )
 
     out = await _post_team_reports("weekly")
