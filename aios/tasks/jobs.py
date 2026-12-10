@@ -1895,6 +1895,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
         founder_report_blocks,
         founder_report_text,
         founder_targets,
+        summary_targets,
         human_slack_targets,
         manager_narrative,
         org_window_metrics,
@@ -1908,7 +1909,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
     from aios.db.models import Agent, ChannelConnection, Organization, Team
     from sqlalchemy import select
 
-    posted, failed, no_manager, silent = 0, 0, 0, 0
+    posted, failed, no_manager, silent, summary_posted = 0, 0, 0, 0, 0
     import asyncio as _aio
 
     # Report window: weekly = previous completed Mon-Sun week (BRT);
@@ -2024,10 +2025,25 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 else:
                     failed += 1
                     await send_telegram(org.id, text)
+            # Summary scoreboard to #company-performance: same numbers, no
+            # HITL item details, no narratives, no native buttons.
+            stargets = summary_targets(conns)
+            if stargets:
+                stext = founder_report_text(
+                    kind, org.name, window_label, cur_m, prev_m, entries, org_goal,
+                    ytd=ytd_m, prev_ytd=prev_ytd_m, detail=False)
+                sblocks = founder_report_blocks(stext, settings.app_url, [])
+                for t in stargets:
+                    if await _aio.to_thread(post_to_slack, t["token"], t["channel"], stext, sblocks):
+                        summary_posted += 1
+                    else:
+                        logger.warning("summary report post failed org=%s channel=%s",
+                                       org.id, t["channel"])
     return {
         "kind": kind,
         "posted": posted,
         "failed": failed,
+        "summary_posted": summary_posted,
         "teams_without_manager": no_manager,
         "teams_manager_silent": silent,
     }

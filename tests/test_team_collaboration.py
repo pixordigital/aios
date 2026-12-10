@@ -762,6 +762,47 @@ async def test_post_team_reports_delivers_to_owner_dm(test_session, monkeypatch)
     assert "Resumo Semanal" in text
     assert "vendas" in text
     assert "mantenho o ritmo" in text
+    assert out["summary_posted"] == 0  # no company-performance conn wired
+
+
+async def test_post_team_reports_also_posts_summary_to_company_performance(test_session, monkeypatch):
+    """Split feed: full report (narrative) to founder DM, summary scoreboard
+    (no narrative) to #company-performance."""
+    from aios.tasks.jobs import _post_team_reports
+
+    org = await _org(test_session, "report-split")
+    await _wire_report_team(test_session, org, "vendas")
+    test_session.add(ChannelConnection(
+        org_id=org.id, label="company-performance", channel_type="slack",
+        config={"bot_token": "xoxb", "slack_channel_id": "C_PERF"}, is_active=True,
+    ))
+    await test_session.commit()
+
+    posted = []
+
+    async def _narrative(manager, t, stats, goal, kind):
+        return "Time em dia, mantenho o ritmo."
+
+    monkeypatch.setattr("aios.core.meetings.manager_narrative", _narrative)
+    monkeypatch.setattr(
+        "aios.core.meetings.post_to_slack",
+        lambda token, channel, text, blocks=None: posted.append((channel, text, blocks)) or True,
+    )
+
+    out = await _post_team_reports("weekly")
+
+    assert out["posted"] == 1 and out["summary_posted"] == 1
+    by_channel = {ch: (tx, bl) for ch, tx, bl in posted}
+    assert set(by_channel) == {"D_vendas", "C_PERF"}
+    full_text, _ = by_channel["D_vendas"]
+    summary_text, summary_blocks = by_channel["C_PERF"]
+    assert "mantenho o ritmo" in full_text
+    assert "mantenho o ritmo" not in summary_text
+    assert "*Resultado (vs semana anterior)*" in summary_text
+    # summary carries no native HITL buttons
+    values = [e.get("value") for b in (summary_blocks or []) if b.get("type") == "actions"
+              for e in b.get("elements", [])]
+    assert all(v is None for v in values)
 
 
 async def test_post_team_reports_counts_team_without_manager(test_session, monkeypatch):
