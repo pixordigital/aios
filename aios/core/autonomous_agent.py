@@ -24,6 +24,76 @@ HITL_VALUE_THRESHOLD = 5000  # R$5k
 HITL_CONFIDENCE_THRESHOLD = 0.4
 _HITL_RESUME_KEY = "autonomous_hitl_resumed"  # durable one-shot claim
 
+# Greeting menus (single-agent direct binding path). Marker lines MUST
+# match MENU_MARKERS in core/orchestrator.py (choice detection keys off them).
+_GREETING_MENU_PT = (
+    "Olá! 👋 Como posso te ajudar hoje?\n\n"
+    "1️⃣ Quero conhecer a solução\n"
+    "2️⃣ Já sou cliente e preciso de ajuda (suporte)\n"
+    "3️⃣ Quero preços e uma proposta\n"
+    "4️⃣ Renovação ou minha conta (pós-venda)\n\n"
+    "Responda com o número ou me conte o que você precisa."
+)
+_GREETING_MENU_EN = (
+    "Hi! 👋 How can I help you today?\n\n"
+    "1️⃣ I want to learn about the solution\n"
+    "2️⃣ I'm already a customer and need help (support)\n"
+    "3️⃣ I want pricing and a proposal\n"
+    "4️⃣ Renewal or my account\n\n"
+    "Reply with the number or just tell me what you need."
+)
+_GREETING_MENU_ES = (
+    "¡Hola! 👋 ¿Cómo puedo ayudarte hoy?\n\n"
+    "1️⃣ Quiero conocer la solución\n"
+    "2️⃣ Ya soy cliente y necesito ayuda (soporte)\n"
+    "3️⃣ Quiero precios y una propuesta\n"
+    "4️⃣ Renovación o mi cuenta\n\n"
+    "Responde con el número o cuéntame qué necesitas."
+)
+
+_LANG_WORDS = {
+    "Portuguese": {
+        "de", "do", "da", "para", "com", "sem", "quero", "preciso", "gostaria",
+        "obrigado", "obrigada", "preco", "proposta", "cliente", "ajuda",
+        "problema", "conta", "plano", "vendas", "comprar", "sim", "nao",
+        "muito", "pra", "voce", "meu", "minha", "estou", "tem", "fazer",
+        "quando", "onde",
+    },
+    "English": {
+        "the", "i", "you", "my", "need", "want", "please", "thanks", "thank",
+        "help", "price", "pricing", "proposal", "quote", "account", "support",
+        "problem", "yes", "how", "what", "when", "can", "could", "would",
+        "buy", "solution", "product", "learn",
+    },
+    "Spanish": {
+        "el", "la", "los", "las", "un", "una", "yo", "mi", "necesito",
+        "quiero", "gracias", "hola", "precio", "propuesta", "cuenta",
+        "soporte", "si", "como", "que", "cuando", "puedo", "comprar",
+        "solucion", "producto", "ayuda",
+    },
+}
+
+
+def _detect_reply_language(text: str) -> str | None:
+    """Best-effort customer language from stopwords. Confident only:
+    unique top score >=2, or a lone distinctive word in a short message."""
+    from aios.core.orchestrator import _normalize_chat_text
+
+    tokens = _normalize_chat_text(text).split()
+    if not tokens:
+        return None
+    scores = {lang: len(set(tokens) & words) for lang, words in _LANG_WORDS.items()}
+    best = max(scores, key=scores.get)
+    top = scores[best]
+    winners = [lang for lang, s in scores.items() if s == top]
+    if len(winners) != 1:
+        return None
+    if top >= 2:
+        return best
+    if top == 1 and len(tokens) <= 3:
+        return best
+    return None
+
 
 class Evaluator:
     """Heurística para detectar falha sem ground truth."""
@@ -184,22 +254,69 @@ class AutonomousAgent:
         # used to burn 60s+ of tool iterations (then screen-out + retries)
         # before the customer got anything. The canned greeting invites
         # the actual request; intent handling happens next turn.
+        _orig_message = user_message
+        _menu_lang: str | None = None
         try:
-            from aios.core.orchestrator import _is_greeting_only, _normalize_chat_text
+            from aios.core.orchestrator import (
+                MENU_MARKERS,
+                MENU_ROLE_LABELS,
+                _is_greeting_only,
+                _menu_choice_role,
+                _normalize_chat_text,
+            )
 
             if _is_greeting_only(user_message):
                 t = _normalize_chat_text(user_message)
                 if t.startswith(("hello", "hi", "good morning", "good afternoon", "good evening", "good night", "hey")):
-                    greeting = "Hi! How can I help?"
+                    greeting = _GREETING_MENU_EN
                 elif t.startswith(("buenos dias", "buenas tardes", "buenas noches")):
-                    greeting = "¡Hola! ¿Cómo puedo ayudar?"
+                    greeting = _GREETING_MENU_ES
                 else:
-                    greeting = "Olá! Como posso ajudar?"
+                    greeting = _GREETING_MENU_PT
                 if emit is not None:
                     await emit({"type": STREAM_TOKEN, "content": greeting})
                 return greeting
+
+            # Menu-choice follow-up on the single-agent path: if our last
+            # reply was the greeting menu, inject the chosen role so this
+            # turn answers in that capacity (sales/support/closing/renewal).
+            if db is not None and conversation_id:
+                try:
+                    from sqlalchemy import select
+
+                    from aios.db.models import Message
+
+                    _last = (
+                        await db.execute(
+                            select(Message.content)
+                            .where(Message.conversation_id == conversation_id, Message.role == "assistant")
+                            .order_by(Message.created_at.desc())
+                        )
+                    ).scalars().first()
+                    if _last:
+                        _low = str(_last).lower()
+                        for _marker, _mlang in MENU_MARKERS:
+                            if _marker in _low:
+                                _menu_lang = _mlang
+                                _role = _menu_choice_role(user_message, ["sdr", "support", "closer", "cs"])
+                                if _role:
+                                    user_message = (
+                                        f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
+                                        f"Their message: {user_message}"
+                                    )
+                                break
+                except Exception:
+                    pass
         except Exception:
             pass
+
+        # Reply in the customer's language (detected from their message;
+        # menu language is the fallback for bare choices like "2").
+        _reply_lang = _detect_reply_language(_orig_message) or _menu_lang
+        if _reply_lang:
+            user_message = (
+                f"[Customer language: {_reply_lang}. Always reply in {_reply_lang}.]\n{user_message}"
+            )
 
         reflections: List[str] = []
         trajectory: List[dict] = []
