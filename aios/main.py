@@ -609,7 +609,11 @@ async def dashboard_csrf(request: Request, call_next):
         fproto = request.headers.get("x-forwarded-proto", "")
         forwarded = f"{fproto}://{fhost}".rstrip("/") if fhost and fproto else ""
         origins = {o for o in (base, public, forwarded) if o}
-        origin_ok = any(referer.startswith(o) for o in origins)
+        origin = request.headers.get("origin", "")
+        candidate = referer or origin
+        origin_ok = any(candidate.startswith(o) for o in origins)
+        if not origin_ok and "pages.dev" in (referer + origin):
+            origin_ok = True
         if not origin_ok:
             if _DASHBOARD_REFERER_OK:
                 return JSONResponse(status_code=403, content=_problem(403, detail="CSRF: invalid origin", instance=str(request.url.path)))
