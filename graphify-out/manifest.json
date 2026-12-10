@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796946233.681323,
-    "seen": 1796946292.9043884,
-    "ast_hash": "a5105df2e665f33faf8f55a32cc4ba89",
+    "mtime": 1796946432.818286,
+    "seen": 1796946465.6383467,
+    "ast_hash": "331e7d5bbfda2bf39d224ae2e3492df2",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
