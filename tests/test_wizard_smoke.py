@@ -317,6 +317,79 @@ async def test_teams_page_at_agents_teams_and_legacy_redirects(async_client: Asy
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_switch_org_bare_redirects_to_org_path(async_client: AsyncClient, test_session, test_org, test_user):
+    """Org-switcher form submits bare /switch-org?org_id= (was 404)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.get(f"/dashboard/switch-org?org_id={test_org.id}", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers.get("location", "").endswith(f"/dashboard/switch-org/{test_org.id}")
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_automation_run_detail_renders(async_client: AsyncClient, test_session, test_org, test_user):
+    """Runs list 'Detalhe' link /automations/{wf}/run/{run} had no route (404)
+    despite automation_run.html existing."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from aios.db.models import Workflow, WorkflowRun
+
+    wf = Workflow(org_id=test_org.id, name="W", description="", timeout_seconds=120, status="active")
+    test_session.add(wf)
+    await test_session.flush()
+    wf_id = str(wf.id)
+    run = WorkflowRun(org_id=test_org.id, workflow_id=wf.id, status="done",
+                      inputs={}, outputs={"ok": True}, node_status={})
+    test_session.add(run)
+    await test_session.flush()
+    run_id = str(run.id)
+    await test_session.commit()
+
+    r = await async_client.get(f"/dashboard/automations/{wf_id}/run/{run_id}")
+    assert r.status_code == 200
+    assert run_id[:8] in r.text
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_simple_inbox_send_persists_attendant_message(async_client: AsyncClient, test_session, test_org, test_user):
+    """Simple-inbox send form POSTed to /dashboard/conversations/{id}/message
+    which had no route (404)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from sqlalchemy import select
+    from aios.db.models import Conversation, Message
+
+    conv = Conversation(org_id=test_org.id, channel="web")
+    test_session.add(conv)
+    await test_session.flush()
+    conv_id = str(conv.id)
+    await test_session.commit()
+
+    r = await async_client.post(f"/dashboard/conversations/{conv_id}/message", headers=REF,
+                                data={"content": "hello from human"}, follow_redirects=False)
+    assert r.status_code == 303
+    msgs = (await test_session.execute(
+        select(Message).where(Message.conversation_id == conv_id)
+    )).scalars().all()
+    assert [m.content for m in msgs] == ["hello from human"]
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_automation_credential_create_persists_encrypted(async_client: AsyncClient, test_session, test_org, test_user):
+    """Modal POST /dashboard/automations/credentials had no route (404)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from sqlalchemy import select
+    from aios.db.models import Credential
+
+    r = await async_client.post("/dashboard/automations/credentials", headers=REF, data={
+        "name": "Slack Hook", "cred_type": "bearer", "value": "secret-token-123",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    cred = (await test_session.execute(
+        select(Credential).where(Credential.org_id == test_org.id, Credential.name == "Slack Hook")
+    )).scalars().one()
+    assert cred.cred_type == "bearer"
+    assert "secret-token-123" not in (cred.data_enc or "")
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}

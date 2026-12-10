@@ -3726,6 +3726,48 @@ async def admin_org_unsuspend(request: Request, oid: str):
     return RedirectResponse("/dashboard/admin", status_code=303)
 
 
+@router.get("/admin/orgs/{oid}/white-label-toggle")
+async def admin_org_white_label_toggle(request: Request, oid: str):
+    denied = await _require_superadmin(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    async with db_session() as db:
+        org = await db.get(Organization, oid)
+        if org:
+            org.white_label = not bool(org.white_label)
+            await db.commit()
+    return RedirectResponse(f"/dashboard/admin/orgs/{oid}", status_code=303)
+
+
+@router.post("/admin/orgs/{oid}/custom-domain")
+async def admin_org_custom_domain(request: Request, oid: str, custom_domain: str = Form("")):
+    denied = await _require_superadmin(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    async with db_session() as db:
+        org = await db.get(Organization, oid)
+        if org:
+            org.custom_domain = (custom_domain or "").strip().lower() or None
+            try:
+                await db.commit()
+            except _IntegrityError:
+                await db.rollback()
+    return RedirectResponse(f"/dashboard/admin/orgs/{oid}", status_code=303)
+
+
+@router.get("/admin/orgs/{oid}/custom-domain")
+async def admin_org_custom_domain_clear(request: Request, oid: str):
+    denied = await _require_superadmin(request)
+    if denied and isinstance(denied, HTMLResponse):
+        return denied
+    async with db_session() as db:
+        org = await db.get(Organization, oid)
+        if org:
+            org.custom_domain = None
+            await db.commit()
+    return RedirectResponse(f"/dashboard/admin/orgs/{oid}", status_code=303)
+
+
 @router.get("/admin/orgs/{oid}/users/{uid}/remove")
 async def admin_remove_user(request: Request, oid: str, uid: str):
     denied = await _require_superadmin(request)
@@ -4651,6 +4693,17 @@ async def automation_detail(request: Request, wf_id: str):
         agents = (await db.execute(select(Agent).where(Agent.org_id==org_id, Agent.status=="active").order_by(Agent.name))).scalars().all()
     return await _render("automation_detail.html", request, title=wf.name, wf=wf, nodes=nodes, triggers=triggers, runs=runs, agents=agents, last_result=request.query_params.get("result",""))
 
+@router.get("/automations/{wf_id}/run/{run_id}", response_class=HTMLResponse)
+async def automation_run_detail(request: Request, wf_id: str, run_id: str):
+    org_id = await _org_filter(request)
+    from aios.db.models import WorkflowRun
+    async with db_session() as db:
+        run = await db.get(WorkflowRun, run_id)
+        if not run or run.workflow_id != wf_id or run.org_id != org_id:
+            return HTMLResponse("<h2>Não encontrado</h2>", status_code=404)
+    return await _render("automation_run.html", request, title="Execução", run=run)
+
+
 @router.post("/automations/create")
 async def automations_create(request: Request):
     org_id = await _org_filter(request)
@@ -4964,6 +5017,22 @@ async def workflow_templates_page(request: Request):
         templates=templates,
         org_plan=org_plan or "free",
     )
+
+@router.post("/automations/credentials")
+async def automations_cred_create(request: Request, name: str = Form(...), cred_type: str = Form("bearer"), value: str = Form(...)):
+    """Modal form on the automations page (API twin: POST /api/automations/credentials)."""
+    org_id = await _org_filter(request)
+    from aios.core.secrets import encrypt_secret
+    from aios.db.models import Credential
+
+    async with db_session() as db:
+        db.add(Credential(
+            org_id=org_id, name=name.strip()[:255], cred_type=cred_type or "bearer",
+            data_enc=encrypt_secret(json.dumps({"value": value})),
+        ))
+        await db.commit()
+    return RedirectResponse("/dashboard/automations", status_code=303)
+
 
 @router.get("/automations/credentials/{cid}/delete")
 async def automations_cred_delete(request: Request, cid: str):
@@ -7119,6 +7188,16 @@ async def settings_test_calendar(request: Request):
 
 # ─── Org Switcher (superadmin only) ───
 
+@router.get("/switch-org")
+async def switch_org_bare(request: Request):
+    """Org switcher form submits ?org_id= here (and JS jumps straight to
+    /switch-org/{id}); bare submit previously 404'd."""
+    target = (request.query_params.get("org_id") or "").strip()
+    if target:
+        return RedirectResponse(f"/dashboard/switch-org/{target}", status_code=303)
+    return RedirectResponse("/dashboard", status_code=303)
+
+
 @router.get("/switch-org/{org_id}")
 async def switch_org(request: Request, org_id: str):
     from aios.api.deps import get_dashboard_user
@@ -7787,6 +7866,24 @@ async def simple_handover_action(request: Request, conv_id: str, action: str = F
             ed["handover"] = hd
             conv.extra_data = ed
             await db.commit()
+    return RedirectResponse(f"/dashboard/simple/inbox?conv_id={conv_id}", status_code=303)
+
+
+@router.post("/conversations/{conv_id}/message")
+async def simple_inbox_send(request: Request, conv_id: str, content: str = Form(...)):
+    """Human reply from the simple inbox. Persists as attendant message and
+    returns to the thread (WhatsApp delivery via channel send is not wired
+    here — same gap as the API dashboard-chat send)."""
+    org_id = await _org_filter(request)
+    text = (content or "").strip()
+    if text:
+        async with db_session() as db:
+            conv = (await db.execute(
+                select(Conversation).where(Conversation.id == conv_id, Conversation.org_id == org_id)
+            )).scalars().first()
+            if conv:
+                db.add(Message(conversation_id=conv.id, org_id=org_id, role="assistant", content=text))
+                await db.commit()
     return RedirectResponse(f"/dashboard/simple/inbox?conv_id={conv_id}", status_code=303)
 
 
