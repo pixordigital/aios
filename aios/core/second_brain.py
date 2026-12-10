@@ -1,7 +1,8 @@
 """Second brain (AIOS-native, fits AgentDB instead of Alan Nicolas' video flow).
 
-- Retrieval: curated internal docs only; no conversation-derived injection.
-- Conversation ingest/consolidation: disabled; AgentDB reflection/learning paths are separate.
+- Retrieval: curated internal docs, filtered by the current query.
+- Conversation ingest/consolidation: persisted as curated internal documents
+  (deduped by content hash); retrieval is query-filtered, not always-on.
 """
 import hashlib
 import logging
@@ -250,7 +251,8 @@ async def get_second_brain_injections(agent_id, org_id, query, top_k=3):
         return []
     try:
         docs = await agent_db.search_knowledge(
-            org_id=org_id, knowledge_type=CURATED_KNOWLEDGE_TYPE, limit=max(20, int(top_k or 3) * 10)
+            org_id=org_id, knowledge_type=CURATED_KNOWLEDGE_TYPE, q=query,
+            limit=max(20, int(top_k or 3) * 10)
         )
         agent_docs = []
         org_docs = []
@@ -285,19 +287,35 @@ async def get_second_brain_injections(agent_id, org_id, query, top_k=3):
              "content": "=== Second Brain (AgentDB) ===\n" + "\n".join(curated_lines[: max(1, int(top_k or 3))])}]
 
 
+async def _store_conversation_memory(agent_id, org_id, conversation_id, text, source) -> bool:
+    ref = _trim(text, 400)
+    if not ref:
+        return False
+    try:
+        await upsert_curated_document(
+            org_id=org_id,
+            title=f"Conversa ({source})",
+            content=ref,
+            scope="agent",
+            target_agent_id=agent_id,
+            owner=str(agent_id),
+            version="1",
+            source=source,
+            curator_id=str(agent_id),
+            created_by_role="ingest",
+        )
+        return True
+    except Exception:
+        logger.debug("second_brain: conversation ingest failed", exc_info=True)
+        return False
+
+
 async def ingest_conversation(agent_id, org_id, conversation_id, text, source="transcript"):
-    """Deprecated: raw conversation ingest disabled. Curated internal docs only."""
-    logger.warning(
-        "second_brain.ingest_conversation disabled: curated internal docs only (agent=%s org=%s conv=%s source=%s)",
-        agent_id, org_id, conversation_id, source,
-    )
-    return False
+    """Persist conversation text as a curated internal document (best-effort)."""
+    return await _store_conversation_memory(agent_id, org_id, conversation_id, text, source)
 
 
 async def consolidate_reflection(agent_id, org_id, conversation_id, reflections):
-    """Deprecated: reflection consolidation disabled. Curated internal docs only."""
-    logger.warning(
-        "second_brain.consolidate_reflection disabled: curated internal docs only (agent=%s org=%s conv=%s)",
-        agent_id, org_id, conversation_id,
-    )
-    return False
+    """Persist reflections as a curated internal document (best-effort)."""
+    ref = _trim(" | ".join(_trim(r, 200) for r in (reflections or []) if _trim(r, 200)), 400)
+    return await _store_conversation_memory(agent_id, org_id, conversation_id, ref, "reflection")
