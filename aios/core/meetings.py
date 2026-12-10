@@ -18,6 +18,35 @@ from sqlalchemy import select
 logger = logging.getLogger(__name__)
 
 SLACK_API = "https://slack.com/api/chat.postMessage"
+SLACK_UPDATE_API = "https://slack.com/api/chat.update"
+
+
+def _resolve_slack_token(bot_token: str) -> str:
+    if bot_token and bot_token.startswith("enc:"):
+        try:
+            from aios.core.secrets import decrypt_channel_config
+            return decrypt_channel_config({"t": bot_token})["t"]
+        except Exception:
+            logger.warning("meetings: cannot decrypt slack token")
+            return ""
+    return bot_token or ""
+
+
+def _slack_call(url: str, bot_token: str, payload: dict) -> bool:
+    token = _resolve_slack_token(bot_token)
+    if not token:
+        return False
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode()).get("ok", False)
+    except Exception:
+        logger.exception("meetings: slack call failed %s", url)
+        return False
 
 
 def post_to_slack(bot_token: str, channel: str, text: str, blocks=None) -> bool:
@@ -28,27 +57,18 @@ def post_to_slack(bot_token: str, channel: str, text: str, blocks=None) -> bool:
     """
     if not bot_token or not channel:
         return False
-    if bot_token.startswith("enc:"):
-        try:
-            from aios.core.secrets import decrypt_channel_config
-            bot_token = decrypt_channel_config({"t": bot_token})["t"]
-        except Exception:
-            logger.warning("meetings: cannot decrypt slack token")
-            return False
     payload = {"channel": channel, "text": text}
     if blocks:
         payload["blocks"] = blocks
-    req = urllib.request.Request(
-        SLACK_API,
-        data=json.dumps(payload).encode(),
-        headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read().decode()).get("ok", False)
-    except Exception:
-        logger.exception("meetings: slack post failed")
+    return _slack_call(SLACK_API, bot_token, payload)
+
+
+def update_slack_message(bot_token: str, channel: str, ts: str, blocks, text: str) -> bool:
+    """chat.update own bot message (e.g. after a Slack button decision)."""
+    if not bot_token or not channel or not ts:
         return False
+    return _slack_call(SLACK_UPDATE_API, bot_token,
+                       {"channel": channel, "ts": ts, "text": text, "blocks": blocks})
 
 
 async def team_stats(db, org_id: str, team_id: str, days: int = 7,
@@ -571,13 +591,44 @@ def founder_report_text(kind: str, org_name: str, window_label: str,
     return "\n".join(lines)
 
 
-def founder_report_blocks(base_url: str, has_pending: bool) -> list[dict] | None:
-    """Block Kit actions row: dashboard buttons (URL buttons decide in AIOS)."""
-    base = (base_url or "").rstrip("/")
-    if not base:
-        return None
+def _section_blocks(text: str, limit: int = 2900) -> list[dict]:
+    """Chunk report text into mrkdwn section blocks (Slack cap 3000 chars)."""
+    chunks: list[str] = []
+    current = ""
+    for line in text.split("\n"):
+        while len(line) > limit:  # single over-long line: hard-split
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:limit])
+            line = line[limit:]
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": c}} for c in chunks]
 
-    def _btn(label: str, path: str, action_id: str, style: str | None = None) -> dict:
+
+def founder_report_blocks(text: str, base_url: str, pending: list[dict]) -> list[dict] | None:
+    """Full founder report as blocks: text sections + per-item HITL buttons.
+
+    Native Approve/Deny buttons carry `approve:<pending_id>` /
+    `reject:<pending_id>` values; the webhook decides via the same API
+    path as the dashboard. URL buttons stay as fallback (works even
+    before the Slack app Interactivity URL is configured). When blocks
+    are present Slack renders blocks, not `text` — so the report body
+    must live in section blocks.
+    """
+    if not text:
+        return None
+    base = (base_url or "").rstrip("/")
+    blocks = _section_blocks(text)
+
+    def _url_btn(label: str, path: str, action_id: str, style: str | None = None) -> dict:
         b = {"type": "button",
              "text": {"type": "plain_text", "text": label},
              "url": f"{base}{path}", "action_id": action_id}
@@ -585,10 +636,36 @@ def founder_report_blocks(base_url: str, has_pending: bool) -> list[dict] | None
             b["style"] = style
         return b
 
-    elements = []
-    if has_pending:
-        elements.append(_btn("Revisar pendencias HITL", "/dashboard/approvals?status=pending",
-                             "open_approvals", "primary"))
-    elements.append(_btn("Abrir CRM", "/dashboard/crm", "open_crm"))
-    elements.append(_btn("Painel", "/dashboard", "open_dashboard"))
-    return [{"type": "actions", "elements": elements}]
+    for p in (pending or [])[:5]:
+        blocks.append({"type": "actions", "elements": [
+            {"type": "button",
+             "text": {"type": "plain_text", "text": "Aprovar"},
+             "style": "primary", "action_id": "hitl_approve",
+             "value": f"approve:{p['id']}"},
+            {"type": "button",
+             "text": {"type": "plain_text", "text": "Negar"},
+             "style": "danger", "action_id": "hitl_reject",
+             "value": f"reject:{p['id']}"},
+        ]})
+    if base:
+        elements = []
+        if pending:
+            elements.append(_url_btn("Pendencias no painel", "/dashboard/approvals?status=pending",
+                                     "open_approvals", "primary"))
+        elements.append(_url_btn("Abrir CRM", "/dashboard/crm", "open_crm"))
+        elements.append(_url_btn("Painel", "/dashboard", "open_dashboard"))
+        blocks.append({"type": "actions", "elements": elements})
+    return blocks
+
+
+def decided_message_blocks(blocks, action_id: str, label: str) -> list[dict]:
+    """Remove the decided item's buttons from a message; append the outcome."""
+    out = []
+    for b in blocks or []:
+        if b.get("type") == "actions":
+            elements = b.get("elements") or []
+            if any(str(e.get("value") or "").endswith(f":{action_id}") for e in elements):
+                continue
+        out.append(b)
+    out.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*{label}*"}})
+    return out

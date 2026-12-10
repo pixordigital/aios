@@ -8,11 +8,14 @@ import pytest
 from aios.api.operator_inbox import _digest_due
 from aios.core.meetings import (
     _delta,
+    _section_blocks,
+    decided_message_blocks,
     founder_report_blocks,
     founder_report_text,
     founder_targets,
     org_window_metrics,
     post_to_slack,
+    update_slack_message,
 )
 from aios.db.models import CrmDeal, PendingAction
 
@@ -110,15 +113,43 @@ def test_founder_targets_prefers_office_then_1on1():
     assert founder_targets([room]) == []
 
 
-def test_founder_blocks_urls_and_pending_button():
-    blocks = founder_report_blocks("https://aios.example/", has_pending=True)
-    elements = blocks[0]["elements"]
-    urls = [e["url"] for e in elements]
+def test_section_blocks_chunk_at_slack_limit():
+    text = "\n".join(f"line {i} " + "x" * 100 for i in range(60))
+    blocks = _section_blocks(text)
+    assert len(blocks) > 1
+    assert all(len(b["text"]["text"]) <= 2900 for b in blocks)
+    assert "".join(b["text"]["text"] for b in blocks).count("line 59") == 1
+
+
+def test_founder_blocks_text_native_buttons_and_url_fallback():
+    pending = [{"id": "p1", "tool": "sql_query"}, {"id": "p2", "tool": "send_email"}]
+    blocks = founder_report_blocks("REPORT BODY", "https://aios.example/", pending)
+    # body must be in section blocks (Slack renders blocks, not text)
+    assert blocks[0]["type"] == "section" and blocks[0]["text"]["text"] == "REPORT BODY"
+    action_blocks = [b for b in blocks if b["type"] == "actions"]
+    values = [e.get("value") for b in action_blocks for e in b["elements"]]
+    assert "approve:p1" in values and "reject:p2" in values
+    urls = [e["url"] for b in action_blocks for e in b["elements"] if e.get("url")]
     assert urls[0] == "https://aios.example/dashboard/approvals?status=pending"
-    assert urls[0] and urls[1].endswith("/dashboard/crm")
-    no_pending = founder_report_blocks("https://aios.example", has_pending=False)
-    assert len(no_pending[0]["elements"]) == 2
-    assert founder_report_blocks("", has_pending=True) is None
+    assert urls[1].endswith("/dashboard/crm")
+
+    no_pending = founder_report_blocks("REPORT", "https://aios.example", [])
+    vals = [e.get("value") for b in no_pending if b["type"] == "actions" for e in b["elements"]]
+    assert vals == [None, None]  # only CRM + Painel URL buttons
+    assert founder_report_blocks("", "https://aios.example", pending) is None
+
+
+def test_decided_message_blocks_removes_only_that_items_buttons():
+    blocks = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": "report"}},
+        {"type": "actions", "elements": [{"type": "button", "value": "approve:p1"},
+                                          {"type": "button", "value": "reject:p1"}]},
+        {"type": "actions", "elements": [{"type": "button", "value": "approve:p2"}]},
+    ]
+    out = decided_message_blocks(blocks, "p1", "✅ Aprovado no Slack")
+    values = [e.get("value") for b in out if b["type"] == "actions" for e in b["elements"]]
+    assert values == ["approve:p2"]
+    assert out[-1]["text"]["text"] == "*✅ Aprovado no Slack*"
 
 
 def test_post_to_slack_includes_blocks_when_given(monkeypatch):
@@ -146,6 +177,32 @@ def test_post_to_slack_includes_blocks_when_given(monkeypatch):
 
     assert post_to_slack("xoxb-t", "C1", "plain") is True
     assert "blocks" not in captured["payload"]
+
+
+def test_update_slack_message_payload(monkeypatch):
+    captured = {}
+
+    class _Resp:
+        def read(self):
+            return b'{"ok": true}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def _fake_urlopen(req, timeout=None):
+        captured["url"] = req.full_url
+        captured["payload"] = json.loads(req.data.decode())
+        return _Resp()
+
+    monkeypatch.setattr("aios.core.meetings.urllib.request.urlopen", _fake_urlopen)
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "done"}}]
+    assert update_slack_message("xoxb-t", "C1", "123.4", blocks, "done") is True
+    assert captured["url"].endswith("/chat.update")
+    assert captured["payload"] == {"channel": "C1", "ts": "123.4", "text": "done", "blocks": blocks}
+    assert update_slack_message("xoxb-t", "C1", "", blocks, "done") is False
 
 
 # ── digest once-per-day guard ─────────────────────────────────────────────
