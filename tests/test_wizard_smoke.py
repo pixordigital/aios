@@ -238,6 +238,29 @@ async def test_agent_edit_shows_mode_shortcut_card(async_client: AsyncClient, te
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_agents_list_shows_mode_badges(async_client: AsyncClient, test_session, test_org, test_user):
+    """List row shows Direto/Equipe badges so mode is visible without opening
+    the agent (edit page keeps the detailed shortcut card)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from aios.db.models import Agent, ChannelConnection, Team
+
+    agent = Agent(org_id=test_org.id, name="Badge Agent", agent_type="custom",
+                  llm_config={}, system_prompt="p", tools=[], status="active")
+    test_session.add(agent)
+    await test_session.flush()
+    team = Team(org_id=test_org.id, name="Badge Team", agents=[agent])
+    ch = ChannelConnection(org_id=test_org.id, label="Badge Channel",
+                           channel_type="web", agent_id=agent.id, is_active=True)
+    test_session.add_all([team, ch])
+    await test_session.commit()
+
+    r = await async_client.get("/dashboard/agents")
+    assert r.status_code == 200
+    assert "Direto" in r.text
+    assert "Equipe Badge Team" in r.text
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}
