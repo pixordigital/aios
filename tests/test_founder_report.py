@@ -15,6 +15,7 @@ from aios.core.meetings import (
     founder_targets,
     org_window_metrics,
     post_to_slack,
+    summary_targets,
     update_slack_message,
 )
 from aios.db.models import CrmDeal, PendingAction
@@ -111,6 +112,38 @@ def test_founder_targets_prefers_office_then_1on1():
     assert [t["channel"] for t in founder_targets([room, office])] == ["C_OFFICE"]
     assert [t["channel"] for t in founder_targets([room, dm])] == ["D_OWNER"]
     assert founder_targets([room]) == []
+
+
+def test_summary_targets_only_company_performance():
+    room = _conn("dept-sales", "C_ROOM", team_id="t1")
+    perf = _conn("company-performance", "C_PERF")
+    office = _conn("founder-office", "C_OFFICE", one_on_one=True)
+    assert [t["channel"] for t in summary_targets([room, perf])] == ["C_PERF"]
+    assert summary_targets([room, office]) == []  # no fallback dumping
+
+
+def test_summary_render_hides_hitl_detail_and_narrative():
+    cur = _metrics(won_count=1, won_brl=100.0, conversations=5,
+                   pending_total=2, hitl_expired=1,
+                   pending=[{"id": "p1", "tool": "sql_query", "risk": "low",
+                             "summary": "destructive call secret", "age_days": 0.2}])
+    goal = {"year_month": "2026-12", "target_brl": 1000.0, "won_brl": 900.0,
+            "pct": 90.0, "expected_brl": 500.0, "status": "ahead"}
+    team = _team(narrative="segredo-do-gerente-xyz")
+    text = founder_report_text("weekly", "Pixor", "semana de 2026-12-07 a 2026-12-13",
+                               cur, _metrics(), [team], goal, detail=False)
+    # numbers stay
+    assert "*Resultado (vs semana anterior)*" in text
+    assert "*Meta 2026-12*" in text
+    assert "2 HITL aguardando decisao do founder." in text
+    assert "1 HITL expiraram sem decisao" in text
+    assert "• Vendas — Conversas: 3" in text
+    # sensitive detail gone
+    assert "sql_query" not in text
+    assert "destructive call secret" not in text
+    assert "*Decidir" not in text
+    assert "segredo-do-gerente-xyz" not in text
+    assert "Leitura:" not in text
 
 
 def test_section_blocks_chunk_at_slack_limit():

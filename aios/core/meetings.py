@@ -171,6 +171,17 @@ def founder_targets(conns) -> list[dict]:
     return [t for t in targets if t["is_1on1"]]
 
 
+def summary_targets(conns) -> list[dict]:
+    """Where the summary scoreboard goes: the `company-performance` conn.
+
+    No fallback by design — like the founder report, a scoreboard with
+    nowhere to go is omitted rather than dumped in a team room.
+    """
+    targets = [t for t in (_target_of(c) for c in conns) if t is not None]
+    perf = [t for t in targets if (t.get("label") or "").strip().lower() == "company-performance"]
+    return perf[:1]
+
+
 def report_targets(conns, team_id: str) -> list[dict]:
     """Where a team reports to the owner: its DM connection, else team channel.
 
@@ -492,10 +503,14 @@ def _good_bullets(cur: dict, prev: dict, goal: dict | None) -> list[str]:
     return out
 
 
-def _attention_bullets(cur: dict, teams: list[dict], goal: dict | None) -> list[str]:
+def _attention_bullets(cur: dict, teams: list[dict], goal: dict | None,
+                       detail: bool = True) -> list[str]:
     out = []
     if cur["pending_total"]:
-        out.append(f"{cur['pending_total']} HITL aguardando sua decisao (secao Decidir).")
+        if detail:
+            out.append(f"{cur['pending_total']} HITL aguardando sua decisao (secao Decidir).")
+        else:
+            out.append(f"{cur['pending_total']} HITL aguardando decisao do founder.")
     if cur["hitl_expired"]:
         out.append(f"{cur['hitl_expired']} HITL expiraram sem decisao (solicitados no periodo) — fila de aprovacao nao esta sendo drenada.")
     if cur["stalled_open"]:
@@ -518,8 +533,12 @@ def _attention_bullets(cur: dict, teams: list[dict], goal: dict | None) -> list[
 def founder_report_text(kind: str, org_name: str, window_label: str,
                         cur: dict, prev: dict, teams: list[dict],
                         goal: dict | None, *, ytd: dict | None = None,
-                        prev_ytd: dict | None = None) -> str:
-    """Founder report: result vs previous window, good news, attention, HITL."""
+                        prev_ytd: dict | None = None, detail: bool = True) -> str:
+    """Founder report: result vs previous window, good news, attention, HITL.
+
+    `detail=False` renders the company-performance summary: same numbers,
+    but no HITL item details, no manager narratives, no per-team goals.
+    """
     weekly = kind == "weekly"
     title = "Resumo Semanal" if weekly else "Resumo Mensal"
     icon = ":bar_chart:" if weekly else ":calendar:"
@@ -548,10 +567,10 @@ def founder_report_text(kind: str, org_name: str, window_label: str,
     lines += [f"• {b}" for b in good] or ["• Sem destaque positivo mensuravel no periodo."]
 
     lines += ["", "*Precisa de atencao*"]
-    attention = _attention_bullets(cur, teams, goal)
+    attention = _attention_bullets(cur, teams, goal, detail=detail)
     lines += [f"• {b}" for b in attention] or ["• Nenhum ponto de atencao identificado."]
 
-    if cur["pending"]:
+    if detail and cur["pending"]:
         lines += ["", f"*Decidir — HITL pendentes ({cur['pending_total']})*"]
         for p in cur["pending"]:
             age = "ha menos de 1 dia" if p["age_days"] < 1 else f"ha {p['age_days']:.0f} dia(s)"
@@ -575,17 +594,24 @@ def founder_report_text(kind: str, org_name: str, window_label: str,
     elif goal is not None:
         lines += ["", "*Meta*: sem meta mensal cadastrada."]
 
-    lines += ["", "*Times*"]
+    if teams or detail:
+        lines += ["", "*Times*"]
     if teams:
         for t in teams:
             s = t["stats"]
-            meta = _team_meta_text(t["goal"])
-            leitura = t["narrative"] or "o gerente nao respondeu nesta rodada."
-            lines.append(
-                f"• {t['name']} — Conversas: {s['conversations']} · mensagens: {s['messages']} · "
-                f"ganho: {_money(s['won_brl'])} | Meta: {meta} | Leitura: {leitura}"
-            )
-    else:
+            if detail:
+                meta = _team_meta_text(t["goal"])
+                leitura = t["narrative"] or "o gerente nao respondeu nesta rodada."
+                lines.append(
+                    f"• {t['name']} — Conversas: {s['conversations']} · mensagens: {s['messages']} · "
+                    f"ganho: {_money(s['won_brl'])} | Meta: {meta} | Leitura: {leitura}"
+                )
+            else:
+                lines.append(
+                    f"• {t['name']} — Conversas: {s['conversations']} · mensagens: {s['messages']} · "
+                    f"ganho: {_money(s['won_brl'])}"
+                )
+    elif detail:
         lines.append("• Nenhum time com leitura neste periodo.")
     lines.append("Gerado pelo AIOS.")
     return "\n".join(lines)
