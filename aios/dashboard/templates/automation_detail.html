@@ -9,7 +9,7 @@
 
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem" class="mb-4">
 <div class="card">
-  <h2 style="margin-bottom:0.5rem">🔗 Gatilhos</h2>
+  <h2 style="margin-bottom:0.5rem">Gatilhos</h2>
   {% for tr in triggers %}
   <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;margin-bottom:0.375rem;font-size:0.75rem;display:flex;gap:0.5rem;align-items:center">
     <span class="badge" style="font-size:0.625rem">{{tr.type}}</span>
@@ -50,7 +50,7 @@
     {% for n in nodes %}
     <div style="min-width:180px;background:var(--bg);border:1px solid var(--border);border-left:3px solid {{'var(--accent)' if n.agent_id else 'var(--amber)'}};border-radius:6px;padding:0.625rem;display:flex;flex-direction:column;gap:0.25rem">
       <div style="font-weight:600;font-size:0.8125rem">{{loop.index}}. {{n.label or n.id[:8]}}</div>
-      <div style="font-size:0.6875rem;color:var(--text-tertiary)">{{'🤖 '+n.agent_id[:8] if n.agent_id else '🔧 '+(n.tool_name or '-')}} → {{n.output_key}}</div>
+      <div style="font-size:0.6875rem;color:var(--text-tertiary)">{{n.agent_id[:8] if n.agent_id else (n.tool_name or '-')}} → {{n.output_key}}</div>
       {% if n.tool_name %}<div style="font-size:0.625rem" class="font-mono text-tertiary">{{n.tool_name}}</div>{% endif %}
       {% if n.depends_on %}<div style="font-size:0.625rem;color:var(--text-secondary)">dep: {{n.depends_on|join(', ')}}</div>{% endif %}
       {% if n.condition %}<div style="font-size:0.625rem;color:var(--amber)">if: {{n.condition[:40]}}</div>{% endif %}
@@ -65,14 +65,14 @@
     <div><label>Ferramenta / Agente</label>
       <select name="tool_name" class="input">
         <option value="">— agente IA —</option>
-        {% for ag in agents %}<option value="agent:{{ag.id}}">🤖 {{ag.name}}</option>{% endfor %}
-        <option value="http_request">🔗 HTTP Request</option>
-        <option value="code">📝 Código Python</option>
-        <option value="transform">🔄 Transform (map)</option>
-        <option value="if_branch">🔀 IF condição</option>
-        <option value="wait">⏳ Wait</option>
-        <option value="calculator">🧮 Calculator</option>
-        <option value="http_get">🌐 HTTP GET</option>
+        {% for ag in agents %}<option value="agent:{{ag.id}}">{{ag.name}}</option>{% endfor %}
+        <option value="http_request">HTTP Request</option>
+        <option value="code">Código Python</option>
+        <option value="transform">Transform (map)</option>
+        <option value="if_branch">IF condição</option>
+        <option value="wait">Wait</option>
+        <option value="calculator">Calculator</option>
+        <option value="http_get">HTTP GET</option>
       </select>
     </div>
     <div><label>Depende de (label anterior)</label><input name="depends_on" class="input" placeholder="deixe vazio = paralelo"></div>
@@ -101,7 +101,7 @@ window.aiosI18n.register({
     'Sem descrição': 'Sin descripción',
     '• timeout': '• timeout',
     '• id': '• id',
-    '🔗 Gatilhos': '🔗 Disparadores',
+    'Gatilhos': 'Disparadores',
     'Pausar': 'Pausar',
     'Ativar': 'Activar',
     'Nenhum gatilho — execução manual apenas': 'Ningún disparador — solo ejecución manual',
@@ -125,7 +125,7 @@ window.aiosI18n.register({
     'ex. Notificar Slack': 'ej. Notificar Slack',
     'Ferramenta / Agente': 'Herramienta / Agente',
     '— agente IA —': '— agente IA —',
-    '🔀 IF condição': '🔀 IF condición',
+    'IF condição': 'IF condición',
     'Depende de (label anterior)': 'Depende de (etiqueta anterior)',
     'deixe vazio = paralelo': 'deja vacío = paralelo',
     '+ Passo': '+ Paso',

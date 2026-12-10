@@ -6,7 +6,7 @@
     <span class="badge" id="s1">1 Número</span><span class="badge" id="s2">2 Objetivo</span><span class="badge" id="s3">3 Negócio</span>
   </div>
 </div>
-{% if error %}<div class="card mb-4" style="border-left:4px solid var(--red)">❌ {{ error }}</div>{% endif %}
+{% if error %}<div class="card mb-4" style="border-left:4px solid var(--red)">{{ error }}</div>{% endif %}
 <form method="POST" action="/dashboard/lojista/create" id="loj-form">
   <div class="card mb-4" data-step="1">
     <h2>1. Teu WhatsApp</h2>

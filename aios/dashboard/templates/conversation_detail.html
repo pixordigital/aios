@@ -6,17 +6,17 @@
         <p class="text-sm text-secondary mt-1">{{ conv.id[:20] }}… · {{ messages|length }} mensagem{{ 's' if messages|length != 1 }} · <span id="handover-status" class="badge">{{ (conv.extra_data.get('handover',{}).get('status','bot') if conv.extra_data else 'bot') }}</span> <span id="sla-badge" class="badge" style="display:none;margin-left:0.5rem"></span></p>
     </div>
     <div style="display:flex;gap:0.5rem">
-        <button id="btn-take" class="btn btn-primary btn-sm" onclick="handover('take')">👤 Assumir</button>
-        <button id="btn-release" class="btn btn-ghost btn-sm" onclick="handover('release')" style="display:none">🤖 Devolver ao bot</button>
+        <button id="btn-take" class="btn btn-primary btn-sm" onclick="handover('take')">Assumir</button>
+        <button id="btn-release" class="btn btn-ghost btn-sm" onclick="handover('release')" style="display:none">Devolver ao bot</button>
         <a href="/dashboard/conversations" class="btn btn-ghost btn-sm">← Voltar</a>
     </div>
 </div>
 <div id="handover-banner" style="display:none;padding:0.5rem 0.75rem;border-radius:6px;margin-bottom:0.75rem;font-size:0.8125rem"></div>
-<div id="pending-box" class="card" style="display:none;margin-bottom:0.75rem"><h3 style="font-size:0.8125rem;margin-bottom:0.5rem">⏳ Aprovações pendentes</h3><div id="pending-list"></div></div>
+<div id="pending-box" class="card" style="display:none;margin-bottom:0.75rem"><h3 style="font-size:0.8125rem;margin-bottom:0.5rem">Aprovações pendentes</h3><div id="pending-list"></div></div>
 
 <div id="autonomous-timeline" class="card" style="display:none;margin-bottom:0.75rem;border-left:3px solid var(--accent)">
     <div class="flex-between" style="margin-bottom:0.5rem">
-        <h3 style="font-size:0.8125rem;margin:0">🤖 Autônomo — Trials & Reflexões</h3>
+        <h3 style="font-size:0.8125rem;margin:0">Autônomo — Trials & Reflexões</h3>
         <span class="badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent)">100% + HITL</span>
     </div>
     <div id="autonomous-content" style="font-size:0.75rem;color:var(--text-secondary)">Carregando...</div>
@@ -26,7 +26,7 @@
 {# DLQ reprocess section #}
 <div id="dlq-box" class="card" style="display:none;margin-bottom:0.75rem;padding:0.75rem">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
-        <h3 style="font-size:0.8125rem;margin:0">📬 Dead Letter Queue — mensagens falhadas</h3>
+        <h3 style="font-size:0.8125rem;margin:0">Dead Letter Queue — mensagens falhadas</h3>
         <a href="/dashboard/admin/dlq?org_filter={{ (conv.extra_data or {}).get('org_id', '') }}" class="btn btn-ghost btn-sm" target="_blank">Ver DLQ completo</a>
     </div>
     <div id="dlq-list"></div>
@@ -90,7 +90,7 @@ async function loadAutonomous(){
       return;
     }
     card.style.display='';
-    content.innerHTML=j.trials.map((t,i)=>`<div style="display:flex;gap:0.5rem;align-items:flex-start;padding:0.5rem;background:${t.success?'var(--green-subtle)':'var(--red-subtle)'};border:1px solid ${t.success?'var(--green)':'var(--red)'};border-radius:4px;margin-bottom:0.375rem"><div style="width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.7rem;font-weight:600;background:${t.success?'var(--green)':'var(--red)'};color:#fff">${i+1}</div><div style="flex:1"><div style="font-weight:600;font-size:0.75rem">${t.success?window.aiosI18n.t('✓ Sucesso'):window.aiosI18n.t('✗ Falha')} — ${esc(t.reason||'')}</div><div style="font-size:0.7rem;color:var(--text-secondary);margin-top:0.15rem">${esc((t.response||'').slice(0,120))}</div>${t.reflection?`<div style="font-size:0.65rem;color:var(--amber);margin-top:0.25rem;background:var(--bg);padding:0.25rem 0.375rem;border-radius:3px">💡 ${window.aiosI18n.t('Reflexão')}: ${esc(t.reflection.slice(0,150))}</div>`:''}</div><span style="font-size:0.6rem;color:var(--text-tertiary)">${t.confidence?Math.round(t.confidence*100)+'%':''}</span></div>`).join('');
+    content.innerHTML=j.trials.map((t,i)=>`<div style="display:flex;gap:0.5rem;align-items:flex-start;padding:0.5rem;background:${t.success?'var(--green-subtle)':'var(--red-subtle)'};border:1px solid ${t.success?'var(--green)':'var(--red)'};border-radius:4px;margin-bottom:0.375rem"><div style="width:24px;height:24px;border-radius:99px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.7rem;font-weight:600;background:${t.success?'var(--green)':'var(--red)'};color:#fff">${i+1}</div><div style="flex:1"><div style="font-weight:600;font-size:0.75rem">${t.success?window.aiosI18n.t('✓ Sucesso'):window.aiosI18n.t('✗ Falha')} — ${esc(t.reason||'')}</div><div style="font-size:0.7rem;color:var(--text-secondary);margin-top:0.15rem">${esc((t.response||'').slice(0,120))}</div>${t.reflection?`<div style="font-size:0.65rem;color:var(--amber);margin-top:0.25rem;background:var(--bg);padding:0.25rem 0.375rem;border-radius:3px">${window.aiosI18n.t('Reflexão')}: ${esc(t.reflection.slice(0,150))}</div>`:''}</div><span style="font-size:0.6rem;color:var(--text-tertiary)">${t.confidence?Math.round(t.confidence*100)+'%':''}</span></div>`).join('');
     if(j.skills && j.skills.length){
       skillsEl.style.display='';
       skillsList.innerHTML=j.skills.slice(0,3).map(s=>`<div style="font-size:0.65rem;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:0.25rem 0.375rem"><b>${esc(s.name)}</b> — ${esc((s.description||'').slice(0,80))}</div>`).join('');
@@ -113,7 +113,7 @@ async function loadHandover(){
     if(s==='human'){
       banner.style.display=''; banner.style.background='var(--amber-subtle)'; banner.style.border='1px solid var(--amber)';
       let mins=Math.floor(elapsed/60), secs=elapsed%60;
-      banner.textContent=`${window.aiosI18n.t('👤 Humano assumiu há ')}${mins}m ${secs}${window.aiosI18n.t('s — bot pausado. SLA ')}${slaMin}m ${elapsed>slaSec?window.aiosI18n.t('⚠️ ESTOUROU'):window.aiosI18n.t('em dia')}.`;
+      banner.textContent=`${window.aiosI18n.t('Humano assumiu há ')}${mins}m ${secs}${window.aiosI18n.t('s — bot pausado. SLA ')}${slaMin}m ${elapsed>slaSec?window.aiosI18n.t('ESTOUROU'):window.aiosI18n.t('em dia')}.`;
       if(elapsed>slaSec){ sla.style.display=''; sla.textContent=window.aiosI18n.t('SLA estourado'); sla.style.background='var(--red)'; sla.style.color='#fff'; } else { sla.style.display=''; sla.textContent=`SLA ${slaMin - mins}m restantes`; sla.style.background='var(--amber-subtle)'; sla.style.color='var(--amber)'; }
       take.style.display='none'; rel.style.display=''; humanBox.style.display='';
       if(Notification && Notification.permission==='granted' && !window._handoverNotified){ new Notification('Handover', {body: window.aiosI18n.t('Conversa ')+convId.slice(0,8)+window.aiosI18n.t(' assumida por humano')}); window._handoverNotified=true; }
@@ -163,14 +163,14 @@ if(Notification && Notification.permission==='default'){ Notification.requestPer
 <script>
 window.aiosI18n.register({
     'conversa': 'conversación',
-    '👤 Assumir': '👤 Asumir',
-    '🤖 Devolver ao bot': '🤖 Devolver al bot',
+    'Assumir': 'Asumir',
+    'Devolver ao bot': 'Devolver al bot',
     '← Voltar': '← Volver',
-    '⏳ Aprovações pendentes': '⏳ Aprobaciones pendientes',
-    '🤖 Autônomo — Trials & Reflexões': '🤖 Autónomo — Trials & Reflexiones',
+    'Aprovações pendentes': 'Aprobaciones pendientes',
+    'Autônomo — Trials & Reflexões': 'Autónomo — Trials & Reflexiones',
     'Carregando...': 'Cargando...',
     'Skills aprendidas:': 'Habilidades aprendidas:',
-    '📬 Dead Letter Queue — mensagens falhadas': '📬 Dead Letter Queue — mensajes fallidos',
+    'Dead Letter Queue — mensagens falhadas': 'Dead Letter Queue — mensajes fallidos',
     'Ver DLQ completo': 'Ver DLQ completo',
     'Resposta humana...': 'Respuesta humana...',
     'Enviar como humano': 'Enviar como humano',
@@ -181,9 +181,9 @@ window.aiosI18n.register({
     '✓ Sucesso': '✓ Éxito',
     '✗ Falha': '✗ Fallo',
     'Reflexão': 'Reflexión',
-    '👤 Humano assumiu há ': '👤 Humano asumió hace ',
+    'Humano assumiu há ': 'Humano asumió hace ',
     's — bot pausado. SLA ': 's — bot en pausa. SLA ',
-    '⚠️ ESTOUROU': '⚠️ EXCEDIÓ',
+    'ESTOUROU': 'EXCEDIÓ',
     'em dia': 'al día',
     'SLA estourado': 'SLA excedido',
     'Conversa ': 'Conversación ',

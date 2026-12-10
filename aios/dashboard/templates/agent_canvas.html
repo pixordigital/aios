@@ -165,7 +165,7 @@ function render(){
   const nodes = S.agents.map(a => {
     const s = state.get(a.id) || {status:'idle', tail:'', trial:0, tools:0};
     const trial = s.trial ? `<div class="tr">trial ${s.trial} run</div>` : '';
-    const tools = s.tools ? `<div class="tr">🔧 ${s.tools} tool call(s)</div>` : '';
+    const tools = s.tools ? `<div class="tr">${s.tools} tool call(s)</div>` : '';
     return {
       id: a.id, position: nodesPos(a.id),
       data: { label: `

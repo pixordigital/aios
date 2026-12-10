@@ -102,10 +102,10 @@
     <div class="card" style="padding:0.75rem">
       <h3 style="font-size:0.875rem;font-weight:600;margin-bottom:0.5rem">Ações Rápidas</h3>
       <div style="display:flex;flex-direction:column;gap:0.375rem">
-        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="saveTestResult()">📋 Salvar resultado do teste</button>
-        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="exportChat()">📤 Exportar chat</button>
-        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="runAllScenarios()">🚀 Executar todos os cenários</button>
-        <a href="/dashboard/lab" class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left">🔧 Lab IDE →</a>
+        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="saveTestResult()">Salvar resultado do teste</button>
+        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="exportChat()">Exportar chat</button>
+        <button class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left" onclick="runAllScenarios()">Executar todos os cenários</button>
+        <a href="/dashboard/lab" class="btn btn-ghost" style="font-size:0.8125rem;width:100%;text-align:left">Lab IDE →</a>
       </div>
     </div>
   </div>
@@ -257,7 +257,7 @@
             div.scrollTop = div.scrollHeight;
           } else if (data.type === 'tool_call') {
             const names = (data.tool_calls || []).map(tc => tc.function?.name || '?').join(', ');
-            appendMessage('tool', window.aiosI18n.t('🔧 Ferramenta chamada:') + ' ' + names);
+            appendMessage('tool', window.aiosI18n.t('Ferramenta chamada:') + ' ' + names);
             toolCount += (data.tool_calls || []).length;
             updateMetrics();
           } else if (data.type === 'done') {
@@ -269,7 +269,7 @@
             document.getElementById('sandbox-status').textContent = window.aiosI18n.t('✓ Concluído') + ' (' + responseTime.toFixed(1) + 's)' + (currentTraceId?' • '+currentTraceId:'');
             updateMetrics();
           } else if (data.type === 'error') {
-            appendMessage('tool', window.aiosI18n.t('❌ Erro:') + ' ' + (data.error || window.aiosI18n.t('desconhecido')));
+            appendMessage('tool', window.aiosI18n.t('Erro:') + ' ' + (data.error || window.aiosI18n.t('desconhecido')));
             errorCount++;
             document.getElementById('sandbox-status').textContent = '✗ Erro';
             updateMetrics();
@@ -379,13 +379,13 @@ window.aiosI18n.register({
   'Timeline do Trace': 'Cronología del trace',
   'Aguardando resposta…': 'Esperando respuesta…',
   'Ações Rápidas': 'Acciones rápidas',
-  '📋 Salvar resultado do teste': '📋 Guardar resultado de la prueba',
-  '🚀 Executar todos os cenários': '🚀 Ejecutar todos los escenarios',
+  'Salvar resultado do teste': 'Guardar resultado de la prueba',
+  'Executar todos os cenários': 'Ejecutar todos los escenarios',
   'Sem spans ainda (aguarde done)': 'Aún no hay spans (espera done)',
   'Transmitindo...': 'Transmitiendo...',
-  '🔧 Ferramenta chamada:': '🔧 Herramienta llamada:',
+  'Ferramenta chamada:': 'Herramienta llamada:',
   '✓ Concluído': '✓ Completado',
-  '❌ Erro:': '❌ Error:',
+  'Erro:': 'Error:',
   'desconhecido': 'desconocido',
   '✗ Erro': '✗ Error',
   'Selecione um agente primeiro': 'Selecciona un agente primero',

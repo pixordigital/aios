@@ -2,7 +2,7 @@
 {% block content %}
 <dialog id="deal-detail" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:1.25rem;width:min(600px,94vw);color:var(--text);max-height:80vh;overflow:auto" open>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-    <h2 style="font-size:1rem">📋 Deal {{deal.id[:8]}} — {{deal.lead_name or deal.lead_email}}</h2>
+    <h2 style="font-size:1rem">Deal {{deal.id[:8]}} — {{deal.lead_name or deal.lead_email}}</h2>
     <form method="dialog"><button class="btn btn-ghost btn-sm" style="line-height:1">✕</button></form>
   </div>
   
@@ -20,7 +20,7 @@
   </div>
 
   <div style="margin-bottom:1rem;padding:0.75rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:0.75rem">
-    <h3 style="font-size:0.8125rem;margin-bottom:0.5rem">👤 Customer 360 (mínimo)</h3>
+    <h3 style="font-size:0.8125rem;margin-bottom:0.5rem">Customer 360 (mínimo)</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
       <div><span style="color:var(--text-tertiary)">Account</span><br><b>{{ account.name if account else '— não vinculado' }}</b>{% if account and account.cnpj %}<div class="text-xs text-tertiary">CNPJ {{account.cnpj}}</div>{% endif %}<div class="text-xs text-tertiary">vínculo: {{ (account_link or {}).get('kind','none') }} / {{ (account_link or {}).get('source','unlinked') }}{% if not (account_link or {}).get('authoritative') %} (não autoritativo){% endif %}</div></div>
       <div><span style="color:var(--text-tertiary)">Contact</span><br><b>{{ contact.name if contact else '— não vinculado' }}</b>{% if contact and contact.email %}<div class="text-xs text-tertiary">{{contact.email}}</div>{% endif %}<div class="text-xs text-tertiary">vínculo: {{ (contact_link or {}).get('kind','none') }} / {{ (contact_link or {}).get('source','unlinked') }}{% if not (contact_link or {}).get('authoritative') %} (não autoritativo){% endif %}</div></div>
@@ -30,7 +30,7 @@
 
   {% if custom_fields %}
   <div style="margin-bottom:1rem">
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">⚙️ Campos Custom (C9) — Pipeline {{deal.pipeline}}</h3>
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">Campos Custom (C9) — Pipeline {{deal.pipeline}}</h3>
     <form method="POST" action="/dashboard/crm/{{deal.id}}/custom-fields" style="display:grid;gap:0.5rem">
       {% for field_def in custom_fields %}
       <div style="display:flex;gap:0.5rem;align-items:center">
@@ -56,7 +56,7 @@
 
   {% if versions %}
   <div style="margin-bottom:1rem">
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">🕐 Histórico (C6)</h3>
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">Histórico (C6)</h3>
     <div style="max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:6px">
       {% for v in versions %}
       <div style="padding:0.5rem;border-bottom:1px solid var(--border);font-size:0.6875rem">
@@ -75,7 +75,7 @@
 
   {% if interactions %}
   <div style="margin-bottom:1rem">
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">🧭 Timeline unificada (deal)</h3>
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">Timeline unificada (deal)</h3>
     <div style="max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:6px">
       {% for i in interactions %}
       <div style="padding:0.5rem;border-bottom:1px solid var(--border);font-size:0.6875rem">
@@ -92,7 +92,7 @@
   {% endif %}
 
   <div>
-    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">💬 Comentários / Notas (C7)</h3>
+    <h3 style="font-size:0.875rem;margin-bottom:0.5rem">Comentários / Notas (C7)</h3>
     <div style="max-height:150px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:0.5rem;margin-bottom:0.5rem;font-size:0.75rem;white-space:pre-wrap">{{notes or 'Sem notas'}}</div>
     <form method="POST" action="/dashboard/crm/{{deal.id}}/notes" style="display:flex;gap:0.5rem">
       <textarea name="note" class="input" placeholder="Adicionar nota..." style="flex:1;min-height:60px;resize:vertical;font-size:0.75rem"></textarea>
@@ -117,18 +117,18 @@
     'Entidade (derivada)': 'Entidad (derivada)',
     'Prioridade': 'Prioridad',
     'heurística (não preditiva validada)': 'heurística (no predictiva validada)',
-    '👤 Customer 360 (mínimo)': '👤 Customer 360 (mínimo)',
+    'Customer 360 (mínimo)': 'Customer 360 (mínimo)',
     'Account': 'Cuenta',
     '— não vinculado': '— no vinculado',
     'vínculo:': 'vínculo:',
     '(não autoritativo)': '(no autoritativo)',
     'Contact': 'Contacto',
     'Vínculos account/contact inferidos por heurística; sem FK de schema. CS workspace / command center / revenue intelligence completa: indisponíveis neste track. Gap: docs/CRM_SCHEMA_GAPS.md.': 'Vínculos account/contact inferidos por heurística; sin FK de schema. CS workspace / command center / revenue intelligence completa: no disponibles en este track. Gap: docs/CRM_SCHEMA_GAPS.md.',
-    '⚙️ Campos Custom (C9) — Pipeline': '⚙️ Campos Personalizados (C9) — Pipeline',
+    'Campos Custom (C9) — Pipeline': 'Campos Personalizados (C9) — Pipeline',
     'Salvar campos': 'Guardar campos',
-    '🕐 Histórico (C6)': '🕐 Historial (C6)',
-    '🧭 Timeline unificada (deal)': '🧭 Timeline unificada (deal)',
-    '💬 Comentários / Notas (C7)': '💬 Comentarios / Notas (C7)',
+    'Histórico (C6)': 'Historial (C6)',
+    'Timeline unificada (deal)': 'Timeline unificada (deal)',
+    'Comentários / Notas (C7)': 'Comentarios / Notas (C7)',
     'Sem notas': 'Sin notas'
   });
 </script>

@@ -4,7 +4,7 @@
     <div><h1>{% if agent %}Editar{% else %}Novo{% endif %} Agente</h1></div>
     {% if agent %}
     <div style="display:flex;gap:0.5rem;align-items:center">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="openVersionsModal()">🕘 Histórico (versões)</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openVersionsModal()">Histórico (versões)</button>
         <a href="/dashboard/agents/{{ agent.id }}/versions" class="btn btn-ghost btn-sm" style="text-decoration:none">Abrir página</a>
     </div>
     {% endif %}
@@ -88,7 +88,7 @@ async function verifyFromDetail(btn){
         <label id="mode-simple-card" style="cursor:pointer;border:2px solid var(--accent);border-radius:var(--radius);padding:1rem 1.25rem;display:flex;gap:0.75rem;align-items:flex-start;background:var(--accent-subtle)" onclick="setMode('simple')">
           <input type="radio" name="mode" value="simple" checked style="margin-top:3px">
           <div>
-            <div style="font-weight:600;font-size:0.9375rem">🟢 Modo Simples</div>
+            <div style="font-weight:600;font-size:0.9375rem">Modo Simples</div>
             <div class="text-sm text-secondary mt-1">Preencha nome da empresa e tipo de atendente — o AIOS configura tudo automaticamente em segundos.</div>
           </div>
         </label>
@@ -96,7 +96,7 @@ async function verifyFromDetail(btn){
         <label id="mode-advanced-card" style="cursor:pointer;border:2px solid var(--border);border-radius:var(--radius);padding:1rem 1.25rem;display:flex;gap:0.75rem;align-items:flex-start" onclick="setMode('advanced')">
           <input type="radio" name="mode" value="advanced" style="margin-top:3px">
           <div>
-            <div style="font-weight:600;font-size:0.9375rem">⚡ Modo Avançado</div>
+            <div style="font-weight:600;font-size:0.9375rem">Modo Avançado</div>
             <div class="text-sm text-secondary mt-1">Acesso total ao prompt do sistema, modelos, ferramentas, memória e governança.</div>
           </div>
         </label>
@@ -111,17 +111,17 @@ async function verifyFromDetail(btn){
         <div>
           <label>Tipo de Atendente</label>
           <select name="solution_key" class="input" onchange="updateSolutionDesc(this.value)">
-            <option value="whatsapp_atendente">🛍️ Atendente WhatsApp &amp; Loja</option>
-            <option value="sdr_vendedor">🎯 Vendedor &amp; Qualificador de Clientes</option>
-            <option value="agendador">🗓️ Agendador de Horários &amp; Consultas</option>
-            <option value="recuperador">🔄 Recuperador de Vendas &amp; Pós-Venda</option>
+            <option value="whatsapp_atendente">Atendente WhatsApp &amp; Loja</option>
+            <option value="sdr_vendedor">Vendedor &amp; Qualificador de Clientes</option>
+            <option value="agendador">Agendador de Horários &amp; Consultas</option>
+            <option value="recuperador">Recuperador de Vendas &amp; Pós-Venda</option>
           </select>
         </div>
         <div>
           <label>Inteligência</label>
           <select name="intelligence_level" class="input">
-            <option value="fast">⚡ Rápido &amp; Econômico (GPT-4o Mini)</option>
-            <option value="deep">🧠 Alta Precisão (GPT-4o)</option>
+            <option value="fast">Rápido &amp; Econômico (GPT-4o Mini)</option>
+            <option value="deep">Alta Precisão (GPT-4o)</option>
           </select>
         </div>
         <div>
@@ -131,9 +131,9 @@ async function verifyFromDetail(btn){
         <div>
           <label>Tom de Voz</label>
           <select name="tone" class="input">
-            <option value="amigavel">😊 Amigável &amp; Acolhedor</option>
-            <option value="profissional">👔 Profissional &amp; Elegante</option>
-            <option value="direto">⚡ Direto ao Ponto</option>
+            <option value="amigavel">Amigável &amp; Acolhedor</option>
+            <option value="profissional">Profissional &amp; Elegante</option>
+            <option value="direto">Direto ao Ponto</option>
           </select>
         </div>
         <div style="grid-column:1/-1">
@@ -147,8 +147,8 @@ async function verifyFromDetail(btn){
         <div>
           <label>Fora do horário</label>
           <select name="off_hours_behavior" class="input">
-            <option value="take_note">📝 Anotar e retornar no próximo dia útil</option>
-            <option value="bot_only">🤖 Bot responde 24h (sem humano)</option>
+            <option value="take_note">Anotar e retornar no próximo dia útil</option>
+            <option value="bot_only">Bot responde 24h (sem humano)</option>
           </select>
         </div>
         <div style="grid-column:1/-1">
@@ -215,7 +215,7 @@ async function verifyFromDetail(btn){
 
             <div class="card" style="flex:0 0 auto;border-left:3px solid var(--accent)">
                 <div class="flex-between mb-3">
-                    <h2 style="margin:0"><span id="autonomy-title">🤖 Autônomo</span> <span class="badge" id="autonomy-badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent)">100% + HITL</span></h2>
+                    <h2 style="margin:0"><span id="autonomy-title">Autônomo</span> <span class="badge" id="autonomy-badge" style="background:var(--accent-subtle);color:var(--accent);border-color:var(--accent)">100% + HITL</span></h2>
                     <label class="flex-center" style="gap:0.5rem;cursor:pointer">
                         <input type="checkbox" name="autonomous" id="autonomous-toggle" value="1" {% if agent is none or agent.governance_config.get('autonomous', True) %}checked{% endif %} style="accent-color:var(--accent);width:1.1rem;height:1.1rem" onchange="toggleAutonomous(this.checked)">
                         <span style="font-size:0.8125rem;font-weight:600">Ativo</span>
@@ -308,16 +308,16 @@ async function verifyFromDetail(btn){
                 <div>
                     <label>Ferramentas</label>
                     <div style="display:flex;flex-wrap:wrap;gap:0.375rem;margin-bottom:0.5rem" id="tool-pills">
-                        <span class="tool-pill" onclick="toggleTool(this,'calculator')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🧮 calculator</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'web_search')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🌐 web_search</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'http_get')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🔗 http_get</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'http_request')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🌐 http_request</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'current_datetime')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🕐 current_datetime</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'send_email')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">📧 send_email</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'read_file')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">📄 read_file</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'crm_create_deal')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">💼 crm_create_deal</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'crm_update_deal')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">🔄 crm_update_deal</span>
-                        <span class="tool-pill" onclick="toggleTool(this,'lead_score')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">⭐ lead_score</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'calculator')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">calculator</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'web_search')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">web_search</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'http_get')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">http_get</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'http_request')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">http_request</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'current_datetime')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">current_datetime</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'send_email')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">send_email</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'read_file')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">read_file</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'crm_create_deal')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">crm_create_deal</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'crm_update_deal')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">crm_update_deal</span>
+                        <span class="tool-pill" onclick="toggleTool(this,'lead_score')" style="padding:0.25rem 0.5rem;border-radius:var(--radius-xs);border:1px solid var(--border);font-size:0.75rem;cursor:pointer;transition:all 0.1s;user-select:none">lead_score</span>
                     </div>
                     <input type="text" name="tools" id="tools-input" value="{{ agent.tools | join(', ') if agent and agent.tools else '' }}" class="input input-mono" placeholder="Digite nomes de ferramentas personalizadas..." oninput="syncPills(this)">
                 </div>
@@ -497,7 +497,7 @@ async function verifyFromDetail(btn){
         container.style.display='flex';
         container.style.flexDirection='column';
         container.style.flex='1';
-        container.innerHTML='<div id="prompt-pane"><textarea id="prompt-input" name="system_prompt" placeholder="Escreva em Markdown com TAGS fixas...&#10;&#10;#ROLE&#10;Você é...&#10;&#10;#CONTEXTO&#10;Empresa: {{empresa}}&#10;&#10;#OBJETIVO&#10;Missão: ...&#10;&#10;#FERRAMENTAS&#10;- \`tool\` — quando:"></textarea><div id="prompt-preview"></div></div><div style="display:flex;justify-content:flex-end;padding:0.4rem 0"><button type="button" onclick="togglePreview()" id="preview-btn" class="btn btn-ghost btn-sm">👁 Preview</button></div>';
+        container.innerHTML='<div id="prompt-pane"><textarea id="prompt-input" name="system_prompt" placeholder="Escreva em Markdown com TAGS fixas...&#10;&#10;#ROLE&#10;Você é...&#10;&#10;#CONTEXTO&#10;Empresa: {{empresa}}&#10;&#10;#OBJETIVO&#10;Missão: ...&#10;&#10;#FERRAMENTAS&#10;- \`tool\` — quando:"></textarea><div id="prompt-preview"></div></div><div style="display:flex;justify-content:flex-end;padding:0.4rem 0"><button type="button" onclick="togglePreview()" id="preview-btn" class="btn btn-ghost btn-sm">Preview</button></div>';
         var newTa=container.querySelector('#prompt-input');
         // disable old hidden textarea to avoid duplicate name submit
         if(ta && ta!==newTa){ ta.removeAttribute('name'); ta.style.display='none'; }
@@ -547,7 +547,7 @@ async function verifyFromDetail(btn){
         var pv=document.getElementById('prompt-preview');
         var btn=document.getElementById('preview-btn');
         _previewActive=!_previewActive;
-        if(_previewActive){ pv.classList.add('active'); btn.textContent='✎ Editar'; updatePreview(); } else { pv.classList.remove('active'); btn.textContent='👁 Preview'; }
+        if(_previewActive){ pv.classList.add('active'); btn.textContent='✎ Editar'; updatePreview(); } else { pv.classList.remove('active'); btn.textContent='Preview'; }
     }
     function updatePreview(){
         var ta=window._lightTA||document.getElementById('prompt-input');
@@ -606,11 +606,11 @@ async function verifyFromDetail(btn){
     {% endfor %}
     var ROLE_GOVERNANCE = {{ ROLE_GOV | tojson }};
     var ROLE_AUTONOMY = {
-        'deal_auditor': {'title':'🛡️ Deal Auditor', 'badge':'Auditoria financeira', 'note':'Somente leitura: valida CRM e proposta; desvio vira finding, não aprovação.', 'autonomous':false, 'fields':[]},
-        'pricing_guardian': {'title':'🛡️ Pricing Guardian', 'badge':'Trava de desconto', 'note':'Desconto acima do teto configurado vira PendingAction; nunca aprova sozinho.', 'autonomous':true, 'fields':['max_trials','discount'], 'discount_label':'Teto de desconto (%)'},
-        'evidence_compiler': {'title':'📑 Evidence Compiler', 'badge':'Sem autonomia', 'note':'Compila evidência em 3 camadas com hash; não toma decisão de negócio.', 'autonomous':false, 'fields':[]},
-        'performance_watcher': {'title':'📈 Performance Watcher', 'badge':'Somente alerta', 'note':'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.', 'autonomous':false, 'fields':[]},
-        'human_auditor': {'title':'👤 Human Auditor', 'badge':'Triagem humana', 'note':'Prepara contexto e recomendação; a decisão final é humana.', 'autonomous':false, 'fields':[]}
+        'deal_auditor': {'title':'Deal Auditor', 'badge':'Auditoria financeira', 'note':'Somente leitura: valida CRM e proposta; desvio vira finding, não aprovação.', 'autonomous':false, 'fields':[]},
+        'pricing_guardian': {'title':'Pricing Guardian', 'badge':'Trava de desconto', 'note':'Desconto acima do teto configurado vira PendingAction; nunca aprova sozinho.', 'autonomous':true, 'fields':['max_trials','discount'], 'discount_label':'Teto de desconto (%)'},
+        'evidence_compiler': {'title':'Evidence Compiler', 'badge':'Sem autonomia', 'note':'Compila evidência em 3 camadas com hash; não toma decisão de negócio.', 'autonomous':false, 'fields':[]},
+        'performance_watcher': {'title':'Performance Watcher', 'badge':'Somente alerta', 'note':'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.', 'autonomous':false, 'fields':[]},
+        'human_auditor': {'title':'Human Auditor', 'badge':'Triagem humana', 'note':'Prepara contexto e recomendação; a decisão final é humana.', 'autonomous':false, 'fields':[]}
     };
     var AUTONOMY_PROFILES = {
         'engineering': {'badge':'Engenharia', 'note':'Foco em código, testes e deploy. Sem aprovação de preço ou desconto.', 'fields':['max_trials']},
@@ -651,7 +651,7 @@ async function verifyFromDetail(btn){
         var note = document.getElementById('autonomy-note');
         var sel = document.getElementById('agent_type');
         var label = sel && sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : agentType;
-        if(title) title.textContent = role && role.title ? window.aiosI18n.t(role.title) : window.aiosI18n.t('🤖 Autônomo') + ' · ' + label;
+        if(title) title.textContent = role && role.title ? window.aiosI18n.t(role.title) : window.aiosI18n.t('Autônomo') + ' · ' + label;
         if(badge) badge.textContent = role ? window.aiosI18n.t(role.badge) : window.aiosI18n.t('100% + HITL');
         if(note) note.textContent = role ? window.aiosI18n.t(role.note) : AUTONOMY_DEFAULT_NOTE;
         function showField(wrapId, inputId, show){
@@ -1098,14 +1098,14 @@ document.addEventListener('DOMContentLoaded', function() { setTimeout(syncPills.
       if(!data.length){ el.innerHTML='<p style="color:var(--text-tertiary);font-size:0.8rem">Nenhuma versão ainda. Salve o agente para gerar snapshots.</p>'; return; }
       var html='<div style="display:flex;flex-direction:column;gap:0.5rem">';
       data.forEach(function(v){
-        var preview=esc((v.system_prompt||'').slice(0,140).replace(/\n/g,' ⏎ '));
+        var preview=esc((v.system_prompt||'').slice(0,140).replace(/\n/g,' '));
         if((v.system_prompt||'').length>140) preview+='…';
         // voice hint from llm_config/governance
         var voiceHint='';
         try{
           var gc=v.llm_config||{}; var gov=v.governance_config||{};
           var voice=(gov.voice&&gov.voice.voice_id)||gc.voice||'';
-          if(voice) voiceHint=' · 🔊 '+esc(String(voice));
+          if(voice) voiceHint=' · '+esc(String(voice));
         }catch(e){}
         html+='<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:6px;background:var(--bg)">'
           +'<div style="flex:1;min-width:0">'
@@ -1231,7 +1231,7 @@ document.addEventListener('DOMContentLoaded', function() { setTimeout(syncPills.
 {% endif %}
 <script>
 window.aiosI18n.register({
-    '🕘 Histórico (versões)': '🕘 Historial (versiones)',
+    'Histórico (versões)': 'Historial (versiones)',
     'Novo Agente': 'Nuevo Agente',
     'Falha na verificação': 'Fallo en la verificación',
     'Falha na verificação: ': 'Fallo en la verificación: ',
@@ -1253,26 +1253,26 @@ window.aiosI18n.register({
     'Acesso total ao prompt do sistema, modelos, ferramentas, memória e governança.': 'Acceso total al prompt del sistema, modelos, herramientas, memoria y gobernanza.',
     'Configuração Rápida': 'Configuración Rápida',
     'Tipo de Atendente': 'Tipo de Atendiente',
-    '🛍️ Atendente WhatsApp & Loja': '🛍️ Atendiente WhatsApp & Tienda',
-    '🎯 Vendedor & Qualificador de Clientes': '🎯 Vendedor & Calificador de Clientes',
-    '🗓️ Agendador de Horários & Consultas': '🗓️ Agendador de Horarios & Consultas',
-    '🔄 Recuperador de Vendas & Pós-Venda': '🔄 Recuperador de Ventas & Postventa',
+    'Atendente WhatsApp & Loja': 'Atendiente WhatsApp & Tienda',
+    'Vendedor & Qualificador de Clientes': 'Vendedor & Calificador de Clientes',
+    'Agendador de Horários & Consultas': 'Agendador de Horarios & Consultas',
+    'Recuperador de Vendas & Pós-Venda': 'Recuperador de Ventas & Postventa',
     'Inteligência': 'Inteligencia',
-    '⚡ Rápido & Econômico (GPT-4o Mini)': '⚡ Rápido & Económico (GPT-4o Mini)',
-    '🧠 Alta Precisão (GPT-4o)': '🧠 Alta Precisión (GPT-4o)',
+    'Rápido & Econômico (GPT-4o Mini)': 'Rápido & Económico (GPT-4o Mini)',
+    'Alta Precisão (GPT-4o)': 'Alta Precisión (GPT-4o)',
     'Nome da Empresa': 'Nombre de la Empresa',
     'Ex: Loja da Maria': 'Ej: Tienda de María',
     'Tom de Voz': 'Tono de Voz',
-    '😊 Amigável & Acolhedor': '😊 Amable & Acogedor',
-    '👔 Profissional & Elegante': '👔 Profesional & Elegante',
-    '⚡ Direto ao Ponto': '⚡ Directo al Grano',
+    'Amigável & Acolhedor': 'Amable & Acogedor',
+    'Profissional & Elegante': 'Profesional & Elegante',
+    'Direto ao Ponto': 'Directo al Grano',
     'O que sua empresa faz / vende?': '¿Qué hace / vende tu empresa?',
     'Ex: Loja de roupas femininas com entrega em toda cidade...': 'Ej: Tienda de ropa femenina con entrega en toda la ciudad...',
     'Horário Comercial': 'Horario Comercial',
     'Segunda a Sexta, das 08h às 18h': 'De lunes a viernes, de 08h a 18h',
     'Fora do horário': 'Fuera del horario',
-    '📝 Anotar e retornar no próximo dia útil': '📝 Anotar y responder el siguiente día hábil',
-    '🤖 Bot responde 24h (sem humano)': '🤖 Bot responde 24h (sin humano)',
+    'Anotar e retornar no próximo dia útil': 'Anotar y responder el siguiente día hábil',
+    'Bot responde 24h (sem humano)': 'Bot responde 24h (sin humano)',
     'Pergunta: Qual o prazo de entrega?\nResposta: 3 a 5 dias úteis...': 'Pregunta: ¿Cuál es el plazo de entrega?\nRespuesta: 3 a 5 días hábiles...',
     'Regras de ouro': 'Reglas de oro',
     'Nunca inventar preços': 'Nunca inventar precios',
@@ -1294,21 +1294,21 @@ window.aiosI18n.register({
     '## Seção': '## Sección',
     '**negrito**': '**negrita**',
     '. Preview ao lado • Auto-formata ao sair.': '. Preview al lado • Autoformatea al salir.',
-    '🤖 Autônomo': '🤖 Autónomo',
+    'Autônomo': 'Autónomo',
     '100% + HITL': '100% + HITL',
-    '🛡️ Deal Auditor': '🛡️ Deal Auditor',
+    'Deal Auditor': 'Deal Auditor',
     'Auditoria financeira': 'Auditoría financiera',
     'Somente leitura: valida CRM e proposta; desvio vira finding, não aprovação.': 'Solo lectura: valida CRM y propuesta; la desviación se convierte en finding, no en aprobación.',
-    '🛡️ Pricing Guardian': '🛡️ Pricing Guardian',
+    'Pricing Guardian': 'Pricing Guardian',
     'Trava de desconto': 'Bloqueo de descuento',
     'Desconto acima do teto configurado vira PendingAction; nunca aprova sozinho.': 'El descuento por encima del límite configurado se convierte en PendingAction; nunca aprueba por sí solo.',
-    '📑 Evidence Compiler': '📑 Evidence Compiler',
+    'Evidence Compiler': 'Evidence Compiler',
     'Sem autonomia': 'Sin autonomía',
     'Compila evidência em 3 camadas com hash; não toma decisão de negócio.': 'Compila evidencia en 3 capas con hash; no toma decisiones de negocio.',
-    '📈 Performance Watcher': '📈 Performance Watcher',
+    'Performance Watcher': 'Performance Watcher',
     'Somente alerta': 'Solo alerta',
     'Detecta degradação e sugere ao humano; nunca troca modelo sozinho.': 'Detecta degradación y sugiere al humano; nunca cambia el modelo por sí solo.',
-    '👤 Human Auditor': '👤 Human Auditor',
+    'Human Auditor': 'Human Auditor',
     'Triagem humana': 'Triaje humano',
     'Prepara contexto e recomendação; a decisão final é humana.': 'Prepara contexto y recomendación; la decisión final es humana.',
     'Ativo': 'Activo',
