@@ -53,6 +53,12 @@ async def _wait_status(test_session, action, expected: str, tries: int = 50):
     raise AssertionError(f"status stuck at {action.status!r}, expected {expected!r}")
 
 
+async def _fake_enqueue_inline(name, **kwargs):
+    assert name == "aios.tasks.jobs.slack_decide_job"
+    from aios.tasks.jobs import slack_decide_job
+    await slack_decide_job(None, **kwargs)
+
+
 async def _setup(test_session, test_org):
     test_session.add(ChannelConnection(
         org_id=test_org.id, label="founder-office", channel_type="slack",
@@ -74,6 +80,7 @@ async def test_slack_approve_button_decides_and_updates_message(
         async_client, test_session, test_org, test_user, monkeypatch):
     action = await _setup(test_session, test_org)
     updates = []
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", _fake_enqueue_inline)
     monkeypatch.setattr(
         "aios.core.meetings.update_slack_message",
         lambda token, channel, ts, blocks, text: updates.append(
@@ -100,6 +107,7 @@ async def test_slack_approve_button_decides_and_updates_message(
 @pytest.mark.asyncio
 async def test_slack_reject_button_decides(async_client, test_session, test_org, test_user, monkeypatch):
     action = await _setup(test_session, test_org)
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", _fake_enqueue_inline)
     monkeypatch.setattr(
         "aios.core.meetings.update_slack_message", lambda *a, **k: True)
 
@@ -108,6 +116,26 @@ async def test_slack_reject_button_decides(async_client, test_session, test_org,
     resp = await async_client.post("/api/slack/webhook", content=body, headers=_sign(body))
     assert resp.status_code == 200, resp.text
 
+    await _wait_status(test_session, action, "rejected")
+
+
+@pytest.mark.asyncio
+async def test_slack_button_falls_back_when_queue_down(
+        async_client, test_session, test_org, test_user, monkeypatch):
+    """Redis unreachable -> in-process background task still decides."""
+    action = await _setup(test_session, test_org)
+
+    async def _boom(name, **kwargs):
+        raise RuntimeError("redis down")
+
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", _boom)
+    monkeypatch.setattr(
+        "aios.core.meetings.update_slack_message", lambda *a, **k: True)
+
+    payload = _payload(action.id, verb="reject")
+    body = urlencode({"payload": json.dumps(payload)})
+    resp = await async_client.post("/api/slack/webhook", content=body, headers=_sign(body))
+    assert resp.status_code == 200, resp.text
     await _wait_status(test_session, action, "rejected")
 
 

@@ -2020,6 +2020,20 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
     }
 
 
+async def slack_decide_job(ctx, org_id: str, verb: str, action_id: str, token: str,
+                           channel_id: str, ts: str, blocks=None):
+    """Slack HITL button decision, persisted via ARQ.
+
+    Enqueued by the Slack webhook before acking (<3s budget); Redis holds
+    the job across API restarts, unlike the old in-process BackgroundTask.
+    Token/blocks ride in the job payload (internal queue only).
+    """
+    from aios.api.slack_webhook import _decide_and_update
+
+    await _decide_and_update(org_id, verb, action_id, token, channel_id, ts, blocks or [])
+    return {"action_id": action_id, "verb": verb}
+
+
 async def weekly_report_job(ctx):
     """Monday 07:00 BRT / 10:00 UTC (cron daily, self-skips): founder weekly report."""
     from datetime import date
@@ -2724,6 +2738,7 @@ FUNCTIONS = [
     download_voice_recording,
     process_commitment_at_risk,
     weekly_standup_job,
+    slack_decide_job,
     weekly_report_job,
     monthly_report_job,
     event_consume_job,
