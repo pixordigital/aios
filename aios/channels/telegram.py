@@ -12,6 +12,7 @@ channel to the webhook in `aios/api/telegram_webhook.py` instead.
 
 import asyncio
 import logging
+import time
 from aios.config import settings
 import uuid
 
@@ -105,6 +106,9 @@ class TelegramChannel(Channel):
         self._app = None
         self._running = False
         self._poll_task: asyncio.Task | None = None
+        # Liveness for /health/ready: down | no_token | starting | running | webhook
+        self._poll_state = "down"
+        self._last_poll_ok = 0.0
         # Only process each update once. getUpdates returns the last 24h of
         # unacknowledged updates, so a restart replays them.
         self._seen: set[int] = set()
@@ -205,6 +209,17 @@ class TelegramChannel(Channel):
     async def start(self) -> None:
         token = self._ensure_token()
         if not token:
+            # Never fail silently: an undecryptable/missing token used to
+            # leave a dead channel that looked "started" while customers
+            # got no replies (2026-12-10, repeated secret rotations).
+            logger.error(
+                "Telegram channel %s cannot start: bot_token missing/undecryptable "
+                "— re-paste the token in dashboard Channels; supervisor will retry",
+                getattr(self.connection, "id", ""),
+            )
+            self._poll_state = "no_token"
+            self._running = True
+            self._poll_task = asyncio.create_task(self._supervised_poll())
             return
         # Webhook mode is opt-in: it needs a public origin AND a secret Telegram
         # will echo back. Missing either and we keep polling, so a half-configured
@@ -213,12 +228,51 @@ class TelegramChannel(Channel):
         secret = settings.telegram_webhook_secret
         if base and secret and getattr(self.connection, "id", None):
             if await self._set_webhook(token, base, secret):
+                self._poll_state = "webhook"
                 logger.info("Telegram webhook mode enabled for %s", self.connection.id)
                 return
             logger.warning("Telegram setWebhook failed; falling back to polling")
         self._running = True
-        self._poll_task = asyncio.create_task(self._poll_loop(token))
+        self._poll_state = "starting"
+        self._poll_task = asyncio.create_task(self._supervised_poll())
         logger.info("Telegram poll loop started")
+
+    async def _supervised_poll(self) -> None:
+        """Restart the poll loop on lease loss/crash; retry token resolution
+        when missing. Without supervision a dead poll task stayed dead until
+        a customer complained."""
+        backoff = 5.0
+        while self._running:
+            self._app = None  # re-resolve token each restart attempt
+            token = self._ensure_token()
+            if not token:
+                self._poll_state = "no_token"
+                logger.error(
+                    "Telegram poll supervisor: bot_token unavailable for channel %s; retrying in 30s",
+                    getattr(self.connection, "id", ""),
+                )
+                await asyncio.sleep(30)
+                continue
+            self._poll_state = "running"
+            try:
+                await self._poll_loop(token)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception(
+                    "Telegram poll loop crashed (channel %s); restarting",
+                    getattr(self.connection, "id", ""),
+                )
+            if not self._running:
+                break
+            self._poll_state = "down"
+            logger.warning(
+                "Telegram poll loop exited (channel %s); restarting in %.0fs",
+                getattr(self.connection, "id", ""), backoff,
+            )
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60.0)
+        self._poll_state = "down"
 
     async def _set_webhook(self, token: str, base: str, secret: str) -> bool:
         url = f"{base}/api/telegram/webhook/{self.connection.id}"
@@ -343,10 +397,10 @@ class TelegramChannel(Channel):
                         continue
                 elif not await renew_lease(pool, lock_key, owner, 60):
                     # Our lease vanished: we stalled past the TTL and another
-                    # replica may own it now. Stop instead of double-polling.
+                    # replica may own it now. Return and let the supervisor
+                    # restart us (it re-acquires only after the holder's TTL).
                     owner = ""
-                    logger.warning("Telegram poll lease lost; stopping loop")
-                    self._running = False
+                    logger.warning("Telegram poll lease lost; supervisor will restart loop")
                     return
             try:
                 async with httpx.AsyncClient(timeout=_POLL_TIMEOUT_S + 10) as client:
@@ -361,6 +415,8 @@ class TelegramChannel(Channel):
                 data = resp.json()
                 if not data.get("ok"):
                     raise RuntimeError(data.get("description", "getUpdates failed"))
+                self._last_poll_ok = time.monotonic()
+                self._poll_state = "running"
 
                 for update in data.get("result", []):
                     offset = update["update_id"] + 1
