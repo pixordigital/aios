@@ -225,8 +225,19 @@ async def _handle_interactions(request: Request, raw_body: bytes,
         org_id, token = conn.org_id, cfg.get("bot_token", "")
         ts, blocks = message.get("ts", ""), message.get("blocks") or []
 
-    background_tasks.add_task(
-        _decide_and_update, org_id, verb, action_id, token, channel_id, ts, blocks)
+    # Persisted ARQ job first (survives API restart); in-process background
+    # task only as fallback when the queue is unreachable.
+    try:
+        from aios.tasks.queue import enqueue_job
+
+        await enqueue_job(
+            "aios.tasks.jobs.slack_decide_job", org_id=org_id, verb=verb,
+            action_id=action_id, token=token, channel_id=channel_id, ts=ts, blocks=blocks)
+    except Exception:
+        logger.warning("slack decide enqueue failed; background fallback action=%s",
+                       action_id, exc_info=True)
+        background_tasks.add_task(
+            _decide_and_update, org_id, verb, action_id, token, channel_id, ts, blocks)
     return {"status": "ok"}
 
 
