@@ -599,7 +599,18 @@ async def dashboard_csrf(request: Request, call_next):
     )
     if mutates:
         referer = request.headers.get("referer", "")
-        if not referer.startswith(str(request.base_url)):
+        base = str(request.base_url)
+        public = settings.app_url.rstrip("/")
+        # Reconstruí a origem pública pelos headers do proxy reverso
+        # (Cloudflare Pages/Coolify Traefik enviam X-Forwarded-Host/Proto).
+        # Se o proxy não envia esses headers, settings.app_url (AIOS_APP_URL)
+        # deve ser exatamente a origem pública (ex.: abos-e8i.pages.dev).
+        fhost = request.headers.get("x-forwarded-host", "")
+        fproto = request.headers.get("x-forwarded-proto", "")
+        forwarded = f"{fproto}://{fhost}".rstrip("/") if fhost and fproto else ""
+        origins = {o for o in (base, public, forwarded) if o}
+        origin_ok = any(referer.startswith(o) for o in origins)
+        if not origin_ok:
             if _DASHBOARD_REFERER_OK:
                 return JSONResponse(status_code=403, content=_problem(403, detail="CSRF: invalid origin", instance=str(request.url.path)))
     return await call_next(request)
