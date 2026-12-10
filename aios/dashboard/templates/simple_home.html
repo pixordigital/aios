@@ -17,25 +17,25 @@
 
 <!-- Métricas de Negócio em Destaque -->
 <div class="grid-4 mb-4">
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/simple/inbox">
         <p class="stat-label">Conversas no WhatsApp</p>
         <p class="stat-value">{{ stats.conversations }}</p>
         <span class="text-xs text-secondary">{{ stats.messages }} <span>mensagens trocadas</span></span>
         <a href="/dashboard/simple/inbox" class="stat-link">Ver conversas →</a>
     </div>
-    <div class="stat-card" style="{% if stats.handover_pending > 0 %}border-color:var(--amber);background:var(--amber-subtle){% endif %}">
+    <div class="stat-card" data-nav="/dashboard/simple/inbox?filter=human" style="{% if stats.handover_pending > 0 %}border-color:var(--amber);background:var(--amber-subtle){% endif %}">
         <p class="stat-label">Precisam de Atendente Humano</p>
         <p class="stat-value" style="color:{% if stats.handover_pending > 0 %}var(--amber){% else %}var(--text){% endif %}">{{ stats.handover_pending }}</p>
         <span class="text-xs text-secondary">Clientes que pediram ajuda humana</span>
         <a href="/dashboard/simple/inbox?filter=human" class="stat-link">Atender agora →</a>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/simple/assistants">
         <p class="stat-label">Atendentes Virtuais</p>
         <p class="stat-value">{{ stats.active_agents }} <span style="font-size:0.875rem;color:var(--text-tertiary)">/ {{ stats.total_agents }}</span></p>
         <span class="text-xs text-secondary">Prontos para responder</span>
         <a href="/dashboard/simple/assistants" class="stat-link">Gerenciar atendentes →</a>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/billing">
         <p class="stat-label">Custo Estimado no Mês</p>
         <p class="stat-value" style="font-size:1.25rem;color:var(--accent)">R$ {{ "%.2f"|format(stats.cost_reais) }}</p>
         <span class="text-xs text-secondary">Consumo real do mês</span>
@@ -43,7 +43,7 @@
 </div>
 
 <!-- WhatsApp Status Banner -->
-<div class="card mb-4" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-left:4px solid {% if whatsapp_connected %}var(--accent){% else %}var(--amber){% endif %}">
+<div class="card mb-4" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-left:4px solid {% if whatsapp_connected %}var(--accent){% else %}var(--amber){% endif %}" data-nav="/dashboard/whatsapp">
     <div style="display:flex;align-items:center;gap:0.75rem">
         <div>
             <div style="font-weight:600;font-size:0.9375rem">
@@ -80,7 +80,7 @@
     {% if assistants %}
     <div class="grid-2 gap-3">
         {% for a in assistants %}
-        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div class="card" data-nav="/dashboard/simple/assistants" style="display:flex;flex-direction:column;justify-content:space-between">
             <div>
                 <div class="flex-between mb-2">
                     <div style="display:flex;align-items:center;gap:0.5rem">
@@ -139,7 +139,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="card" style="text-align:center;padding:2.5rem 1.5rem">
+    <div class="card" data-nav="/dashboard/simple/wizard" style="text-align:center;padding:2.5rem 1.5rem">
         <h3 style="margin-bottom:0.25rem">Você ainda não tem nenhum atendente virtual</h3>
         <p class="text-sm text-secondary" style="max-width:400px;margin:0 auto 1.25rem">
             Coloque seu primeiro funcionário de IA para atender clientes no WhatsApp em menos de 1 minuto!

@@ -8,7 +8,7 @@
 </div>
 
 {% if stats.agents == 0 %}
-<div class="card mb-4" style="border-left:4px solid var(--accent)">
+<div class="card mb-4" style="border-left:4px solid var(--accent)" data-nav="/dashboard/agents">
     <h2 style="font-size:1.125rem;margin-bottom:0.5rem">👋 Bem-vindo ao AIOS</h2>
     <p class="text-sm" style="margin-bottom:1rem">Comece em 3 passos:</p>
     <ol style="padding-left:1.25rem;margin:0;font-size:0.875rem;color:var(--text-secondary)">
@@ -23,7 +23,7 @@
 {% endif %}
 
 {% if stats.deployed > stats.verified %}
-<div class="card mb-4" style="border-left:4px solid var(--amber)">
+<div class="card mb-4" style="border-left:4px solid var(--amber)" data-nav="/dashboard/agents">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
         <p class="text-sm" style="margin:0"><strong style="color:var(--amber)">{{ stats.deployed - stats.verified }} agente(s) ativo(s) sem verificação.</strong> O status "ativo" não prova que o modelo responde — reimplante para gerar a evidência.</p>
         <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Ver agentes →</a>
@@ -33,23 +33,23 @@
 
 <!-- KPIs -->
 <div class="grid-4 mb-4">
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/agents">
         <p class="stat-label">Agentes ativos</p>
         <p class="stat-value">{{ stats.active_agents }}</p>
         <span class="text-xs text-tertiary">{{ stats.agents }} no total · {{ stats.verified }} verificados</span>
         <a href="/dashboard/agents" class="stat-link">Gerenciar agentes</a>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/billing">
         <p class="stat-label">Custo LLM no mês</p>
         <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format((usage_monthly.total_cost or 0)*5.5)}}</p>
         <span class="text-xs text-tertiary">{{ usage_monthly.total_tokens or 0 }} tokens</span>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/agents">
         <p class="stat-label">Custo (ativos)</p>
         <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(stats.active_cost*5.5)}}</p>
         <span class="text-xs text-tertiary">Estimado em agentes ativos</span>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/conversations">
         <p class="stat-label">Mensagens</p>
         <p class="stat-value">{{ stats.messages }}</p>
         <span class="text-xs text-tertiary">{{ stats.conversations }} conversas</span>
@@ -58,13 +58,13 @@
 
 <!-- Business health KPIs -->
 <div class="grid-4 mb-4">
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">Pipeline aberto</p>
         <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.open_pipeline_value)}}</p>
         <span class="text-xs text-tertiary">{{ kpi.open_deals }} negócio(s) em aberto</span>
         <a href="/dashboard/crm" class="stat-link">Ver CRM</a>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">Conversão histórica</p>
         {% if kpi.win_rate is not none %}
         <p class="stat-value">{{ kpi.win_rate }}%</p>
@@ -74,7 +74,7 @@
         <span class="text-xs text-tertiary">Sem negócios fechados</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">Ticket médio</p>
         {% if kpi.avg_deal %}
         <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.avg_deal)}}</p>
@@ -84,7 +84,7 @@
         <span class="text-xs text-tertiary">Sem vendas fechadas</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/conversations">
         <p class="stat-label">Precisam de atendente</p>
         <p class="stat-value" style="color:{% if kpi.handover_pending %}var(--amber){% endif %}">{{ kpi.handover_pending }}</p>
         <span class="text-xs text-tertiary">Conversas aguardando humano</span>
@@ -93,7 +93,7 @@
 </div>
 
 <!-- Business revenue goal + progress -->
-<section class="card mb-4" id="revenue-goal" aria-labelledby="revenue-goal-title">
+<section class="card mb-4" id="revenue-goal" aria-labelledby="revenue-goal-title" data-nav="/dashboard/crm#goals">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem">
         <div>
             <h2 id="revenue-goal-title" style="font-size:0.9375rem;margin:0">Meta de receita — {{ current_month }}</h2>
@@ -128,7 +128,7 @@
 
 <!-- Extra KPIs: growth, return, mission budget, attention, WhatsApp -->
 <div class="grid-4 mb-4">
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">Receita vs mês anterior</p>
         {% if kpi.revenue_mom_pct is not none %}
         <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.revenue_mom_pct >= 0 else 'var(--red)' }}">{{ kpi.revenue_mom_pct }}%</p>
@@ -138,7 +138,7 @@
         <span class="text-xs text-tertiary">Sem receita no mês anterior</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">ROAS (LLM + WhatsApp)</p>
         {% if kpi.roas is not none %}
         <p class="stat-value">{{ kpi.roas }}x</p>
@@ -148,7 +148,7 @@
         <span class="text-xs text-tertiary">Sem custo no mês</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/crm">
         <p class="stat-label">Margem estimada</p>
         {% if kpi.margin_pct is not none %}
         <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.margin_pct >= 0 else 'var(--red)' }}">{{ kpi.margin_pct }}%</p>
@@ -158,7 +158,7 @@
         <span class="text-xs text-tertiary">Sem receita no mês</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/missions">
         <p class="stat-label">Orçamento missões</p>
         {% if kpi.mission_budget_usd and kpi.mission_budget_usd > 0 %}
         <p class="stat-value" style="font-size:1.25rem">${{"%.2f"|format(kpi.mission_spent_usd)}} / ${{"%.2f"|format(kpi.mission_budget_usd)}}</p>
@@ -168,12 +168,12 @@
         <span class="text-xs text-tertiary">missão(ões) ativa(s) · sem orçamento definido</span>
         {% endif %}
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/conversations">
         <p class="stat-label">Perguntas sem resposta</p>
         <p class="stat-value" style="color:{% if kpi.unanswered_questions %}var(--amber){% endif %}">{{ kpi.unanswered_questions }}</p>
         <span class="text-xs text-tertiary">{{ kpi.unanswered_conversations }} conversa(s) com perguntas abertas</span>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" data-nav="/dashboard/whatsapp">
         <p class="stat-label">WhatsApp no mês</p>
         <p class="stat-value">{{ usage_monthly.whatsapp_messages or 0 }}</p>
         <span class="text-xs text-tertiary">mensagens · custo R$ {{"%.2f"|format((usage_monthly.whatsapp_cost_usd or 0)*5.5)}}</span>
@@ -181,7 +181,7 @@
 </div>
 
 {% if usage_monthly %}
-<div class="card mb-4" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}">
+<div class="card mb-4" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}" data-nav="/dashboard/billing">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
         <div><h2 style="font-size:0.9375rem">Uso no mês • R$ {{"%.2f"|format(usage_monthly.total_cost_all*5.5)}}{% if not internal_mode %} <span style="font-weight:400;color:var(--text-tertiary)">(LLM + WhatsApp)</span> <span style="font-weight:400;color:var(--text-tertiary)">• tokens: {{usage_monthly.pct_tokens}}% do limite</span>{% endif %}</h2>
         <div style="font-size:0.75rem;color:var(--text-secondary)">{{usage_monthly.total_tokens}} tokens{% if internal_mode %} • controle interno, sem cobrança{% else %} • previsão R$ {{"%.2f"|format((usage_monthly.forecast_cost + (usage_monthly.whatsapp_cost_usd or 0))*5.5)}} até {{usage_monthly.next_billing}} ({{usage_monthly.remaining_days}} dias){% endif %}</div></div>
@@ -195,7 +195,7 @@
 {% endif %}
 
 <!-- Below the fold: sales advisor + secondary product links -->
-<section class="card mb-4" aria-labelledby="sales-advisor-title" style="border-left:4px solid var(--accent)">
+<section class="card mb-4" aria-labelledby="sales-advisor-title" style="border-left:4px solid var(--accent)" data-nav="/dashboard/funnels/advisor">
     <div class="flex-between" style="flex-wrap:wrap;gap:1rem">
         <div style="max-width:44rem">
             <p class="text-xs text-tertiary" style="margin-bottom:0.25rem">VENDAS</p>
