@@ -15,6 +15,9 @@ async def test_install_sdr_team_creates_n_same_type_agents(test_db_session, test
     assert result["team_name"] == "Time de SDRs"
     assert result["members"] == 4
     assert len(result["created_agents"]) == 4
+    # Real-world roster names, unique per org (never "SDR 1/2/3").
+    assert result["created_agents"][:3] == ["Ana — SDR", "Bruno — SDR", "Carla — SDR"]
+    assert len(set(result["created_agents"])) == 4
     assert result["reused_agents"] == []
 
     team = (

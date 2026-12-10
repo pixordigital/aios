@@ -151,3 +151,23 @@ async def test_wizard_clamps_hitl_discount_threshold(async_client: AsyncClient, 
     agent = (await test_session.execute(
         select(Agent).where(Agent.name == "Smoke Clamp"))).scalars().first()
     assert agent.governance_config["hitl_discount_threshold"] == 100
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_wizard_rejects_duplicate_agent_name(async_client: AsyncClient, test_session, test_org, test_user):
+    """One name per org: second save with same name -> 422, no duplicate row."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    payload = {
+        "name": "Smoke Dup", "agent_type": "custom", "system_prompt": "hi",
+        "model": "openai/gpt-4o-mini", "temperature": "0.7", "max_tokens": "1024", "tools": "",
+    }
+    r1 = await async_client.post("/dashboard/agents/save", headers=REF, data=payload, follow_redirects=False)
+    assert r1.status_code == 303
+    r2 = await async_client.post("/dashboard/agents/save", headers=REF, data=payload, follow_redirects=False)
+    assert r2.status_code == 422
+    assert "nome" in r2.text.lower()
+    from sqlalchemy import select, func
+    from aios.db.models import Agent
+    cnt = (await test_session.execute(
+        select(func.count(Agent.id)).where(Agent.name == "Smoke Dup"))).scalar()
+    assert cnt == 1

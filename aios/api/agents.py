@@ -96,6 +96,11 @@ async def create_agent(
             raise HTTPException(403, detail=f"quota max_agents {max_agents} for {plan}")
     if "governance_config" in body.model_fields_set:
         _validate_autonomy_gate(body.governance_config)
+    _dup = (await db.execute(
+        select(Agent.id).where(Agent.org_id == org_id, Agent.name == body.name)
+    )).scalars().first()
+    if _dup:
+        raise HTTPException(409, detail="agent name already exists in this organization")
     # per-field template fallback (ponytail: minimal, no nested get truthy bug)
     from aios.schemas import _AGENT_LLM_CONFIG_DEFAULT, _AGENT_MEMORY_DEFAULT
     tpl = apply_template(body.agent_type) if body.agent_type != "custom" else None
@@ -224,6 +229,15 @@ async def update_agent(
     )
 
     update_data = body.model_dump(exclude_unset=True)
+    if update_data.get("name") and update_data["name"] != agent.name:
+        _dup = (await db.execute(
+            select(Agent.id).where(
+                Agent.org_id == org_id, Agent.name == update_data["name"],
+                Agent.id != agent.id,
+            )
+        )).scalars().first()
+        if _dup:
+            raise HTTPException(409, detail="agent name already exists in this organization")
     if "governance_config" in update_data and isinstance(update_data["governance_config"], dict):
         _validate_autonomy_gate(update_data["governance_config"], previous=agent.governance_config)
     if "llm_config" in update_data and isinstance(update_data["llm_config"], dict):

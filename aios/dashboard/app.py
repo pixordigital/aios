@@ -1815,6 +1815,16 @@ async def agent_save(
         return HTMLResponse("<h2>max_tokens 256..16384</h2>", status_code=422)
     org_id = await _resolve_org_id(request)
     async with db_session() as db:
+        # One name per org: two "Ana — SDR" would make logs, approvals and
+        # channel attribution ambiguous about which agent acted.
+        _dup = (await db.execute(
+            select(Agent.id).where(
+                Agent.org_id == org_id, Agent.name == name,
+                Agent.id != (agent_id or ""),
+            )
+        )).scalars().first()
+        if _dup:
+            return HTMLResponse("<h2>Já existe um agente com este nome nesta organização</h2>", status_code=422)
         tools_list = [t.strip() for t in tools.replace(",", " ").split() if t.strip()]
         if tools_list:
             try:

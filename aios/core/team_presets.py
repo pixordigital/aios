@@ -28,6 +28,27 @@ TEAM_PRESETS = [
 
 _PRESETS_BY_ID = {p["id"]: p for p in TEAM_PRESETS}
 
+# Human first names for preset-created agents ("Ana — SDR"), like a real team
+# roster. Uniqueness is per org on the full name; pool exhaustion falls back
+# to the numbered form ("SDR 7"), which still guarantees a free name.
+FIRST_NAMES = [
+    "Ana", "Bruno", "Carla", "Diego", "Elisa", "Felipe", "Gabriela", "Hugo",
+    "Isabela", "João Pedro", "Larissa", "Lucas", "Mariana", "Mateus",
+    "Natália", "Pedro", "Rafael", "Renata", "Thiago", "Vanessa", "Yasmin",
+    "Caio", "Beatriz", "Rodrigo",
+]
+
+
+def _next_agent_name(label: str, taken_names: set[str]) -> str:
+    for first in FIRST_NAMES:
+        candidate = f"{first} — {label}"
+        if candidate not in taken_names:
+            return candidate
+    suffix = 1
+    while f"{label} {suffix}" in taken_names:
+        suffix += 1
+    return f"{label} {suffix}"
+
 
 def get_preset(preset_id) -> dict | None:
     return _PRESETS_BY_ID.get(preset_id)
@@ -121,10 +142,7 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
                 reused_names.append(agent.name)
                 members.append((role["template"], agent))
                 continue
-            suffix = 1
-            while f"{role['label']} {suffix}" in taken_names:
-                suffix += 1
-            name = f"{role['label']} {suffix}"
+            name = _next_agent_name(role["label"], taken_names)
             taken_names.add(name)
             agent = Agent(
                 org_id=org_id,
