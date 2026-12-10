@@ -33,6 +33,11 @@
                         {% else %}
                         <span class="badge" style="border-color:var(--border);color:var(--text-tertiary);padding:0.125rem 0.375rem;font-size:0.6rem">Desativado</span>
                         {% endif %}
+                        {% if c.agent_id %}
+                        <span class="badge" style="border-color:var(--accent-border);color:var(--accent);padding:0.125rem 0.375rem;font-size:0.6rem">1 agente</span>
+                        {% elif c.team_id %}
+                        <span class="badge" style="border-color:var(--cyan);color:var(--cyan);padding:0.125rem 0.375rem;font-size:0.6rem">Equipe</span>
+                        {% endif %}
                     </div>
                     <div style="font-size:0.65rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;margin-top:0.125rem">{{ channel_type_label(c.channel_type) }} · {{ c.id[:10] }}</div>
                 </div>
@@ -331,6 +336,8 @@ window.aiosI18n.register({
     '+ Conectar': '+ Conectar',
     'Ativo': 'Activo',
     'Desativado': 'Desactivado',
+    '1 agente': '1 agente',
+    'Equipe': 'Equipo',
     'Gerenciar instâncias': 'Gestionar instancias',
     '📦 Instâncias': '📦 Instancias',
     'Desativar': 'Desactivar',

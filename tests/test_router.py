@@ -796,3 +796,22 @@ def test_reflector_uses_role_floor_and_respects_cap(monkeypatch):
     assert Reflector(_fake(extra_data=learned)).model == TIERS[2]
     assert Reflector(_fake(max_tier=TIERS[0])).model == TIERS[0]
     assert seen[-1] == TIERS[0]
+
+
+# ─── Muse free on the ladder (prod Orchestrator base model) ──────────────
+
+MUSE_FREE = "meta/muse-ember-1.1:free"
+
+
+def test_muse_free_is_routable_and_escalates_to_frontier():
+    """Prod's only active agent runs muse-free; off-ladder it got no repair
+    call on failure. On the ladder a demonstrable failure escalates to 4o."""
+    d = should_escalate(MUSE_FREE, malformed_tool_call=True)
+    assert d is not None and d.changed and d.model == FRONTIER
+
+
+def test_muse_free_trivial_turn_holds_at_floor():
+    """Orchestrator role floor is frontier: a trivial no-tools turn must NOT
+    downgrade muse below itself (floor is a downgrade floor, not a target)."""
+    d = route(MUSE_FREE, context_tokens=500, tools=None, min_tier=FRONTIER)
+    assert d.model == MUSE_FREE and not d.changed

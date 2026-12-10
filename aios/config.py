@@ -304,6 +304,7 @@ if settings.stripe_price_pro:
 MODEL_TIERS: tuple[str, ...] = (
     "openai/gpt-4.1-nano",
     "openai/gpt-4o-mini",
+    "meta/muse-ember-1.1:free",
     "openai/gpt-4o",
 )
 

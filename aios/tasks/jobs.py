@@ -755,7 +755,32 @@ async def conversation_turn_job(ctx, payload: dict):
         try:
             from aios.core.agent_health import health_tracker
 
-            if conv.team_id:
+            if conv.agent_id:
+                # Single-agent binding wins over team, mirroring
+                # _process_inbound_once (the webhook/channel path): a
+                # both-bound conversation (conn.agent_id + conn.team_id are
+                # both copied onto the conversation) must run the same agent
+                # on every entrypoint, not TeamOrchestrator here and the
+                # direct agent on webhooks.
+                agent_model = await db.get(Agent, conv.agent_id)
+                if agent_model:
+                    gov = agent_model.governance_config or {}
+                    is_autonomous = gov.get("autonomous", True) or gov.get("autonomy") == "autonomous"
+                    if is_autonomous:
+                        from aios.core.autonomous_agent import AutonomousAgent
+
+                        auto = AutonomousAgent(agent_model)
+                        if user_id:
+                            auto.runtime.tool_engine.set_actor_context(actor_user_id=user_id)
+                        reply_text = await auto.run(conversation_id, text, db)
+                    else:
+                        reply_text = await AgentRuntime(
+                            agent_model, actor_user_id=user_id
+                        ).run(
+                            conversation_id, text, db
+                        )
+                    agent_or_team = agent_model
+            elif conv.team_id:
                 team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
                 if team and team.agents:
                     available = [a for a in team.agents if health_tracker.is_available(a.id)]
@@ -779,15 +804,6 @@ async def conversation_turn_job(ctx, payload: dict):
                                         break
                                 except Exception:
                                     logger.exception("Team failover: agent %s failed", agent.id)
-            elif conv.agent_id:
-                agent_model = await db.get(Agent, conv.agent_id)
-                if agent_model:
-                    reply_text = await AgentRuntime(
-                        agent_model, actor_user_id=user_id
-                    ).run(
-                        conversation_id, text, db
-                    )
-                    agent_or_team = agent_model
         except Exception:
             # Leave turn_done unset so the ARQ retry runs the turn again.
             logger.exception("conversation turn failed for %s", conversation_id)

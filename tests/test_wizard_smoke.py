@@ -103,6 +103,42 @@ async def test_wizard_saves_hitl_discount_threshold(async_client: AsyncClient, t
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_wizard_saves_routing_tiers(async_client: AsyncClient, test_session, test_org, test_user):
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.post("/dashboard/agents/save", headers=REF, data={
+        "name": "Smoke Tiers", "agent_type": "custom", "system_prompt": "hi",
+        "model": "openai/gpt-4o-mini", "temperature": "0.7", "max_tokens": "1024",
+        "tools": "", "min_tier": "openai/gpt-4o-mini", "max_tier": "openai/gpt-4o",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    from sqlalchemy import select
+    from aios.db.models import Agent
+    agent = (await test_session.execute(
+        select(Agent).where(Agent.name == "Smoke Tiers"))).scalars().first()
+    assert agent is not None
+    assert agent.llm_config["min_tier"] == "openai/gpt-4o-mini"
+    assert agent.llm_config["max_tier"] == "openai/gpt-4o"
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_wizard_omits_blank_or_invalid_routing_tiers(async_client: AsyncClient, test_session, test_org, test_user):
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.post("/dashboard/agents/save", headers=REF, data={
+        "name": "Smoke Tiers Blank", "agent_type": "custom", "system_prompt": "hi",
+        "model": "openai/gpt-4o-mini", "temperature": "0.7", "max_tokens": "1024",
+        "tools": "", "min_tier": "", "max_tier": "evil/model",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    from sqlalchemy import select
+    from aios.db.models import Agent
+    agent = (await test_session.execute(
+        select(Agent).where(Agent.name == "Smoke Tiers Blank"))).scalars().first()
+    assert agent is not None
+    assert "min_tier" not in agent.llm_config
+    assert "max_tier" not in agent.llm_config
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_clamps_hitl_discount_threshold(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     await async_client.post("/dashboard/agents/save", headers=REF, data={
