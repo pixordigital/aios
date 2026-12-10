@@ -92,14 +92,14 @@
                     <div style="font-size:0.6875rem;color:var(--text-tertiary);margin-top:0.25rem">Ao salvar, a instância Evolution é criada/reaproveitada conforme o provedor. Cada provedor tem sua própria instância — alternar não desassocia o WhatsApp já pareado.</div>
                 </div>
                 <div id="evo-baileys" style="display:flex;flex-direction:column;gap:0.75rem">
-                    <div style="padding:0.5rem;background:var(--amber-subtle);border:1px solid var(--amber);border-radius:4px;font-size:0.75rem;color:var(--amber)">⚠️ Baileys = WhatsApp Web (instável, risco de ban). Para produção, use <b>Meta Cloud API</b>.</div>
+                    <div style="padding:0.5rem;background:var(--amber-subtle);border:1px solid var(--amber);border-radius:4px;font-size:0.75rem;color:var(--amber)">Baileys = WhatsApp Web (instável, risco de ban). Para produção, use <b>Meta Cloud API</b>.</div>
                     <div><label>URL do servidor</label><input type="text" name="config_evo_server" value="{{ channel.config.get('server_url', '') if channel and channel.config else 'http://evolution:8080' }}" class="input input-mono" placeholder="http://evolution:8080 (integrado)"></div>
                     <div><label>Chave da API</label><input type="text" name="config_evo_key" value="{{ channel.config.get('api_key', '') if channel and channel.config else '' }}" class="input input-mono" placeholder="evointegration..."></div>
                     <div><label>Nome da instância</label><input type="text" name="config_evo_instance" value="{{ channel.config.get('instance', '') if channel and channel.config else '' }}" class="input input-mono" placeholder="my-whatsapp-instance"></div>
                     <div style="font-size:0.6875rem;color:var(--text-tertiary)">Gerencie QR code em /dashboard/evolution. Instância = isolamento multi-tenant.</div>
                 </div>
                 <div id="evo-meta" style="display:none;flex-direction:column;gap:0.75rem">
-                    <div style="padding:0.375rem 0.5rem;background:var(--green-subtle);border:1px solid var(--green);border-radius:4px;font-size:0.6875rem;color:var(--green);margin-bottom:0.375rem">✅ Recomendado — WhatsApp Cloud API oficial, estável, sem QR code. Templates gerenciados pela Meta.</div>
+                    <div style="padding:0.375rem 0.5rem;background:var(--green-subtle);border:1px solid var(--green);border-radius:4px;font-size:0.6875rem;color:var(--green);margin-bottom:0.375rem">Recomendado — WhatsApp Cloud API oficial, estável, sem QR code. Templates gerenciados pela Meta.</div>
                     <div><label>URL do servidor Evolution</label><input type="text" name="config_evo_server" value="{{ channel.config.get('server_url', '') if channel and channel.config else 'http://evolution:8080' }}" class="input input-mono" placeholder="http://evolution:8080"></div>
                     <div><label>Chave da API Evolution</label><input type="text" name="config_evo_key" value="{{ channel.config.get('api_key', '') if channel and channel.config else '' }}" class="input input-mono" placeholder="evointegration..."></div>
                     <div><label>Nome da instância (Evolution)</label><input type="text" name="config_evo_instance" value="{{ channel.config.get('instance', '') if channel and channel.config else '' }}" class="input input-mono" placeholder="meta-prod-001"></div>
@@ -152,7 +152,7 @@
         <div class="flex-between">
             <div class="flex-center gap-2">
                 <a href="/dashboard/channels" class="btn btn-ghost">Cancelar</a>
-                <button type="button" class="btn btn-ghost" id="test-btn" onclick="testConnection()" style="color:var(--accent);border-color:var(--accent-border)">🔄 Testar conexão</button>
+                <button type="button" class="btn btn-ghost" id="test-btn" onclick="testConnection()" style="color:var(--accent);border-color:var(--accent-border)">Testar conexão</button>
             </div>
             <button type="submit" class="btn btn-primary" style="padding:0.5rem 1.5rem">{% if channel %}Salvar{% else %}Criar canal{% endif %}</button>
         </div>
@@ -162,7 +162,7 @@
 async function testConnection() {
     var btn = document.getElementById('test-btn');
     var result = document.getElementById('test-result');
-    btn.disabled = true; btn.textContent = window.aiosI18n.t('⏳ Testando...'); result.style.display = 'none';
+    btn.disabled = true; btn.textContent = window.aiosI18n.t('Testando...'); result.style.display = 'none';
 
     var channelType = document.querySelector('select[name="channel_type"]')?.value || 'web';
     var config = {};
@@ -181,14 +181,14 @@ async function testConnection() {
         result.style.background = data.ok ? 'var(--green-subtle)' : 'var(--red-subtle)';
         result.style.color = data.ok ? 'var(--green)' : 'var(--red)';
         result.style.border = '1px solid ' + (data.ok ? 'var(--green)' : 'var(--red)');
-        result.textContent = (data.ok ? '✅ ' : '❌ ') + (data.message || window.aiosI18n.t(data.ok ? 'Conectado' : 'Falhou'));
+        result.textContent = (data.ok ? '' : '') + (data.message || window.aiosI18n.t(data.ok ? 'Conectado' : 'Falhou'));
     } catch(e) {
         result.style.display = 'block';
         result.style.background = 'var(--red-subtle)';
         result.style.color = 'var(--red)';
-        result.textContent = window.aiosI18n.t('❌ Erro: ') + e.message;
+        result.textContent = window.aiosI18n.t('Erro: ') + e.message;
     }
-    btn.disabled = false; btn.textContent = window.aiosI18n.t('🔄 Testar conexão');
+    btn.disabled = false; btn.textContent = window.aiosI18n.t('Testar conexão');
 }
 </script>
 
@@ -255,12 +255,12 @@ window.aiosI18n.register({
     'com TTS pronto. Webhook inbound:': 'con TTS listo. Webhook entrante:',
     'Baileys (WhatsApp Web — self-hosted)': 'Baileys (WhatsApp Web — autohospedado)',
     'Ao salvar, a instância Evolution é criada/reaproveitada conforme o provedor. Cada provedor tem sua própria instância — alternar não desassocia o WhatsApp já pareado.': 'Al guardar, la instancia de Evolution se crea/reutiliza según el proveedor. Cada proveedor tiene su propia instancia — cambiar no desvincula el WhatsApp ya emparejado.',
-    '⚠️ Baileys = WhatsApp Web (instável, risco de ban). Para produção, use': '⚠️ Baileys = WhatsApp Web (inestable, riesgo de baneo). Para producción, usa',
+    'Baileys = WhatsApp Web (instável, risco de ban). Para produção, use': 'Baileys = WhatsApp Web (inestable, riesgo de baneo). Para producción, usa',
     'URL do servidor': 'URL del servidor',
     'Chave da API': 'Clave de API',
     'Nome da instância': 'Nombre de la instancia',
     'Gerencie QR code em /dashboard/evolution. Instância = isolamento multi-tenant.': 'Gestiona el código QR en /dashboard/evolution. Instancia = aislamiento multiinquilino.',
-    '✅ Recomendado — WhatsApp Cloud API oficial, estável, sem QR code. Templates gerenciados pela Meta.': '✅ Recomendado — WhatsApp Cloud API oficial, estable, sin código QR. Plantillas gestionadas por Meta.',
+    'Recomendado — WhatsApp Cloud API oficial, estável, sem QR code. Templates gerenciados pela Meta.': 'Recomendado — WhatsApp Cloud API oficial, estable, sin código QR. Plantillas gestionadas por Meta.',
     'URL do servidor Evolution': 'URL del servidor Evolution',
     'Chave da API Evolution': 'Clave de API de Evolution',
     'Nome da instância (Evolution)': 'Nombre de la instancia (Evolution)',
@@ -274,12 +274,12 @@ window.aiosI18n.register({
     '— Nenhuma —': '— Ninguno —',
     'A troca vale a partir da próxima mensagem recebida. Agente único responde direto; equipe usa roteamento entre agentes (mais custo/latência).': 'El cambio rige desde el próximo mensaje recibido. Agente único responde directo; equipo usa enrutamiento entre agentes (más costo/latencia).',
     '— Nenhum —': '— Ninguno —',
-    '🔄 Testar conexão': '🔄 Probar conexión',
+    'Testar conexão': 'Probar conexión',
     'Salvar': 'Guardar',
     'Criar canal': 'Crear canal',
-    '⏳ Testando...': '⏳ Probando...',
+    'Testando...': 'Probando...',
     'Falhou': 'Falló',
-    '❌ Erro: ': '❌ Error: '
+    'Erro: ': 'Error: '
 });
 </script>
 {% endblock %}

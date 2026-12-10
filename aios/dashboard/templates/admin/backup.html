@@ -110,7 +110,7 @@ async function triggerBackup() {
 }
 
 function confirmRestore(name) {
-    if (confirm(window.aiosI18n.t('Confirmar restore do backup "') + name + window.aiosI18n.t('"?\n\n⚠️ ATENÇÃO: Isso irá SOBRESCREVER o banco de dados atual.\nEsta ação NÃO pode ser desfeita.\n\nDigite "confirmar" para prosseguir:'))) {
+    if (confirm(window.aiosI18n.t('Confirmar restore do backup "') + name + window.aiosI18n.t('"?\n\nATENÇÃO: Isso irá SOBRESCREVER o banco de dados atual.\nEsta ação NÃO pode ser desfeita.\n\nDigite "confirmar" para prosseguir:'))) {
         const input = prompt(window.aiosI18n.t('Digite exatamente: confirmar'));
         if (input === 'confirmar') {
             doRestore(name);
@@ -178,7 +178,7 @@ window.aiosI18n.register({
     'erro desconhecido': 'error desconhecido',
     '✗ Erro de rede: ': '✗ Error de red: ',
     'Confirmar restore do backup "': 'Confirmar restauración de la copia "',
-    '"?\n\n⚠️ ATENÇÃO: Isso irá SOBRESCREVER o banco de dados atual.\nEsta ação NÃO pode ser desfeita.\n\nDigite "confirmar" para prosseguir:': '"?\n\n⚠️ ATENCIÓN: Esto SOBREESCRIBIRÁ la base de datos actual.\nEsta acción NO se puede deshacer.\n\nEscribe "confirmar" para continuar:',
+    '"?\n\nATENÇÃO: Isso irá SOBRESCREVER o banco de dados atual.\nEsta ação NÃO pode ser desfeita.\n\nDigite "confirmar" para prosseguir:': '"?\n\nATENCIÓN: Esto SOBREESCRIBIRÁ la base de datos actual.\nEsta acción NO se puede deshacer.\n\nEscribe "confirmar" para continuar:',
     'Digite exatamente: confirmar': 'Escribe exactamente: confirmar',
     'Restore cancelado - confirmação incorreta': 'Restauración cancelada - confirmación incorrecta',
     'Restaurando...': 'Restaurando...'

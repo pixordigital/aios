@@ -46,7 +46,7 @@
             <div class="flex-center gap-1" style="flex-shrink:0">
                 <a href="/dashboard/channels/{{ c.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
                 {% if c.channel_type == 'evolution' %}
-                <button class="btn btn-ghost btn-sm" onclick="openInstanceManager('{{ c.id }}')" title="Gerenciar instâncias">📦 Instâncias</button>
+                <button class="btn btn-ghost btn-sm" onclick="openInstanceManager('{{ c.id }}')" title="Gerenciar instâncias">Instâncias</button>
                 {% endif %}
                 <a href="/dashboard/channels/{{ c.id }}/toggle" class="btn btn-ghost btn-sm">{{ 'Desativar' if c.is_active else 'Ativar' }}</a>
                 <a href="/dashboard/channels/{{ c.id }}/delete" class="btn btn-ghost btn-sm" style="color:var(--red);border-color:var(--red-subtle)" onclick="return confirm('Excluir este canal?')">Excluir</a>
@@ -111,12 +111,12 @@
                 <div>
                     <label>Plataforma</label>
                     <select name="channel_type" class="input" onchange="showChannelFields(this.value)" required>
-                        <option value="web">🌐 Chat Web</option>
-                        <option value="evolution">📱 WhatsApp (Evolution)</option>
-                        <option value="slack">💬 Slack</option>
-                        <option value="telegram">✈️ Telegram</option>
-                        <option value="email">📧 E-mail</option>
-                        <option value="voice">📞 Voz (SDR/Support)</option>
+                        <option value="web">Chat Web</option>
+                        <option value="evolution">WhatsApp (Evolution)</option>
+                        <option value="slack">Slack</option>
+                        <option value="telegram">Telegram</option>
+                        <option value="email">E-mail</option>
+                        <option value="voice">Voz (SDR/Support)</option>
                     </select>
                 </div>
             </div>
@@ -142,7 +142,7 @@
             <div class="flex-between" style="padding-top:0.5rem;border-top:1px solid var(--border)">
                 <div class="flex-center gap-2">
                     <button type="button" class="btn btn-ghost" onclick="closeModal('quick-channel')">Cancelar</button>
-                    <button type="button" class="btn btn-ghost" onclick="quickTestConnection()" style="color:var(--accent);border-color:var(--accent-border);font-size:0.75rem">🔄 Testar</button>
+                    <button type="button" class="btn btn-ghost" onclick="quickTestConnection()" style="color:var(--accent);border-color:var(--accent-border);font-size:0.75rem">Testar</button>
                 </div>
                 <button type="submit" class="btn btn-primary">Conectar</button>
             </div>
@@ -179,7 +179,7 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
     document.addEventListener('DOMContentLoaded', function () { setQuickChannelMode('agent'); });
     async function quickTestConnection() {
         var btn = event.target; var result = document.getElementById("quick-test-result");
-        btn.disabled = true; btn.textContent = "⏳"; result.style.display = "none";
+        btn.disabled = true; btn.textContent = ""; result.style.display = "none";
         var sel = document.querySelector("#quick-channel select[name=\"channel_type\"]");
         var channelType = sel ? sel.value : "web";
         var config = {};
@@ -196,14 +196,14 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
             result.style.display = "block";
             result.style.background = data.ok ? "var(--green-subtle)" : "var(--red-subtle)";
             result.style.color = data.ok ? "var(--green)" : "var(--red)";
-            result.textContent = (data.ok ? "✅ " : "❌ ") + (data.message || (data.ok ? "OK" : "Falhou"));
+            result.textContent = (data.ok ? "✓ " : "✗ ") + (data.message || (data.ok ? "OK" : "Falhou"));
         } catch(e) {
             result.style.display = "block";
             result.style.background = "var(--red-subtle)";
             result.style.color = "var(--red)";
-            result.textContent = "❌ " + e.message;
+            result.textContent = "✗ " + e.message;
         }
-        btn.disabled = false; btn.textContent = "🔄 Testar";
+        btn.disabled = false; btn.textContent = "Testar";
     }
     document.addEventListener('DOMContentLoaded', function(){
         var sel = document.querySelector('#quick-channel select[name="channel_type"]');
@@ -272,7 +272,7 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
         var name = document.getElementById('evo-new-instance').value.trim();
         var provider = document.getElementById('evo-new-provider').value;
         if (!name || !_currentEvoChannelId) return;
-        var btn = event.target; btn.disabled = true; btn.textContent = '⏳';
+        var btn = event.target; btn.disabled = true; btn.textContent = '';
         try {
             var resp = await fetch("/api/channels/evolution/create-instance", {
                 method: "POST", headers: {"Content-Type": "application/json"},
@@ -361,7 +361,7 @@ window.aiosI18n.register({
     '1 agente': '1 agente',
     'Equipe': 'Equipo',
     'Gerenciar instâncias': 'Gestionar instancias',
-    '📦 Instâncias': '📦 Instancias',
+    'Instâncias': 'Instancias',
     'Desativar': 'Desactivar',
     'Ativar': 'Activar',
     'Excluir este canal?': '¿Eliminar este canal?',
@@ -379,12 +379,12 @@ window.aiosI18n.register({
     'Rótulo': 'Etiqueta',
     'ex.: WhatsApp Prod': 'p. ej.: WhatsApp Prod',
     'Plataforma': 'Plataforma',
-    '🌐 Chat Web': '🌐 Chat Web',
-    '📱 WhatsApp (Evolution)': '📱 WhatsApp (Evolution)',
-    '💬 Slack': '💬 Slack',
-    '✈️ Telegram': '✈️ Telegram',
-    '📧 E-mail': '📧 Correo electrónico',
-    '📞 Voz (SDR/Support)': '📞 Voz (SDR/Support)',
+    'Chat Web': 'Chat Web',
+    'WhatsApp (Evolution)': 'WhatsApp (Evolution)',
+    'Slack': 'Slack',
+    'Telegram': 'Telegram',
+    'E-mail': 'Correo electrónico',
+    'Voz (SDR/Support)': 'Voz (SDR/Support)',
     'O Chat Web não precisa de configuração.': 'Chat Web no necesita configuración.',
     'Chat em tempo real no navegador, sem configuração — para testar o agente ou atender direto na web.': 'Chat en tiempo real en el navegador, sin configuración — para probar el agente o atender directamente en la web.',
     'WhatsApp dos clientes via Evolution: Baileys (QR, instável) ou Meta Cloud oficial (recomendado para produção).': 'WhatsApp de los clientes vía Evolution: Baileys (QR, inestable) o Meta Cloud oficial (recomendado para producción).',
@@ -397,7 +397,7 @@ window.aiosI18n.register({
     '— Nenhum —': '— Ninguno —',
 
     'Cancelar': 'Cancelar',
-    '🔄 Testar': '🔄 Probar',
+    'Testar': 'Probar',
     'Conectar': 'Conectar',
     'O Chat Web funciona direto.': 'Chat Web funciona directamente.',
     'Token do bot': 'Token del bot',

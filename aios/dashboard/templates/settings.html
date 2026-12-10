@@ -69,7 +69,7 @@
     </div>
 
     <div class="card" style="border-left:3px solid var(--accent)">
-      <h3>{{ t('📅 Agendamento — Cal.com') if false else '📅 Agendamento — Cal.com' }}</h3>
+      <h3>{{ t('Agendamento — Cal.com') if false else 'Agendamento — Cal.com' }}</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Use o Cal.com para agendar reuniões. Cole seu link de agendamento (ex: <code>https://cal.com/sua-equipe/30min</code>). Integração completa em breve.</p>
       <div>
         <label>Link de agendamento (Cal.com)</label>
@@ -79,7 +79,7 @@
     </div>
 
     <div class="card" style="border-left:3px solid var(--amber)">
-      <h3>⏰ Alertas — Expiração por organização</h3>
+      <h3>Alertas — Expiração por organização</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Alertas `PendingAction` (Deal Desk) expiram automaticamente. Padrão 7 dias, configurável por negócio.</p>
       <div style="display:flex;gap:0.75rem;align-items:end;max-width:320px">
         <div style="flex:1"><label>Expiração (dias)</label><select name="pending_expiry_days" class="input"><option value="3" {% if pending_expiry_days==3 %}selected{% endif %}>3 dias</option><option value="7" {% if pending_expiry_days==7 %}selected{% endif %}>7 dias (padrão)</option><option value="14" {% if pending_expiry_days==14 %}selected{% endif %}>14 dias</option><option value="30" {% if pending_expiry_days==30 %}selected{% endif %}>30 dias</option><option value="60" {% if pending_expiry_days==60 %}selected{% endif %}>60 dias</option></select></div>
@@ -176,12 +176,12 @@ window.aiosI18n.register({
   'SMTP — E-mail':'SMTP — Correo electrónico',
   'Relatório semanal:':'Informe semanal:',
   'Se vazio, usamos o primeiro administrador da organização. Se SMTP não estiver configurado, o envio aparece como indisponível no relatório; o Slack continua funcionando.':'Si está vacío, usamos el primer administrador de la organización. Si SMTP no está configurado, el envío aparece como no disponible en el informe; Slack sigue funcionando.',
-  '📅 Agendamento — Cal.com':'📅 Programación — Cal.com',
+  'Agendamento — Cal.com':'Programación — Cal.com',
   'Use o Cal.com para agendar reuniões. Cole seu link de agendamento (ex:':'Use Cal.com para programar reuniones. Pegue su enlace de programación (ej:',
   'Integração completa em breve.':'Integración completa próximamente.',
   'Link de agendamento (Cal.com)':'Enlace de programación (Cal.com)',
   'Se preenchido, agentes podem usar este link para orientar o cliente a agendar.':'Si se completa, los agentes pueden usar este enlace para orientar al cliente a programar.',
-  '⏰ Alertas — Expiração por organização':'⏰ Alertas — Expiración por organización',
+  'Alertas — Expiração por organização':'Alertas — Expiración por organización',
   'Alertas `PendingAction` (Deal Desk) expiram automaticamente. Padrão 7 dias, configurável por negócio.':'Alertas `PendingAction` (Deal Desk) expiran automáticamente. Predeterminado 7 días, configurable por negocio.',
   'Expiração (dias)':'Expiración (días)',
   '3 dias':'3 días',

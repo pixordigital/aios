@@ -22,9 +22,9 @@
           <div style="flex:1;min-width:0">
             <div style="font-weight:600;font-size:0.82rem">v{{ v.version }} <span style="font-weight:400;color:var(--text-tertiary)">· {{ v.name }} · {{ v.created_at.strftime('%d/%m/%Y %H:%M') if v.created_at else '' }}</span></div>
             <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:0.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-              {% if v.change_note %}<span style="color:var(--amber)">{{ v.change_note }}</span> · {% endif %}{{ (v.system_prompt or '')[:140].replace('\n',' ⏎ ') }}{% if (v.system_prompt or '')|length > 140 %}…{% endif %}
+              {% if v.change_note %}<span style="color:var(--amber)">{{ v.change_note }}</span> · {% endif %}{{ (v.system_prompt or '')[:140].replace('\n',' ') }}{% if (v.system_prompt or '')|length > 140 %}…{% endif %}
               {% set voice = (v.governance_config.get('voice',{}).get('voice_id') if v.governance_config else '') %}
-              {% if voice %} · 🔊 {{ voice }}{% endif %}
+              {% if voice %} · {{ voice }}{% endif %}
             </div>
           </div>
           <div style="display:flex;gap:0.35rem;flex-shrink:0">

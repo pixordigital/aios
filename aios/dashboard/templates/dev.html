@@ -17,7 +17,7 @@
     <pre id="build-out" class="font-mono" style="display:none;margin-top:0.5rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;font-size:0.6875rem;white-space:pre-wrap;max-height:320px;overflow:auto"></pre>
   </div>
   <div class="card">
-    <h2>🔍 Review Dual</h2><p class="text-xs text-tertiary">1 linha por achado L&lt;linha&gt;: severidade problema. fix.</p>
+    <h2>Review Dual</h2><p class="text-xs text-tertiary">1 linha por achado L&lt;linha&gt;: severidade problema. fix.</p>
     <textarea id="review-prompt" class="input" rows="4" placeholder="Cole diff ou deixe vazio para git diff HEAD~1" {% if not dev_subprocess_enabled %}disabled{% endif %}></textarea>
     <div style="display:flex;gap:0.5rem;margin-top:0.5rem"><button class="btn btn-primary btn-sm" onclick="runReview()" {% if not dev_subprocess_enabled %}disabled title="AIOS_DEV_SUBPROCESS_ENABLED=false"{% endif %}>Dual Review</button><button class="btn btn-ghost btn-sm" onclick="runCodexReview()" {% if not dev_subprocess_enabled %}disabled title="AIOS_DEV_SUBPROCESS_ENABLED=false"{% endif %}>Codex review</button></div>
     <pre id="review-out" class="font-mono" style="display:none;margin-top:0.5rem;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;font-size:0.6875rem;white-space:pre-wrap;max-height:320px;overflow:auto"></pre>
@@ -44,24 +44,24 @@ checkStatus();
 function escapeAnsi(s){ return s.replace(/\x1b\[[0-9;]*m/g,''); }
 async function runBuild(){
   const p=document.getElementById('build-prompt').value.trim(); if(!p) return alert(window.aiosI18n.t('prompt vazio'));
-  const o=document.getElementById('build-out'); o.style.display=''; o.textContent=window.aiosI18n.t('⏳ Claude+Codex construindo...'); document.getElementById('log').textContent='build: '+p.slice(0,80);
+  const o=document.getElementById('build-out'); o.style.display=''; o.textContent=window.aiosI18n.t('Claude+Codex construindo...'); document.getElementById('log').textContent='build: '+p.slice(0,80);
   const r=await fetch('/api/dev/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})}); const j=await r.json();
   o.textContent=escapeAnsi(`=== CLAUDE ===\n${(j.claude.stdout||j.claude.result||JSON.stringify(j.claude,null,2)).slice(0,8000)}\n\n=== CODEX ===\n${(j.codex.stdout||JSON.stringify(j.codex,null,2)).slice(0,8000)}`);
 }
 async function runOne(which){
   const p=document.getElementById('build-prompt').value.trim(); if(!p) return alert(window.aiosI18n.t('prompt vazio'));
-  const o=document.getElementById('build-out'); o.style.display=''; o.textContent='⏳ '+which+'...';
+  const o=document.getElementById('build-out'); o.style.display=''; o.textContent=which+'...';
   const r=await fetch(`/api/dev/${which}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})}); const j=await r.json();
   o.textContent=escapeAnsi((j.stdout||j.result||JSON.stringify(j,null,2)).slice(0,10000));
 }
 async function runReview(){
   const p=document.getElementById('review-prompt').value;
-  const o=document.getElementById('review-out'); o.style.display=''; o.textContent=window.aiosI18n.t('⏳ Dual review...');
+  const o=document.getElementById('review-out'); o.style.display=''; o.textContent=window.aiosI18n.t('Dual review...');
   const r=await fetch('/api/dev/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({diff:p})}); const j=await r.json();
   o.textContent=escapeAnsi(`=== CLAUDE ===\n${(j.claude.stdout||j.claude.result||JSON.stringify(j.claude,null,2)).slice(0,6000)}\n\n=== CODEX ===\n${(j.codex.stdout||JSON.stringify(j.codex,null,2)).slice(0,6000)}`);
 }
 async function runCodexReview(){
-  const o=document.getElementById('review-out'); o.style.display=''; o.textContent=window.aiosI18n.t('⏳ codex review...');
+  const o=document.getElementById('review-out'); o.style.display=''; o.textContent=window.aiosI18n.t('codex review...');
   const r=await fetch('/api/dev/review/codex',{method:'POST'}); const j=await r.json();
   o.textContent=escapeAnsi((j.stdout||JSON.stringify(j,null,2)).slice(0,10000));
 }
@@ -77,16 +77,16 @@ window.aiosI18n.register({
   'Ex: crie endpoint POST /api/lead com validação': 'Ej: crea endpoint POST /api/lead con validación',
   'Só Claude': 'Solo Claude',
   'Só Codex': 'Solo Codex',
-  '🔍 Review Dual': '🔍 Revisión dual',
+  'Review Dual': 'Revisión dual',
   '1 linha por achado L<linha>: severidade problema. fix.': '1 línea por hallazgo L<línea>: severidad problema. fix.',
   'Cole diff ou deixe vazio para git diff HEAD~1': 'Pega diff o déjalo vacío para git diff HEAD~1',
   'Dual Review': 'Revisión dual',
   'Codex review': 'Revisión de Codex',
   'Pronto.': 'Listo.',
   'prompt vazio': 'prompt vacío',
-  '⏳ Claude+Codex construindo...': '⏳ Claude+Codex construyendo...',
-  '⏳ Dual review...': '⏳ Revisión dual...',
-  '⏳ codex review...': '⏳ revisión de codex...'
+  'Claude+Codex construindo...': 'Claude+Codex construyendo...',
+  'Dual review...': 'Revisión dual...',
+  'codex review...': 'revisión de codex...'
 });
 </script>
 {% endblock %}

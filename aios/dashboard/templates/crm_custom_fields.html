@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="flex-between mb-4">
-  <div><h1>⚙️ Campos Custom por Pipeline (C9)</h1><p class="text-sm text-secondary">Defina campos extras por pipeline (franquia: unidade, CNPJ; clínica: convênio, procedimento; ecommerce: SKU, marketplace). Guardados em JSON extra_data — sem migração.</p></div>
+  <div><h1>Campos Custom por Pipeline (C9)</h1><p class="text-sm text-secondary">Defina campos extras por pipeline (franquia: unidade, CNPJ; clínica: convênio, procedimento; ecommerce: SKU, marketplace). Guardados em JSON extra_data — sem migração.</p></div>
   <a class="btn btn-ghost btn-sm" href="/dashboard/crm">← Voltar CRM</a>
 </div>
 
@@ -33,7 +33,7 @@
           <option value="phone" {% if field_def.type=='phone' %}selected{% endif %}>Telefone</option>
         </select>
         <label style="font-size:0.75rem;display:flex;gap:0.25rem;align-items:center"><input type="checkbox" name="field_{{loop.index0}}_required" {% if field_def.required %}checked{% endif %}> Obrigatório</label>
-        <button type="button" class="btn btn-ghost btn-sm btn-danger" onclick="this.closest('.field-row').remove()">🗑</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-danger" onclick="this.closest('.field-row').remove()" aria-label="Remover campo" title="Remover campo"><svg style="width:14px;height:14px" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7m4 4v6m4-6v6"/></svg></button>
       </div>
       {% endfor %}
     </div>
@@ -49,7 +49,7 @@
       <li>Pipeline "franquia": unidade, cnpj, regiao</li>
       <li>Pipeline "clinica": convenio, procedimento, medico</li>
       <li>Pipeline "ecommerce": sku, marketplace, variacao</li>
-      <li>Aparecem no modal 🔍 Detalhes do deal e no formulário de criação</li>
+      <li>Aparecem no modal Detalhes do deal e no formulário de criação</li>
       <li>Incluídos no Export CSV</li>
     </ul>
   </details>
@@ -73,7 +73,7 @@ function addField() {
       <option value="phone">Telefone</option>
     </select>
     <label style="font-size:0.75rem;display:flex;gap:0.25rem;align-items:center"><input type="checkbox" name="field_${fieldCounter}_required"> Obrigatório</label>
-    <button type="button" class="btn btn-ghost btn-sm btn-danger" onclick="this.closest('.field-row').remove()">🗑</button>
+    <button type="button" class="btn btn-ghost btn-sm btn-danger" onclick="this.closest('.field-row').remove()" aria-label="Remover campo" title="Remover campo"><svg style="width:14px;height:14px" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7m4 4v6m4-6v6"/></svg></button>
   `;
   container.appendChild(div);
   fieldCounter++;
@@ -81,7 +81,7 @@ function addField() {
 </script>
 <script>
 window.aiosI18n.register({
-  '⚙️ Campos Custom por Pipeline (C9)': '⚙️ Campos personalizados por pipeline (C9)',
+  'Campos Custom por Pipeline (C9)': 'Campos personalizados por pipeline (C9)',
   'Defina campos extras por pipeline (franquia: unidade, CNPJ; clínica: convênio, procedimento; ecommerce: SKU, marketplace). Guardados em JSON extra_data — sem migração.': 'Defina campos extra por pipeline (franquicia: unidad, CNPJ; clínica: convenio, procedimiento; ecommerce: SKU, marketplace). Guardados en JSON extra_data — sin migración.',
   '← Voltar CRM': '← Volver CRM',
   'chave (ex: unidade_cnpj)': 'clave (ej: unidade_cnpj)',
@@ -95,7 +95,7 @@ window.aiosI18n.register({
   '— sem coluna nova, sem migração': '— sin columna nueva, sin migración',
   'Pipeline "franquia": unidade, cnpj, regiao': 'Pipeline "franquicia": unidade, cnpj, regiao',
   'Pipeline "clinica": convenio, procedimento, medico': 'Pipeline "clínica": convenio, procedimento, medico',
-  'Aparecem no modal 🔍 Detalhes do deal e no formulário de criação': 'Aparecen en el modal 🔍 Detalhes do deal y en el formulario de creación',
+  'Aparecem no modal Detalhes do deal e no formulário de criação': 'Aparecen en el modal Detalhes do deal y en el formulario de creación',
   'Incluídos no Export CSV': 'Incluidos en Export CSV'
 });
 </script>

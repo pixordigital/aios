@@ -3,9 +3,9 @@
 <div class="flex-between mb-4">
     <div><h1>{% if internal_mode %}Uso & Custos{% else %}Cobrança & Uso{% endif %}</h1><p class="text-sm text-secondary mt-1">{% if internal_mode %}Tokens e custo por agente — controle interno, sem cobrança{% else %}Tokens, custo e previsão de pagamento — tudo claro{% endif %}</p></div>
     <div style="display:flex;gap:0.5rem">
-        {% if not internal_mode and current_plan=='free' %}<form method="POST" action="/dashboard/billing/trial"><button class="btn btn-primary btn-sm">🎁 14 dias Pro grátis sem cartão</button></form>{% endif %}
+        {% if not internal_mode and current_plan=='free' %}<form method="POST" action="/dashboard/billing/trial"><button class="btn btn-primary btn-sm">14 dias Pro grátis sem cartão</button></form>{% endif %}
         {% if internal_mode %}<span class="badge" style="background:var(--cyan-dim);color:var(--cyan);border-color:var(--cyan)">Modo interno</span>{% endif %}
-        <a href="/api/analytics/usage/daily?days=30" class="btn btn-ghost btn-sm" target="_blank">📥 CSV</a>
+        <a href="/api/analytics/usage/daily?days=30" class="btn btn-ghost btn-sm" target="_blank">CSV</a>
         <button class="btn btn-ghost btn-sm" onclick="location.reload()">↻ Atualizar</button>
     </div>
 </div>
@@ -41,16 +41,16 @@
         </div>
     </div>
     {% if monthly.will_exceed and not internal_mode %}
-    <div style="margin-top:0.75rem;padding:0.5rem 0.75rem;background:var(--red-subtle);border:1px solid var(--red);border-radius:6px;font-size:0.8125rem;color:var(--red)">⚠️ Projeção indica estouro do plano: {{monthly.forecast_tokens|int}} tokens projetados > {{monthly.max_tokens}} limite. Considere upgrade.</div>
+    <div style="margin-top:0.75rem;padding:0.5rem 0.75rem;background:var(--red-subtle);border:1px solid var(--red);border-radius:6px;font-size:0.8125rem;color:var(--red)">Projeção indica estouro do plano: {{monthly.forecast_tokens|int}} tokens projetados > {{monthly.max_tokens}} limite. Considere upgrade.</div>
     {% endif %}
     {% if monthly.will_exceed and internal_mode %}
-    <div style="margin-top:0.75rem;padding:0.5rem 0.75rem;background:var(--amber-subtle);border:1px solid var(--amber);border-radius:6px;font-size:0.8125rem;color:var(--amber)">⚠️ Consumo alto: {{monthly.forecast_tokens|int}} tokens projetados neste ciclo. Sem cobrança — vale revisar os agentes mais caros.</div>
+    <div style="margin-top:0.75rem;padding:0.5rem 0.75rem;background:var(--amber-subtle);border:1px solid var(--amber);border-radius:6px;font-size:0.8125rem;color:var(--amber)">Consumo alto: {{monthly.forecast_tokens|int}} tokens projetados neste ciclo. Sem cobrança — vale revisar os agentes mais caros.</div>
     {% endif %}
 </div>
 
 <div class="card mb-4" style="border-left:3px solid var(--accent);background:var(--accent-subtle)">
     <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem">
-        <div><h2 style="font-size:0.9375rem">💰 ROI — Economia estimada</h2><p class="text-sm text-secondary">{{monthly.total_messages}} mensagens enviadas • hipótese: R$ 1,25 por mensagem economizada</p></div>
+        <div><h2 style="font-size:0.9375rem">ROI — Economia estimada</h2><p class="text-sm text-secondary">{{monthly.total_messages}} mensagens enviadas • hipótese: R$ 1,25 por mensagem economizada</p></div>
         <div style="text-align:right"><div style="font-size:1.25rem;font-weight:700;color:var(--green)">R$ {{ "%.0f"|format(economia_brl) }}</div><div style="font-size:0.6875rem;color:var(--text-tertiary)">economia bruta/mês (estimativa)</div></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem;margin-top:0.75rem">
@@ -63,7 +63,7 @@
 </div>
 
 <div class="card mb-4" style="border-left:3px solid var(--accent)">
-    <div class="flex-between"><h2>💼 Orçamento — Quanto tempo dura?</h2><span class="badge" style="border-color:var(--accent);color:var(--accent)">{{ budgets|length }} orçamentos</span></div>
+    <div class="flex-between"><h2>Orçamento — Quanto tempo dura?</h2><span class="badge" style="border-color:var(--accent);color:var(--accent)">{{ budgets|length }} orçamentos</span></div>
     {% if budget_forecast %}
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem;margin-top:0.75rem">
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.75rem;text-align:center"><div style="font-size:0.6875rem;color:var(--text-tertiary)">Orçamento {{ budget_forecast.budget.name }}</div><div style="font-weight:700">R$ {{ "%.0f"|format(budget_forecast.budget.amount_brl) }}</div><div style="font-size:0.6875rem;color:var(--text-tertiary)">{{ budget_forecast.budget.type }} • {{ budget_forecast.budget.country }}</div></div>
@@ -105,9 +105,9 @@
 </div>
 
 <div class="card mb-4" style="border-left:3px solid var(--amber)">
-    <div class="flex-between"><h2>⏱ Tokens/dia (proxy, não latência)</h2><span class="badge" style="border-color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}};color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}}">{{monthly.avg_daily_tokens}} tokens/dia*</span></div>
-    <div style="font-size:0.8125rem;color:var(--text-secondary);margin-top:0.5rem">*tokens/dia é proxy de uso, não mede latência. Alerta se &gt;8.000 tokens/dia: <span style="color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}}">{{'⚠️ Acima do limite de uso' if monthly.avg_daily_tokens>8000 else '✅ Dentro do limite de uso'}}</span> • Veja detalhes em /dashboard/analytics</div>
-    <div style="margin-top:0.5rem"><a href="/dashboard/analytics" class="btn btn-ghost btn-sm">Ver uso por agente</a> <a href="/dashboard/proposal" class="btn btn-ghost btn-sm">📄 Proposta PDF</a></div>
+    <div class="flex-between"><h2>Tokens/dia (proxy, não latência)</h2><span class="badge" style="border-color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}};color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}}">{{monthly.avg_daily_tokens}} tokens/dia*</span></div>
+    <div style="font-size:0.8125rem;color:var(--text-secondary);margin-top:0.5rem">*tokens/dia é proxy de uso, não mede latência. Alerta se &gt;8.000 tokens/dia: <span style="color:{{'var(--red)' if monthly.avg_daily_tokens>8000 else 'var(--green)'}}">{{'Acima do limite de uso' if monthly.avg_daily_tokens>8000 else 'Dentro do limite de uso'}}</span> • Veja detalhes em /dashboard/analytics</div>
+    <div style="margin-top:0.5rem"><a href="/dashboard/analytics" class="btn btn-ghost btn-sm">Ver uso por agente</a> <a href="/dashboard/proposal" class="btn btn-ghost btn-sm">Proposta PDF</a></div>
 </div>
 
 <div class="card mb-4" style="background:var(--accent-subtle);border:1px solid var(--accent-border)">
@@ -262,9 +262,9 @@ window.aiosI18n.register({
     'Cobrança & Uso': 'Facturación y Uso',
     'Tokens e custo por agente — controle interno, sem cobrança': 'Tokens y costo por agente — control interno, sin facturación',
     'Tokens, custo e previsão de pagamento — tudo claro': 'Tokens, costo y previsión de pago — todo claro',
-    '🎁 14 dias Pro grátis sem cartão': '🎁 14 días Pro gratis sin tarjeta',
+    '14 dias Pro grátis sem cartão': '14 días Pro gratis sin tarjeta',
     'Modo interno': 'Modo interno',
-    '📥 CSV': '📥 CSV',
+    'CSV': 'CSV',
     '↻ Atualizar': '↻ Actualizar',
     'ORGANIZAÇÃO': 'ORGANIZACIÓN',
     'PLANO ATUAL': 'PLANO ACTUAL',
@@ -275,12 +275,12 @@ window.aiosI18n.register({
     'sem cobrança': 'sin facturación',
     'Assinatura ativa': 'Suscripción activa',
     'Sem assinatura': 'Sin suscripción',
-    '⚠️ Projeção indica estouro do plano:': '⚠️ La proyección indica exceso del plan:',
+    'Projeção indica estouro do plano:': 'La proyección indica exceso del plan:',
     'tokens projetados >': 'tokens proyectados >',
     'limite. Considere upgrade.': 'límite. Considera actualizar.',
-    '⚠️ Consumo alto:': '⚠️ Consumo alto:',
+    'Consumo alto:': 'Consumo alto:',
     'tokens projetados neste ciclo. Sem cobrança — vale revisar os agentes mais caros.': 'tokens proyectados en este ciclo. Sin facturación — conviene revisar los agentes más caros.',
-    '💰 ROI — Economia estimada': '💰 ROI — Ahorro estimado',
+    'ROI — Economia estimada': 'ROI — Ahorro estimado',
     'mensagens enviadas • hipótese: R$ 1,25 por mensagem economizada': 'mensajes enviados • hipótesis: R$ 1,25 por mensaje ahorrado',
     'economia bruta/mês (estimativa)': 'ahorro bruto/mes (estimación)',
     'Custo AIOS (LLM + WhatsApp)': 'Costo AIOS (LLM + WhatsApp)',
@@ -290,7 +290,7 @@ window.aiosI18n.register({
     'msgs × 3min × R$25/h = R$': 'msgs × 3min × R$25/h = R$',
     '— custo AIOS R$': '— costo AIOS R$',
     '. Com 3 atendentes (R$9k/mês) você já economiza 70%.': '. Con 3 agentes (R$9k/mes) ya ahorras el 70%.',
-    '💼 Orçamento — Quanto tempo dura?': '💼 Presupuesto — ¿Cuánto tiempo dura?',
+    'Orçamento — Quanto tempo dura?': 'Presupuesto — ¿Cuánto tiempo dura?',
     'orçamentos': 'presupuestos',
     'Orçamento': 'Presupuesto',
     'Burn diário': 'Burn diario',
@@ -327,13 +327,13 @@ window.aiosI18n.register({
     'sem url': 'sin url',
     'Stripe não configurado — contate suporte': 'Stripe no configurado — contacta soporte',
     'Erro:': 'Error:',
-    '⏱ Tokens/dia (proxy, não latência)': '⏱ Tokens/día (proxy, no latencia)',
+    'Tokens/dia (proxy, não latência)': 'Tokens/día (proxy, no latencia)',
     '*tokens/dia é proxy de uso, não mede latência. Alerta se >8.000 tokens/dia:': '*tokens/día es proxy de uso, no mide latencia. Alerta si >8.000 tokens/día:',
-    '⚠️ Acima do limite de uso': '⚠️ Por encima del límite de uso',
-    '✅ Dentro do limite de uso': '✅ Dentro del límite de uso',
+    'Acima do limite de uso': 'Por encima del límite de uso',
+    'Dentro do limite de uso': 'Dentro del límite de uso',
     '• Veja detalhes em /dashboard/analytics': '• Consulta los detalles en /dashboard/analytics',
     'Ver uso por agente': 'Ver uso por agente',
-    '📄 Proposta PDF': '📄 Propuesta PDF',
+    'Proposta PDF': 'Propuesta PDF',
     'RECOMENDADO': 'RECOMENDADO',
     'WhatsApp Cloud API': 'WhatsApp Cloud API',
     '— estável, sem risco Baileys. Evolution continua, mas migre 1-clique em /dashboard/evolution': '— estable, sin riesgo de Baileys. Evolution continúa, pero migra con 1-clic en /dashboard/evolution',

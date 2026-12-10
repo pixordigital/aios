@@ -20,9 +20,9 @@
     <h2>1. Objetivo <span class="text-xs text-tertiary">— o que o agente vai fazer</span></h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.75rem;margin-top:0.75rem">
       {% set opts = [
-        ("sdr","SDR","Qualifica BANT+GPCT, agenda Closer","BANT+GPCT+H2H","⭐ lead_score"),
-        ("closer","Closer","Negocia SPIN+Challenger+MEDDIC, fecha","MEDDIC+Challenger","💼 calculator"),
-        ("support","Suporte","Resolve com RAG, escala humano","RAG+H2H","🎧 hybrid_search")
+        ("sdr","SDR","Qualifica BANT+GPCT, agenda Closer","BANT+GPCT+H2H","lead_score"),
+        ("closer","Closer","Negocia SPIN+Challenger+MEDDIC, fecha","MEDDIC+Challenger","calculator"),
+        ("support","Suporte","Resolve com RAG, escala humano","RAG+H2H","hybrid_search")
       ] %}
       {% for val, label, desc, badge, tool in opts %}
       <label style="cursor:pointer;border:1px solid var(--border);border-radius:var(--radius);padding:0.875rem;background:var(--bg);display:flex;gap:0.75rem;align-items:flex-start" onclick="selectObjective('{{val}}')">
@@ -158,11 +158,11 @@
         <label>Preview (testa Kokoro ao vivo)</label>
         <div style="display:flex;gap:0.5rem">
           <input type="text" id="preview-text" class="input" value="Olá, aqui é da AIOS, como posso ajudar?" style="flex:1">
-          <button type="button" class="btn btn-ghost" onclick="previewVoice()">▶️ Ouvir</button>
+          <button type="button" class="btn btn-ghost" onclick="previewVoice()">▶Ouvir</button>
         </div>
         <audio id="preview-audio" controls preload="auto" style="width:100%;margin-top:0.5rem;display:none"></audio>
         <div class="text-xs text-tertiary" id="preview-status" style="margin-top:0.25rem"></div>
-        <a id="preview-download" href="#" download="preview.mp3" class="text-xs" style="display:none;margin-top:0.25rem;color:var(--cyan)">⬇️ Baixar MP3 (debug)</a>
+        <a id="preview-download" href="#" download="preview.mp3" class="text-xs" style="display:none;margin-top:0.25rem;color:var(--cyan)">Baixar MP3 (debug)</a>
       </div>
     </div>
   </div>
@@ -171,7 +171,7 @@
   <div class="card mb-3" style="border:1px solid var(--accent);background:var(--accent-dim)">
     <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer" onclick="document.getElementById('studio-body').style.display=document.getElementById('studio-body').style.display==='none'?'block':'none'; this.querySelector('span').textContent=document.getElementById('studio-body').style.display==='none'?'▶':'▼'">
       <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:18px">🎛️</span>
+        <span style="font-size:18px"></span>
         <div>
           <div style="font-weight:600;font-size:0.875rem">Estúdio de Voz — Mixer Kokoro 0.9.4</div>
           <div class="text-xs text-tertiary">Mixe vozes PT-BR, teste pausas e clone — sem sair do AIOS</div>
@@ -210,8 +210,8 @@
         <div class="text-xs mono" id="mix-preview" style="margin-top:0.25rem;color:var(--accent)">pf_dora(2)+bf_emma(1)</div>
       </div>
       <div style="display:flex;gap:0.5rem;margin-top:0.75rem;flex-wrap:wrap">
-        <button type="button" class="btn btn-primary btn-sm" onclick="playMix()">▶️ Ouvir mix</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="saveMix()">💾 Salvar voicepack</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="playMix()">▶Ouvir mix</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="saveMix()">Salvar voicepack</button>
         <button type="button" class="btn btn-ghost btn-sm" onclick="window.open('http://'+location.hostname+':8880/web','_blank')">↗ Abrir Kokoro Web UI</button>
         <span class="text-xs text-tertiary" id="mix-status" style="align-self:center"></span>
       </div>
@@ -346,8 +346,8 @@ async function previewVoice(){
     }
     const url=URL.createObjectURL(blob);
     audio.style.display='block'; audio.pause(); audio.removeAttribute('src'); audio.load();
-    const dl=document.getElementById('preview-download'); if(dl){ dl.href=url; dl.download='preview-'+v+'.wav'; dl.style.display='inline'; dl.textContent='⬇️ Baixar WAV ('+(blob.size/1024).toFixed(0)+'KB)'; }
-    audio.onloadedmetadata=function(){ st.textContent='OK '+m+'/'+v+' '+(blob.size/1024).toFixed(0)+'KB — '+audio.duration.toFixed(1)+'s — clique ▶️ no player'; console.log('loadedmetadata', audio.duration, blob.type); };
+    const dl=document.getElementById('preview-download'); if(dl){ dl.href=url; dl.download='preview-'+v+'.wav'; dl.style.display='inline'; dl.textContent='Baixar WAV ('+(blob.size/1024).toFixed(0)+'KB)'; }
+    audio.onloadedmetadata=function(){ st.textContent='OK '+m+'/'+v+' '+(blob.size/1024).toFixed(0)+'KB — '+audio.duration.toFixed(1)+'s — clique ▶no player'; console.log('loadedmetadata', audio.duration, blob.type); };
     audio.oncanplay=function(){ console.log('canplay', audio.readyState); st.textContent+=' (pronto)'; };
     audio.onerror=function(){ var e=audio.error; console.error('audio error', e, audio.networkState, audio.readyState); st.textContent='Áudio inválido ('+m+'/'+v+' '+blob.type+' '+(blob.size/1024).toFixed(0)+'KB code '+(e?e.code:'?')+' '+(e?e.message:'')+') — baixe WAV e teste local'; };
     audio.src=url; audio.load();
@@ -397,16 +397,16 @@ window.aiosI18n.register({
     'ms após fala = fim de turno → envia pro LLM.': 'ms después de hablar = fin del turno → envía al LLM.',
     'Preview (testa Kokoro ao vivo)': 'Preview (prueba Kokoro en vivo)',
     'Olá, aqui é da AIOS, como posso ajudar?': 'Hola, aquí habla AIOS, ¿cómo puedo ayudar?',
-    '▶️ Ouvir': '▶️ Escuchar',
-    '⬇️ Baixar MP3 (debug)': '⬇️ Descargar MP3 (debug)',
+    '▶Ouvir': '▶Escuchar',
+    'Baixar MP3 (debug)': 'Descargar MP3 (debug)',
     'Estúdio de Voz — Mixer Kokoro 0.9.4': 'Estudio de Voz — Mixer Kokoro 0.9.4',
     'Mixe vozes PT-BR, teste pausas e clone — sem sair do AIOS': 'Mezcla voces PT-BR, prueba pausas y clona — sin salir de AIOS',
     'pf_dora — fem pt-BR (padrão)': 'pf_dora — fem pt-BR (por defecto)',
     'Texto com pausas/voz': 'Texto con pausas/voz',
     'use': 'usa',
     'Olá [pause:0.4s] tudo bem? [rate:0.9] Posso ajudar?': 'Hola [pause:0.4s] ¿todo bien? [rate:0.9] ¿Puedo ayudar?',
-    '▶️ Ouvir mix': '▶️ Escuchar mix',
-    '💾 Salvar voicepack': '💾 Guardar voicepack',
+    '▶Ouvir mix': '▶Escuchar mix',
+    'Salvar voicepack': 'Guardar voicepack',
     'Gerando...': 'Generando...',
     'Erro': 'Error',
     'Erro:': 'Error:',
@@ -439,8 +439,8 @@ window.aiosI18n.register({
     'Resposta não é áudio (': 'Respuesta no es audio (',
     'vazio': 'vacío',
     ' — recarregue': ' — recarga',
-    '⬇️ Baixar WAV (': '⬇️ Descargar WAV (',
-    ' — clique ▶️ no player': ' — haz clic ▶️ en el reproductor',
+    'Baixar WAV (': 'Descargar WAV (',
+    ' — clique ▶no player': ' — haz clic ▶en el reproductor',
     '(pronto)': '(listo)',
     'baixe WAV e teste local': 'descarga WAV y prueba local',
     'Erro de rede:': 'Error de red:',

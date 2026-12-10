@@ -136,7 +136,7 @@
 </div>
 <div class="map-toolbar">
     <label class="map-search-wrap">
-        <span class="map-search-icon" aria-hidden="true">⌕</span>
+        <span class="map-search-icon" aria-hidden="true"><svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/></svg></span>
         <input id="map-search" type="search" placeholder="Encontre uma equipe ou assistente" aria-label="Buscar equipe ou assistente" autocomplete="off">
     </label>
     <span id="map-matches" aria-live="polite"></span>
@@ -768,7 +768,7 @@
 
         document.querySelectorAll("[data-op-pending]").forEach(node => {
             const count = pendingFor("agent", node.getAttribute("data-op-pending"));
-            node.textContent = count > 0 ? "⏳" + count : "";
+            node.textContent = count > 0 ? "" + count : "";
             node.setAttribute("opacity", count > 0 ? "1" : "0");
             node.setAttribute("aria-label", count > 0 ? count + " aprovações pendentes" : "Sem aprovações pendentes");
         });
@@ -784,7 +784,7 @@
         });
         document.querySelectorAll("[data-op-team-pending]").forEach(node => {
             const count = pendingFor("team", node.getAttribute("data-op-team-pending"));
-            node.textContent = count > 0 ? "⏳" + count : "";
+            node.textContent = count > 0 ? "" + count : "";
             node.setAttribute("opacity", count > 0 ? "1" : "0");
             node.setAttribute("aria-label", count > 0 ? count + " aprovações pendentes na equipe" : "Sem aprovações pendentes na equipe");
         });
