@@ -231,9 +231,8 @@ async def approve_action(
     except Exception:
         logger.debug("audit log failed", exc_info=True)
 
-    # Agent pack activation: deterministic apply after approval.
+    # Tool-specific post-approval dispatch.
     try:
-        from aios.api.agent_packs import apply_agent_pack_activation, ACTIVATE_TOOL, ROLLBACK_TOOL
         from sqlalchemy import select
 
         fresh = (
@@ -242,17 +241,6 @@ async def approve_action(
             )
         ).scalar_one_or_none()
         tool = str(getattr(fresh, "tool_name", "") or row.tool_name or "")
-        if fresh and tool in {ACTIVATE_TOOL, ROLLBACK_TOOL}:
-            action_kind = "rollback" if tool == ROLLBACK_TOOL else "activation"
-            await log_audit(db, user.org_id, f"agent_pack.{action_kind}.approved", "agent_pack_activation",
-                            user_id=user.id, resource_id=action_id,
-                            details={"tool_name": tool, "action_id": action_id})
-            apply_result = await apply_agent_pack_activation(db, fresh)
-            if not apply_result.get("ok"):
-                await log_audit(db, user.org_id, f"agent_pack.{action_kind}.failed", "agent_pack_activation",
-                                user_id=user.id, resource_id=str(apply_result.get("activation_id") or action_id),
-                                details={"tool_name": tool, "action_id": action_id, "reason": apply_result.get("reason")})
-            return {"status": "approved", "action_id": action_id, "apply": apply_result}
         if fresh and tool == ROUTINE_SIDE_EFFECT_APPROVAL_TOOL:
             dispatch = await _dispatch_routine_side_effect_approval(
                 db, row=fresh, action_id=action_id, decided_by=user.id
@@ -414,34 +402,12 @@ async def reject_action(
     user: User = Depends(get_current_user),
 ):
     """Reject a pending tool call."""
-    row = await _load_approval_or_404(
+    await _load_approval_or_404(
         db, action_id=action_id, org_id=user.org_id, user=user, source="api.approvals.reject"
     )
     ok = await approval_manager.reject(action_id, decided_by=user.id, org_id=user.org_id)
     if not ok:
         raise HTTPException(404, "Action not found or already decided")
-
-    try:
-        from aios.api.agent_packs import ACTIVATE_TOOL, ROLLBACK_TOOL, _load_activation_for_action
-        from aios.core.audit import log_audit
-
-        tool = str(row.tool_name or "")
-        if tool in {ACTIVATE_TOOL, ROLLBACK_TOOL}:
-            action_kind = "rollback" if tool == ROLLBACK_TOOL else "activation"
-            await log_audit(db, user.org_id, f"agent_pack.{action_kind}.rejected", "agent_pack_activation",
-                            user_id=user.id, resource_id=action_id,
-                            details={"tool_name": tool, "action_id": action_id})
-            fresh = await db.get(DBAction, action_id)
-            if fresh:
-                activation = await _load_activation_for_action(db, fresh)
-                if activation and activation.status == "requested":
-                    activation.status = "rejected"
-                    activation.decided_by = user.id
-                    from datetime import datetime, timezone
-                    activation.decided_at = datetime.now(timezone.utc).replace(tzinfo=None)
-                    await db.commit()
-    except Exception:
-        logger.exception("agent pack reject hook failed for %s", action_id)
 
     return {"status": "rejected", "action_id": action_id}
 

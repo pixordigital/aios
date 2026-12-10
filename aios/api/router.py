@@ -52,7 +52,6 @@ from .innovation import router as innovation_router
 from .lia import router as lia_router
 from .slack import router as slack_router
 from .model_intelligence import router as models_router
-from .agent_packs import router as agent_packs_router
 from .second_brain import router as second_brain_router
 from .operator_inbox import router as operator_inbox_router
 from .context import router as context_router
@@ -69,7 +68,6 @@ api_router.include_router(innovation_router)
 api_router.include_router(lia_router)
 api_router.include_router(slack_router)
 api_router.include_router(models_router)
-api_router.include_router(agent_packs_router)
 api_router.include_router(second_brain_router)
 api_router.include_router(crm_router)
 api_router.include_router(voice_router)

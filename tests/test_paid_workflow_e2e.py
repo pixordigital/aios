@@ -22,8 +22,6 @@ from aios.core.agent import AgentRuntime
 from aios.db.engine import async_session
 from aios.db.models import (
     Agent,
-    AgentPack,
-    AgentPackVersion,
     Conversation,
     CrmDeal,
     PendingAction,
@@ -104,37 +102,27 @@ async def test_paid_workflow_binds_contract_and_restricts_tools(
         org_id=test_org.id,
         role="admin",
     )
-    pack = AgentPack(
-        org_id=test_org.id,
-        pack_key="paid-approval",
-        name="Paid approval",
-        created_by=test_user.id,
-    )
-    test_db_session.add_all([approver, pack])
-    await test_db_session.flush()
-    version = AgentPackVersion(
-        pack_id=pack.id,
-        org_id=test_org.id,
-        version_semver="1.0.0",
-        manifest_json={},
-        capability_loss_json=[],
-        provenance_json={},
-        created_by=test_user.id,
-    )
-    test_db_session.add(version)
-    await test_db_session.flush()
-    approver_id, pack_id, version_id = approver.id, pack.id, version.id
+    test_db_session.add(approver)
     await test_db_session.commit()
+    await test_db_session.refresh(approver)
+    approver_id = approver.id
 
-    resp = await auth_client.post(
-        f"/api/agent-packs/{pack_id}/activate", json={"version_id": version_id}
+    action = PendingAction(
+        org_id=test_org.id,
+        agent_id="agent-paid-1",
+        conversation_id=None,
+        tool_name="agent_run",
+        tool_args={},
+        status="pending",
     )
-    assert resp.status_code == 200, resp.text
-    action_id = resp.json()["approval_action"]["id"]
+    test_db_session.add(action)
+    await test_db_session.commit()
+    await test_db_session.refresh(action)
+    action_id = action.id
 
-    # POST created the real pending row; bind it to a trusted tool identity
-    # before the second same-org human decides it.
-    row = await test_db_session.get(PendingAction, action_id)
+    # Bind the row to a trusted tool identity before the second same-org
+    # human decides it.
+    row = action
     assert row.org_id == test_org.id
     assert row.status == "pending"
     row.tool_name = "agent_run"

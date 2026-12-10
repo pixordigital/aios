@@ -1,4 +1,4 @@
-"""Skill loader: directory-form SKILL.md, YAML frontmatter, and agent-pack round-trip."""
+"""Skill loader: directory-form SKILL.md and YAML frontmatter."""
 
 from pathlib import Path
 
@@ -27,23 +27,6 @@ def test_reads_directory_skill_md(tmp_path: Path):
     assert skill.tags == ["demo", "test"]
     assert "Do demo things." in skill.content
     assert skill.source_file == "skills/demo/SKILL.md"
-
-
-def test_agent_pack_roundtrip(tmp_path: Path):
-    from tests.test_agent_pack_export import _manifest
-    from aios.core.agent_pack_export import export_agent_pack
-
-    manifest = _manifest()
-    out = tmp_path / "pack"
-    export_agent_pack(manifest, target="claude_code", output_dir=out)
-
-    loader = SkillLoader(str(out))
-    skills = loader.load_skills(str(out))
-    names = [s.name for s in skills]
-    assert "sales-sdr" in names
-    skill = next(s for s in skills if s.name == "sales-sdr")
-    assert skill.source_file == ".claude/skills/sales-sdr/SKILL.md"
-    assert skill.description
 
 
 def test_flat_markdown_still_heading_split(tmp_path: Path):
