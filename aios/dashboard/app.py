@@ -12,7 +12,6 @@ import logging
 import os
 import shutil
 import subprocess
-import tempfile
 import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,18 +23,14 @@ from aios.dashboard.forms import ffile, fstr
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse, FileResponse
-from starlette.background import BackgroundTask
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import case, delete as _sa_delete, func, select
 from sqlalchemy.orm import selectinload
 
 from aios.db.backend import db_session
-from aios.db.models import Agent, AgentInstance, AgentPack, AgentPackActivation, AgentPackVersion, ChannelConnection, Conversation, Invitation, Message, Organization, Team, User, team_agents
+from aios.db.models import Agent, AgentInstance, ChannelConnection, Conversation, Invitation, Message, Organization, Team, User, team_agents
 from aios.core.audit import log_audit
-from aios.core.agent_pack import pack_counts
-from aios.core.solution_pack import build_solution_pack, solution_pack_keys
 from aios.templates import TEMPLATES, apply_template
 from aios.api.deps import COOKIE_NAME, create_jwt_token
 from aios.config import settings
@@ -557,7 +552,7 @@ async def _org_filter(request: Request) -> str:
 
 @router.get("/one_person", response_class=HTMLResponse)
 async def dashboard_one_person(request: Request):
-    """OnePersonOS vision view: scaffold status, packs, routines, HITL (one-person onboarding slice)."""
+    """OnePersonOS vision view: scaffold status, agent, routines, HITL (one-person onboarding slice)."""
     from aios.core.one_person_os import DIRS
     import os
 
@@ -565,7 +560,7 @@ async def dashboard_one_person(request: Request):
     dirs = {d: os.path.isdir(os.path.join(base, d)) for d in DIRS}
     all_done = bool(base) and all(dirs.values())
     org_id = await _org_filter(request)
-    packs_count = 0
+    agents_count = 0
     routines_count = 0
     pending_approvals_count = 0
     dlq_failures = []
@@ -573,7 +568,7 @@ async def dashboard_one_person(request: Request):
         from aios.db.models import PendingAction
         from aios.core.routines import list_routines
         async with db_session() as db:
-            packs_count = (await db.execute(select(func.count(AgentPack.id)).where(AgentPack.org_id == org_id))).scalar() or 0
+            agents_count = (await db.execute(select(func.count(Agent.id)).where(Agent.org_id == org_id, Agent.status == "active"))).scalar() or 0
             try:
                 rows = await list_routines(db, org_id, include_disabled=True)
                 routines_count = len(rows)
@@ -593,7 +588,7 @@ async def dashboard_one_person(request: Request):
         dirs=dirs,
         all_done=all_done,
         base=base,
-        packs_count=packs_count,
+        agents_count=agents_count,
         routines_count=routines_count,
         pending_approvals_count=pending_approvals_count,
         dlq_failures=dlq_failures,
@@ -2776,7 +2771,10 @@ async def channel_list(request: Request, msg: str = ""):
     org_id = await _org_filter(request)
     async with db_session() as db:
         channels = (await db.execute(select(ChannelConnection).where(ChannelConnection.org_id == org_id).order_by(ChannelConnection.label.asc(), ChannelConnection.created_at.asc()))).scalars().all()
+        agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
+        teams = (await db.execute(select(Team).where(Team.org_id == org_id).order_by(Team.name))).scalars().all()
     return await _render("channels.html", request, title="Canais", channels=channels, msg=msg,
+                         agents=agents, teams=teams,
                          slack_channels=_slack_workspace_channels(channels))
 
 
@@ -4757,352 +4755,6 @@ async def automations_cred_delete(request: Request, cid: str):
             await db.delete(c)
             await db.commit()
     return RedirectResponse("/dashboard/automations", status_code=303)
-
-# ─── Agent Packs (read-only catalog + safe export) ───
-
-_AGENT_PACK_EXPORT_TARGETS = ("claude_code", "codex", "opencode")
-
-
-def _agent_pack_version_label(version: AgentPackVersion | None) -> str | None:
-    if not version:
-        return None
-    return f"{version.version_semver} (#{version.version_num})"
-
-
-def _agent_pack_capability_loss(version: AgentPackVersion) -> list[dict]:
-    raw = version.capability_loss_json or []
-    out = []
-    for item in raw:
-        if isinstance(item, dict):
-            out.append(item)
-        else:
-            try:
-                out.append(dict(item))
-            except Exception:
-                out.append({"detail": str(item), "severity": "info"})
-    return out
-
-
-def _agent_pack_runtime_targets(version: AgentPackVersion) -> list[str]:
-    manifest = version.manifest_json or {}
-    targets = []
-    for rt in (manifest.get("runtime_targets") or []):
-        if isinstance(rt, dict):
-            t = rt.get("target")
-            if t:
-                targets.append(str(t))
-    # dedupe preserve order
-    seen = set()
-    out = []
-    for t in targets:
-        if t not in seen:
-            seen.add(t)
-            out.append(t)
-    return out
-
-
-@router.get("/agent-packs", response_class=HTMLResponse)
-async def agent_packs_list(request: Request):
-    org_id = await _org_filter(request)
-    async with db_session() as db:
-        packs = (
-            await db.execute(
-                select(AgentPack).where(AgentPack.org_id == org_id).order_by(AgentPack.updated_at.desc())
-            )
-        ).scalars().all()
-        pack_ids = [p.id for p in packs]
-        versions = []
-        if pack_ids:
-            versions = (
-                await db.execute(
-                    select(AgentPackVersion).where(
-                        AgentPackVersion.org_id == org_id,
-                        AgentPackVersion.pack_id.in_(pack_ids),
-                    )
-                )
-            ).scalars().all()
-    versions_by_pack: dict[str, list[AgentPackVersion]] = {}
-    version_by_id = {v.id: v for v in versions}
-    for v in versions:
-        versions_by_pack.setdefault(v.pack_id, []).append(v)
-    rows = []
-    for p in packs:
-        p_versions = sorted(versions_by_pack.get(p.id, []), key=lambda v: v.version_num, reverse=True)
-        active = version_by_id.get(p.active_version_id) if p.active_version_id else None
-        rows.append({
-            "id": p.id,
-            "pack_key": p.pack_key,
-            "name": p.name,
-            "description": p.description,
-            "agent_type": p.agent_type,
-            "active_version_id": p.active_version_id,
-            "active_version_label": _agent_pack_version_label(active),
-            "version_count": len(p_versions),
-            "updated_at": p.updated_at,
-            "counts": pack_counts(active.manifest_json if active is not None else None),
-        })
-    for key in solution_pack_keys():
-        try:
-            m = build_solution_pack(key)
-            rows.append({
-                "id": f"sol-{key}",
-                "pack_key": f"sol-{key}",
-                "name": m.identity.name,
-                "description": str(m.identity.description or ""),
-                "agent_type": m.identity.agent_type,
-                "active_version_id": None,
-                "active_version_label": f"v{m.version}",
-                "version_count": 1,
-                "updated_at": None,
-                "source": "solution",
-                "counts": pack_counts(m.model_dump(mode="json")),
-            })
-        except Exception as e:
-            logger.warning("solution pack build failed key=%s err=%s", key, e)
-    return await _render("agent_packs.html", request, title="Pacotes de Agentes", packs=rows)
-
-
-@router.get("/agent-packs/{pack_id}", response_class=HTMLResponse)
-async def agent_pack_detail(request: Request, pack_id: str):
-    org_id = await _org_filter(request)
-    async with db_session() as db:
-        pack = (
-            await db.execute(
-                select(AgentPack).where(AgentPack.id == pack_id, AgentPack.org_id == org_id)
-            )
-        ).scalar_one_or_none()
-        if not pack:
-            return HTMLResponse("<h2>Pacote não encontrado</h2><a href='/dashboard/agent-packs'>Voltar</a>", status_code=404)
-        versions = (
-            await db.execute(
-                select(AgentPackVersion)
-                .where(AgentPackVersion.pack_id == pack.id, AgentPackVersion.org_id == org_id)
-                .order_by(AgentPackVersion.version_num.desc())
-            )
-        ).scalars().all()
-        activations = (
-            await db.execute(
-                select(AgentPackActivation)
-                .where(AgentPackActivation.pack_id == pack.id, AgentPackActivation.org_id == org_id)
-                .order_by(AgentPackActivation.created_at.desc())
-                .limit(50)
-            )
-        ).scalars().all()
-
-    version_by_id = {v.id: v for v in versions}
-    supported_targets = []
-    seen_targets = set()
-    vrows = []
-    for v in versions:
-        capability_loss = _agent_pack_capability_loss(v)
-        runtime_targets = _agent_pack_runtime_targets(v)
-        for t in runtime_targets:
-            if t not in seen_targets:
-                seen_targets.add(t)
-                supported_targets.append(t)
-        has_high_loss = any(str((i or {}).get("severity", "")).lower() in {"high", "blocker"} for i in capability_loss)
-        vrows.append({
-            "id": v.id,
-            "version_semver": v.version_semver,
-            "version_num": v.version_num,
-            "checksum_sha256": v.checksum_sha256,
-            "fingerprint_sha256": v.fingerprint_sha256,
-            "capability_loss": capability_loss,
-            "has_high_loss": has_high_loss,
-            "provenance": v.provenance_json or {},
-            "runtime_targets": runtime_targets,
-            "manifest_pretty": json.dumps(v.manifest_json or {}, ensure_ascii=False, indent=2, sort_keys=True),
-            "created_at": v.created_at,
-        })
-    arows = []
-    for a in activations:
-        v = version_by_id.get(a.version_id)
-        arows.append({
-            "id": a.id,
-            "action_type": a.action_type,
-            "status": a.status,
-            "version_id": a.version_id,
-            "version_label": _agent_pack_version_label(v),
-            "approval_action_id": a.approval_action_id,
-            "requested_at": a.requested_at,
-            "decided_at": a.decided_at,
-            "applied_at": a.applied_at,
-            "error": a.error,
-        })
-    return await _render(
-        "agent_pack_detail.html",
-        request,
-        title=f"Pacote: {pack.name or pack.pack_key}",
-        pack=pack,
-        versions=vrows,
-        activations=arows,
-        supported_targets=supported_targets,
-        export_targets=list(_AGENT_PACK_EXPORT_TARGETS),
-    )
-
-
-@router.get("/agent-packs/{pack_id}/versions/{version_id}/export")
-async def agent_pack_export(request: Request, pack_id: str, version_id: str, target: str = "codex"):
-    org_id = await _org_filter(request)
-    target = (target or "").strip()
-    if target not in _AGENT_PACK_EXPORT_TARGETS:
-        raise HTTPException(status_code=400, detail=f"target inválido. Use: {', '.join(_AGENT_PACK_EXPORT_TARGETS)}")
-
-    async with db_session() as db:
-        pack = (
-            await db.execute(select(AgentPack).where(AgentPack.id == pack_id, AgentPack.org_id == org_id))
-        ).scalar_one_or_none()
-        if not pack:
-            raise HTTPException(status_code=404, detail="Pacote não encontrado")
-        version = (
-            await db.execute(
-                select(AgentPackVersion).where(
-                    AgentPackVersion.id == version_id,
-                    AgentPackVersion.pack_id == pack.id,
-                    AgentPackVersion.org_id == org_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if not version:
-            raise HTTPException(status_code=404, detail="Versão não encontrada")
-
-    manifest = version.manifest_json or {}
-    capability_loss = version.capability_loss_json or []
-
-    try:
-        from aios.core.agent_pack import validate_agent_pack
-        from aios.core.agent_pack_export import export_agent_pack as build_agent_pack_bundle
-    except Exception as e:
-        logger.exception("agent pack export deps unavailable")
-        raise HTTPException(status_code=503, detail="Export indisponível neste ambiente") from e
-
-    try:
-        validated = validate_agent_pack(manifest)
-    except Exception as e:
-        raise HTTPException(status_code=422, detail=f"Manifest inválido: {e}") from e
-
-    tmpdir = tempfile.mkdtemp(prefix="aios-agent-pack-export-")
-    try:
-        bundle_dir = Path(tmpdir) / "bundle"
-        build_agent_pack_bundle(validated, target=target, output_dir=bundle_dir, capability_loss=capability_loss)
-        archive_base = Path(tmpdir) / f"{pack.pack_key}-{version.version_semver}-{target}"
-        archive_path = shutil.make_archive(str(archive_base), "zip", root_dir=bundle_dir)
-        filename = Path(archive_path).name
-        return FileResponse(
-            archive_path,
-            media_type="application/zip",
-            filename=filename,
-            background=BackgroundTask(shutil.rmtree, tmpdir, ignore_errors=True),
-        )
-    except HTTPException:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
-    except Exception as e:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        logger.exception("agent pack export failed")
-        raise HTTPException(status_code=500, detail="Falha ao exportar bundle") from e
-
-
-@router.get("/agent-packs/design", response_class=HTMLResponse)
-async def agent_pack_design_page(request: Request):
-    from aios.core.solution_pack import build_solution_pack, solution_pack_keys
-
-    solutions = []
-    for key in solution_pack_keys():
-        try:
-            m = build_solution_pack(key)
-            solutions.append({
-                "key": key,
-                "title": m.identity.name,
-                "desc": str(m.identity.description or ""),
-                "agent_type": m.identity.agent_type,
-                "version": m.version,
-            })
-        except Exception as e:
-            logger.warning("solution pack build failed key=%s err=%s", key, e)
-    return await _render("agent_pack_design.html", request, title="Desenhar Time", solutions=solutions, design=None, error="")
-
-
-@router.post("/agent-packs/design", response_class=HTMLResponse)
-async def agent_pack_design_create(
-    request: Request,
-    base_key: str = Form(""),
-    vertical: str = Form(...),
-    addon: str = Form(...),
-    runtime_target: str = Form("docker"),
-    action: str = Form("design"),
-    consent_phrase: str = Form(""),
-    target_root: str = Form(""),
-    allow_unsigned: bool = Form(False),
-    accept_capability_loss: bool = Form(False),
-):
-    design = None
-    error = ""
-    if not base_key:
-        error = "Selecione uma Solution base"
-    elif action == "install":
-        try:
-            from aios.api.agent_packs import AgentPackDesignBody, design_install_agent_pack
-            from aios.api.deps import get_dashboard_user
-
-            user = await get_dashboard_user(request)
-            if not user:
-                raise ValueError("Sessão expirada")
-            async with db_session() as db:
-                result = await design_install_agent_pack(
-                    body=AgentPackDesignBody(
-                        base_key=base_key,
-                        vertical=vertical,
-                        addon=addon,
-                        runtime_target=runtime_target,
-                        execute_install=True,
-                        consent_phrase=consent_phrase or None,
-                        allow_unsigned=allow_unsigned,
-                        accept_capability_loss=accept_capability_loss,
-                        target_root=target_root or None,
-                    ),
-                    db=db,
-                    user=user,
-                )
-            design = {
-                "base_key": base_key,
-                "vertical": vertical,
-                "addon": addon,
-                "identity_id": result["pack"]["pack_key"],
-                "identity_name": result["pack"]["name"],
-                "agent_type": result["pack"]["agent_type"],
-                "description": "",
-                "version": result["version"]["version_semver"],
-                "runtime_target": result["design"]["runtime_target"],
-                "installed": result["local_install"]["ok"],
-                "install_root": result["local_install"]["target_root"],
-            }
-        except StarletteHTTPException:
-            # Path/consent errors are HTTP decisions, not renderable form errors.
-            raise
-        except Exception as e:
-            error = str(e)
-    else:
-        try:
-            from aios.core.solution_pack import design_team_pack
-
-            m = design_team_pack(base_key, vertical, addon, runtime_target=runtime_target)
-            design = {
-                "base_key": base_key,
-                "vertical": vertical,
-                "addon": addon,
-                "identity_id": m.identity.id,
-                "identity_name": m.identity.name,
-                "agent_type": m.identity.agent_type,
-                "description": str(m.identity.description or ""),
-                "version": m.version,
-                "checksum": str(m.provenance.checksum_sha256 or ""),
-                "runtime_target": runtime_target,
-            }
-        except Exception as e:
-            error = str(e)
-    return await _render("agent_pack_design.html", request, title="Desenhar Time", solutions=[], design=design, error=error)
-
 
 # ─── Routines (read-only normalized view) ───
 

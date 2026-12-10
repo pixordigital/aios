@@ -301,6 +301,10 @@ if settings.stripe_price_pro:
 # Names and prices live here, not in the runtime that consumes them. The ladder
 # is ordered cheapest -> most capable; escalation walks it upward and nothing is
 # rerouted unless the model is on it.
+# muse-ember-1.1:free sits above mini (not below 4o, where it would strand the
+# prod Orchestrator with no repair rung): its configured failure escalates to
+# gpt-4o, and a mini agent that also fails on muse walks mini->muse->4o, so a
+# wrong guess about muse-vs-mini costs one free call, never a shipped failure.
 MODEL_TIERS: tuple[str, ...] = (
     "openai/gpt-4.1-nano",
     "openai/gpt-4o-mini",
