@@ -145,4 +145,21 @@ if [ -n "${AIOS_DATABASE_URL:-}" ]; then
   fi
 fi
 
+# Embedded ARQ worker for single-container (Dockerfile) deployments: the
+# web process enqueues jobs (process_inbound etc.) to Redis, but only
+# `python -m aios.tasks.worker` consumes them. The compose topology runs
+# that as its own service; a bare Dockerfile deploy has no worker at all
+# and every dispatched job sat in the queue forever (prod 2026-12-10:
+# recreated single-container app, Telegram replies stopped). Start it
+# alongside the web server only — the compose worker service already runs
+# it as its main command. Opt out with AIOS_EMBEDDED_WORKER=0.
+case "$*" in
+  *gunicorn*)
+    if [ "${AIOS_EMBEDDED_WORKER:-1}" != "0" ]; then
+      echo "[entrypoint] starting embedded ARQ worker..."
+      python3 -m aios.tasks.worker &
+    fi
+    ;;
+esac
+
 exec "$@"
