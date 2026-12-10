@@ -140,6 +140,26 @@ async def test_slack_button_falls_back_when_queue_down(
 
 
 @pytest.mark.asyncio
+async def test_approval_manager_writes_naive_decided_at(test_session, test_org):
+    """Regression (live e2e 2026-12-10): tz-aware decided_at into the naive
+    TIMESTAMP column makes asyncpg reject the CAS update on Postgres —
+    every approval (dashboard included) silently failed with 404."""
+    from aios.core.approval import approval_manager
+    from aios.db.engine import async_session
+
+    row = PendingAction(org_id=test_org.id, tool_name="e2e_probe_tool", status="pending")
+    test_session.add(row)
+    await test_session.commit()
+    await test_session.refresh(row)
+
+    assert await approval_manager.approve(row.id, decided_by="tester", org_id=test_org.id) is True
+    async with async_session() as sess:
+        fresh = await sess.get(PendingAction, row.id)
+        assert fresh.status == "approved"
+        assert fresh.decided_at is not None and fresh.decided_at.tzinfo is None
+
+
+@pytest.mark.asyncio
 async def test_slack_button_refuses_non_founder_clicker(
         async_client, test_session, test_org):
     action = await _setup(test_session, test_org)

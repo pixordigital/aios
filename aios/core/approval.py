@@ -145,7 +145,7 @@ class ApprovalManager:
                         if pa.status in ("approved", "rejected"):
                             from datetime import datetime, timezone
 
-                            row.decided_at = datetime.now(timezone.utc)
+                            row.decided_at = datetime.now(timezone.utc).replace(tzinfo=None)
                         await sess.commit()
         except Exception:
             pass
@@ -335,7 +335,7 @@ class ApprovalManager:
                     .values(
                         status=status,
                         decided_by=decided_by,
-                        decided_at=datetime.now(timezone.utc),
+                        decided_at=datetime.now(timezone.utc).replace(tzinfo=None),
                     )
                 )
                 if org_id:
