@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796941257.0093727,
-    "seen": 1796941757.1714709,
-    "ast_hash": "8c9901dd4616427711fed71c5b09f739",
+    "mtime": 1796944066.984917,
+    "seen": 1796944587.1880405,
+    "ast_hash": "fcb8a64a98bdde70d5032434d589d9fd",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "tests/test_wizard_smoke.py": {
-    "mtime": 1796941266.5307746,
-    "seen": 1796941757.193859,
-    "ast_hash": "c4fe91444884b713f9465ace38265d22",
+    "mtime": 1796944070.3280578,
+    "seen": 1796944587.2118273,
+    "ast_hash": "427494babc44d30889b6f5d4d53e6ad0",
     "semantic_hash": ""
   },
   "tests/test_workflows_async.py": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796940795.1118853,
-    "seen": 1796941757.2027779,
-    "ast_hash": "6551daaf2ef6d4d599a31c9168566ea6",
+    "mtime": 1796941782.217531,
+    "seen": 1796944587.2439384,
+    "ast_hash": "4951d147c87c9ee489a7baa844b9c32e",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
