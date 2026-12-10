@@ -57,6 +57,15 @@ async def _create_agent(org_id: str, name: str, template: str, extra: dict):
 
     cfg = apply_template(template)
     async with async_session() as sess:
+        # DB unique (org_id, name): a same-named agent created by another path
+        # (preset install, dashboard) must be reused, not collide at commit.
+        from sqlalchemy import select
+
+        existing = (await sess.execute(
+            select(Agent).where(Agent.org_id == org_id, Agent.name == name)
+        )).scalars().first()
+        if existing is not None:
+            return existing.id, existing.name
         agent = Agent(
             org_id=org_id,
             name=name,
