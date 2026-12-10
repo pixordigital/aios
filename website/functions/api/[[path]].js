@@ -1,4 +1,4 @@
-const ORIGIN = "https://brochures-budget-net-knitting.trycloudflare.com";
+const ORIGIN = "https://178-105-181-38.sslip.io";
 
 export async function onRequest(context) {
   const url = new URL(context.request.url);
