@@ -375,11 +375,77 @@ async def test_pure_greeting_short_circuits_without_llm():
 
     auto.runtime = _RT()
 
-    assert await auto.run("conv-1", "Oi", None) == "Olá! Como posso ajudar?"
-    assert await auto.run("conv-1", "hello", None) == "Hi! How can I help?"
+    pt = await auto.run("conv-1", "Oi", None)
+    assert pt.startswith("Olá!") and "Responda com o número" in pt
+    en = await auto.run("conv-1", "hello", None)
+    assert en.startswith("Hi!") and "Reply with the number" in en
     assert calls == []
 
     # Greeting + task is NOT pure: normal trial path runs.
     result = await auto.run("conv-1", "oi, quero saber o preço", None)
     assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
     assert len(calls) == 1
+
+
+def test_detect_reply_language():
+    from aios.core.autonomous_agent import _detect_reply_language
+
+    assert _detect_reply_language("quero saber o preço do plano") == "Portuguese"
+    assert _detect_reply_language("I need help with my account please") == "English"
+    assert _detect_reply_language("quiero el precio de mi cuenta") == "Spanish"
+    assert _detect_reply_language("gracias") == "Spanish"
+    assert _detect_reply_language("obrigado") == "Portuguese"
+    assert _detect_reply_language("2") is None
+    assert _detect_reply_language("ok") is None
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_and_language_injected(monkeypatch):
+    """After the greeting menu (direct-agent path), a bare '2' must reach
+    the runtime with the chosen role + menu language context."""
+    from contextlib import asynccontextmanager
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.db import backend as db_backend
+
+    menu = (
+        "Olá! 👋 Como posso te ajudar hoje?\n\n"
+        "1️⃣ Quero conhecer a solução\n"
+        "2️⃣ Já sou cliente e preciso de ajuda (suporte)\n"
+        "3️⃣ Quero preços e uma proposta\n"
+        "4️⃣ Renovação ou minha conta (pós-venda)\n\n"
+        "Responda com o número ou me conte o que você precisa."
+    )
+    conv = _Conv()
+    fake_db = _FallbackDB(conv, menu)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Claro, posso ajudar com isso agora mesmo, me conta mais.")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "2", fake_db)
+
+    assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
+    sent = runtime.calls[0][1]
+    assert "[initial menu] The customer chose: existing customer support" in sent
+    assert "[Customer language: Portuguese." in sent
+
+
+@pytest.mark.asyncio
+async def test_english_message_gets_language_injection(monkeypatch):
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Claro, posso ajudar com isso agora mesmo, me conta mais.")
+    auto.runtime = runtime
+
+    await auto.run("conv-1", "I need help with my account please", None)
+
+    sent = runtime.calls[0][1]
+    assert sent.startswith("[Customer language: English. Always reply in English.]")

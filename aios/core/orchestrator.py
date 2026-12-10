@@ -167,6 +167,53 @@ def _is_greeting_only(text: str) -> bool:
     return False
 
 
+# Greeting-menu markers per language: (marker substring, reply language).
+# The single-agent (direct binding) menu in AutonomousAgent uses the same
+# markers so a choice reply can be detected on the next turn.
+MENU_MARKERS = (
+    ("responda com o número", "Portuguese"),
+    ("reply with the number", "English"),
+    ("responde con el número", "Spanish"),
+)
+
+MENU_ROLE_LABELS = {
+    "sdr": "learn about the solution (sales)",
+    "support": "existing customer support",
+    "closer": "pricing and a proposal (closing)",
+    "cs": "renewal / account (post-sale)",
+}
+
+
+def _menu_choice_role(text: str, roles_in_order: list[str]) -> str | None:
+    """Map a menu reply to a role key. Number first (position in the menu),
+    then money/support/renewal/sales keywords in pt/en/es. Unknown free
+    text returns None (caller decides routing)."""
+    t = _normalize_chat_text(text)
+    if not t:
+        return None
+    m = re.match(r"^(?:opcao\s*)?([1-9])\b", t)
+    if m:
+        idx = int(m.group(1)) - 1
+        return roles_in_order[idx] if 0 <= idx < len(roles_in_order) else None
+    if any(k in t for k in ("preco", "proposta", "orcamento", "custa", "quero comprar", "fechar",
+                            "precio", "propuesta", "presupuesto", "cuesta", "quiero comprar",
+                            "price", "pricing", "proposal", "quote", "cost", "want to buy")):
+        return "closer"
+    if any(k in t for k in ("suporte", "problema", "nao funciona", "nao consigo", "erro", "bug", "ajuda",
+                            "soporte", "no funciona", "no puedo", "error", "ayuda",
+                            "support", "problem", "not working", "help")):
+        return "support"
+    if any(k in t for k in ("renovar", "renovacao", "minha conta", "assinatura", "pos-venda", "pos venda",
+                            "renovacion", "mi cuenta", "suscripcion",
+                            "renewal", "renew", "my account", "subscription")):
+        return "cs"
+    if any(k in t for k in ("vendas", "conhecer", "solucao", "informac", "saber mais", "demo", "produto", "comprar",
+                            "solucion", "informacion", "saber mas", "quiero conocer",
+                            "sales", "learn", "solution", "information", "product", "buy")):
+        return "sdr"
+    return None
+
+
 class TeamOrchestrator:
     """Route incoming messages to the right agent based on strategy."""
 
@@ -205,22 +252,16 @@ class TeamOrchestrator:
     def _menu_choice_agent(self, text: str, options):
         """Map a menu reply to its agent. Number first, then money/support/
         renewal keywords; unknown free text returns None (supervisor decides)."""
-        t = _normalize_chat_text(text)
-        if not t:
+        roles = [
+            "cs" if "customer success" in (getattr(a, "name", "") or "").lower() else getattr(a, "agent_type", "")
+            for _l, a in options
+        ]
+        role = _menu_choice_role(text, roles)
+        if role is None:
             return None
-        by_type = {getattr(a, "agent_type", ""): a for _l, a in options}
-        m = re.match(r"^(?:opcao\s*)?([1-9])\b", t)
-        if m:
-            idx = int(m.group(1)) - 1
-            return options[idx][1] if 0 <= idx < len(options) else None
-        if any(k in t for k in ("preco", "proposta", "orcamento", "custa", "quero comprar", "fechar")):
-            return by_type.get("closer")
-        if any(k in t for k in ("suporte", "problema", "nao funciona", "nao consigo", "erro", "bug", "ajuda")):
-            return by_type.get("support")
-        if any(k in t for k in ("renovar", "renovacao", "minha conta", "assinatura", "pos-venda", "pos venda")):
-            return next((a for _l, a in options if "customer success" in (getattr(a, "name", "") or "").lower()), None)
-        if any(k in t for k in ("vendas", "conhecer", "solucao", "informac", "saber mais", "demo", "produto", "comprar")):
-            return by_type.get("sdr")
+        for (label, agent), r in zip(options, roles):
+            if r == role:
+                return agent
         return None
 
     async def _frontdesk_turn(self, conversation_id: str, message: str, db) -> str | None:
