@@ -1570,8 +1570,9 @@ async def agent_new_form(request: Request, type: str | None = None, template: st
     tname = type or template
     preset_agent = None
     if tname:
-        from aios.templates import TEMPLATES
-        tmpl = TEMPLATES.get(tname)
+        from aios.templates import apply_template
+
+        tmpl = apply_template(tname) if tname in TEMPLATES else None
         if tmpl:
             name_map = {
                 "deal_auditor": "Deal Auditor",
