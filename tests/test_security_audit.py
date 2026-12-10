@@ -487,3 +487,29 @@ def test_google_calendar_card_only_exists_in_settings():
         if "google/calendar/login" in p.read_text() or "Google Calendar — Agendamento" in p.read_text()
     ]
     assert hits == [], f"calendar card leaked into {hits}"
+
+
+def test_secret_survives_jwt_rotation_via_db_password(monkeypatch):
+    """2026-12-10: repeated AIOS_JWT_SECRET rotations orphaned every stored
+    credential (Telegram/Slack/org keys). New encryptions derive from the
+    DB password (stable), and decrypt tries all past derivations."""
+    import base64
+    import hashlib
+
+    from cryptography.fernet import Fernet
+
+    from aios.config import settings
+    from aios.core.secrets import decrypt_secret, encrypt_secret
+
+    monkeypatch.setattr(settings, "encryption_key", "")
+    monkeypatch.setattr(settings, "jwt_secret", "jwt-one")
+    monkeypatch.setattr(settings, "database_url", "postgresql+asyncpg://postgres:dbpass@host:5432/aios")
+
+    tok = encrypt_secret("sk-or-test")
+    monkeypatch.setattr(settings, "jwt_secret", "jwt-two-rotated")
+    assert decrypt_secret(tok) == "sk-or-test"
+
+    # Legacy JWT-only ciphertext decrypts via the JWT candidate while that
+    # JWT is still configured (dedicated key takes precedence for new writes).
+    legacy = Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"jwt-two-rotated").digest())).encrypt(b"legacy-secret").decode()
+    assert decrypt_secret(legacy) == "legacy-secret"
