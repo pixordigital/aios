@@ -54,11 +54,18 @@ def test_dlq_replay_marks_recovered_only_after_enqueue():
 def test_failed_agent_run_retries_and_dead_letters():
     """AgentRuntime never raises, so a run that produced no answer fell through
     to `return`, set inbound_completed, and exited 0 — no retry, no DLQ entry,
-    nothing for an operator to see."""
+    nothing for an operator to see.
+
+    Updated 2026-12-10: screened failures now dead-letter IMMEDIATELY instead
+    of raising for wrapper retries — the run already exhausted its own trials,
+    so 3 identical re-runs only added minutes of customer silence (prod
+    Telegram greeting took 62s x3 attempts before DLQ)."""
     src = (ROOT / "aios/tasks/jobs.py").read_text()
     block = src[src.index("if is_failed_run(reply_text):"):]
     block = block[: block.index("else:")]
-    assert "raise" in block, "a failed run still returns quietly"
+    assert "write_dlq" in block, "a failed run still leaves no DLQ trace"
+    assert "agent run produced no answer" in block
+    assert "raise RuntimeError" not in block, "screened failures must not re-run via wrapper retries"
 
 
 def test_limit_denial_and_stopped_team_reach_the_dlq():

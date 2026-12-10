@@ -180,6 +180,27 @@ class AutonomousAgent:
         happens. It exists so the agent canvas can show trial boundaries and
         live tokens; the default keeps the historical drain-only behaviour.
         """
+        # Pure-greeting fast path: no LLM round-trip. A bare "oi"/"hello"
+        # used to burn 60s+ of tool iterations (then screen-out + retries)
+        # before the customer got anything. The canned greeting invites
+        # the actual request; intent handling happens next turn.
+        try:
+            from aios.core.orchestrator import _is_greeting_only, _normalize_chat_text
+
+            if _is_greeting_only(user_message):
+                t = _normalize_chat_text(user_message)
+                if t.startswith(("hello", "hi", "good morning", "good afternoon", "good evening", "good night", "hey")):
+                    greeting = "Hi! How can I help?"
+                elif t.startswith(("buenos dias", "buenas tardes", "buenas noches")):
+                    greeting = "¡Hola! ¿Cómo puedo ayudar?"
+                else:
+                    greeting = "Olá! Como posso ajudar?"
+                if emit is not None:
+                    await emit({"type": STREAM_TOKEN, "content": greeting})
+                return greeting
+        except Exception:
+            pass
+
         reflections: List[str] = []
         trajectory: List[dict] = []
         last_response = ""
