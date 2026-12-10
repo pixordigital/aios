@@ -1871,13 +1871,20 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
     Shared by weekly_report_job and monthly_report_job. Walks orgs → teams
     (via active slack connections), resolves each team's manager (falling
     back to the org's active agent in the single-agent setup), collects
-    stats/goal/narrative, then posts one summary message per org to the
-    owner's DM.
+    stats/goal/narrative + org-level window metrics, then posts one founder
+    report per org — to the founder-office connection when wired, else the
+    owner's 1:1 targets, else the first team channel.
     """
+    from datetime import timedelta
+
+    from aios.config import settings
     from aios.core.meetings import (
+        founder_report_blocks,
+        founder_report_text,
+        founder_targets,
         human_slack_targets,
         manager_narrative,
-        org_report_text,
+        org_window_metrics,
         post_to_slack,
         report_targets,
         team_stats,
@@ -1891,6 +1898,19 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
     posted, failed, no_manager, silent = 0, 0, 0, 0
     import asyncio as _aio
 
+    # Report window: weekly = previous completed Mon-Sun week (BRT);
+    # monthly arrives with since/until = previous calendar month.
+    if since is None or until is None:
+        from aios.core.weekly_sales_report import completed_week
+
+        since, until = completed_week()
+    span = until - since
+    prev_since, prev_until = since - span, since
+    if kind == "weekly":
+        window_label = f"semana de {since.date()} a {(until - timedelta(days=1)).date()}"
+    else:
+        window_label = f"mes de {since.strftime('%Y-%m')}"
+
     async with db_session() as db:
         orgs = (await db.execute(
             select(Organization).where(Organization.is_active == True)  # noqa: E712
@@ -1902,7 +1922,6 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 ChannelConnection.org_id == org.id,
                 ChannelConnection.channel_type == "slack",
                 ChannelConnection.is_active == True,  # noqa: E712
-                ChannelConnection.team_id != None,  # noqa: E711
             ))).scalars().all()
             if not conns:
                 continue
@@ -1952,16 +1971,42 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                     "goal": goal,
                     "narrative": narrative or "",
                 })
-            if not entries:
+            cur_m = await org_window_metrics(db, org.id, since, until)
+            if not entries and not (cur_m["conversations"] or cur_m["messages"]
+                                    or cur_m["created_count"] or cur_m["pending_total"]):
                 continue
-            text = org_report_text(kind, org.name, entries)
-            targets = await human_slack_targets(org.id)
+            prev_m = await org_window_metrics(db, org.id, prev_since, prev_until)
+            try:
+                org_goal = await month_progress(db, org.id, year_month)
+            except Exception:
+                logger.exception("report: org goal progress failed for %s", org.id)
+                org_goal = None
+            ytd_m = prev_ytd_m = None
+            if kind != "weekly":
+                from datetime import datetime as _dt
+
+                ytd_m = await org_window_metrics(
+                    db, org.id, _dt(since.year, 1, 1), until)
+                prev_ytd_m = await org_window_metrics(
+                    db, org.id, _dt(since.year - 1, 1, 1),
+                    until.replace(year=since.year - 1))
+            text = founder_report_text(
+                kind, org.name, window_label, cur_m, prev_m, entries, org_goal,
+                ytd=ytd_m, prev_ytd=prev_ytd_m)
+            targets = founder_targets(conns)
+            founder_owned = bool(targets)
+            if not targets:
+                targets = await human_slack_targets(org.id)
             if not targets and teams:
                 # No owner DM wired: fall back to the team channels.
                 targets = report_targets(conns, next(iter(teams)))
+            # Dashboard buttons only on the founder/owner target; team-room
+            # fallback stays plain text.
+            blocks = (founder_report_blocks(settings.app_url, cur_m["pending_total"] > 0)
+                      if founder_owned else None)
             for t in targets:
                 # post_to_slack is sync urllib: keep it off the event loop.
-                if await _aio.to_thread(post_to_slack, t["token"], t["channel"], text):
+                if await _aio.to_thread(post_to_slack, t["token"], t["channel"], text, blocks):
                     posted += 1
                 else:
                     failed += 1
@@ -1976,7 +2021,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
 
 
 async def weekly_report_job(ctx):
-    """Monday 9h15 (cron daily, self-skips): weekly report + 1:1 agenda to the owner."""
+    """Monday 07:00 BRT / 10:00 UTC (cron daily, self-skips): founder weekly report."""
     from datetime import date
 
     if date.today().weekday() != 0:
@@ -2037,7 +2082,7 @@ async def weekly_report_job(ctx):
 
 
 async def monthly_report_job(ctx):
-    """1st of month 9h30 (cron daily, self-skips): last month's report to the owner."""
+    """1st of month 07:00 BRT / 10:00 UTC (cron daily, self-skips): founder monthly report."""
     from datetime import date, timedelta
 
     if date.today().day != 1:

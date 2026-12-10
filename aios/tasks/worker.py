@@ -335,8 +335,8 @@ class WorkerSettings:
         cron(night_shift_job, hour=3, minute=0),
         cron(owner_escalation_job, minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}),
         cron(weekly_standup_job, hour=9, minute=0),  # daily trigger, self-skips unless Monday
-        cron(weekly_report_job, hour=9, minute=15),  # owner report + 1:1 agenda, Mondays
-        cron(monthly_report_job, hour=9, minute=30),  # last month's report, 1st of the month
+        cron(weekly_report_job, hour=10, minute=0),  # founder report, Mondays 07:00 BRT (10:00 UTC)
+        cron(monthly_report_job, hour=10, minute=0),  # founder report, 1st of month 07:00 BRT (10:00 UTC)
     ]
     redis_settings = _parse_redis(settings.redis_url or os.getenv("REDIS_URL", ""))
     max_jobs = settings.worker_max_jobs

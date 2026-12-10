@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from aios.api.deps import get_current_user, get_org_id
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import DeadLetter, OwnerNotification, PendingAction
+from aios.db.models import DeadLetter, Organization, OwnerNotification, PendingAction
 from aios.governance.ocp import DecisionRecord, SharedTask
 
 router = APIRouter(prefix="/api/operator-inbox", tags=["operator-inbox"])
@@ -200,16 +200,37 @@ def render_digest_text(digest: dict) -> str:
     return "\n".join(line for line in lines if line)
 
 
+def _digest_due(extra_data, today: str) -> bool:
+    """Persisted once-per-day guard (BRT day stamp on the org row).
+
+    The old in-process daily guards reset whenever a different worker
+    process won the cron lock, so the digest re-posted every few minutes.
+    The stamp lives in the DB: exactly one delivery per org per BRT day,
+    whichever tick (morning/escalation) gets there first.
+    """
+    return (extra_data or {}).get("owner_digest_day") != today
+
+
 async def send_owner_digest(org_id: str, *, limit: int = 20, urgency: str = "info") -> dict:
-    """Build org digest and deliver to owner. Skip when nothing needs attention."""
+    """Build org digest and deliver to owner. Skip when nothing needs attention
+    or when today's digest already went out (see `_digest_due`)."""
+    from zoneinfo import ZoneInfo
+
     from aios.core.owner_notify import deliver_owner
     from aios.db.engine import async_session
 
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
     async with async_session() as db:
+        org = await db.get(Organization, org_id)
+        if org is not None and not _digest_due(org.extra_data, today):
+            return {"sent": False, "reason": "digest already sent today"}
         inbox = await build_operator_inbox(db, org_id, limit)
-    digest = build_owner_digest(inbox)
-    if not any(digest["counts"].values()):
-        return {"sent": False, "reason": "nothing pending", "digest": digest}
+        digest = build_owner_digest(inbox)
+        if not any(digest["counts"].values()):
+            return {"sent": False, "reason": "nothing pending", "digest": digest}
+        if org is not None:
+            org.extra_data = {**(org.extra_data or {}), "owner_digest_day": today}
+            await db.commit()
     delivery = await deliver_owner(org_id, render_digest_text(digest), urgency=urgency)
     return {"sent": bool(delivery.get("ok")), "digest": digest, "delivery": delivery}
 
