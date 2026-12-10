@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "aios/api/agents.py": {
-    "mtime": 1796928759.9989054,
-    "seen": 1796929572.4165003,
-    "ast_hash": "0aba9ba1446d7b75b6e64d4481e61ec8",
+    "mtime": 1796932191.6938105,
+    "seen": 1796933122.2097447,
+    "ast_hash": "fd846b63f195ba422403d644c04ca9bb",
     "semantic_hash": ""
   },
   "aios/api/analytics.py": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796928730.967679,
-    "seen": 1796929572.4347043,
-    "ast_hash": "5aa506ff5ba52fb2a6f7eeba2765da38",
+    "mtime": 1796933114.734747,
+    "seen": 1796933122.2219572,
+    "ast_hash": "32b4d3d8db585b9d6307a9408e10f5f0",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "aios/db/models.py": {
-    "mtime": 1796927823.9800835,
-    "seen": 1796928313.695811,
-    "ast_hash": "032361602654cf4b13822c5068f7cee1",
+    "mtime": 1796932117.6736882,
+    "seen": 1796933122.222403,
+    "ast_hash": "50a8871836c2be92cae2d451d114d2c3",
     "semantic_hash": ""
   },
   "aios/governance/deal_desk.py": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "tests/test_agents.py": {
-    "mtime": 1796928777.6976533,
-    "seen": 1796929572.461074,
-    "ast_hash": "c9fec18ced72d40fda3fde9e2c59318a",
+    "mtime": 1796932375.8015766,
+    "seen": 1796933122.2385826,
+    "ast_hash": "1712f8dd3571e7269fee9ce88e626e27",
     "semantic_hash": ""
   },
   "tests/test_auth.py": {
@@ -1884,9 +1884,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/channels.html": {
-    "mtime": 1796926769.9988697,
-    "seen": 1796927234.9028904,
-    "ast_hash": "aec854c449ffc9d1ba7d7b56b61bca9d",
+    "mtime": 1796933119.4589462,
+    "seen": 1796933122.2950208,
+    "ast_hash": "e80d4f8f1a23e6031d8ca470aa55bed2",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/control_center.html": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796929577.8424644,
-    "seen": 1796930052.2148237,
-    "ast_hash": "8b6ca08c50b68fe983990323654dd041",
+    "mtime": 1796932360.607936,
+    "seen": 1796933122.3007622,
+    "ast_hash": "30994de8950bfc94f29c9faf956074a5",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -6195,6 +6195,12 @@
     "mtime": 1796928769.4953065,
     "seen": 1796929572.4937067,
     "ast_hash": "99ba6a3bf3faeaf6e93a7e24c1e59485",
+    "semantic_hash": ""
+  },
+  "alembic/versions/c7d8e9f0a1b2_agent_name_unique.py": {
+    "mtime": 1796932692.7049446,
+    "seen": 1796933122.2317364,
+    "ast_hash": "553658068833d507497778ec1a12c5ab",
     "semantic_hash": ""
   }
 }
