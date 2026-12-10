@@ -308,3 +308,36 @@ class TestChannelListQuickModal:
         assert r.status_code == 200
         assert _channel_type_description("telegram") in r.text
         assert _channel_type_description("web") in r.text
+        # Per-channel purpose: what THIS channel is for + who answers.
+        assert "Bot do Telegram — responde a quem manda mensagem" in r.text
+        assert "Chat web no navegador" in r.text
+        assert "sem agente/equipe ligado" in r.text
+
+    async def test_channel_purpose_lines(self):
+        """Purpose line per created channel, from label/config/binding
+        (mirrors prod shapes: dept-*, collab primary vs "__" secondary,
+        founder 1:1 DM, Evolution instance/provider)."""
+        from types import SimpleNamespace as NS
+
+        from aios.dashboard.app import _channel_purpose
+
+        def ch(label, ctype, config=None):
+            return NS(label=label, channel_type=ctype, config=config or {})
+
+        assert _channel_purpose(ch("dept-sales", "slack"), "Orch", "sales") == (
+            "Canal do departamento sales no Slack · agente Orch atende "
+            "(equipe sales ligada, mas agente único tem prioridade)")
+        assert _channel_purpose(ch("company-announcements", "slack")) == (
+            "Canal geral da empresa no Slack — announcements · sem agente/equipe "
+            "ligado — mensagens entram sem resposta automática")
+        primary = _channel_purpose(ch("collab-media-data", "slack"), "Orch", "media")
+        assert primary.startswith("Canal de colaboração media data no Slack · agente")
+        secondary = _channel_purpose(ch("collab-media-data__data", "slack"), "Orch", "data")
+        assert "conexão data (mensagem recebida vai para a principal" in secondary
+        assert _channel_purpose(ch("founder-office", "slack", {"slack_1on1": True})).startswith(
+            "DM 1:1 do Slack (relatórios e avisos ao humano)")
+        assert _channel_purpose(
+            ch("WhatsApp", "evolution", {"instance": "aios-main", "provider": "meta"}),
+            "", "sales") == "WhatsApp (instância aios-main, Meta Cloud oficial) · equipe sales atende"
+        assert _channel_purpose(ch("TG", "telegram", {"chat_id": "1"})).startswith(
+            "Bot do Telegram — conversa fixa no chat configurado")

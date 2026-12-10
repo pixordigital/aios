@@ -304,6 +304,70 @@ def _channel_type_description(value: str) -> str:
     return _CHANNEL_TYPE_DESCRIPTIONS.get(value, "")
 
 
+def _channel_purpose(channel, agent_name: str = "", team_name: str = "") -> str:
+    """Per-channel purpose line for the channels menu: what THIS created
+    channel is for (label/config) + who answers on it (binding). Routing
+    facts mirror slack_webhook._find_connection (primary vs "__" collab
+    connections) and jobs dispatch (agent wins over team; neither bound
+    means nobody answers)."""
+    cfg = channel.config or {}
+    ctype = channel.channel_type or ""
+    label = (channel.label or "").strip()
+    slug = label.removeprefix("Slack #").removeprefix("#").strip().lower()
+
+    def human(s: str) -> str:
+        return s.replace("__", " ").replace("-", " ").replace("_", " ").strip()
+
+    if ctype == "slack" and cfg.get("slack_1on1"):
+        purpose = "DM 1:1 do Slack (relatórios e avisos ao humano)"
+    elif ctype == "slack" and slug.startswith("dept-"):
+        purpose = f"Canal do departamento {human(slug[5:])} no Slack"
+    elif ctype == "slack" and slug.startswith("collab-"):
+        base, _, team_key = slug.partition("__")
+        purpose = f"Canal de colaboração {human(base[7:])} no Slack"
+        if team_key:
+            purpose += f" — conexão {team_name or human(team_key)} (mensagem recebida vai para a principal; esta serve às saídas da equipe)"
+    elif ctype == "slack" and slug.startswith("company-"):
+        purpose = f"Canal geral da empresa no Slack — {human(slug[8:])}"
+    elif ctype == "slack" and slug.startswith("org-"):
+        purpose = f"Canal organizacional no Slack — {human(slug[4:])}"
+    elif ctype == "slack" and slug.startswith("privacy-"):
+        purpose = f"Canal de privacidade e governança no Slack — {human(slug[8:])}"
+    elif ctype == "slack" and slug.startswith("project-"):
+        purpose = f"Canal do projeto {human(slug[8:])} no Slack"
+    elif ctype == "slack" and slug.startswith("security-"):
+        purpose = f"Canal de segurança no Slack — {human(slug[9:])}"
+    elif ctype == "slack" and slug == "leadership":
+        purpose = "Canal da liderança no Slack"
+    elif ctype == "slack":
+        purpose = f"Canal #{slug} no Slack" if slug else "Canal do Slack"
+    elif ctype == "evolution":
+        provider = cfg.get("provider") or "baileys"
+        prov = "Meta Cloud oficial" if provider == "meta" else "Baileys/QR (instável)"
+        inst = cfg.get("instance") or "?"
+        purpose = f"WhatsApp (instância {inst}, {prov})"
+    elif ctype == "telegram":
+        purpose = "Bot do Telegram — conversa fixa no chat configurado" if cfg.get("chat_id") else "Bot do Telegram — responde a quem manda mensagem"
+    elif ctype == "email":
+        purpose = f"Caixa de e-mail {cfg['email']} (IMAP/SMTP)" if cfg.get("email") else "Caixa de e-mail (IMAP/SMTP)"
+    elif ctype == "voice":
+        purpose = f"Canal de voz ({cfg.get('provider') or 'self-hosted'})"
+    elif ctype == "web":
+        purpose = "Chat web no navegador"
+    else:
+        purpose = _CHANNEL_TYPE_DESCRIPTIONS.get(ctype, "")
+
+    if agent_name and team_name:
+        purpose += f" · agente {agent_name} atende (equipe {team_name} ligada, mas agente único tem prioridade)"
+    elif agent_name:
+        purpose += f" · agente {agent_name} atende"
+    elif team_name:
+        purpose += f" · equipe {team_name} atende"
+    elif purpose:
+        purpose += " · sem agente/equipe ligado — mensagens entram sem resposta automática"
+    return purpose
+
+
 def _status_label(value: str) -> str:
     """Human-readable label for an agent status DB value."""
     return "Ativo" if value == "active" else ("Rascunho" if value == "draft" else value)
@@ -321,6 +385,7 @@ _env.globals["agent_type_label"] = _agent_type_label
 _env.globals["channel_type_label"] = _channel_type_label
 _env.globals["channel_type_description"] = _channel_type_description
 _env.globals["channel_type_descriptions"] = _CHANNEL_TYPE_DESCRIPTIONS
+_env.globals["channel_purpose"] = _channel_purpose
 _env.globals["status_label"] = _status_label
 
 
@@ -2876,6 +2941,8 @@ async def channel_list(request: Request, msg: str = ""):
         teams = (await db.execute(select(Team).where(Team.org_id == org_id).order_by(Team.name))).scalars().all()
     return await _render("channels.html", request, title="Canais", channels=channels, msg=msg,
                          agents=agents, teams=teams,
+                         agent_names={a.id: a.name for a in agents},
+                         team_names={t.id: t.name for t in teams},
                          slack_channels=_slack_workspace_channels(channels))
 
 
