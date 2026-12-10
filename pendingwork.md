@@ -1,3 +1,7 @@
+### 2026-12-10 agent-page mode shortcut card DEPLOYED (3ac5b27, deploy tu33e1uf finished)
+- Owner pediu toggle na página do agente (question). Implementado como atalho (decisão registrada): card "Modo de uso" no agent_form lista canais bound direto (link "Alternar modo" → channel edit/Atribuição, onde o radio Agente único/Equipe vive) + equipes-membro (link "+strategy badge"); sem vínculo → nota. Switch continua por canal de propósito (mesmo agente direto num canal e em equipe noutro).
+- Backend agent_edit_form: bound_channels + agent_teams org-scoped passados ao template. Teste wizard smoke incl. card (14 passed). Prod verificado container (Modo de uso presente, health ready ok).
+
 ### 2026-12-10 founder-office weekly/monthly reports BUILT+TESTED, NOT deployed (commit pathspec neste turno)
 - Decisões owner (question): 07:00 America/Sao_Paulo; HITL via botões-link p/ dashboard (sem botões nativos — deferred: exige Interactivity URL no Slack app pelo owner + mapping já existe `slack_user_id` no conn founder-office); digest cap 1/dia persistido.
 - Achados prod (probe read-only via container): #founder-office C0CL1SCQQEM existe, bot member, conn AIOS label=founder-office slack_1on1=true. Canal estava floodado com "aios owner digest" a cada ~6-12min (guardas once/day em memória resetavam por processo do worker). Pixor: 1 agente ativo, 10 times, deals_total=1, won 30d=0, HITL 1 pending/50 expired (22 em 30d). Report honesto = zeros explícitos, sem inventar receita.
