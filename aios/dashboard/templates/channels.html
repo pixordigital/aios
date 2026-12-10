@@ -40,7 +40,8 @@
                         {% endif %}
                     </div>
                     <div style="font-size:0.65rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;margin-top:0.125rem">{{ channel_type_label(c.channel_type) }} · {{ c.id[:10] }}</div>
-                    {% if channel_type_description(c.channel_type) %}<div style="font-size:0.75rem;color:var(--text-secondary);margin-top:0.25rem;max-width:560px">{{ channel_type_description(c.channel_type) }}</div>{% endif %}
+                    {% set purpose = channel_purpose(c, (agent_names|default({}, true)).get(c.agent_id, ''), (team_names|default({}, true)).get(c.team_id, '')) or channel_type_description(c.channel_type) %}
+                    {% if purpose %}<div style="font-size:0.75rem;color:var(--text-secondary);margin-top:0.25rem;max-width:560px">{{ purpose }}</div>{% endif %}
                 </div>
             </div>
             <div class="flex-center gap-1" style="flex-shrink:0">
