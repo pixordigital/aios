@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>AIOS — {{ title }}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&family=JetBrains+Mono:wght@400;450;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="manifest" href="/static/manifest.webmanifest">
     <meta name="theme-color" content="#00e5a0">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -37,15 +37,16 @@
             --red: #f05252;
             --red-subtle: rgba(240,82,82,0.1);
             /* Shape & depth */
-            --radius: 12px;
-            --radius-sm: 8px;
-            --radius-xs: 6px;
+            --radius: 16px;
+            --radius-sm: 10px;
+            --radius-xs: 8px;
+            --ease: cubic-bezier(0.32, 0.72, 0, 1);
             --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
             --shadow-md: 0 12px 32px rgba(0,0,0,0.38);
             --shadow-lg: 0 28px 80px rgba(0,0,0,0.55);
             --ring: 0 0 0 3px rgba(0,229,160,0.16);
-            --sidebar-w: 220px;
-            --sidebar-w-collapsed: 56px;
+            --sidebar-w: 248px;
+            --sidebar-w-collapsed: 68px;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         html { scroll-behavior: smooth; }
@@ -57,7 +58,7 @@
                 var(--bg);
             background-attachment: fixed;
             color: var(--text);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             font-size: 14px;
             font-weight: 400;
             line-height: 1.55;
@@ -96,32 +97,27 @@
         .sidebar-label { font-size: 0.625rem; color: var(--text-tertiary); margin-top: 0.2rem; letter-spacing: 0.08em; text-transform: uppercase; font-family: 'JetBrains Mono', monospace; white-space: nowrap; overflow: hidden; }
         .sidebar.collapsed .sidebar-logo,
         .sidebar.collapsed .sidebar-label { display: none; }
-        .mode-toggle-wrap { padding: 0.65rem 0.85rem 0.35rem; }
-        .sidebar.collapsed .mode-toggle-wrap { display: none; }
-        .sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0.35rem 0.7rem 0.75rem; display: flex; flex-direction: column; gap: 2px; }
+        .sidebar-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0.35rem 0.7rem 0.9rem; display: flex; flex-direction: column; }
+        .nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 1.05rem; }
+        .nav-group:first-child { margin-top: 0.35rem; }
+        .nav-group-label { font-size: 0.6875rem; font-weight: 650; color: var(--text-tertiary); letter-spacing: 0.02em; padding: 0 0.65rem 0.4rem; }
         .sidebar-nav a {
-            display: flex; align-items: center; gap: 0.625rem;
-            padding: 0.5rem 0.65rem; border-radius: var(--radius-sm);
-            font-size: 0.8125rem; font-weight: 450; color: var(--text-secondary);
-            text-decoration: none; transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
-            position: relative; letter-spacing: -0.005em;
+            display: flex; align-items: center; gap: 0.65rem;
+            padding: 0.3rem 0.65rem 0.3rem 0.3rem; border-radius: var(--radius-sm);
+            font-size: 0.84375rem; font-weight: 500; color: var(--text-secondary);
+            text-decoration: none; transition: background 0.18s var(--ease), color 0.18s var(--ease);
+            position: relative; min-height: 2.375rem;
         }
         .sidebar-nav a:hover { background: var(--bg-hover); color: var(--text); }
-        .sidebar-nav a.active {
-            background: linear-gradient(90deg, rgba(0,229,160,0.14), rgba(0,229,160,0.04));
-            color: #d8fff2; font-weight: 550;
-            box-shadow: inset 0 0 0 1px rgba(0,229,160,0.12);
-        }
-        .sidebar-nav a.active::before {
-            content: ""; position: absolute; left: -0.7rem; top: 50%; transform: translateY(-50%);
-            width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--accent);
-        }
-        .sidebar-nav a svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.6; opacity: 0.9; }
-        .sidebar.collapsed .sidebar-nav a { justify-content: center; padding: 0.55rem; }
-        .sidebar.collapsed .sidebar-nav a.active::before { display: none; }
-        .sidebar.collapsed .sidebar-nav a svg { width: 19px; height: 19px; }
-        .sidebar.collapsed .sidebar-nav a .nav-text,
-        .sidebar.collapsed .sidebar-nav summary .nav-text {
+        .sidebar-nav a:hover .ic-tile { background: var(--bg-active); color: var(--text); }
+        .sidebar-nav a.active { background: rgba(255,255,255,0.045); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); }
+        .sidebar-nav a.active .ic-tile { background: var(--accent-subtle); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-border); }
+        .ic-tile { width: 1.875rem; height: 1.875rem; flex-shrink: 0; border-radius: 9px; background: var(--bg-hover); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; transition: background 0.18s var(--ease), color 0.18s var(--ease); }
+        .ic-tile svg { width: 16px; height: 16px; stroke-width: 1.5; }
+        .sidebar.collapsed .sidebar-nav a { justify-content: center; padding: 0.3rem; }
+        .sidebar.collapsed .nav-group-label { padding: 0; margin: 0.2rem 0.75rem 0.5rem; border-top: 1px solid var(--border); font-size: 0; line-height: 0; }
+        .sidebar.collapsed .ic-tile svg { width: 18px; height: 18px; }
+        .sidebar.collapsed .sidebar-nav a .nav-text {
             position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
             margin-left: 0.75rem; white-space: nowrap;
             background: var(--bg-elevated); border: 1px solid var(--border-hover);
@@ -133,42 +129,17 @@
             z-index: 100;
         }
         .sidebar.collapsed .sidebar-nav a:hover .nav-text,
-        .sidebar.collapsed .sidebar-nav a:focus-visible .nav-text,
-        .sidebar.collapsed .sidebar-nav summary:hover .nav-text,
-        .sidebar.collapsed .sidebar-nav summary:focus-visible .nav-text { opacity: 1; visibility: visible; }
+        .sidebar.collapsed .sidebar-nav a:focus-visible .nav-text { opacity: 1; visibility: visible; }
 
-        /* ── Sidebar "Mais" overflow menu (long-tail behind one item) ── */
-        .sidebar-nav details { position: relative; }
-        .sidebar-nav summary {
-            display: flex; align-items: center; gap: 0.625rem;
-            padding: 0.5rem 0.65rem; border-radius: var(--radius-sm);
-            font-size: 0.8125rem; font-weight: 450; color: var(--text-secondary);
-            cursor: pointer; list-style: none; position: relative;
-            transition: background 0.14s ease, color 0.14s ease;
-        }
-        .sidebar-nav summary::-webkit-details-marker { display: none; }
-        .sidebar-nav summary::marker { content: ""; }
-        .sidebar-nav summary:hover { background: var(--bg-hover); color: var(--text); }
-        .sidebar-nav summary svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.6; opacity: 0.9; }
-        .sidebar-nav details.has-active > summary { color: var(--accent); }
-        .sidebar.collapsed .sidebar-nav summary { justify-content: center; padding: 0.55rem; }
-        .sidebar.collapsed .sidebar-nav summary svg { width: 19px; height: 19px; }
-        .nav-more-menu { display: flex; flex-direction: column; gap: 2px; padding: 0.25rem 0 0.25rem 0.75rem; min-width: 200px; }
-        /* Rail mode: menu floats over content; fixed so nav overflow can't clip it.
-           JS repositions on open; 64px/64px is the no-JS fallback spot. */
-        .sidebar.collapsed .nav-more-menu {
-            position: fixed; left: 64px; top: 64px; z-index: 200; padding: 0.35rem;
-            background: var(--bg-elevated); border: 1px solid var(--border);
-            border-radius: var(--radius); box-shadow: var(--shadow-md);
-            max-height: 75vh; overflow-y: auto;
-        }
-        .sidebar.collapsed .nav-more-menu a { justify-content: flex-start; padding: 0.5rem 0.65rem; }
-        /* Inside the floating menu labels must render inline, not as rail tooltips. */
-        .sidebar.collapsed .nav-more-menu a .nav-text {
-            position: static; opacity: 1; visibility: visible; pointer-events: auto;
-            margin: 0; padding: 0; background: none; border: none; box-shadow: none;
-            font-size: 0.8125rem; font-weight: 450; color: inherit; transform: none; white-space: nowrap;
-        }
+        .foot-user { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
+        .foot-avatar { width: 1.75rem; height: 1.75rem; border-radius: 99px; background: var(--accent-subtle); color: var(--accent); border: 1px solid var(--accent-border); display: inline-flex; align-items: center; justify-content: center; font-size: 0.6875rem; font-weight: 700; flex-shrink: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+        .foot-email { font-size: 0.75rem; color: var(--text-secondary); flex: 1; min-width: 0; }
+        .foot-logout { color: var(--text-tertiary); display: inline-flex; padding: 0.3rem; border-radius: var(--radius-xs); flex-shrink: 0; }
+        .foot-logout:hover { color: var(--text); background: var(--bg-hover); }
+        .foot-logout svg { width: 15px; height: 15px; }
+        .foot-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.625rem; }
+        .sidebar.collapsed .foot-email, .sidebar.collapsed .foot-logout { display: none; }
+        .sidebar.collapsed .foot-user { justify-content: center; }
         .sidebar-foot { padding: 0.85rem 1.1rem; border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 0.3rem; }
         /* Inline styles on foot rows beat the plain rule; hide them for real in rail mode. */
         .sidebar.collapsed .sidebar-foot > *:not(:first-child) { display: none !important; }
@@ -203,20 +174,30 @@
         /* ── Topbar ── */
         .topbar {
             position: sticky; top: 0; z-index: 30;
-            display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
             margin: -1.5rem -2rem 1.5rem; padding: 0.7rem 2rem;
             background: rgba(8,9,11,0.72);
             border-bottom: 1px solid rgba(30,35,43,0.8);
             backdrop-filter: blur(16px) saturate(140%);
             -webkit-backdrop-filter: blur(16px) saturate(140%);
         }
-        .topbar .org-select { display: none; }
+        .topbar .org-select { display: block; width: auto; min-width: 11rem; }
+        .topbar-left { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+        .topbar-title { font-size: 0.875rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+        .topbar-brand { display: none; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.03em; color: var(--text); }
+        .topbar-brand span { color: var(--accent); }
+        .topbar-actions { display: flex; align-items: center; gap: 0.6rem; }
         @media (max-width: 767px) {
             .topbar { margin: -1rem -1rem 1rem; padding: 0.55rem 1rem; justify-content: space-between; }
+            .topbar-brand { display: block; }
+            .topbar-title, .topbar .topbar-cta { display: none; }
+            .topbar-left { flex: 1; }
+            .topbar .org-select { flex: 1; max-width: 11rem; }
             .topbar .org-select {
-                display: block; max-width: 48%; font-size: 0.75rem; padding: 0.35rem 1.9rem 0.35rem 0.6rem;
+                display: block; min-width: 0; max-width: 8.5rem; font-size: 0.75rem; padding: 0.35rem 1.9rem 0.35rem 0.6rem;
                 background-color: var(--bg-raised); min-height: 2rem;
             }
+            .topbar .segmented .seg-item { padding: 0.3rem 0.55rem; }
         }
 
         /* ── Bottom Nav (mobile only) ── */
@@ -230,17 +211,16 @@
             backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
         }
         .bottom-nav::-webkit-scrollbar { display: none; }
-        .bottom-nav a {
-            flex: 0 0 3.25rem; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
-            padding: 0.55rem 0.25rem 0.4rem;
-            text-decoration: none; color: var(--text-tertiary); font-size: 0.6rem; font-weight: 500;
-            transition: color 0.15s; letter-spacing: 0.01em;
+        .bottom-nav a, .bottom-nav .bn-more {
+            flex: 1 0 3.4rem; display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+            padding: 0.55rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+            text-decoration: none; color: var(--text-tertiary); font-size: 0.625rem; font-weight: 550;
+            transition: color 0.18s var(--ease); letter-spacing: 0.01em; position: relative; cursor: pointer;
         }
-        .bottom-nav a svg { width: 19px; height: 19px; stroke-width: 1.6; }
+        .bottom-nav a svg, .bottom-nav .bn-more svg { width: 20px; height: 20px; stroke-width: 1.5; }
         .bottom-nav a.active { color: var(--accent); }
-        .bottom-nav a.active .label { font-weight: 600; }
-        .bottom-nav .label { margin-top: 0.125rem; line-height: 1.1; text-align: center; }
-        .bottom-nav .label { display: none; }
+        .bottom-nav a.active::after { content: ""; position: absolute; top: 0; width: 1.5rem; height: 2px; border-radius: 0 0 3px 3px; background: var(--accent); }
+        .bottom-nav .label { line-height: 1.15; text-align: center; max-width: 4.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .bottom-nav a.bn-dim { display: none; }
         .bottom-nav.expanded a.bn-dim { display: flex; }
 
@@ -250,7 +230,7 @@
 
         /* ── Typography ── */
         h1, h2, h3 { font-weight: 600; letter-spacing: -0.025em; line-height: 1.25; }
-        h1 { font-size: 1.375rem; margin: 0; }
+        h1 { font-size: 1.625rem; font-weight: 700; letter-spacing: -0.03em; margin: 0; }
         h2 { font-size: 1rem; margin: 0; }
         h3 { font-size: 0.875rem; margin: 0; }
         p { margin: 0 0 0.75rem; }
@@ -407,6 +387,24 @@
             .main { margin-left: 0 !important; padding: 1rem 1rem 1.25rem; }
             body { padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
         }
+
+        /* ── KPI icon tile + mini-stats (dashboard home) ── */
+        .kpi-icon { width: 2rem; height: 2rem; border-radius: 10px; background: var(--bg-hover); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04); }
+        .kpi-icon svg { width: 17px; height: 17px; stroke-width: 1.5; }
+        .kpi-icon.is-accent { background: var(--accent-subtle); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-border); }
+        .kpi-icon.is-amber { background: var(--amber-subtle); color: var(--amber); box-shadow: inset 0 0 0 1px rgba(245,181,68,0.3); }
+        .stat-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+        .mini-stats { display: grid; grid-template-columns: repeat(2, 1fr); }
+        .mini-stat { padding: 0.85rem 1rem; border-top: 1px solid var(--border); }
+        .mini-stat:nth-child(-n+2) { border-top: none; }
+        .mini-stat:nth-child(even) { border-left: 1px solid var(--border); }
+        @media (min-width: 768px) { .mini-stats { grid-template-columns: repeat(4, 1fr); } .mini-stat { border-top: none; border-left: 1px solid var(--border); } .mini-stat:first-child { border-left: none; } }
+        .mini-stat-value { font-size: 1.1875rem; font-weight: 700; letter-spacing: -0.02em; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+        .btn .btn-ic { width: 1.375rem; height: 1.375rem; border-radius: 99px; background: rgba(4,19,14,0.14); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .btn .btn-ic svg { width: 12px; height: 12px; stroke-width: 2; }
+        .btn-ghost .btn-ic { background: var(--bg-hover); }
+        .progress { height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04); }
+        .progress > div { height: 100%; border-radius: 99px; transition: width 0.6s var(--ease); }
 
         /* Toggle switch. analytics.html already used .toggle-switch but no rule
            existed for it anywhere, so it rendered as a bare checkbox. Defined
@@ -585,14 +583,68 @@ window.aiosI18n.register({
   'Sandbox':'Sandbox',
   'Lab':'Laboratorio',
   'Uso & Custos':'Uso y Costos',
-  'Cobrança':'Cobranza'
+  'Cobrança':'Cobranza',
+  'Principal':'Principal',
+  'Comercial':'Comercial',
+  'Operação':'Operación',
+  'Inteligência':'Inteligencia',
+  'Conta':'Cuenta',
+  'Atendimento':'Atención',
+  'Conteúdo':'Contenido',
+  'Conexão':'Conexión',
+  'Novo agente':'Nuevo agente',
+  'Criar atendente':'Crear atendente',
+  'Conhecimento':'Conocimiento',
+  'ARVO Receita':'ARVO Ingresos',
+  'Mais':'Más'
 });
 </script>
+{% macro icon(name) %}
+<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+{%- if name == 'grid' -%}<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>
+{%- elif name == 'bot' -%}<rect x="4" y="8" width="16" height="11" rx="3"/><path stroke-linecap="round" d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path stroke-linecap="round" d="M2.5 13.5H4M20 13.5h1.5M9 13.5h.01M15 13.5h.01"/>
+{%- elif name == 'chat' -%}<path stroke-linejoin="round" d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/>
+{%- elif name == 'zap' -%}<path stroke-linejoin="round" d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/>
+{%- elif name == 'funnel' -%}<path stroke-linejoin="round" d="M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5Z"/>
+{%- elif name == 'kanban' -%}<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>
+{%- elif name == 'phone' -%}<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path stroke-linecap="round" d="M11 18.5h2"/>
+{%- elif name == 'chart' -%}<path stroke-linecap="round" d="M4 20h16"/><path stroke-linecap="round" d="M7.5 20v-6M12 20V6M16.5 20v-9"/>
+{%- elif name == 'calc' -%}<rect x="5.5" y="3" width="13" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7.5h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M12 18.5h.01"/>
+{%- elif name == 'mic' -%}<rect x="9" y="3" width="6" height="11" rx="3"/><path stroke-linecap="round" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>
+{%- elif name == 'link' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>
+{%- elif name == 'repeat' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M4 9a8 8 0 0 1 13.6-3L20 8.4M20 15a8 8 0 0 1-13.6 3L4 15.6"/><path stroke-linecap="round" stroke-linejoin="round" d="M20 3.5v5h-5M4 20.5v-5h5"/>
+{%- elif name == 'checkc' -%}<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="m8.8 12.4 2.2 2.2 4.2-4.6"/>
+{%- elif name == 'file' -%}<path stroke-linejoin="round" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 3v5h5M9 13h6M9 17h6"/>
+{%- elif name == 'template' -%}<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v10.5"/>
+{%- elif name == 'clock' -%}<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5V12l3 2"/>
+{%- elif name == 'target' -%}<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/>
+{%- elif name == 'flask' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M9.5 3h5M10.5 3v5.5L5 18.5A2 2 0 0 0 6.8 21.5h10.4a2 2 0 0 0 1.8-3L13.5 8.5V3"/><path d="M7.8 15h8.4"/>
+{%- elif name == 'code' -%}<path stroke-linecap="round" stroke-linejoin="round" d="m8 8-4.5 4L8 16M16 8l4.5 4L16 16"/>
+{%- elif name == 'users' -%}<circle cx="9" cy="8" r="3.4"/><path stroke-linecap="round" d="M2.8 20c.7-3.1 3.2-4.9 6.2-4.9s5.5 1.8 6.2 4.9"/><circle cx="17.3" cy="9" r="2.7"/><path stroke-linecap="round" d="M16.1 15.3c2.5.3 4.4 1.9 5.1 4.7"/>
+{%- elif name == 'card' -%}<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M6.5 15h4"/>
+{%- elif name == 'folder' -%}<path stroke-linejoin="round" d="M3.5 6.5a2 2 0 0 1 2-2h3.8l2 2.5H18.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>
+{%- elif name == 'gear' -%}<path stroke-linecap="round" d="M4.5 7h8.5M17.5 7h2M4.5 12h2.5M11.5 12h8M4.5 17h9M18 17h1.5"/><circle cx="15.2" cy="7" r="2.1"/><circle cx="9.2" cy="12" r="2.1"/><circle cx="15.7" cy="17" r="2.1"/>
+{%- elif name == 'shield' -%}<path stroke-linejoin="round" d="M12 3l7 2.8V12c0 4.4-2.9 7.4-7 9-4.1-1.6-7-4.6-7-9V5.8Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m9 11.8 2.1 2.1 4-4.3"/>
+{%- elif name == 'spark' -%}<path stroke-linejoin="round" d="M11 4l1.5 4L16.5 9.5l-4 1.5L11 15l-1.5-4L5.5 9.5l4-1.5Z"/><path stroke-linejoin="round" d="M18.6 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8Z"/>
+{%- elif name == 'truck' -%}<path stroke-linejoin="round" d="M2.5 6h12v10h-12zM14.5 10h3.8l3.2 3.2V16h-7Z"/><circle cx="6.5" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>
+{%- elif name == 'dollar' -%}<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" d="M12 6.8v10.4M15 9.1c-.6-.7-1.7-1.1-3-1.1-1.7 0-3 .9-3 2.1 0 2.9 6.1 1.5 6.1 4 0 1.3-1.4 2.1-3.1 2.1-1.4 0-2.6-.5-3.2-1.3"/>
+{%- elif name == 'search' -%}<circle cx="11" cy="11" r="6.5"/><path stroke-linecap="round" d="m16 16 4.5 4.5"/>
+{%- elif name == 'trend' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M3.5 4v15.5h17"/><path stroke-linecap="round" stroke-linejoin="round" d="m7 14.5 4-4 3 3 5-6.5"/>
+{%- elif name == 'home' -%}<path stroke-linejoin="round" d="M4 11.2 12 4l8 7.2"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.2 9.6V20h11.6V9.6"/>
+{%- elif name == 'book' -%}<path stroke-linejoin="round" d="M5 3.5h13.5v16H5A1.5 1.5 0 0 1 3.5 18V5A1.5 1.5 0 0 1 5 3.5Z"/><path stroke-linejoin="round" d="M3.5 19.5A1.5 1.5 0 0 1 5 18h13.5"/><path d="M9 8h6"/>
+{%- elif name == 'plus' -%}<path stroke-linecap="round" d="M12 5v14M5 12h14"/>
+{%- elif name == 'logout' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M14 4h4a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-4"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 12h11M11 8l3.5 4L11 16"/>
+{%- elif name == 'alert' -%}<path stroke-linejoin="round" d="M12 4 2.8 20h18.4Z"/><path stroke-linecap="round" d="M12 10v4.5M12 17.6h.01"/>
+{%- elif name == 'wallet' -%}<path stroke-linejoin="round" d="M3.5 7A2.5 2.5 0 0 1 6 4.5h11.5v3H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.5"/><path stroke-linecap="round" d="M16.5 12.5h.01"/>
+{%- elif name == 'inbox' -%}<path stroke-linejoin="round" d="M3.5 13.5 6 5h12l2.5 8.5v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5Z"/><path stroke-linejoin="round" d="M3.5 13.5H9l1.2 2h3.6l1.2-2h5.5"/>
+{%- endif %}
+</svg>
+{% endmacro %}
     <aside class="sidebar">
         <div class="sidebar-head">
             <div class="logo-wrap">
                 <div class="sidebar-logo">ai<span>os</span></div>
-                <div class="sidebar-label">Plataforma de Agentes</div>
+                <div class="sidebar-label">Plataforma</div>
             </div>
             <div class="sidebar-actions">
                 <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Colapsar/Expandir menu" title="Colapsar/Expandir menu">
@@ -600,365 +652,167 @@ window.aiosI18n.register({
                 </button>
             </div>
         </div>
-        <div class="mode-toggle-wrap">
-            <div class="segmented" role="group" aria-label="Modo de visualização">
-                <a href="/dashboard/view-mode/simple" class="seg-item{% if view_mode == 'simple' %} is-active{% endif %}"{% if view_mode == 'simple' %} aria-current="true"{% endif %}>Simples</a>
-                <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">ARVO Revenue</span>
-                </a>
-                <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11l3 3L22 4"/></svg>
-                <span class="nav-text">Findings ARVO</span>
-                </a>
-                <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                <span class="nav-text">Evidence ARVO</span>
-                </a>
-                <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M17 5H9.5a3.5 3.5 0 003.5 7h5a3.5 3.5 0 003.5 7H6"/></svg>
-                <span class="nav-text">Impacto ARVO</span>
-                </a>
-                <a href="/dashboard/view-mode/pro" class="seg-item{% if view_mode != 'simple' %} is-active{% endif %}"{% if view_mode != 'simple' %} aria-current="true"{% endif %}>Avançado</a>
-            </div>
-        </div>
         <nav class="sidebar-nav">
             {% if view_mode == 'simple' %}
-            {# ─── NAVEGAÇÃO DO MODO SIMPLES (DESCOMPLICADA PARA GESTORES) ─── #}
-            <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                <span class="nav-text">Início</span>
-            </a>
-            <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                <span class="nav-text">Meus Atendentes</span>
-            </a>
-            <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                <span class="nav-text">Atendimento WhatsApp</span>
-            </a>
-            <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                <span class="nav-text">Conhecimento</span>
-            </a>
-            <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                <span class="nav-text">Conectar WhatsApp</span>
-            </a>
-            <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                <span class="nav-text">Configurações</span>
-            </a>
-            <a href="/dashboard/cost-calculator" class="{% if request.url.path.startswith('/dashboard/cost-calculator') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/></svg>
-                <span class="nav-text">Calculadora</span>
-            </a>
+        <div class="nav-group">
+            <div class="nav-group-label">Atendimento</div>
+            <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}"{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %} aria-current="page"{% endif %} title="Início"><span class="ic-tile">{{ icon('home') }}</span><span class="nav-text">Início</span></a>
+            <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/simple/inbox') %} aria-current="page"{% endif %} title="Atendimento WhatsApp"><span class="ic-tile">{{ icon('chat') }}</span><span class="nav-text">Atendimento WhatsApp</span></a>
+            <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/simple/assistants') %} aria-current="page"{% endif %} title="Meus Atendentes"><span class="ic-tile">{{ icon('bot') }}</span><span class="nav-text">Meus Atendentes</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Conteúdo</div>
+            <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/simple/knowledge') %} aria-current="page"{% endif %} title="Conhecimento"><span class="ic-tile">{{ icon('book') }}</span><span class="nav-text">Conhecimento</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Conexão</div>
+            <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/whatsapp') %} aria-current="page"{% endif %} title="Conectar WhatsApp"><span class="ic-tile">{{ icon('phone') }}</span><span class="nav-text">Conectar WhatsApp</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Conta</div>
+            <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/settings') %} aria-current="page"{% endif %} title="Configurações"><span class="ic-tile">{{ icon('gear') }}</span><span class="nav-text">Configurações</span></a>
+            <a href="/dashboard/cost-calculator" class="{% if request.url.path.startswith('/dashboard/cost-calculator') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/cost-calculator') %} aria-current="page"{% endif %} title="Calculadora"><span class="ic-tile">{{ icon('calc') }}</span><span class="nav-text">Calculadora</span></a>
+        </div>
             {% else %}
-            {# ─── NAVEGAÇÃO DO MODO AVANÇADO: 7 ícones + overflow "Mais" ─── #}
-            <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                <span class="nav-text">Dashboard</span>
-            </a>
-            <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                <span class="nav-text">Agentes</span>
-            </a>
-            <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                <span class="nav-text">Conversas</span>
-            </a>
-            <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span class="nav-text">Automações</span>
-            </a>
-            <a href="/dashboard/crm" class="{% if request.url.path.startswith('/dashboard/crm') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                <span class="nav-text">CRM IA</span>
-            </a>
-            <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                <span class="nav-text">WhatsApp</span>
-            </a>
-            <a href="/dashboard/analytics" class="{% if request.url.path.startswith('/dashboard/analytics') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                <span class="nav-text">Análises</span>
-            </a>
-            <a href="/dashboard/cost-calculator" class="{% if request.url.path.startswith('/dashboard/cost-calculator') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/></svg>
-                <span class="nav-text">Calculadora</span>
-            </a>
-            <details class="nav-more">
-                <summary title="Mais">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9h.01M10 9h.01M14 9h.01M6 12h.01M10 12h.01M14 12h.01M6 15h.01M10 15h.01M14 15h.01"/></svg>
-                    <span class="nav-text">Mais</span>
-                </summary>
-                <div class="nav-more-menu">
-                <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span class="nav-text">Começar</span>
-                </a>
-                <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
-                <span class="nav-text">Voz</span>
-                </a>
-                <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                <span class="nav-text">Canais</span>
-                </a>
-                <a href="/dashboard/connectors" class="{% if request.url.path.startswith('/dashboard/connectors') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-                <span class="nav-text">Conectores</span>
-                </a>
-                <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v7l-4 2v-9L3 4z"/></svg>
-                <span class="nav-text">Funis</span>
-                </a>
-                <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
-                <span class="nav-text">Leads</span>
-                </a>
-                <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-                <span class="nav-text">Deal Desk (AIOS)</span>
-                </a>
-                <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">Aprovações</span>
-                </a>
-                <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                <span class="nav-text">Contratos</span>
-                </a>
-                <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10M4 18h10"/></svg>
-                <span class="nav-text">Modelos</span>
-                </a>
-                <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span class="nav-text">Rotinas</span>
-                </a>
-                <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                <span class="nav-text">Missões</span>
-                </a>
-                <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
-                <span class="nav-text">Sandbox</span>
-                </a>
-                <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
-                <span class="nav-text">Lab</span>
-                </a>
-                <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                <span class="nav-text">Membros</span>
-                </a>
-                {% if billing_enabled %}
-                <a href="/dashboard/billing" class="{% if request.url.path.startswith('/dashboard/billing') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                <span class="nav-text">Cobrança</span>
-                </a>
-                {% endif %}
-                <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                <span class="nav-text">base de conhecimento</span>
-                </a>
-                <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                <span class="nav-text">Configurações</span>
-                </a>
-                {% if is_superadmin %}
-                <a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                <span class="nav-text">Administração</span>
-                </a>
-                {% endif %}
-                </div>
-            </details>
+        <div class="nav-group">
+            <div class="nav-group-label">Principal</div>
+            <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}"{% if request.url.path == '/dashboard' %} aria-current="page"{% endif %} title="Dashboard"><span class="ic-tile">{{ icon('grid') }}</span><span class="nav-text">Dashboard</span></a>
+            <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/conversations') %} aria-current="page"{% endif %} title="Conversas"><span class="ic-tile">{{ icon('chat') }}</span><span class="nav-text">Conversas</span></a>
+            <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/agents') %} aria-current="page"{% endif %} title="Agentes"><span class="ic-tile">{{ icon('bot') }}</span><span class="nav-text">Agentes</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Comercial</div>
+            <a href="/dashboard/crm" class="{% if request.url.path.startswith('/dashboard/crm') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/crm') %} aria-current="page"{% endif %} title="CRM IA"><span class="ic-tile">{{ icon('kanban') }}</span><span class="nav-text">CRM IA</span></a>
+            <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/funnels') %} aria-current="page"{% endif %} title="Funis"><span class="ic-tile">{{ icon('funnel') }}</span><span class="nav-text">Funis</span></a>
+            <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/leads') %} aria-current="page"{% endif %} title="Leads"><span class="ic-tile">{{ icon('search') }}</span><span class="nav-text">Leads</span></a>
+            <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/control-center') %} aria-current="page"{% endif %} title="Deal Desk (AIOS)"><span class="ic-tile">{{ icon('truck') }}</span><span class="nav-text">Deal Desk (AIOS)</span></a>
+            <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/contracts') %} aria-current="page"{% endif %} title="Contratos"><span class="ic-tile">{{ icon('file') }}</span><span class="nav-text">Contratos</span></a>
+            <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo/control-center') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/arvo/control-center') %} aria-current="page"{% endif %} title="ARVO Receita"><span class="ic-tile">{{ icon('dollar') }}</span><span class="nav-text">ARVO Receita</span></a>
+            <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/arvo/findings') %} aria-current="page"{% endif %} title="ARVO Findings"><span class="ic-tile">{{ icon('search') }}</span><span class="nav-text">ARVO Findings</span></a>
+            <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/arvo/evidence') %} aria-current="page"{% endif %} title="ARVO Evidence"><span class="ic-tile">{{ icon('file') }}</span><span class="nav-text">ARVO Evidence</span></a>
+            <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %} aria-current="page"{% endif %} title="ARVO Impacto"><span class="ic-tile">{{ icon('trend') }}</span><span class="nav-text">ARVO Impacto</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Operação</div>
+            <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %} aria-current="page"{% endif %} title="WhatsApp"><span class="ic-tile">{{ icon('phone') }}</span><span class="nav-text">WhatsApp</span></a>
+            <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/channels') %} aria-current="page"{% endif %} title="Canais"><span class="ic-tile">{{ icon('repeat') }}</span><span class="nav-text">Canais</span></a>
+            <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/automations') %} aria-current="page"{% endif %} title="Automações"><span class="ic-tile">{{ icon('zap') }}</span><span class="nav-text">Automações</span></a>
+            <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/routines') %} aria-current="page"{% endif %} title="Rotinas"><span class="ic-tile">{{ icon('clock') }}</span><span class="nav-text">Rotinas</span></a>
+            <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/missions') %} aria-current="page"{% endif %} title="Missões"><span class="ic-tile">{{ icon('target') }}</span><span class="nav-text">Missões</span></a>
+            <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/approvals') %} aria-current="page"{% endif %} title="Aprovações"><span class="ic-tile">{{ icon('checkc') }}</span><span class="nav-text">Aprovações</span></a>
+            <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/voice') %} aria-current="page"{% endif %} title="Voz"><span class="ic-tile">{{ icon('mic') }}</span><span class="nav-text">Voz</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Inteligência</div>
+            <a href="/dashboard/analytics" class="{% if request.url.path.startswith('/dashboard/analytics') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/analytics') %} aria-current="page"{% endif %} title="Análises"><span class="ic-tile">{{ icon('chart') }}</span><span class="nav-text">Análises</span></a>
+            <a href="/dashboard/connectors" class="{% if request.url.path.startswith('/dashboard/connectors') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/connectors') %} aria-current="page"{% endif %} title="Conectores"><span class="ic-tile">{{ icon('link') }}</span><span class="nav-text">Conectores</span></a>
+            <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/files') %} aria-current="page"{% endif %} title="Conhecimento"><span class="ic-tile">{{ icon('folder') }}</span><span class="nav-text">Conhecimento</span></a>
+            <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/workflow-templates') %} aria-current="page"{% endif %} title="Modelos"><span class="ic-tile">{{ icon('template') }}</span><span class="nav-text">Modelos</span></a>
+            <a href="/dashboard/cost-calculator" class="{% if request.url.path.startswith('/dashboard/cost-calculator') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/cost-calculator') %} aria-current="page"{% endif %} title="Calculadora"><span class="ic-tile">{{ icon('calc') }}</span><span class="nav-text">Calculadora</span></a>
+            <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/sandbox') %} aria-current="page"{% endif %} title="Sandbox"><span class="ic-tile">{{ icon('flask') }}</span><span class="nav-text">Sandbox</span></a>
+            <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/lab') %} aria-current="page"{% endif %} title="Lab"><span class="ic-tile">{{ icon('code') }}</span><span class="nav-text">Lab</span></a>
+            <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/lojista') %} aria-current="page"{% endif %} title="Começar"><span class="ic-tile">{{ icon('spark') }}</span><span class="nav-text">Começar</span></a>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-label">Conta</div>
+            <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/members') %} aria-current="page"{% endif %} title="Membros"><span class="ic-tile">{{ icon('users') }}</span><span class="nav-text">Membros</span></a>
+            {% if billing_enabled %}<a href="/dashboard/billing" class="{% if request.url.path.startswith('/dashboard/billing') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/billing') %} aria-current="page"{% endif %} title="Cobrança"><span class="ic-tile">{{ icon('card') }}</span><span class="nav-text">Cobrança</span></a>{% endif %}
+            <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/settings') %} aria-current="page"{% endif %} title="Configurações"><span class="ic-tile">{{ icon('gear') }}</span><span class="nav-text">Configurações</span></a>
+            {% if is_superadmin %}<a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/admin') %} aria-current="page"{% endif %} title="Administração"><span class="ic-tile">{{ icon('shield') }}</span><span class="nav-text">Administração</span></a>{% endif %}
+        </div>
             {% endif %}
         </nav>
-        <div class="sidebar-foot" style="display:flex;flex-direction:column;gap:0.25rem">
-            {% if user_email %}<div style="font-size:0.6875rem;color:var(--text-secondary)">{{ user_email }}</div>{% endif %}
+        <div class="sidebar-foot">
+            {% if user_email %}
+            <div class="foot-user">
+                <span class="foot-avatar" aria-hidden="true">{{ user_email[0]|upper }}</span>
+                <span class="foot-email truncate" title="{{ user_email }}">{{ user_email }}</span>
+                <a href="/dashboard/logout" class="foot-logout" aria-label="Sair" title="Sair">{{ icon('logout') }}</a>
+            </div>
+            {% endif %}
             {% if show_org_switcher and orgs %}
-            <form method="GET" action="/dashboard/switch-org" style="margin:0.125rem 0" id="org-switcher">
-                <select name="org_id" class="input-sm" style="font-size:0.65rem;padding:0.2rem 0.375rem;width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-xs);color:var(--text);outline:none;cursor:pointer" onchange="if(this.value) window.location.href='/dashboard/switch-org/'+this.value">
-                    {% if is_impersonating %}
-                    <option value="clear">← Minha organização</option>
-                    {% endif %}
+            <form method="GET" action="/dashboard/switch-org" id="org-switcher" style="margin:0">
+                <label for="org-switcher-select" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Organização</label>
+                <select id="org-switcher-select" name="org_id" class="input" style="min-height:2rem;font-size:0.75rem;padding-top:0.3rem;padding-bottom:0.3rem" onchange="if(this.value) window.location.href='/dashboard/switch-org/'+this.value">
+                    {% if is_impersonating %}<option value="clear">← Minha organização</option>{% endif %}
                     {% for o in orgs %}
                     <option value="{{ o.id }}" {% if o.id == active_org_id %}selected{% endif %}>{{ o.name }}{% if o.slug == 'pixor' %} (Pixor){% elif o.slug == 'showcar' %} (Showcar){% endif %}</option>
                     {% endfor %}
                 </select>
             </form>
             {% endif %}
-            <div style="display:flex;justify-content:space-between;align-items:center">
-{% if is_impersonating %}<span style="color:var(--amber);font-size:0.6rem">Visualizando: cliente</span>{% endif %}
-            {% if not org_white_label %}
-            <span>© 2026 AIOS</span>
-            {% endif %}
-            <a href="/dashboard/logout" style="color:var(--text-tertiary);text-decoration:none;font-size:0.65rem">Sair</a>
+            <div class="foot-meta">
+                {% if is_impersonating %}<span style="color:var(--amber)">Visualizando: cliente</span>{% endif %}
+                {% if not org_white_label %}<span>© 2026 AIOS</span>{% endif %}
             </div>
         </div>
     </aside>
 
     <nav class="bottom-nav">
         {% if view_mode == 'simple' %}
-        <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-            <span class="label">Início</span>
-        </a>
-        <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-            <span class="label">Atendentes</span>
-        </a>
-        <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-            <span class="label">Atendimento</span>
-        </a>
-        <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-            <span class="label">Conhecimento</span>
-        </a>
-        <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-            <span class="label">WhatsApp</span>
-        </a>
-        <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span class="label">Configurações</span>
-        </a>
+        <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}">{{ icon('home') }}<span class="label">Início</span></a>
+        <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}">{{ icon('bot') }}<span class="label">Atendentes</span></a>
+        <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}">{{ icon('chat') }}<span class="label">Atendimento</span></a>
+        <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}">{{ icon('book') }}<span class="label">Conhecimento</span></a>
+        <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}">{{ icon('phone') }}<span class="label">WhatsApp</span></a>
+        <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">{{ icon('gear') }}<span class="label">Ajustes</span></a>
         {% else %}
-        <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-            <span class="label">Início</span>
-        </a>
-        <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span class="label">Começar</span>
-        </a>
-        <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-            <span class="label">Agentes</span>
-        </a>
-        <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
-            <span class="label">Voz</span>
-        </a>
-        <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-            <span class="label">Conversas</span>
-        </a>
-        <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-            <span class="label">Canais</span>
-        </a>
-        <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18l-7 8v7l-4 2v-9L3 4z"/></svg>
-            <span class="label">Funis</span>
-        </a>
-        <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
-            <span class="label">Leads</span>
-        </a>
-        <a href="/dashboard/crm" class="{% if request.url.path.startswith('/dashboard/crm') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-            <span class="label">CRM IA</span>
-        </a>
-        <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM21 17a2 2 0 11-4 0 2 2 0 014 0zM13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-            <span class="label">Deal Desk</span>
-        </a>
-        <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span class="label">ARVO Revenue</span>
-        </a>
-        <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11l3 3L22 4"/></svg>
-            <span class="label">Findings ARVO</span>
-        </a>
-        <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            <span class="label">Evidence ARVO</span>
-        </a>
-        <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M17 5H9.5a3.5 3.5 0 003.5 7h5a3.5 3.5 0 003.5 7H6"/></svg>
-            <span class="label">Impacto ARVO</span>
-        </a>
-        <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span class="label">Aprovações</span>
-        </a>
-        <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            <span class="label">Contratos</span>
-        </a>
-        <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-            <span class="label">WhatsApp</span>
-        </a>
-        <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span class="label">Automações</span>
-        </a>
-        <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10M4 18h10"/></svg>
-            <span class="label">Modelos</span>
-        </a>
-        <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span class="label">Rotinas</span>
-        </a>
-        <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-            <span class="label">Missões</span>
-        </a>
-        <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
-            <span class="label">Sandbox</span>
-        </a>
-        <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
-            <span class="label">Lab</span>
-        </a>
-        <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-            <span class="label">Membros</span>
-        </a>
-        <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-            <span class="label">base de conhecimento</span>
-        </a>
-        <a href="/dashboard/analytics" class="{% if request.url.path.startswith('/dashboard/analytics') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-            <span class="label">Análises</span>
-        </a>
-        <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span class="label">Configurações</span>
-        </a>
-        {% if is_superadmin %}
-        <a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-            <span class="label">Administração</span>
-        </a>
-        {% endif %}
+        <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">{{ icon('grid') }}<span class="label">Início</span></a>
+        <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">{{ icon('spark') }}<span class="label">Começar</span></a>
+        <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">{{ icon('bot') }}<span class="label">Agentes</span></a>
+        <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">{{ icon('mic') }}<span class="label">Voz</span></a>
+        <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">{{ icon('chat') }}<span class="label">Conversas</span></a>
+        <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">{{ icon('repeat') }}<span class="label">Canais</span></a>
+        <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">{{ icon('funnel') }}<span class="label">Funis</span></a>
+        <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">{{ icon('search') }}<span class="label">Leads</span></a>
+        <a href="/dashboard/crm" class="{% if request.url.path.startswith('/dashboard/crm') %}active{% endif %}">{{ icon('kanban') }}<span class="label">CRM IA</span></a>
+        <a href="/dashboard/control-center" class="{% if request.url.path.startswith('/dashboard/control-center') %}active{% endif %}">{{ icon('truck') }}<span class="label">Deal Desk</span></a>
+        <a href="/dashboard/arvo/control-center" class="{% if request.url.path.startswith('/dashboard/arvo/control-center') %}active{% endif %}">{{ icon('dollar') }}<span class="label">ARVO Receita</span></a>
+        <a href="/dashboard/arvo/findings" class="{% if request.url.path.startswith('/dashboard/arvo/findings') %}active{% endif %}">{{ icon('search') }}<span class="label">Findings ARVO</span></a>
+        <a href="/dashboard/arvo/evidence" class="{% if request.url.path.startswith('/dashboard/arvo/evidence') %}active{% endif %}">{{ icon('file') }}<span class="label">Evidence ARVO</span></a>
+        <a href="/dashboard/arvo/financial-impact" class="{% if request.url.path.startswith('/dashboard/arvo/financial-impact') %}active{% endif %}">{{ icon('trend') }}<span class="label">Impacto ARVO</span></a>
+        <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}">{{ icon('checkc') }}<span class="label">Aprovações</span></a>
+        <a href="/dashboard/contracts" class="{% if request.url.path.startswith('/dashboard/contracts') %}active{% endif %}">{{ icon('file') }}<span class="label">Contratos</span></a>
+        <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') or request.url.path.startswith('/dashboard/evolution') %}active{% endif %}">{{ icon('phone') }}<span class="label">WhatsApp</span></a>
+        <a href="/dashboard/automations" class="{% if request.url.path.startswith('/dashboard/automations') %}active{% endif %}">{{ icon('zap') }}<span class="label">Automações</span></a>
+        <a href="/dashboard/workflow-templates" class="{% if request.url.path.startswith('/dashboard/workflow-templates') %}active{% endif %}">{{ icon('template') }}<span class="label">Modelos</span></a>
+        <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}">{{ icon('clock') }}<span class="label">Rotinas</span></a>
+        <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}">{{ icon('target') }}<span class="label">Missões</span></a>
+        <a href="/dashboard/sandbox" class="{% if request.url.path.startswith('/dashboard/sandbox') %}active{% endif %}">{{ icon('flask') }}<span class="label">Sandbox</span></a>
+        <a href="/dashboard/lab" class="{% if request.url.path.startswith('/dashboard/lab') %}active{% endif %}">{{ icon('code') }}<span class="label">Lab</span></a>
+        <a href="/dashboard/members" class="{% if request.url.path.startswith('/dashboard/members') %}active{% endif %}">{{ icon('users') }}<span class="label">Membros</span></a>
+        <a href="/dashboard/files" class="{% if request.url.path.startswith('/dashboard/files') %}active{% endif %}">{{ icon('folder') }}<span class="label">Conhecimento</span></a>
+        <a href="/dashboard/analytics" class="{% if request.url.path.startswith('/dashboard/analytics') %}active{% endif %}">{{ icon('chart') }}<span class="label">Análises</span></a>
+        <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">{{ icon('gear') }}<span class="label">Ajustes</span></a>
+        {% if is_superadmin %}<a href="/dashboard/admin" class="{% if request.url.path.startswith('/dashboard/admin') %}active{% endif %}">{{ icon('shield') }}<span class="label">Admin</span></a>{% endif %}
         {% endif %}
     </nav>
 
     <main class="main">
         <header class="topbar">
-            {% if show_org_switcher and orgs %}
-            <label for="org-select-top" class="sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0">Organização</label>
-            <select id="org-select-top" class="input org-select" onchange="if(this.value) window.location.href='/dashboard/switch-org/'+this.value">
-                {% if is_impersonating %}<option value="clear">← Minha organização</option>{% endif %}
-                {% for o in orgs %}
-                <option value="{{ o.id }}" {% if o.id == active_org_id %}selected{% endif %}>{{ o.name }}{% if o.slug == 'pixor' %} (Pixor){% elif o.slug == 'showcar' %} (Showcar){% endif %}</option>
-                {% endfor %}
-            </select>
-            {% endif %}
-            <div class="segmented" role="group" aria-label="Modo de visualização">
-                <a href="/dashboard/view-mode/simple" class="seg-item{% if view_mode == 'simple' %} is-active{% endif %}"{% if view_mode == 'simple' %} aria-current="true"{% endif %}>Modo Simples</a>
-                <a href="/dashboard/view-mode/pro" class="seg-item{% if view_mode != 'simple' %} is-active{% endif %}"{% if view_mode != 'simple' %} aria-current="true"{% endif %}>Modo Avançado</a>
+            <div class="topbar-left">
+                <div class="topbar-brand">ai<span>os</span></div>
+                <span class="topbar-title">{{ title }}</span>
+                {% if show_org_switcher and orgs %}
+                <label for="org-select-top" class="sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0">Organização</label>
+                <select id="org-select-top" class="input org-select" onchange="if(this.value) window.location.href='/dashboard/switch-org/'+this.value">
+                    {% if is_impersonating %}<option value="clear">← Minha organização</option>{% endif %}
+                    {% for o in orgs %}
+                    <option value="{{ o.id }}" {% if o.id == active_org_id %}selected{% endif %}>{{ o.name }}{% if o.slug == 'pixor' %} (Pixor){% elif o.slug == 'showcar' %} (Showcar){% endif %}</option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </div>
+            <div class="topbar-actions">
+                {% if view_mode == 'simple' %}
+                <a href="/dashboard/simple/wizard" class="btn btn-primary btn-sm topbar-cta"><span class="btn-ic">{{ icon('plus') }}</span>Criar atendente</a>
+                {% else %}
+                <button type="button" class="btn btn-primary btn-sm topbar-cta" onclick="document.getElementById('quick-agent').showModal()"><span class="btn-ic">{{ icon('plus') }}</span>Novo agente</button>
+                {% endif %}
+                <div class="segmented" role="group" aria-label="Modo de visualização">
+                    <a href="/dashboard/view-mode/simple" class="seg-item{% if view_mode == 'simple' %} is-active{% endif %}"{% if view_mode == 'simple' %} aria-current="true"{% endif %}>Simples</a>
+                    <a href="/dashboard/view-mode/pro" class="seg-item{% if view_mode != 'simple' %} is-active{% endif %}"{% if view_mode != 'simple' %} aria-current="true"{% endif %}>Avançado</a>
+                </div>
             </div>
         </header>
         {% block content %}{% endblock %}
@@ -986,8 +840,6 @@ window.aiosI18n.register({
         sidebar.querySelectorAll('.sidebar-nav a, .sidebar-nav summary').forEach(function(a) {
             const label = a.querySelector('.nav-text');
             if (!label) return;
-            // Menu links render labels inline; the floating rail tooltip would duplicate them.
-            if (a.closest('.nav-more-menu')) return;
             a.addEventListener('mouseenter', function() {
                 if (!sidebar.classList.contains('collapsed')) return;
                 const box = a.getBoundingClientRect();
@@ -1000,27 +852,8 @@ window.aiosI18n.register({
         });
 
         const STORAGE_KEY = 'aios_sidebar_collapsed';
-        const COLLAPSED_W = '56px';
-        const EXPANDED_W = '220px';
-        
-        // "Mais" overflow menu: accent when it holds the active page, close on
-        // outside click, float beside the rail when collapsed.
-        const more = document.querySelector('.sidebar-nav details.nav-more');
-        if (more) {
-            const moreMenu = more.querySelector('.nav-more-menu');
-            if (more.querySelector('a.active')) more.classList.add('has-active');
-            more.addEventListener('toggle', function() {
-                if (!more.open) { moreMenu.style.left = ''; moreMenu.style.top = ''; return; }
-                if (sidebar.classList.contains('collapsed')) {
-                    const box = more.querySelector('summary').getBoundingClientRect();
-                    moreMenu.style.left = (box.right + 8) + 'px';
-                    moreMenu.style.top = Math.max(8, Math.min(box.top, window.innerHeight - moreMenu.offsetHeight - 8)) + 'px';
-                }
-            });
-            document.addEventListener('click', function(e) {
-                if (more.open && !more.contains(e.target)) more.open = false;
-            });
-        }
+        const COLLAPSED_W = '68px';
+        const EXPANDED_W = '248px';
         
         function isDesktop() { return window.innerWidth >= 768; }
         
@@ -1049,7 +882,6 @@ window.aiosI18n.register({
             e.stopPropagation();
             const willCollapse = !sidebar.classList.contains('collapsed');
             sidebar.classList.toggle('collapsed', willCollapse);
-            if (more) more.open = false; // rail state changed; float position would be stale
             localStorage.setItem(STORAGE_KEY, willCollapse);
             applyMargin();
             toggle.setAttribute('aria-label', willCollapse ? 'Expandir menu' : 'Colapsar menu');
@@ -1088,7 +920,7 @@ window.aiosI18n.register({
         more.href = '#';
         more.className = 'bn-more';
         more.setAttribute('aria-label', 'Mais');
-        more.innerHTML = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9h.01M10 9h.01M14 9h.01M6 12h.01M10 12h.01M14 12h.01M6 15h.01M10 15h.01M14 15h.01"/></svg>';
+        more.innerHTML = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg><span class="label">Mais</span>';
         more.addEventListener('click', function(e) {
             e.preventDefault();
             nav.classList.toggle('expanded');

@@ -18,26 +18,26 @@
 <!-- Métricas de Negócio em Destaque -->
 <div class="grid-4 mb-4">
     <div class="stat-card" data-nav="/dashboard/simple/inbox">
-        <p class="stat-label">Conversas no WhatsApp</p>
+        <div class="stat-top"><p class="stat-label">Conversas no WhatsApp</p><span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg></span></div>
         <p class="stat-value">{{ stats.conversations }}</p>
         <span class="text-xs text-secondary">{{ stats.messages }} <span>mensagens trocadas</span></span>
-        <a href="/dashboard/simple/inbox" class="stat-link">Ver conversas →</a>
+        <a href="/dashboard/simple/inbox" class="stat-link">Ver conversas</a>
     </div>
-    <div class="stat-card" data-nav="/dashboard/simple/inbox?filter=human" style="{% if stats.handover_pending > 0 %}border-color:var(--amber);background:var(--amber-subtle){% endif %}">
-        <p class="stat-label">Precisam de Atendente Humano</p>
+    <div class="stat-card" data-nav="/dashboard/simple/inbox?filter=human" style="{% if stats.handover_pending > 0 %}border-color:rgba(245,181,68,0.45){% endif %}">
+        <div class="stat-top"><p class="stat-label">Precisam de Atendente Humano</p><span class="kpi-icon {% if stats.handover_pending > 0 %}is-amber{% endif %}"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M3.5 13.5 6 5h12l2.5 8.5v5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5Z"/><path stroke-linejoin="round" d="M3.5 13.5H9l1.2 2h3.6l1.2-2h5.5"/></svg></span></div>
         <p class="stat-value" style="color:{% if stats.handover_pending > 0 %}var(--amber){% else %}var(--text){% endif %}">{{ stats.handover_pending }}</p>
         <span class="text-xs text-secondary">Clientes que pediram ajuda humana</span>
-        <a href="/dashboard/simple/inbox?filter=human" class="stat-link">Atender agora →</a>
+        <a href="/dashboard/simple/inbox?filter=human" class="stat-link">Atender agora</a>
     </div>
     <div class="stat-card" data-nav="/dashboard/simple/assistants">
-        <p class="stat-label">Atendentes Virtuais</p>
+        <div class="stat-top"><p class="stat-label">Atendentes Virtuais</p><span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path stroke-linecap="round" d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path stroke-linecap="round" d="M2.5 13.5H4M20 13.5h1.5M9 13.5h.01M15 13.5h.01"/></svg></span></div>
         <p class="stat-value">{{ stats.active_agents }} <span style="font-size:0.875rem;color:var(--text-tertiary)">/ {{ stats.total_agents }}</span></p>
         <span class="text-xs text-secondary">Prontos para responder</span>
-        <a href="/dashboard/simple/assistants" class="stat-link">Gerenciar atendentes →</a>
+        <a href="/dashboard/simple/assistants" class="stat-link">Gerenciar atendentes</a>
     </div>
     <div class="stat-card" data-nav="/dashboard/billing">
-        <p class="stat-label">Custo Estimado no Mês</p>
-        <p class="stat-value" style="font-size:1.25rem;color:var(--accent)">R$ {{ "%.2f"|format(stats.cost_reais) }}</p>
+        <div class="stat-top"><p class="stat-label">Custo Estimado no Mês</p><span class="kpi-icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M6.5 15h4"/></svg></span></div>
+        <p class="stat-value" style="font-size:1.375rem;color:var(--accent)">R$ {{ "%.2f"|format(stats.cost_reais) }}</p>
         <span class="text-xs text-secondary">Consumo real do mês</span>
     </div>
 </div>
@@ -84,12 +84,7 @@
             <div>
                 <div class="flex-between mb-2">
                     <div style="display:flex;align-items:center;gap:0.5rem">
-                        <span style="font-size:1.25rem">
-                            {% if a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'sdr_vendedor' %}
-                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'agendador' %}
-                            {% elif a.extra_data and a.extra_data.simple_config and a.extra_data.simple_config.solution_key == 'recuperador' %}
-                            {% else %}{% endif %}
-                        </span>
+                        <span class="kpi-icon is-accent" aria-hidden="true"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path stroke-linecap="round" d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path stroke-linecap="round" d="M2.5 13.5H4M20 13.5h1.5M9 13.5h.01M15 13.5h.01"/></svg></span>
                         <div>
                             <div style="font-weight:600;font-size:0.9375rem">{{ a.name }}</div>
                             <span class="text-xs text-secondary">{{ a.agent_type | capitalize }}</span>
@@ -158,13 +153,13 @@ window.aiosI18n.register({
     '+ Criar Atendente em 1 Minuto': '+ Crear Atendente en 1 Minuto',
     'Conversas no WhatsApp': 'Conversaciones en WhatsApp',
     'mensagens trocadas': 'mensajes intercambiados',
-    'Ver conversas →': 'Ver conversaciones →',
+    'Ver conversas': 'Ver conversaciones',
     'Precisam de Atendente Humano': 'Necesitan Atendente Humano',
     'Clientes que pediram ajuda humana': 'Clientes que pidieron ayuda humana',
-    'Atender agora →': 'Atender ahora →',
+    'Atender agora': 'Atender ahora',
     'Atendentes Virtuais': 'Atendientes Virtuales',
     'Prontos para responder': 'Listos para responder',
-    'Gerenciar atendentes →': 'Gestionar atendientes →',
+    'Gerenciar atendentes': 'Gestionar atendientes',
     'Custo Estimado no Mês': 'Costo Estimado del Mes',
     'Consumo real do mês': 'Consumo real del mes',
     'Conectado e Ativo': 'Conectado y Activo',
