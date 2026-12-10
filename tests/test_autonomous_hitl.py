@@ -301,7 +301,9 @@ async def test_empty_stream_falls_back_to_persisted_reply(monkeypatch):
     auto = AutonomousAgent(_Agent())
     auto.runtime = _EmptyStreamRuntime()
 
-    result = await auto.run("conv-1", "/start", fake_db)
+    # /start is covered by the pure-greeting fast-path test below; this one
+    # exercises the persisted-reply fallback on a real task message.
+    result = await auto.run("conv-1", "quero um relatório de vendas", fake_db)
 
     assert result == greeting
 
@@ -345,7 +347,8 @@ async def test_short_persisted_greeting_succeeds_without_hitl(monkeypatch):
 
     auto._create_hitl = _record
 
-    result = await auto.run("conv-1", "/start", fake_db)
+    # Non-greeting task: /start itself is handled by the fast-path test below.
+    result = await auto.run("conv-1", "me mostra o resumo do dia", fake_db)
 
     assert result == greeting
     assert len(runtime.calls) == 1  # no retry loop
@@ -353,3 +356,30 @@ async def test_short_persisted_greeting_succeeds_without_hitl(monkeypatch):
     trace = conv.extra_data["autonomous_trace"]
     assert trace[-1]["success"] is True
     assert trace[-1]["reason"] == "ok"  # never stuck at "pending"
+
+
+@pytest.mark.asyncio
+async def test_pure_greeting_short_circuits_without_llm():
+    """Prod 2026-12-10: 'Oi' on Telegram took 62s of tool iterations, hit
+    max-iterations trouble text, screened out, retried x3 -> silence+DLQ.
+    Pure greetings must answer instantly without touching the runtime."""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    auto = AutonomousAgent(_Agent())
+    calls = []
+
+    class _RT:
+        async def run_stream(self, conv_id, message, db=None):
+            calls.append(message)
+            yield {"type": "token", "content": "Claro, posso ajudar com isso agora mesmo, me conta mais."}
+
+    auto.runtime = _RT()
+
+    assert await auto.run("conv-1", "Oi", None) == "Olá! Como posso ajudar?"
+    assert await auto.run("conv-1", "hello", None) == "Hi! How can I help?"
+    assert calls == []
+
+    # Greeting + task is NOT pure: normal trial path runs.
+    result = await auto.run("conv-1", "oi, quero saber o preço", None)
+    assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
+    assert len(calls) == 1

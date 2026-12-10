@@ -497,13 +497,29 @@ async def _process_inbound_once(
                     "process_inbound: run failed for conv %s, not delivering: %s",
                     conv.id, reply_text[:200],
                 )
-                # Raise so the wrapper retries and, past the last attempt,
-                # dead-letters the message. Returning quietly marked the ARQ job
-                # green and set inbound_completed below, so a customer message
-                # that produced no answer left no trace and nothing to retry.
-                raise RuntimeError(
-                    f"agent run produced no answer: {str(reply_text)[:200]}"
+                # Dead-letter NOW instead of raising for wrapper retries:
+                # a screened failure is deterministic (the run already
+                # exhausted its own trials), so re-running it 3x only adds
+                # minutes of silence before the same DLQ. Returning quietly
+                # marked the ARQ job green and set inbound_completed below,
+                # so a customer message that produced no answer left no
+                # trace — the DLQ write below is that trace.
+                from aios.core.dead_letter import write_dlq
+
+                await write_dlq(
+                    direction="inbound",
+                    channel_type=channel_type,
+                    job_name="aios.tasks.jobs.process_inbound",
+                    payload={
+                        "args": [channel_type, channel_connection_id, conversation_id, text, user_id, extra_data],
+                        "kwargs": {},
+                    },
+                    error=f"agent run produced no answer: {str(reply_text)[:200]}",
+                    org_id=conn.org_id,
+                    channel_connection_id=channel_connection_id,
+                    conversation_id=conv.id or None,
                 )
+                return
             else:
                 # deliver reply via channel (with retry + DLQ)
                 await deliver_message(
