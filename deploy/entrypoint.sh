@@ -58,7 +58,23 @@ wait_for_redis
 # the same time. The wrapper serializes them with a Postgres advisory lock and
 # passes through unchanged on SQLite.
 alembic_locked() {
-  python3 -m aios.db.migration_lock "$@"
+  # rc=75 = migration lock held by the sibling container past the wrapper's
+  # own 60s poll deadline. Retry a few times (sibling migrations take
+  # seconds; rc=75 after retries means a genuinely orphaned holder, whose
+  # pid the wrapper prints) instead of falling into the failure paths below.
+  _rc=0
+  _try=0
+  while true; do
+    _rc=0
+    python3 -m aios.db.migration_lock "$@" || _rc=$?
+    if [ "$_rc" != "75" ] || [ "$_try" -ge 2 ]; then
+      break
+    fi
+    _try=$((_try+1))
+    echo "[entrypoint] migration lock held by another container (rc=75), retry $_try/2 in 10s..."
+    sleep 10
+  done
+  return "$_rc"
 }
 
 # NOTE: do NOT pipe alembic through `tee` here. In POSIX sh a pipeline's exit

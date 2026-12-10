@@ -204,6 +204,68 @@ async def test_acquire_lock_retries_then_succeeds(monkeypatch):
     assert ml.LOCK_WAIT_DEADLINE_S > 0
 
 
+def test_lock_timeout_has_distinct_rc_for_entrypoint_retry():
+    """rc=75 distinguishes 'sibling still migrating' (retry) from a real
+    migration failure (entrypoint failure paths); LockTimeoutError stays a
+    TimeoutError so generic handlers keep working."""
+    import aios.db.migration_lock as ml
+
+    assert ml.LOCK_TIMEOUT_RC == 75
+    assert issubclass(ml.LockTimeoutError, TimeoutError)
+    src = (
+        Path(__file__).resolve().parent.parent / "deploy" / "entrypoint.sh"
+    ).read_text()
+    assert '"75"' in src and "migration lock held by another container" in src
+
+
+@pytest.mark.asyncio
+async def test_lock_holder_info_formats_holder_row():
+    """Timeout diagnostics name the holder pid instead of sending the
+    operator hunting pg_locks by hand."""
+    from aios.db.migration_lock import _lock_holder_info
+
+    class _Result:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [{
+                "pid": 4242, "backend_start": "2026-12-10 17:00:00+00:00",
+                "state": "idle", "application_name": "", "q": "ROLLBACK;",
+            }]
+
+    class _Conn:
+        async def execute(self, stmt, params=None):
+            assert params["lo"] == 0x41494F54  # LOCK_KEY low word
+            return _Result()
+
+    info = await _lock_holder_info(_Conn())
+    assert "pid=4242" in info and "ROLLBACK;" in info
+
+
+def test_run_alembic_bounds_subprocess_hang(monkeypatch):
+    """An unbounded alembic hang holds the advisory lock until the deploy
+    healthcheck kills the container (orphan factory). The subprocess gets a
+    timeout and a hang surfaces as TimeoutError, not a silent freeze."""
+    import subprocess
+
+    import aios.db.migration_lock as ml
+
+    seen = {}
+
+    def _timeout(cmd, timeout=None):
+        seen["timeout"] = timeout
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    monkeypatch.setattr(ml.subprocess, "run", _timeout)
+    try:
+        ml._run_alembic(["upgrade", "head"])
+        raise AssertionError("expected TimeoutError")
+    except TimeoutError as e:
+        assert "exceeded" in str(e)
+    assert seen["timeout"] == ml.MIGRATION_TIMEOUT_S > 0
+
+
 def test_create_all_only_runs_on_an_unmanaged_database():
     """create_all must not run once alembic owns the schema: it cannot ALTER and
     only hides missing migrations behind an apparently complete schema."""
