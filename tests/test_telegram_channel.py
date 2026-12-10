@@ -368,3 +368,66 @@ async def test_telegram_poll_callback_dispatches_menu_label():
     assert d["extra_data"]["chat_id"] == 777
     paths = [p[0][0].rsplit("/", 1)[-1] for p in sent_posts]
     assert "answerCallbackQuery" in paths and "editMessageText" in paths
+
+
+@pytest.mark.asyncio
+async def test_telegram_send_attaches_localized_menu_keyboards():
+    """EN/ES menus follow the PT pattern AND get buttons in their language."""
+    from aios.channels.telegram import _menu_reply_markup
+
+    en = _menu_reply_markup("Hi! How can I help you today?\n\nReply with the number or tell me what you need.")
+    assert en and "explore the solution" in en["inline_keyboard"][0][0]["text"]
+    assert en["inline_keyboard"][3][0]["text"].endswith("(post-sale)")
+    es = _menu_reply_markup("¡Hola! ¿Cómo puedo ayudarte hoy?\n\nResponde con el número o dime qué necesitas.")
+    assert es and "soporte" in es["inline_keyboard"][1][0]["text"]
+    assert es["inline_keyboard"][3][0]["text"].endswith("(postventa)")
+    assert _menu_reply_markup("resposta normal") is None
+
+
+@pytest.mark.asyncio
+async def test_telegram_poll_callback_en_dispatches_en_label():
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    batch = {
+        "ok": True,
+        "result": [{
+            "update_id": 78,
+            "callback_query": {
+                "id": "cb2",
+                "data": "menu:3",
+                "from": {"id": 42, "username": "ana"},
+                "message": {
+                    "message_id": 10,
+                    "chat": {"id": 777, "type": "private"},
+                    "text": "Hi! How can I help you today?\n\nReply with the number or tell me what you need.",
+                },
+            },
+        }],
+    }
+    dispatched = []
+
+    async def _fake_dispatch(**kw):
+        dispatched.append(kw)
+
+    async def _get(*a, **k):
+        ch._running = False
+        return MagicMock(json=MagicMock(return_value=batch))
+
+    async def _post(*a, **k):
+        return MagicMock(json=MagicMock(return_value={"ok": True}))
+
+    client = MagicMock()
+    client.get = _get
+    client.post = _post
+    cm = MagicMock()
+    cm.__aenter__ = AsyncMock(return_value=client)
+    cm.__aexit__ = AsyncMock(return_value=False)
+    pool = MagicMock()
+    pool.set = AsyncMock(return_value=True)
+    with patch("httpx.AsyncClient", return_value=cm), patch(
+        "aios.core.dispatch.dispatch_inbound", _fake_dispatch
+    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=pool)):
+        ch._running = True
+        await asyncio.wait_for(ch._poll_loop("123:ABC"), timeout=5)
+
+    assert dispatched
+    assert dispatched[0]["text"] == "I want pricing and a proposal"

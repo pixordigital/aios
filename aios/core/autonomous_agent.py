@@ -36,19 +36,19 @@ _GREETING_MENU_PT = (
 )
 _GREETING_MENU_EN = (
     "Hi! 👋 How can I help you today?\n\n"
-    "1️⃣ I want to learn about the solution\n"
+    "1️⃣ I want to explore the solution\n"
     "2️⃣ I'm already a customer and need help (support)\n"
     "3️⃣ I want pricing and a proposal\n"
-    "4️⃣ Renewal or my account\n\n"
-    "Reply with the number or just tell me what you need."
+    "4️⃣ Renewal or my account (post-sale)\n\n"
+    "Reply with the number or tell me what you need."
 )
 _GREETING_MENU_ES = (
     "¡Hola! 👋 ¿Cómo puedo ayudarte hoy?\n\n"
     "1️⃣ Quiero conocer la solución\n"
     "2️⃣ Ya soy cliente y necesito ayuda (soporte)\n"
     "3️⃣ Quiero precios y una propuesta\n"
-    "4️⃣ Renovación o mi cuenta\n\n"
-    "Responde con el número o cuéntame qué necesitas."
+    "4️⃣ Renovación o mi cuenta (postventa)\n\n"
+    "Responde con el número o dime qué necesitas."
 )
 
 _LANG_WORDS = {

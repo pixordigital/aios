@@ -25,28 +25,73 @@ _API = "https://api.telegram.org"
 _POLL_TIMEOUT_S = 25  # Telegram caps long-poll at 30s; 25 leaves room for RTT
 _MAX_MESSAGE_CHARS = 4096
 
-# Front-desk greeting menu buttons. Labels MUST stay in sync with
-# TeamOrchestrator._frontdesk_options (aios/core/orchestrator.py): a tap
-# dispatches the label as the user's message, and the keyword routing
-# there maps it to SDR/Support/Closer/CS.
-_MENU_BUTTONS = [
-    ("1\ufe0f\u20e3 Quero conhecer a solução", "menu:1"),
-    ("2\ufe0f\u20e3 Já sou cliente e preciso de ajuda (suporte)", "menu:2"),
-    ("3\ufe0f\u20e3 Quero preços e uma proposta", "menu:3"),
-    ("4\ufe0f\u20e3 Renovação ou minha conta (pós-venda)", "menu:4"),
-]
-_MENU_MARKER = "responda com o número"
+# Greeting-menu buttons per language — SAME pattern in every language,
+# labels mirror the menu option text in autonomous_agent (_GREETING_MENU_*):
+# 1 explore/know solution · 2 existing customer help (support) ·
+# 3 pricing/proposal · 4 renewal/account (post-sale). A tap dispatches the
+# label as the user's message; keyword routing maps it to the role.
+_MENU_BUTTONS_BY_LANG = {
+    "pt": [
+        ("1\ufe0f\u20e3 Quero conhecer a solução", "menu:1"),
+        ("2\ufe0f\u20e3 Já sou cliente e preciso de ajuda (suporte)", "menu:2"),
+        ("3\ufe0f\u20e3 Quero preços e uma proposta", "menu:3"),
+        ("4\ufe0f\u20e3 Renovação ou minha conta (pós-venda)", "menu:4"),
+    ],
+    "en": [
+        ("1\ufe0f\u20e3 I want to explore the solution", "menu:1"),
+        ("2\ufe0f\u20e3 I'm already a customer and need help (support)", "menu:2"),
+        ("3\ufe0f\u20e3 I want pricing and a proposal", "menu:3"),
+        ("4\ufe0f\u20e3 Renewal or my account (post-sale)", "menu:4"),
+    ],
+    "es": [
+        ("1\ufe0f\u20e3 Quiero conocer la solución", "menu:1"),
+        ("2\ufe0f\u20e3 Ya soy cliente y necesito ayuda (soporte)", "menu:2"),
+        ("3\ufe0f\u20e3 Quiero precios y una propuesta", "menu:3"),
+        ("4\ufe0f\u20e3 Renovación o mi cuenta (postventa)", "menu:4"),
+    ],
+}
+_MENU_BUTTONS = _MENU_BUTTONS_BY_LANG["pt"]
+_MENU_MARKERS = (
+    ("responda com o número", "pt"),
+    ("reply with the number", "en"),
+    ("responde con el número", "es"),
+)
+_MENU_MARKER = _MENU_MARKERS[0][0]
+
+
+def _menu_lang_for_text(text: str) -> str:
+    low = (text or "").lower()
+    for marker, lang in _MENU_MARKERS:
+        if marker in low:
+            return lang
+    return "pt"
 
 
 def _menu_reply_markup(text: str) -> dict | None:
-    """Inline keyboard for the front-desk menu reply, else None."""
-    if _MENU_MARKER not in (text or "").lower():
+    """Inline keyboard for the greeting-menu reply, in the menu's language."""
+    low = (text or "").lower()
+    lang = next((lg for m, lg in _MENU_MARKERS if m in low), None)
+    if not lang:
         return None
     return {
         "inline_keyboard": [
-            [{"text": label, "callback_data": data}] for label, data in _MENU_BUTTONS
+            [{"text": label, "callback_data": data}]
+            for label, data in _MENU_BUTTONS_BY_LANG[lang]
         ]
     }
+
+
+def _menu_label_for_callback(data: str, menu_text: str = "") -> str:
+    """Dispatch text for a menu tap: localized button label, emoji stripped."""
+    try:
+        idx = int(data.split(":", 1)[1]) - 1
+    except (ValueError, IndexError):
+        return ""
+    buttons = _MENU_BUTTONS_BY_LANG.get(_menu_lang_for_text(menu_text), _MENU_BUTTONS)
+    if not (0 <= idx < len(buttons)):
+        return ""
+    label = buttons[idx][0]
+    return label.split(" ", 1)[1] if " " in label else label
 
 
 class TelegramChannel(Channel):
@@ -204,16 +249,12 @@ class TelegramChannel(Channel):
         data = cq.get("data") or ""
         if not data.startswith("menu:"):
             return
-        try:
-            idx = int(data.split(":", 1)[1]) - 1
-            label = _MENU_BUTTONS[idx][0]
-        except (ValueError, IndexError):
-            return
-        # Dispatch text is the plain label (no emoji prefix): keyword
-        # routing in the orchestrator maps it to the chosen role.
-        dispatch_text = label.split(" ", 1)[1] if " " in label else label
-
         orig_msg = cq.get("message") or {}
+        # Dispatch text is the localized plain label (no emoji prefix):
+        # keyword routing in the orchestrator maps it to the chosen role.
+        dispatch_text = _menu_label_for_callback(data, orig_msg.get("text", ""))
+        if not dispatch_text:
+            return
         chat = orig_msg.get("chat") or {}
         chat_id = chat.get("id")
         if not chat_id:
