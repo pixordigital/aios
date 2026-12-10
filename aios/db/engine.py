@@ -18,9 +18,14 @@ def _is_sqlite() -> bool:
 
 
 # postgres gets a real pool; sqlite doesn't accept pool_size/max_overflow kwargs,
-# so only pass them for postgres.
+# so only pass them for postgres. pool_recycle bounds how long any session
+# state (advisory locks, prepared statements) can survive on one backend.
 _pool_kwargs = (
-    {"pool_size": settings.db_pool_size, "max_overflow": settings.db_max_overflow}
+    {
+        "pool_size": settings.db_pool_size,
+        "max_overflow": settings.db_max_overflow,
+        "pool_recycle": 1800,
+    }
     if _is_postgres()
     else {}
 )
@@ -44,11 +49,34 @@ engine = create_async_engine(
     **_pool_kwargs,
 )
 
+def _release_session_locks(dbapi_conn, *_args) -> None:
+    """pg_advisory_unlock_all() on a DBAPI connection returning to the pool.
+
+    Session-level advisory locks survive COMMIT and pool return (only an
+    explicit unlock or session end releases them). The cron leader lock
+    (cron_scheduler) leaked this way whenever its unlock failed or the
+    process was killed mid-tick: an idle pooled backend kept the lock,
+    silently disabling cron election in that process and leaving an orphan
+    holder for the next deploy to terminate (3x on 2026-12-10). Releasing on
+    every pool reset makes the leak impossible regardless of caller path.
+    """
+    try:
+        cur = dbapi_conn.cursor()
+        try:
+            cur.execute("SELECT pg_advisory_unlock_all()")
+        finally:
+            cur.close()
+    except Exception:
+        pass  # rollback already ran; never break the return path
+
+
 if _is_postgres():
 
     @event.listens_for(engine.sync_engine, "begin")
     def _set_search_path(conn):
         conn.exec_driver_sql("SET LOCAL search_path TO aios, public, extensions")
+
+    event.listens_for(engine.sync_engine.pool, "reset")(_release_session_locks)
 
 
 class Base(DeclarativeBase):
