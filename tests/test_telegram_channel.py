@@ -500,3 +500,32 @@ async def test_telegram_poll_callback_en_dispatches_en_label():
 
     assert dispatched
     assert dispatched[0]["text"] == "I want pricing and a proposal"
+
+
+def test_plain_chat_text_strips_markdown_and_dedupes_filler():
+    from aios.channels.telegram import _plain_chat_text
+
+    src = (
+        "Perfect — I'll pull the playbook first.\n\n"
+        "Perfect — let me check our knowledge base so I don't guess.\n\n"
+        "**Pain:** what problem are you solving right now?\n\n"
+        "2. **Budget:** is there a range already approved?"
+    )
+    out = _plain_chat_text(src)
+    assert "**" not in out
+    assert out.count("Perfect —") == 1
+    assert "Pain:" in out
+    assert "Budget:" in out
+
+
+def test_plain_chat_text_middle_drops_long_replies():
+    from aios.channels.telegram import _plain_chat_text
+
+    paras = ["Intro sentence here."] + [
+        f"Paragraph number {i} with some detail text to fill space." for i in range(40)
+    ] + ["Final question: shall we book Tuesday?"]
+    out = _plain_chat_text("\n\n".join(paras))
+    assert len(out) <= 1800
+    assert out.startswith("Intro sentence")
+    assert out.endswith("shall we book Tuesday?")
+    assert "…" in out

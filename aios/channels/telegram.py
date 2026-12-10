@@ -12,6 +12,7 @@ channel to the webhook in `aios/api/telegram_webhook.py` instead.
 
 import asyncio
 import logging
+import re
 import time
 from aios.config import settings
 import uuid
@@ -25,6 +26,55 @@ logger = logging.getLogger(__name__)
 _API = "https://api.telegram.org"
 _POLL_TIMEOUT_S = 25  # Telegram caps long-poll at 30s; 25 leaves room for RTT
 _MAX_MESSAGE_CHARS = 4096
+_CHAT_MAX_CHARS = 1800  # beyond this, drop middle paragraphs (keep head+tail)
+_FILLER_INTRO_PREFIXES = (
+    "got it", "perfect", "great", "sure", "absolutely", "claro", "perfeito",
+    "ótimo", "otimo", "boa pergunta", "good question",
+)
+
+
+def _plain_chat_text(text: str) -> str:
+    """Make LLM markdown readable as plain Telegram text.
+
+    Sends use no parse_mode, so **bold**/headers/backticks render literally
+    (screenshot 2026-12-10: walls of text with asterisks). Strip markdown
+    markers, drop repeated filler intro paragraphs (\"Perfect — I'll pull...\"
+    x3), collapse blank-line runs, and middle-drop overlong replies keeping
+    the opening + the final question/next step.
+    """
+    t = text or ""
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t, flags=re.S)
+    t = t.replace("*", "").replace("`", "")
+    t = re.sub(r"^#{1,6}\s+", "", t, flags=re.M)
+    paras = [p.strip() for p in re.split(r"\n\s*\n", t) if p.strip()]
+    kept: list[str] = []
+    filler_seen = False
+    for p in paras:
+        if any(p.lower().startswith(f) for f in _FILLER_INTRO_PREFIXES):
+            if filler_seen:
+                continue
+            filler_seen = True
+        kept.append(p)
+    out = "\n\n".join(kept)
+    if len(out) > _CHAT_MAX_CHARS and len(kept) > 2:
+        head: list[str] = []
+        tail: list[str] = []
+        hlen = tlen = 0
+        i = 0
+        while i < len(kept) and hlen + len(kept[i]) <= 650:
+            head.append(kept[i])
+            hlen += len(kept[i]) + 2
+            i += 1
+        j = len(kept)
+        while j > i and tlen + len(kept[j - 1]) <= 950:
+            j -= 1
+            tail.insert(0, kept[j])
+            tlen += len(kept[j]) + 2
+        if head and tail and j > i:
+            out = "\n\n".join(head) + "\n…\n" + "\n\n".join(tail)
+        elif tail:
+            out = "\n\n".join(tail)
+    return out.strip() or (text or "").strip()
 
 # Greeting-menu buttons per language — SAME pattern in every language,
 # labels mirror the menu option text in autonomous_agent (_GREETING_MENU_*):
@@ -160,7 +210,7 @@ class TelegramChannel(Channel):
             return None
 
         extra = message.extra_data or {}
-        payload: dict = {"chat_id": chat_id, "text": message.text[:_MAX_MESSAGE_CHARS]}
+        payload: dict = {"chat_id": chat_id, "text": _plain_chat_text(message.text)[:_MAX_MESSAGE_CHARS]}
         markup = extra.get("reply_markup") or _menu_reply_markup(message.text)
         if markup:
             payload["reply_markup"] = markup

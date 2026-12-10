@@ -449,3 +449,31 @@ async def test_english_message_gets_language_injection(monkeypatch):
 
     sent = runtime.calls[0][1]
     assert sent.startswith("[Customer language: English. Always reply in English.]")
+
+
+@pytest.mark.asyncio
+async def test_chat_style_injected_only_on_messaging_channels(monkeypatch):
+    """Telegram/WhatsApp replies must be brief; Slack keeps long-form."""
+    from contextlib import asynccontextmanager
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.db import backend as db_backend
+
+    for channel, expect in (("telegram", True), ("slack", False)):
+        conv = _Conv()
+        conv.channel = channel
+        fake_db = _FallbackDB(conv, "persisted reply text long enough")
+
+        @asynccontextmanager
+        async def _session(_db=fake_db):
+            yield _db
+
+        monkeypatch.setattr(db_backend, "db_session", _session)
+        auto = AutonomousAgent(_Agent())
+        runtime = _HitlRuntime("Claro, posso ajudar com isso agora mesmo, me conta mais.")
+        auto.runtime = runtime
+
+        result = await auto.run("conv-1", "quero um relatório de vendas", fake_db)
+        assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
+        sent = runtime.calls[0][1]
+        assert ("[Chat style" in sent) is expect, channel

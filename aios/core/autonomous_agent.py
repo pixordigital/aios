@@ -318,6 +318,24 @@ class AutonomousAgent:
                 f"[Customer language: {_reply_lang}. Always reply in {_reply_lang}.]\n{user_message}"
             )
 
+        # Chat brevity on messaging channels only (Telegram/WhatsApp text):
+        # screenshot failure was a 600-word wall with 5 questions + process
+        # narration. Slack/dashboard keep long-form structured answers.
+        if db is not None and conversation_id:
+            try:
+                from aios.db.models import Conversation
+
+                _conv = await db.get(Conversation, conversation_id)
+                if getattr(_conv, "channel", "") in ("telegram", "whatsapp", "evolution"):
+                    user_message = (
+                        "[Chat style: brief text reply — max ~120 words, short paragraphs, "
+                        "at most 2 questions, one short intro sentence (never narrate tools/playbooks/searches), "
+                        "no markdown ** or headers, end with one clear question or next step.]\n"
+                        + user_message
+                    )
+            except Exception:
+                pass
+
         reflections: List[str] = []
         trajectory: List[dict] = []
         last_response = ""
