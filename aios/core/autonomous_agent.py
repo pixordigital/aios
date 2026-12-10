@@ -42,9 +42,11 @@ class Evaluator:
             if "tá caro" in text or "caro" in str(trajectory).lower():
                 return {"success": False, "reason": "Ineficiente: não chamou tool para objeção de preço", "confidence": 0.3}
 
-        # Caso 3: resposta vazia ou genérica
-        if not response or len(response.strip()) < 20:
-            return {"success": False, "reason": "Resposta vazia ou muito curta", "confidence": 0.1}
+        # Caso 3: resposta vazia. Short-but-real replies ("Oi! Tudo bem?")
+        # are successes — failing them here retried a greeting 3x and
+        # escalated it to HITL. Sub-4-char STT noise is Caso 6 below.
+        if not response or not response.strip():
+            return {"success": False, "reason": "Resposta vazia", "confidence": 0.1}
 
         # Caso 4: tool error
         if tool_calls and any("Tool error" in str(t) for t in tool_calls):
@@ -255,7 +257,7 @@ class AutonomousAgent:
                                 .order_by(_Msg.created_at.desc())
                             )
                         ).scalars().first()
-                        if _row and len(str(_row).strip()) >= 20:
+                        if _row and str(_row).strip():
                             response = str(_row)
                     except Exception:
                         pass
@@ -264,53 +266,40 @@ class AutonomousAgent:
 
                 # Captura trajectory
                 trajectory.append({"trial": trial, "response": response[:500], "success": False, "reason": ""})
-                # Salva trace no conversation para timeline
-                if db and conversation_id:
-                    try:
-                        from aios.db.backend import db_session as _db_sess
-                        from aios.db.models import Conversation as _Conv
-                        async with _db_sess() as _db:
-                            _conv = await _db.get(_Conv, conversation_id)
-                            if _conv:
-                                _extra = dict(_conv.extra_data or {})
-                                _trace = list(_extra.get("autonomous_trace", []))
-                                _trace.append({"trial": trial, "response": response[:300], "success": False, "reason": "pending", "reflection": reflections[-1] if reflections else ""})
-                                _extra["autonomous_trace"] = _trace[-5:]
-                                _conv.extra_data = _extra
-                                await _db.commit()
-                    except Exception:
-                        pass
-
-                # HITL check: valor > threshold
-                if self.hitl_enabled and self._needs_hitl(response, user_message):
-                    hitl_id = await self._create_hitl(conversation_id, user_message, response, db)
-                    return f"⏸️ [HITL] Ação requer aprovação humana (ID: {hitl_id}). Valor > R${self.hitl_value_threshold}. Aguardando aprovação."
 
                 # Avalia
                 evaluation = self.evaluator.evaluate(trajectory, response, last_tool_calls)
                 logger.info("Autonomous trial %d/%d: success=%s reason=%s", trial, self.max_trials, evaluation["success"], evaluation["reason"])
-                # Atualiza último trial com resultado da avaliação
-                if trajectory:
-                    trajectory[-1]["success"] = evaluation["success"]
-                    trajectory[-1]["reason"] = evaluation["reason"]
-                    trajectory[-1]["confidence"] = evaluation.get("confidence", 0)
-                    # Atualiza trace no DB
-                    if db and conversation_id:
-                        try:
-                            from aios.db.backend import db_session as _db_sess2
-                            from aios.db.models import Conversation as _Conv2
-                            async with _db_sess2() as _db2:
-                                _conv2 = await _db2.get(_Conv2, conversation_id)
-                                if _conv2:
-                                    _extra2 = dict(_conv2.extra_data or {})
-                                    _trace2 = list(_extra2.get("autonomous_trace", []))
-                                    if _trace2:
-                                        _trace2[-1].update({"success": evaluation["success"], "reason": evaluation["reason"], "confidence": evaluation.get("confidence", 0)})
-                                        _extra2["autonomous_trace"] = _trace2[-5:]
-                                        _conv2.extra_data = _extra2
-                                        await _db2.commit()
-                        except Exception:
-                            pass
+                trajectory[-1]["success"] = evaluation["success"]
+                trajectory[-1]["reason"] = evaluation["reason"]
+                trajectory[-1]["confidence"] = evaluation.get("confidence", 0)
+
+                # HITL check: valor > threshold
+                needs_hitl = self.hitl_enabled and self._needs_hitl(response, user_message)
+
+                # Falha: gera reflexão antes do trace, para a entry mostrar
+                # a própria reflexão (não a do trial anterior).
+                reflection = ""
+                if not evaluation["success"] and not needs_hitl:
+                    reflection = await self.reflector.reflect(evaluation, trajectory, user_message)
+                    reflections.append(reflection)
+                    logger.info("Reflection %d: %s", trial, reflection[:200])
+
+                # Trace written once, with the final verdict. The old
+                # append-"pending" + patch-in-a-second-session left every
+                # entry stuck at "✗ Falha — pending" when the patch failed.
+                await self._append_trace(db, conversation_id, {
+                    "trial": trial,
+                    "response": response[:300],
+                    "success": evaluation["success"],
+                    "reason": "hitl" if needs_hitl else evaluation["reason"],
+                    "confidence": evaluation.get("confidence", 0),
+                    "reflection": reflection,
+                })
+
+                if needs_hitl:
+                    hitl_id = await self._create_hitl(conversation_id, user_message, response, db)
+                    return f"⏸️ [HITL] Ação requer aprovação humana (ID: {hitl_id}). Valor > R${self.hitl_value_threshold}. Aguardando aprovação."
 
                 if evaluation["success"]:
                     # Extrai skill se sucesso após retry (aprendizado)
@@ -320,10 +309,6 @@ class AutonomousAgent:
                     await self._consolidate_memory(conversation_id, reflections, db, user_message)
                     return response
 
-                # Falha: gera reflexão e tenta de novo
-                reflection = await self.reflector.reflect(evaluation, trajectory, user_message)
-                reflections.append(reflection)
-                logger.info("Reflection %d: %s", trial, reflection[:200])
                 last_response = response
 
                 # Pequeno delay para não spammar
@@ -387,6 +372,27 @@ class AutonomousAgent:
                 await task
             except (_asyncio.CancelledError, Exception):
                 pass
+
+    async def _append_trace(self, db, conversation_id: str, entry: dict) -> None:
+        """Append one final trial entry to the conversation timeline."""
+        if not db or not conversation_id:
+            return
+        try:
+            from aios.db.backend import db_session
+            from aios.db.models import Conversation
+
+            async with db_session() as _db:
+                conv = await _db.get(Conversation, conversation_id)
+                if conv is None:
+                    return
+                extra = dict(conv.extra_data or {})
+                trace = list(extra.get("autonomous_trace", []))
+                trace.append(entry)
+                extra["autonomous_trace"] = trace[-5:]
+                conv.extra_data = extra
+                await _db.commit()
+        except Exception:
+            logger.warning("autonomous trace write failed", exc_info=True)
 
     def _needs_hitl(self, response: str, user_message: str) -> bool:
         """Heurística HITL: só quando realmente não pode resolver ou exige aprovação humana.

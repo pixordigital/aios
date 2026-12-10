@@ -304,3 +304,52 @@ async def test_empty_stream_falls_back_to_persisted_reply(monkeypatch):
     result = await auto.run("conv-1", "/start", fake_db)
 
     assert result == greeting
+
+
+def test_evaluator_only_fails_empty_reply():
+    """A short-but-real reply is a success; only an empty one fails."""
+    from aios.core.autonomous_agent import Evaluator
+
+    ev = Evaluator()
+    assert ev.evaluate([], "Oi! Tudo bem?", None)["success"] is True
+    assert ev.evaluate([], "", None)["success"] is False
+    assert ev.evaluate([], "   ", None)["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_short_persisted_greeting_succeeds_without_hitl(monkeypatch):
+    """Prod screenshot: runtime persisted "Oi! Tudo bem?" (13 chars) but the
+    <20-char evaluator/fallback thresholds failed every trial and escalated
+    to HITL, leaving trace entries stuck at "pending"."""
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.db import backend as db_backend
+
+    greeting = "Oi! Tudo bem?"
+    conv = _Conv()
+    fake_db = _FallbackDB(conv, greeting)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("")  # streamed nothing; reply is DB-persisted only
+    auto.runtime = runtime
+    hitl_calls = []
+
+    async def _record(*a, **kw):
+        hitl_calls.append((a, kw))
+        return "act-x"
+
+    auto._create_hitl = _record
+
+    result = await auto.run("conv-1", "/start", fake_db)
+
+    assert result == greeting
+    assert len(runtime.calls) == 1  # no retry loop
+    assert hitl_calls == []
+    trace = conv.extra_data["autonomous_trace"]
+    assert trace[-1]["success"] is True
+    assert trace[-1]["reason"] == "ok"  # never stuck at "pending"
