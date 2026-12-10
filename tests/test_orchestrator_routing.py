@@ -143,3 +143,168 @@ async def test_broadcast_stream_uses_the_same_judge(monkeypatch):
         if ev["type"] == "token":
             out.append(ev["content"])
     assert "JUDGED" in "".join(out), "streaming broadcast did not run the judge"
+
+# ─── front-desk greeting menu: pure greeting -> manager menu -> direct route ───
+
+from aios.core.orchestrator import _is_greeting_only
+
+
+@pytest.mark.parametrize("text", [
+    "Oi", "Olá!", "oi tudo bem?", "bom dia", "Boa tarde, tudo bem?",
+    "good morning", "Good night!", "hello there", "e aí?", "/start",
+    "tudo bem", "como vai você?",
+])
+def test_pure_greetings_detected(text):
+    assert _is_greeting_only(text) is True
+
+
+@pytest.mark.parametrize("text", [
+    "Oi, quero saber o preço",
+    "hello, I need help with my account",
+    "bom dia, meu sistema não funciona",
+    "quero uma proposta",
+    "oito reais pelo plano",
+    "",
+])
+def test_greeting_plus_task_is_not_pure(text):
+    assert _is_greeting_only(text) is False
+
+
+class _FA:
+    def __init__(self, aid, typ, name):
+        self.id = aid
+        self.agent_type = typ
+        self.name = name
+        self.system_prompt = f"prompt {aid}"
+        self.org_id = "o1"
+        self.governance_config = {}
+
+
+class _FDTeam:
+    routing_strategy = "supervisor"
+    orchestrator_agent_id = "mgr-1"
+    manager_agent_id = "mgr-1"
+    org_id = "o1"
+
+
+def _frontdesk():
+    return [
+        _FA("sdr-1", "sdr", "sales-sdr"),
+        _FA("sup-1", "support", "Support"),
+        _FA("clo-1", "closer", "sales-closer"),
+        _FA("cs-1", "custom", "Customer Success"),
+    ]
+
+
+class _MenuDB:
+    def __init__(self, last=""):
+        self.last = last
+        self.added = []
+        self.commits = 0
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def commit(self):
+        self.commits += 1
+
+    async def execute(self, stmt):
+        last = self.last
+
+        class _Scalars:
+            def first(self):
+                return last
+
+        class _Result:
+            def scalars(self):
+                return _Scalars()
+
+        return _Result()
+
+
+def _patch_side_effects(monkeypatch):
+    import aios.core.orchestrator as O
+
+    monkeypatch.setattr(O.scheduler, "enqueue", lambda *a, **k: None)
+
+    async def _noop(*a, **k):
+        return None
+
+    monkeypatch.setattr(O, "_maybe_reflect", _noop)
+
+
+@pytest.mark.asyncio
+async def test_greeting_returns_manager_menu_without_llm(monkeypatch):
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+    db = _MenuDB()
+    called = []
+    monkeypatch.setattr(O, "_get_runtime", lambda a, db=None: called.append(a) or None)
+
+    result = await orch.handle_message("conv-1", "Bom dia!", db)
+
+    assert result.startswith("Olá!")
+    assert "Responda com o número" in result
+    assert called == []  # deterministic menu: no agent/LLM run
+    assert len(db.added) == 1
+    assert db.added[0].agent_id == "mgr-1"  # attributed to the manager
+    assert db.added[0].content == result
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_number_routes_directly(monkeypatch):
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+    menu = orch._frontdesk_menu(orch._frontdesk_options())
+    db = _MenuDB(last=menu)
+    seen = {}
+
+    class _RT:
+        async def run(self, conv_id, msg, db=None):
+            seen["msg"] = msg
+            return "SUPORTE-RESPONDEU"
+
+    def _fake_runtime(agent, db=None):
+        seen["agent"] = agent.id
+        return _RT()
+
+    monkeypatch.setattr(O, "_get_runtime", _fake_runtime)
+
+    result = await orch.handle_message("conv-1", "2", db)
+
+    assert seen["agent"] == "sup-1"
+    assert "escolheu" in seen["msg"]
+    assert result == "SUPORTE-RESPONDEU"
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_keyword_routes_by_intent(monkeypatch):
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+    opts = orch._frontdesk_options()
+    assert orch._menu_choice_agent("quero preços e proposta", opts).id == "clo-1"
+    assert orch._menu_choice_agent("renovação da minha conta", opts).id == "cs-1"
+    assert orch._menu_choice_agent("quero conhecer a solução", opts).id == "sdr-1"
+    assert orch._menu_choice_agent("minha entrega está com problema", opts).id == "sup-1"
+    assert orch._menu_choice_agent("texto livre sem palavra do menu", opts) is None
+
+
+@pytest.mark.asyncio
+async def test_greeting_plus_task_falls_through_to_supervisor(monkeypatch):
+    _patch_side_effects(monkeypatch)
+    orch = TeamOrchestrator(_FDTeam(), _frontdesk())
+
+    async def _fake_route(conv_id, msg, db):
+        return "ROUTED"
+
+    monkeypatch.setattr(orch, "_supervisor_route", _fake_route)
+
+    result = await orch.handle_message("conv-1", "oi, quero saber o preço", _MenuDB())
+
+    assert result == "ROUTED"

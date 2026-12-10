@@ -3,6 +3,8 @@
 import asyncio
 import json
 import logging
+import re
+import unicodedata
 from typing import AsyncGenerator
 
 from aios.core.agent import AgentRuntime, is_failed_run
@@ -125,6 +127,46 @@ def _supervisor_prompt(agent_list: str) -> str:
     return _SUPERVISOR_SYSTEM_PROMPT.replace("__AGENT_LIST__", agent_list)
 
 
+def _normalize_chat_text(text: str) -> str:
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"[^a-z0-9/ ]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+_GREETING_PHRASES = (
+    "bom dia", "boa tarde", "boa noite", "good morning", "good afternoon",
+    "good evening", "good night", "buenos dias", "buenas tardes", "buenas noches",
+    "como voce esta", "tudo bem", "como vai", "how are you",
+    "hello", "hey", "oi", "ola", "opa", "eae", "e ai", "salve", "hi",
+)
+_GREETING_FILLER = {
+    "tudo", "bem", "como", "vai", "how", "are", "you", "there", "e", "ai",
+    "tranquilo", "suave", "pessoal", "equipe", "time", "gente", "amigo",
+    "amiga", "everyone", "all", "world", "bom", "dia", "boa", "tarde",
+    "noite", "morning", "afternoon", "evening", "night", "esta", "voce",
+    "senhor", "senhora", "chefe",
+}
+
+
+def _is_greeting_only(text: str) -> bool:
+    """Pure greeting (optionally + filler)? Greeting + a task is NOT pure:
+    'oi, quero o preço' must route by intent, not bounce off a menu."""
+    t = _normalize_chat_text(text)
+    if not t:
+        return False
+    if t == "/start" or t.startswith("/start "):
+        return True
+    tokens = t.split()
+    if len(tokens) > 8:
+        return False
+    for phrase in _GREETING_PHRASES:
+        if t == phrase or t.startswith(phrase + " "):
+            rest = tokens[len(phrase.split()):]
+            return all(w in _GREETING_FILLER for w in rest)
+    return False
+
+
 class TeamOrchestrator:
     """Route incoming messages to the right agent based on strategy."""
 
@@ -133,6 +175,108 @@ class TeamOrchestrator:
         self.agents = agents
         self.strategy = team.routing_strategy
         self._db = db_session_factory
+
+    def _frontdesk_options(self) -> list:
+        """(menu label, agent) pairs in fixed order, from members present."""
+        by_type = {}
+        for a in self.agents:
+            by_type.setdefault(getattr(a, "agent_type", ""), a)
+        cs = next(
+            (a for a in self.agents if "customer success" in (getattr(a, "name", "") or "").lower()),
+            None,
+        )
+        opts = []
+        if "sdr" in by_type:
+            opts.append(("Quero conhecer a solução", by_type["sdr"]))
+        if "support" in by_type:
+            opts.append(("Já sou cliente e preciso de ajuda (suporte)", by_type["support"]))
+        if "closer" in by_type:
+            opts.append(("Quero preços e uma proposta", by_type["closer"]))
+        if cs is not None:
+            opts.append(("Renovação ou minha conta (pós-venda)", cs))
+        return opts
+
+    def _frontdesk_menu(self, options) -> str:
+        lines = ["Olá! 👋 Como posso te ajudar hoje?", ""]
+        lines += [f"{i}\ufe0f\u20e3 {label}" for i, (label, _a) in enumerate(options, 1)]
+        lines += ["", "Responda com o número ou me conte o que você precisa."]
+        return "\n".join(lines)
+
+    def _menu_choice_agent(self, text: str, options):
+        """Map a menu reply to its agent. Number first, then money/support/
+        renewal keywords; unknown free text returns None (supervisor decides)."""
+        t = _normalize_chat_text(text)
+        if not t:
+            return None
+        by_type = {getattr(a, "agent_type", ""): a for _l, a in options}
+        m = re.match(r"^(?:opcao\s*)?([1-9])\b", t)
+        if m:
+            idx = int(m.group(1)) - 1
+            return options[idx][1] if 0 <= idx < len(options) else None
+        if any(k in t for k in ("preco", "proposta", "orcamento", "custa", "quero comprar", "fechar")):
+            return by_type.get("closer")
+        if any(k in t for k in ("suporte", "problema", "nao funciona", "nao consigo", "erro", "bug", "ajuda")):
+            return by_type.get("support")
+        if any(k in t for k in ("renovar", "renovacao", "minha conta", "assinatura", "pos-venda", "pos venda")):
+            return next((a for _l, a in options if "customer success" in (getattr(a, "name", "") or "").lower()), None)
+        if any(k in t for k in ("vendas", "conhecer", "solucao", "informac", "saber mais", "demo", "produto", "comprar")):
+            return by_type.get("sdr")
+        return None
+
+    async def _frontdesk_turn(self, conversation_id: str, message: str, db) -> str | None:
+        """Front-desk teams (sdr+support members): pure greeting -> manager
+        menu; reply to that menu -> chosen specialist directly. Anything
+        else returns None and the supervisor LLM routes as before."""
+        options = self._frontdesk_options()
+        types = {getattr(a, "agent_type", "") for _l, a in options}
+        if not {"sdr", "support"} <= types:
+            return None
+        if _is_greeting_only(message):
+            menu = self._frontdesk_menu(options)
+            manager_id = getattr(self.team, "manager_agent_id", None) or getattr(self.team, "orchestrator_agent_id", None)
+            if db is not None and manager_id and conversation_id:
+                try:
+                    from aios.db.models import Message
+
+                    db.add(Message(
+                        conversation_id=conversation_id,
+                        org_id=getattr(self.team, "org_id", "") or "",
+                        role="assistant",
+                        content=menu,
+                        agent_id=manager_id,
+                    ))
+                    await db.commit()
+                except Exception:
+                    pass
+            return menu
+        if db is None or not conversation_id:
+            return None
+        try:
+            from sqlalchemy import select
+
+            from aios.db.models import Message
+
+            last = (
+                await db.execute(
+                    select(Message.content)
+                    .where(Message.conversation_id == conversation_id, Message.role == "assistant")
+                    .order_by(Message.created_at.desc())
+                )
+            ).scalars().first()
+        except Exception:
+            return None
+        if not last or "responda com o número" not in str(last).lower():
+            return None
+        agent = self._menu_choice_agent(message, options)
+        if agent is None:
+            return None
+        label = next((l for l, a in options if a is agent), "")
+        runtime = _get_runtime(agent, self._db)
+        return await runtime.run(
+            conversation_id,
+            f"[menu inicial] O cliente escolheu: {label}. Mensagem dele: {message}",
+            db,
+        )
 
     async def handle_message(
         self, conversation_id: str, message: str, db: DatabaseBackend | None = None
@@ -147,7 +291,8 @@ class TeamOrchestrator:
             )
         match self.strategy:
             case "supervisor":
-                result = await self._supervisor_route(conversation_id, message, db)
+                handled = await self._frontdesk_turn(conversation_id, message, db)
+                result = handled if handled is not None else await self._supervisor_route(conversation_id, message, db)
             case "round_robin":
                 result = await self._round_robin(conversation_id, message, db)
             case "broadcast":
