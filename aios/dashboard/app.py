@@ -193,17 +193,33 @@ _SHARED_TOOLS = frozenset({
 })
 
 
-def _tool_conflicts(tools_list: list[list[str]]) -> list[str]:
-    """Detect tool conflicts across agents (shared stateless tools excluded)."""
+def _tool_conflicts(tools_list: list[list[str]], types_list: list[str] | None = None) -> list[str]:
+    """Detect tool conflicts across agents (shared stateless tools excluded).
+
+    Same-type agents may share a non-shared tool (e.g. 3 SDRs): contention
+    only counts when the holder's type differs from the later agent's type.
+    Without ``types_list`` every second holder conflicts (back-compat).
+    """
     all_tools: dict[str, int] = {}
     conflicts = []
     for i, tl in enumerate(tools_list):
-        for t in tl:
+        for t in tl or []:
             if t in _SHARED_TOOLS:
                 continue
-            if t in all_tools and all_tools[t] != i:
-                conflicts.append(f"Ferramenta '{t}' usada por vários agentes — pode causar contenção")
-            all_tools[t] = i
+            if t not in all_tools:
+                all_tools[t] = i
+                continue
+            first = all_tools[t]
+            if first == i:
+                continue
+            if (
+                types_list is not None
+                and i < len(types_list)
+                and first < len(types_list)
+                and types_list[i] == types_list[first]
+            ):
+                continue
+            conflicts.append(f"Ferramenta '{t}' usada por vários agentes — pode causar contenção")
     return list(set(conflicts))
 
 
@@ -2405,7 +2421,8 @@ async def team_list(request: Request):
         )).scalars().all()
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
         compat_scores = {t.id: _team_compatibility(t.agents or []) for t in teams}
-    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores)
+    from aios.core.team_presets import TEAM_PRESETS
+    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS)
 
 
 @router.post("/teams/business-setup")
@@ -2507,7 +2524,7 @@ async def team_save(
             _agents = (await db.execute(select(Agent).where(Agent.id.in_(all_ids), Agent.org_id == org_id))).scalars().all()
             if len(_agents) != len(set(all_ids)):
                 return HTMLResponse("<h2>Agente inválido ou de outra org</h2>", status_code=422)
-            _conf = _tool_conflicts([a.tools or [] for a in _agents])
+            _conf = _tool_conflicts([a.tools or [] for a in _agents], [a.agent_type for a in _agents])
             if _conf:
                 return HTMLResponse(f"<h2>Conflito de tools: {'; '.join(_conf)}</h2>", status_code=422)
 
@@ -2599,6 +2616,35 @@ async def team_quick_create(request: Request, template: str = Form(...)):
             await db.execute(team_agents.insert().values(team_id=team.id, agent_id=aid, priority=pri))
         await db.commit()
     return RedirectResponse("/dashboard/teams", status_code=303)
+
+@router.post("/teams/preset-install")
+async def team_preset_install(request: Request):
+    org_id = await _resolve_org_id(request)
+    from aios.core.team_presets import install_team_preset
+
+    form = await request.form()
+    preset_id = str(form.get("preset_id", "") or "")
+    counts: dict[str, int] = {}
+    for key, value in form.items():
+        if not key.startswith("count__"):
+            continue
+        try:
+            counts[key[len("count__"):]] = int(str(value))
+        except (TypeError, ValueError):
+            continue
+    try:
+        await install_team_preset(org_id, preset_id, counts)
+    except ValueError as exc:
+        msg = str(exc)
+        if "quota" in msg:
+            error = "preset-quota"
+        elif "exists" in msg:
+            error = "preset-exists"
+        else:
+            error = "preset-invalid"
+        return RedirectResponse(f"/dashboard/teams?error={error}", status_code=303)
+    return RedirectResponse("/dashboard/teams?preset=1", status_code=303)
+
 
 @router.get("/teams/{tid}/delete")
 async def team_delete(request: Request, tid: str):
