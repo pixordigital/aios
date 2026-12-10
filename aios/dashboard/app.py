@@ -1597,6 +1597,14 @@ AGENT_TYPES = ["custom", "orchestrator", "manager", "manager_sales", "manager_de
 ROUTING_STRATEGIES = ["supervisor", "round_robin", "broadcast", "semantic"]
 
 
+async def _set_org_agent_mode(org_id: str, mode: str) -> None:
+    async with db_session() as db:
+        org = await db.get(Organization, org_id)
+        if org:
+            org.extra_data = {**(org.extra_data or {}), "agent_mode": mode}
+            await db.commit()
+
+
 @router.post("/agents/mode")
 async def agent_mode_set(request: Request, mode: str = Form(...)):
     """Flip the org's active agent setup. Both-bound channels/conversations
@@ -1605,11 +1613,7 @@ async def agent_mode_set(request: Request, mode: str = Form(...)):
     org_id = await _resolve_org_id(request)
     if mode not in ("single", "multi"):
         return RedirectResponse("/dashboard/agents", status_code=303)
-    async with db_session() as db:
-        org = await db.get(Organization, org_id)
-        if org:
-            org.extra_data = {**(org.extra_data or {}), "agent_mode": mode}
-            await db.commit()
+    await _set_org_agent_mode(org_id, mode)
     target = "/dashboard/agents/teams" if mode == "multi" else "/dashboard/agents"
     return RedirectResponse(target, status_code=303)
 
@@ -1617,7 +1621,12 @@ async def agent_mode_set(request: Request, mode: str = Form(...)):
 @router.get("/agents/mode")
 async def agent_mode_bare(request: Request):
     """Refresh/back-button landing after a toggle submit: go to the list
-    instead of a bare 404 JSON."""
+    instead of a bare 404 JSON. ?mode= also flips the setup (link form)."""
+    mode = (request.query_params.get("mode") or "").strip()
+    if mode in ("single", "multi"):
+        await _set_org_agent_mode(await _resolve_org_id(request), mode)
+        target = "/dashboard/agents/teams" if mode == "multi" else "/dashboard/agents"
+        return RedirectResponse(target, status_code=303)
     return RedirectResponse("/dashboard/agents", status_code=303)
 
 
@@ -1627,6 +1636,11 @@ async def agent_list(request: Request):
     async with db_session() as db:
         _org = await db.get(Organization, org_id)
         agent_mode = ((_org.extra_data or {}).get("agent_mode") if _org else None) or "single"
+        _set_mode = (request.query_params.get("set_mode") or "").strip()
+        if _set_mode in ("single", "multi") and _org:
+            _org.extra_data = {**(_org.extra_data or {}), "agent_mode": _set_mode}
+            await db.commit()
+            agent_mode = _set_mode
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at.desc()))).scalars().all()
         teams_map: dict[str, list[str]] = {}
         result = await db.execute(
@@ -2598,6 +2612,9 @@ async def team_map_data(request: Request):
 @router.get("/agents/teams", response_class=HTMLResponse)
 async def team_list(request: Request):
     org_id = await _org_filter(request)
+    _set_mode = (request.query_params.get("set_mode") or "").strip()
+    if _set_mode in ("single", "multi"):
+        await _set_org_agent_mode(org_id, _set_mode)
     async with db_session() as db:
         teams = (await db.execute(
             select(Team).options(selectinload(Team.agents)).where(Team.org_id == org_id).order_by(Team.created_at.desc())

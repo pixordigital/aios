@@ -280,6 +280,23 @@ async def test_agents_mode_endpoint_sets_org_setup(async_client: AsyncClient, te
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_agents_toggle_links_set_mode_via_get(async_client: AsyncClient, test_session, test_org, test_user):
+    """Toggle is now plain GET links (no POST through the pages.dev proxy):
+    Equipes -> /agents/teams?set_mode=multi lands on teams page in multi;
+    Um agente -> /agents?set_mode=single flips back."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.get("/dashboard/agents/teams?set_mode=multi")
+    assert r.status_code == 200
+    await test_session.refresh(test_org)
+    assert (test_org.extra_data or {}).get("agent_mode") == "multi"
+    r = await async_client.get("/dashboard/agents?set_mode=single")
+    assert r.status_code == 200
+    await test_session.refresh(test_org)
+    assert (test_org.extra_data or {}).get("agent_mode") == "single"
+    assert "/dashboard/agents/teams?set_mode=multi" in r.text
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_channel_save_stores_both_bindings(async_client: AsyncClient, test_session, test_org, test_user):
     """Both setups coexist on one channel: agent_id + team_id both persist."""
     async_client.cookies.set("aios_token", _cookie_for(test_user))
