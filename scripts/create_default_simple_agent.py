@@ -47,6 +47,12 @@ async def create_default_agent(org_id: str) -> None:
     )
 
     async with db_session() as db:
+        existing = (await db.execute(
+            select(Agent.id).where(Agent.org_id == org_id, Agent.name == compiled["name"])
+        )).scalars().first()
+        if existing:
+            print(f"agent {compiled['name']!r} already exists in org {org_id}; skipping")
+            return
         agent = Agent(
             org_id=org_id,
             name=compiled["name"],

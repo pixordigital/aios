@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Novo agente — assistente</h1>
+{% if error %}<div class="card mb-4" style="border-left:4px solid var(--red)">❌ {{ error }}</div>{% endif %}
 <div style="display:flex;gap:0.5rem;margin:1rem 0">
   <span class="badge" id="s1">1 Intenção</span><span class="badge" id="s2">2 Tipo</span><span class="badge" id="s3">3 Ajustes</span><span class="badge" id="s4">4 Testar</span>
 </div>

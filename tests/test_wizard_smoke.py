@@ -171,3 +171,51 @@ async def test_wizard_rejects_duplicate_agent_name(async_client: AsyncClient, te
     cnt = (await test_session.execute(
         select(func.count(Agent.id)).where(Agent.name == "Smoke Dup"))).scalar()
     assert cnt == 1
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_clone_twice_numbers_copies_instead_of_colliding(async_client: AsyncClient, test_session, test_org, test_user):
+    """Legacy path: clone named 'X (copy)' twice would hit uq_agents_org_name;
+    second clone must become '(copy 2)' instead of 500."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    from sqlalchemy import select
+    from aios.db.models import Agent
+
+    src = Agent(org_id=test_org.id, name="Clone Source", agent_type="custom",
+                llm_config={}, system_prompt="p", tools=[], status="active")
+    test_session.add(src)
+    await test_session.flush()
+    src_id = str(src.id)
+    await test_session.commit()
+
+    for _ in range(2):
+        r = await async_client.get(f"/dashboard/agents/{src_id}/clone", headers=REF, follow_redirects=False)
+        assert r.status_code == 303
+
+    names = (await test_session.execute(
+        select(Agent.name).where(Agent.org_id == test_org.id, Agent.name.like("Clone Source%"))
+    )).scalars().all()
+    assert set(names) == {"Clone Source", "Clone Source (copy)", "Clone Source (copy 2)"}
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_voice_create_duplicate_name_422(async_client: AsyncClient, test_session, test_org, test_user):
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    payload = {"name": "Voice Dup", "agent_type": "sdr", "model": "openai/gpt-4o-mini",
+               "voice": "pm_alex", "tts_model": "kokoro", "extra_prompt": "", "team_id": ""}
+    r1 = await async_client.post("/dashboard/voice/create", headers=REF, data=payload, follow_redirects=False)
+    assert r1.status_code == 303
+    r2 = await async_client.post("/dashboard/voice/create", headers=REF, data=payload, follow_redirects=False)
+    assert r2.status_code == 422
+    assert "nome" in r2.text.lower()
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    payload = {"phone": "5511999999999", "vertical": "support"}
+    r1 = await async_client.post("/dashboard/wizard/create", headers=REF, data=payload, follow_redirects=False)
+    assert r1.status_code == 303
+    r2 = await async_client.post("/dashboard/wizard/create", headers=REF, data=payload, follow_redirects=False)
+    assert r2.status_code == 200
+    assert "já existe" in r2.text.lower()

@@ -224,6 +224,14 @@ def _tool_conflicts(tools_list: list[list[str]], types_list: list[str] | None = 
     return list(set(conflicts))
 
 
+async def _agent_name_taken(db, org_id: str, name: str, exclude_id: str = "") -> bool:
+    """Friendly pre-check mirroring uq_agents_org_name (DB constraint)."""
+    q = select(Agent.id).where(Agent.org_id == org_id, Agent.name == name)
+    if exclude_id:
+        q = q.where(Agent.id != exclude_id)
+    return (await db.execute(q)).scalars().first() is not None
+
+
 def _strategy_label(value: str) -> str:
     """Human-readable label for a routing strategy DB value."""
     LABELS = {
@@ -1704,8 +1712,13 @@ async def agent_clone(request: Request, aid: str):
         src = await db.get(Agent, aid)
         if not src or src.org_id != org_id:
             return RedirectResponse("/dashboard/agents", status_code=303)
+        clone_name = f"{src.name} (copy)"
+        _copy_n = 2
+        while await _agent_name_taken(db, org_id, clone_name):
+            clone_name = f"{src.name} (copy {_copy_n})"
+            _copy_n += 1
         agent = Agent(
-            org_id=src.org_id, name=f"{src.name} (copy)",
+            org_id=src.org_id, name=clone_name,
             agent_type=src.agent_type, system_prompt=src.system_prompt,
             llm_config=dict(src.llm_config) if src.llm_config else {},
             tools=list(src.tools) if src.tools else [],
@@ -2144,6 +2157,8 @@ async def voice_create(request: Request, name: str = Form(...), agent_type: str 
     gov.update(voice_cfg)
     team_id_ok = None
     async with db_session() as db:
+        if await _agent_name_taken(db, org_id, name):
+            return HTMLResponse("<h2>Já existe um agente com este nome nesta organização</h2>", status_code=422)
         agent = Agent(org_id=org_id, name=name, agent_type=agent_type, system_prompt=system_prompt, llm_config=llm_config, tools=tools, memory_config=memory_config, governance_config=gov)
         db.add(agent)
         await db.flush()
@@ -5091,6 +5106,8 @@ async def wizard_create(request: Request, phone: str = Form(...), vertical: str 
             },
         }
     async with db_session() as db:
+        if await _agent_name_taken(db, org_id, f"Bot {vertical.capitalize()}"):
+            return await _render("wizard.html", request, title="Assistente 60s", error="Já existe um agente com este nome nesta organização. Exclua o agente existente antes de criar outro.")
         ag = Agent(
             org_id=org_id,
             name=f"Bot {vertical.capitalize()}",
@@ -5145,7 +5162,11 @@ async def lojista_create(request: Request, phone: str = Form(...), solution: str
     # its own agent_type ships with.
     tools = list(dict.fromkeys([*tpl.get("tools", []), *sol["tools"]]))
     async with db_session() as db:
-        ag = Agent(org_id=org_id, name=f"{sol['agent_name']} — {business[:30]}", agent_type=sol["agent_type"], system_prompt=prompt, llm_config=tpl.get("llm_config",{}), tools=tools, memory_config=tpl.get("memory_config",{}))
+        agent_name = f"{sol['agent_name']} — {business[:30]}"
+        if await _agent_name_taken(db, org_id, agent_name):
+            from aios.templates.solutions import SOLUTIONS
+            return await _render("lojista.html", request, title="Começar em 1 minuto", solutions=SOLUTIONS, error="Já existe um agente com este nome nesta organização. Exclua o agente existente antes de criar outro.")
+        ag = Agent(org_id=org_id, name=agent_name, agent_type=sol["agent_type"], system_prompt=prompt, llm_config=tpl.get("llm_config",{}), tools=tools, memory_config=tpl.get("memory_config",{}))
         db.add(ag)
         await db.flush()
         from aios.core.evolution_api import evo_create_instance
@@ -7503,6 +7524,11 @@ async def simple_create_agent(
     )
 
     async with db_session() as db:
+        if await _agent_name_taken(db, org_id, compiled["name"]):
+            return RedirectResponse(
+                f"/dashboard/simple/assistants?deploy=failed&reason={quote('Já existe um agente com este nome nesta organização')}",
+                status_code=303,
+            )
         agent = Agent(
             org_id=org_id,
             name=compiled["name"],
