@@ -9,6 +9,8 @@ later migration was silently blocked (the entrypoint swallowed the error).
 import ast
 from pathlib import Path
 
+import pytest
+
 VERSIONS = Path(__file__).resolve().parent.parent / "alembic" / "versions"
 
 # Migrations that create tables must tolerate them already existing.
@@ -155,7 +157,51 @@ def test_migration_lock_only_applies_to_postgres():
 
     assert uses_advisory_lock("postgresql+asyncpg://u:p@db:5432/aios")
     assert not uses_advisory_lock("sqlite+aiosqlite:////tmp/test.db")
-    assert "pg_advisory_xact_lock" in LOCK_SQL
+    assert "pg_try_advisory_xact_lock" in LOCK_SQL
+
+
+@pytest.mark.asyncio
+async def test_acquire_lock_retries_then_succeeds(monkeypatch):
+    """Orphaned lock holders from killed deploys must not hang the wrapper
+    forever: bounded try-lock loop, then a clear TimeoutError."""
+    from aios.db.migration_lock import _acquire_lock
+
+    class _Result:
+        def __init__(self, v):
+            self._v = v
+
+        def scalar(self):
+            return self._v
+
+    class _Conn:
+        def __init__(self, seq):
+            self.seq = list(seq)
+            self.calls = 0
+
+        async def execute(self, stmt, params=None):
+            self.calls += 1
+            return _Result(self.seq.pop(0) if self.seq else True)
+
+    sleeps = []
+
+    async def _fake_sleep(s):
+        sleeps.append(s)
+
+    import aios.db.migration_lock as ml
+
+    monkeypatch.setattr(ml.asyncio, "sleep", _fake_sleep)
+
+    conn = _Conn([False, False, True])
+    await _acquire_lock(conn, deadline_s=10, poll_s=2.0)
+    assert conn.calls == 3 and sleeps == [2.0, 2.0]
+
+    conn2 = _Conn([False] * 10)
+    try:
+        await _acquire_lock(conn2, deadline_s=4, poll_s=2.0)
+        raise AssertionError("expected TimeoutError")
+    except TimeoutError as e:
+        assert "orphaned backend" in str(e)
+    assert ml.LOCK_WAIT_DEADLINE_S > 0
 
 
 def test_create_all_only_runs_on_an_unmanaged_database():
@@ -172,3 +218,12 @@ def test_create_all_only_runs_on_an_unmanaged_database():
             "CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)"
         ))
         assert _has_alembic_version(conn), "version table means alembic owns the schema"
+
+
+def test_alembic_env_bounds_lock_waits():
+    """DDL must fail in bounded time, not hang until the deploy healthcheck
+    kills the container mid-migration (orphan-lock cascade, 2026-12-10)."""
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parent.parent / "alembic" / "env.py").read_text()
+    assert '"lock_timeout": "30s"' in src
