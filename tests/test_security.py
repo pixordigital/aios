@@ -58,6 +58,30 @@ class TestDashboardCSRF:
         )
         assert resp.status_code in (403, 404), f"cross-origin {path} should be rejected"
 
+    async def test_public_origin_via_proxy_allowed(self, async_client: AsyncClient):
+        """Same-origin POST behind proxy: Referer = X-Forwarded origin passes CSRF."""
+        import jwt
+        from datetime import datetime, timedelta, timezone
+        from aios.config import settings
+        token = jwt.encode(
+            {"sub": "nonexistent", "org": "org", "type": "access",
+             "iat": datetime.now(timezone.utc),
+             "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+            settings.jwt_secret, algorithm=settings.jwt_algorithm,
+        )
+        resp = await async_client.post(
+            "/dashboard/settings/save",
+            data={},
+            headers={
+                "Referer": "https://abos-e8i.pages.dev/dashboard/settings/save",
+                "Cookie": f"aios_token={token}",
+                "X-Forwarded-Host": "abos-e8i.pages.dev",
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        # Not 403 CSRF — may 302/303 (redirect after login+save) or 401/404 for bad user
+        assert resp.status_code != 403 or "CSRF" not in resp.text
+
 
 class TestWebhookFailClosed:
     """Webhooks must reject requests with missing signatures."""
