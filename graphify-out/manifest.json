@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796940203.9119425,
-    "seen": 1796940786.9095767,
-    "ast_hash": "47f68d7fc3fcf6e5c3dd6675af55a829",
+    "mtime": 1796941257.0093727,
+    "seen": 1796941757.1714709,
+    "ast_hash": "8c9901dd4616427711fed71c5b09f739",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "tests/test_wizard_smoke.py": {
-    "mtime": 1796940203.9169426,
-    "seen": 1796940786.990761,
-    "ast_hash": "0ba9622b2bebedf42c11f9787c563e1b",
+    "mtime": 1796941266.5307746,
+    "seen": 1796941757.193859,
+    "ast_hash": "c4fe91444884b713f9465ace38265d22",
     "semantic_hash": ""
   },
   "tests/test_workflows_async.py": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796940424.8412635,
-    "seen": 1796940787.005267,
-    "ast_hash": "b6c00624acf9909cc7330f7f2a437f83",
+    "mtime": 1796940795.1118853,
+    "seen": 1796941757.2027779,
+    "ast_hash": "6551daaf2ef6d4d599a31c9168566ea6",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -3504,15 +3504,15 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/simple_assistants.html": {
-    "mtime": 1796567749.3648603,
-    "seen": 1796567976.2819917,
-    "ast_hash": "c4c94115e2f4f2d1dee59fc560003b23",
+    "mtime": 1796941040.7732499,
+    "seen": 1796941757.1990678,
+    "ast_hash": "00158bd856e673545ac682cf49e16598",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/simple_home.html": {
-    "mtime": 1796929232.6568782,
-    "seen": 1796929572.5063133,
-    "ast_hash": "95e6a58c14bd860b32db6de9f42c7bed",
+    "mtime": 1796941040.7742498,
+    "seen": 1796941757.1990736,
+    "ast_hash": "ea3bf63df79292de3395ac0a8aaeb8e1",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/simple_inbox.html": {
@@ -6213,6 +6213,18 @@
     "mtime": 1796938941.3356657,
     "seen": 1796939618.946201,
     "ast_hash": "a4b50f0d4cf09c3feaf01bcb5c1c765b",
+    "semantic_hash": ""
+  },
+  "scripts/prune_old_images.sh": {
+    "mtime": 1796941044.1263914,
+    "seen": 1796941757.1827502,
+    "ast_hash": "15657d7846404f8a57efe6cdce138847",
+    "semantic_hash": ""
+  },
+  "tests/test_dashboard_hrefs.py": {
+    "mtime": 1796941261.5105627,
+    "seen": 1796941757.1869714,
+    "ast_hash": "6beaa2bed1b0080f703169ab65c488ab",
     "semantic_hash": ""
   }
 }
