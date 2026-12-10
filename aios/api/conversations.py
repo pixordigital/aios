@@ -366,12 +366,23 @@ async def send_message_stream(
 
     async def event_stream():
         try:
-            if conv.team_id:
-                team = await db.get(Team, conv.team_id)
-                if team and team.agents:
-                    orch = TeamOrchestrator(team, list(team.agents))
+            # Single-agent binding wins over team, mirroring process_inbound
+            # (webhook path) and conversation_turn_job: a both-bound
+            # conversation must run the same agent on every entrypoint.
+            if conv.agent_id:
+                agent_model = await db.get(Agent, conv.agent_id)
+                if agent_model:
+                    gov = agent_model.governance_config or {}
+                    if gov.get("autonomous", True) or gov.get("autonomy") == "autonomous":
+                        from aios.core.autonomous_agent import AutonomousAgent
+
+                        runtime = AutonomousAgent(agent_model)
+                        if user.id:
+                            runtime.runtime.tool_engine.set_actor_context(actor_user_id=user.id)
+                    else:
+                        runtime = AgentRuntime(agent_model, actor_user_id=user.id)
                     toks = 0
-                    async for ev in orch.handle_message_stream(conversation_id, body.content, db):
+                    async for ev in runtime.run_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):
                             toks = ev["tokens"]
                         yield f"data: {json.dumps(ev)}\n\n"
@@ -379,12 +390,12 @@ async def send_message_stream(
                             break
                     await track_usage(org_id, db, messages=1, tokens=toks, llm_calls=1)
                     return
-            elif conv.agent_id:
-                agent_model = await db.get(Agent, conv.agent_id)
-                if agent_model:
-                    runtime = AgentRuntime(agent_model, actor_user_id=user.id)
+            elif conv.team_id:
+                team = await db.get(Team, conv.team_id)
+                if team and team.agents:
+                    orch = TeamOrchestrator(team, list(team.agents))
                     toks = 0
-                    async for ev in runtime.run_stream(conversation_id, body.content, db):
+                    async for ev in orch.handle_message_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):
                             toks = ev["tokens"]
                         yield f"data: {json.dumps(ev)}\n\n"

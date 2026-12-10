@@ -272,6 +272,30 @@ async function verifyFromDetail(btn){
                                oninput="updateCost(document.getElementById('model-search').value)">
                     </div>
                 </div>
+                {% set tier_ladder = [('openai/gpt-4.1-nano', 'nano'), ('openai/gpt-4o-mini', 'mini'), ('openai/gpt-4o', '4o')] %}
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem">
+                    <div>
+                        <label for="min-tier">Piso mínimo (min_tier)</label>
+                        <select id="min-tier" name="min_tier" class="input">
+                            <option value="">Automático (padrão do papel)</option>
+                            {% for tier_id, tier_short in tier_ladder %}
+                            <option value="{{ tier_id }}" {% if agent and agent.llm_config and agent.llm_config.get('min_tier') == tier_id %}selected{% endif %}>{{ tier_short }} — {{ tier_id }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="max-tier">Teto máximo (max_tier)</label>
+                        <select id="max-tier" name="max_tier" class="input">
+                            <option value="">Automático (padrão do papel)</option>
+                            {% for tier_id, tier_short in tier_ladder %}
+                            <option value="{{ tier_id }}" {% if agent and agent.llm_config and agent.llm_config.get('max_tier') == tier_id %}selected{% endif %}>{{ tier_short }} — {{ tier_id }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <p class="text-xs text-secondary" style="margin:0.5rem 0 0;background:var(--bg-hover);padding:0.5rem 0.75rem;border-radius:var(--radius-xs)">
+                    Base = modelo escolhido acima; em mensagens simples sem ferramentas pode descer até o piso{% if agent and agent.llm_config and agent.llm_config.get('min_tier') %} (<code>{{ agent.llm_config.get('min_tier') }}</code>){% endif %}; se falhar, sobe um nível até o teto{% if agent and agent.llm_config and agent.llm_config.get('max_tier') %} (<code>{{ agent.llm_config.get('max_tier') }}</code>){% endif %}. Se piso/teto = Automático, o papel (tipo) tem piso padrão que pode elevar o piso. Presets: atendimento normal = base mini, teto Automático; negociação = piso 4o.
+                </p>
                 <div id="cost-estimate" class="flex-center gap-2 mt-2" style="font-size:0.75rem;color:var(--text-secondary);background:var(--bg-hover);border-radius:var(--radius-xs);padding:0.5rem 0.75rem;flex-wrap:wrap">
                     <span>Custo estimado por requisição: <strong id="cost-value" style="color:var(--text);font-family:'JetBrains Mono',monospace">$0.0000</strong></span>
                     <span class="text-xs text-tertiary">(entrada + saída, proporção 1:0,5)</span>

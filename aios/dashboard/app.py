@@ -40,6 +40,11 @@ from aios.templates import TEMPLATES, apply_template
 from aios.api.deps import COOKIE_NAME, create_jwt_token
 from aios.config import settings
 from aios.config import MODEL_COST_IN_OUT as MODEL_PRICING
+from aios.config import MODEL_TIERS as _MODEL_TIERS_LADDER
+
+# (model id, short label) pairs for the agent-form tier selects; derived from
+# the runtime ladder so the form can never offer a tier the router rejects.
+TIER_LADDER = [(m, m.split("/")[-1].replace("gpt-4.1-", "").replace("gpt-", "").replace(":free", " free")) for m in _MODEL_TIERS_LADDER]
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -1597,7 +1602,8 @@ async def agent_new_form(request: Request, type: str | None = None, template: st
     async with db_session() as db:
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
     return await _render("agent_form.html", request, title="Novo Agente",
-                   agent=preset_agent, agent_types=AGENT_TYPES, agents=agents)
+                   agent=preset_agent, agent_types=AGENT_TYPES, agents=agents,
+                   tier_ladder=TIER_LADDER)
 
 
 @router.get("/agents/{aid}/edit", response_class=HTMLResponse)
@@ -1623,7 +1629,7 @@ async def agent_edit_form(request: Request, aid: str):
         deployment = deployment_view(agent, latest=history[0] if history else None, history=history)
     return await _render("agent_form.html", request, title="Editar Agente",
                    agent=agent, agent_types=AGENT_TYPES, agents=agents,
-                   deployment=deployment)
+                   tier_ladder=TIER_LADDER, deployment=deployment)
 
 
 @router.get("/agents/{aid}/versions", response_class=HTMLResponse)
@@ -1711,6 +1717,8 @@ async def agent_save(
     model: str = Form("openai/gpt-4o"),
     temperature: float = Form(0.7),
     max_tokens: int = Form(4096),
+    min_tier: str = Form(""),
+    max_tier: str = Form(""),
     tools: str = Form(""),
     short_term_buffer: int = Form(50),
     long_term_enabled: bool = Form(False),
@@ -1807,6 +1815,12 @@ async def agent_save(
             if _bad:
                 return HTMLResponse(f"<h2>tools inválidas: {_bad}</h2>", status_code=422)
         llm_config = {"model": model, "temperature": temperature, "max_tokens": max_tokens}
+        # Routing tiers: only persist ladder values; blank/invalid omitted (= Automático).
+        from aios.config import MODEL_TIERS as _MODEL_TIERS
+        for _tier_key, _tier_val in (("min_tier", min_tier), ("max_tier", max_tier)):
+            _tier_val = (_tier_val or "").strip()
+            if _tier_val in _MODEL_TIERS:
+                llm_config[_tier_key] = _tier_val
         memory_config = {
             "short_term": {"max_messages": short_term_buffer},
             "long_term": {"enabled": long_term_enabled, "top_k": 5},
@@ -1845,6 +1859,11 @@ async def agent_save(
             final_prompt = system_prompt.strip() if system_prompt.strip() else (tpl.get("system_prompt", "") if tpl else "")
             _is_default_llm = (model == "openai/gpt-4o" and temperature == 0.7 and max_tokens == 4096)
             final_llm = llm_config if not tpl or not _is_default_llm else tpl.get("llm_config", llm_config)
+            # Form tiers win over template default; blank keeps template tier (if any).
+            final_llm = dict(final_llm)
+            for _tier_key in ("min_tier", "max_tier"):
+                if _tier_key in llm_config:
+                    final_llm[_tier_key] = llm_config[_tier_key]
             final_tools = tools_list if tools_list else (tpl.get("tools", []) if tpl else [])
             _is_default_mem = (short_term_buffer == 50 and not long_term_enabled and not episodic_enabled)
             final_mem = memory_config if not tpl or not _is_default_mem else tpl.get("memory_config", memory_config)
@@ -2830,6 +2849,9 @@ async def channel_save(
     config_voice_tts: str = Form(""), config_voice_stt: str = Form(""),
     config_voice_bridge: str = Form(""), config_voice_from: str = Form(""),
 ):
+    # Agent wins over team when both submitted (matches jobs dispatch order).
+    if agent_id and team_id:
+        team_id = ""
     config = {"web": {"platform": "WebSocket"}}.get(channel_type, {})
     if channel_type == "evolution":
         config = {
