@@ -5,7 +5,7 @@
 {% block content %}
 <div style="max-width:48rem;margin:0 auto">
   <h1 style="text-align:center;margin-bottom:0.5rem;font-size:1.5rem;letter-spacing:-0.02em">OnePersonOS</h1>
-  <p class="text-sm text-secondary" style="text-align:center;margin-bottom:1.5rem;line-height:1.6;max-width:42rem;margin-left:auto;margin-right:auto">Passos mínimos para operar sozinho: preparar workspace, conferir pacotes, revisar rotinas e manter aprovação humana em ações sensíveis.</p>
+  <p class="text-sm text-secondary" style="text-align:center;margin-bottom:1.5rem;line-height:1.6;max-width:42rem;margin-left:auto;margin-right:auto">Passos mínimos para operar sozinho: preparar workspace, conferir seu agente, revisar rotinas e manter aprovação humana em ações sensíveis.</p>
 
   <div class="card mb-4" style="border-left:3px solid var(--amber);padding:1rem 1.25rem">
     <div style="font-size:0.8125rem;color:var(--text-secondary);line-height:1.7">
@@ -15,7 +15,7 @@
 
   <div class="card mb-4" style="padding:0.75rem 1.25rem;background:var(--bg);border-style:dashed">
     <div style="font-size:0.7rem;color:var(--text-tertiary);letter-spacing:0.04em;text-transform:uppercase;margin-bottom:0.5rem">Fluxo sugerido</div>
-    <div class="text-sm text-secondary" style="line-height:1.7">1. Workspace → 2. Agent Packs → 3. Rotinas → 4. Aprovações (HITL) → 5. Falhas / escalonamento</div>
+    <div class="text-sm text-secondary" style="line-height:1.7">1. Workspace → 2. Agente → 3. Rotinas → 4. Aprovações (HITL) → 5. Falhas / escalonamento</div>
   </div>
 
   <div class="card mb-4" style="padding:1.25rem">
@@ -46,12 +46,12 @@
     <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;align-items:flex-start;margin-bottom:0.75rem">
       <div>
         <div style="font-size:0.7rem;color:var(--text-tertiary);letter-spacing:0.04em;text-transform:uppercase;margin-bottom:0.25rem">Passo 2</div>
-        <h2 style="font-size:1.0625rem;margin:0;font-weight:600">Agent Packs</h2>
+        <h2 style="font-size:1.0625rem;margin:0;font-weight:600">Seu agente</h2>
       </div>
     </div>
-    <p class="mb-2 text-sm" style="line-height:1.6">Pacotes instalados (organização): <strong>{{ packs_count }}</strong></p>
-    <p class="text-sm text-secondary" style="line-height:1.6">Instalação e ativação seguem o backend; ativação/rollback exigem <strong>aprovação humana (HITL)</strong> — nada muda sem sua decisão.</p>
-    <a class="btn btn-sm btn-secondary mt-2" href="/dashboard/agent-packs">Ver / gerenciar packs</a>
+    <p class="mb-2 text-sm" style="line-height:1.6">Agente ativo (organização): <strong>{{ agents_count }}</strong></p>
+    <p class="text-sm text-secondary" style="line-height:1.6">Prompt, ferramentas, skills e versões ficam na página do agente; rollback em 1 clique no histórico de versões. Ações sensíveis exigem <strong>aprovação humana (HITL)</strong>.</p>
+    <a class="btn btn-sm btn-secondary mt-2" href="/dashboard/agents">Ver meu agente</a>
   </div>
 
   <div class="card mb-4" style="padding:1.25rem">
