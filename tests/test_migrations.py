@@ -227,3 +227,16 @@ def test_alembic_env_bounds_lock_waits():
 
     src = (Path(__file__).resolve().parent.parent / "alembic" / "env.py").read_text()
     assert '"lock_timeout": "30s"' in src
+
+
+def test_migration_lock_key_differs_from_cron_leader_key():
+    """Migration and cron-leader election shared 0x41494F53: the cron tick
+    holds it as a session lock on a pooled backend (surviving pool checkin),
+    so deploys hung acquiring it. Keys must differ, and the cron winner must
+    explicitly unlock before returning its session to the pool."""
+    from aios.db.migration_lock import LOCK_KEY
+
+    cron_src = (Path(__file__).resolve().parent.parent / "aios" / "core" / "cron_scheduler.py").read_text()
+    assert "0x41494F53" in cron_src  # cron leader key stays
+    assert LOCK_KEY != 0x41494F53
+    assert "pg_advisory_unlock(:k)" in cron_src
