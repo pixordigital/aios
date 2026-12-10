@@ -232,7 +232,7 @@ async function testKey(provider){
   try{
     const r=await fetch('/dashboard/settings/test',{method:'POST', body: fd});
     const j=await r.json();
-    el.textContent=j.ok?'✓ ok ('+j.status+')':'✗ '+ (j.error||j.status);
+    el.textContent=j.ok?'✓ ok ('+j.status+')':'✗ '+ (j.error||j.detail||j.status);
     el.style.color=j.ok?'var(--green)':'var(--red)';
   }catch(e){ el.textContent=t('erro'); el.style.color='var(--red)';}
 }

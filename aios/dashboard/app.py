@@ -7137,15 +7137,35 @@ async def settings_test(request: Request):
             from aios.core.org_settings import get_org_secret
             org = await db.get(Organization, org_id)
             test_key = get_org_secret(org.extra_data if org else {}, skey) or ""
+    # Keys never contain whitespace; a pasted key may carry a wrapped newline.
+    test_key = "".join(test_key.split())
     if not test_key:
         return JSONResponse({"ok": False, "error": "Chave vazia"})
     try:
         import httpx
+
+        def _provider_error(r) -> str:
+            try:
+                msg = r.json().get("error", {}).get("message")
+            except Exception:
+                msg = None
+            return str(msg)[:200] if msg else r.text[:200].strip()
+
         if provider == "openrouter":
+            # /auth/key validates the key itself; /models is public and returns
+            # 200 for any (even garbage) bearer, so it cannot test a key.
             async with httpx.AsyncClient(timeout=15) as c:
-                r = await c.get("https://openrouter.ai/api/v1/models", headers={"Authorization": f"Bearer {test_key}"})
+                r = await c.get(
+                    "https://openrouter.ai/api/v1/auth/key",
+                    headers={
+                        "Authorization": f"Bearer {test_key}",
+                        "HTTP-Referer": "https://github.com/pixor/aios",
+                        "X-Title": "AIOS",
+                        "User-Agent": "AIOS/1.0",
+                    },
+                )
                 ok = r.status_code == 200
-                return JSONResponse({"ok": ok, "status": r.status_code, "error": None if ok else r.text[:300]})
+                return JSONResponse({"ok": ok, "status": r.status_code, "error": None if ok else _provider_error(r)})
         elif provider == "openai":
             async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {test_key}"})

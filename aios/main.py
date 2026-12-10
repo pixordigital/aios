@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from aios.core.log_config import setup_logging
 setup_logging()
@@ -612,7 +613,10 @@ async def dashboard_csrf(request: Request, call_next):
         origin = request.headers.get("origin", "")
         candidate = referer or origin
         origin_ok = any(candidate.startswith(o) for o in origins)
-        if not origin_ok and "pages.dev" in (referer + origin):
+        # shortcut: any *.pages.dev host passes (proxy previews rotate subdomains);
+        # hostname-suffix check, not substring — "pages.dev.evil.com" must not pass.
+        host = urlparse(candidate).hostname or ""
+        if not origin_ok and (host == "pages.dev" or host.endswith(".pages.dev")):
             origin_ok = True
         if not origin_ok:
             if _DASHBOARD_REFERER_OK:
