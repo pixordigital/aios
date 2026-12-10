@@ -26,6 +26,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import case, delete as _sa_delete, func, select
+from sqlalchemy.exc import IntegrityError as _IntegrityError
 from sqlalchemy.orm import selectinload
 
 from aios.db.backend import db_session
@@ -1873,7 +1874,11 @@ async def agent_save(
                 agent.governance_config = governance_config
                 if extra_data:
                     agent.extra_data = {**(agent.extra_data or {}), **extra_data}
-                await db.flush()
+                try:
+                    await db.flush()
+                except _IntegrityError:
+                    await db.rollback()
+                    return HTMLResponse("<h2>Já existe um agente com este nome nesta organização</h2>", status_code=422)
                 db.add(AgentVersion(agent_id=agent.id, org_id=agent.org_id, version=max_v+2, name=agent.name, system_prompt=agent.system_prompt, llm_config=dict(agent.llm_config or {}), tools=list(agent.tools or []), memory_config=dict(agent.memory_config or {}), governance_config=dict(agent.governance_config or {}), agent_type=agent.agent_type, change_note="post-edit"))
         else:
             tpl = apply_template(agent_type) if agent_type != "custom" else None
@@ -1899,10 +1904,18 @@ async def agent_save(
                 extra_data=extra_data or None,
             )
             db.add(agent)
-            await db.flush()
+            try:
+                await db.flush()
+            except _IntegrityError:
+                await db.rollback()
+                return HTMLResponse("<h2>Já existe um agente com este nome nesta organização</h2>", status_code=422)
             from aios.db.models import AgentVersion
             db.add(AgentVersion(agent_id=agent.id, org_id=agent.org_id, version=1, name=agent.name, system_prompt=agent.system_prompt, llm_config=dict(agent.llm_config or {}), tools=list(agent.tools or []), memory_config=dict(agent.memory_config or {}), governance_config=dict(agent.governance_config or {}), agent_type=agent.agent_type, change_note="initial"))
-        await db.commit()
+        try:
+            await db.commit()
+        except _IntegrityError:
+            await db.rollback()
+            return HTMLResponse("<h2>Já existe um agente com este nome nesta organização</h2>", status_code=422)
     return RedirectResponse("/dashboard/agents", status_code=303)
 
 

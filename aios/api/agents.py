@@ -2,6 +2,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Body
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from aios.core.audit import log_audit
 from aios.db.backend import get_db_backend, DatabaseBackend
@@ -125,7 +126,11 @@ async def create_agent(
         extra_data=body.extra_data or {},
     )
     db.add(agent)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, detail="agent name already exists in this organization")
     await db.refresh(agent)
 
     await log_audit(db, org_id, "agent.create", "agent", user_id=user.id, resource_id=agent.id)
@@ -255,7 +260,11 @@ async def update_agent(
         update_data.pop("extra_data")
     for key, val in update_data.items():
         setattr(agent, key, val)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, detail="agent name already exists in this organization")
     await db.refresh(agent)
 
     return agent
