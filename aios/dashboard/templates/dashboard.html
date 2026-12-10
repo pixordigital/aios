@@ -5,114 +5,107 @@
         <h1>Dashboard</h1>
         <p class="text-sm text-secondary mt-1">Receita, custos e agentes em um relance</p>
     </div>
+    <div class="flex-center gap-2" style="flex-wrap:wrap">
+        <a href="/dashboard/conversations" class="btn btn-ghost">Conversas</a>
+    </div>
 </div>
 
 {% if stats.agents == 0 %}
-<div class="card mb-4" style="border-left:4px solid var(--accent)" data-nav="/dashboard/agents">
-    <h2 style="font-size:1.125rem;margin-bottom:0.5rem">👋 Bem-vindo ao AIOS</h2>
-    <p class="text-sm" style="margin-bottom:1rem">Comece em 3 passos:</p>
-    <ol style="padding-left:1.25rem;margin:0;font-size:0.875rem;color:var(--text-secondary)">
-        <li style="margin-bottom:0.5rem"><strong>Crie um agente</strong> — escolha um tipo (SDR, suporte, closer, etc.) e dê um nome</li>
-        <li style="margin-bottom:0.5rem"><strong>Adicione um canal</strong> — conecte WhatsApp, e-mail, Slack ou use o chat web</li>
-        <li><strong>Implante</strong> — ative seu agente e comece a enviar mensagens</li>
+<section class="card mb-4" aria-labelledby="welcome-title">
+    <h2 id="welcome-title" style="font-size:1.125rem;margin-bottom:0.35rem">Bem-vindo ao AIOS</h2>
+    <p class="text-sm text-secondary" style="margin-bottom:1.1rem">Comece em 3 passos:</p>
+    <ol style="list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.85rem">
+        <li style="display:flex;gap:0.65rem;align-items:flex-start">
+            <span style="width:1.625rem;height:1.625rem;border-radius:99px;background:var(--accent-subtle);color:var(--accent);border:1px solid var(--accent-border);display:inline-flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0">1</span>
+            <span class="text-sm text-secondary"><strong style="color:var(--text)">Crie um agente</strong> — escolha um tipo (SDR, suporte, closer, etc.) e dê um nome</span>
+        </li>
+        <li style="display:flex;gap:0.65rem;align-items:flex-start">
+            <span style="width:1.625rem;height:1.625rem;border-radius:99px;background:var(--accent-subtle);color:var(--accent);border:1px solid var(--accent-border);display:inline-flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0">2</span>
+            <span class="text-sm text-secondary"><strong style="color:var(--text)">Adicione um canal</strong> — conecte WhatsApp, e-mail, Slack ou use o chat web</span>
+        </li>
+        <li style="display:flex;gap:0.65rem;align-items:flex-start">
+            <span style="width:1.625rem;height:1.625rem;border-radius:99px;background:var(--accent-subtle);color:var(--accent);border:1px solid var(--accent-border);display:inline-flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0">3</span>
+            <span class="text-sm text-secondary"><strong style="color:var(--text)">Implante</strong> — ative seu agente e comece a enviar mensagens</span>
+        </li>
     </ol>
-    <div style="margin-top:1rem">
-        <a href="/dashboard/agents" class="btn btn-primary" style="font-size:0.8125rem">Crie seu primeiro agente →</a>
+    <div style="margin-top:1.25rem">
+        <a href="/dashboard/agents" class="btn btn-primary">Crie seu primeiro agente<span class="btn-ic"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
     </div>
-</div>
+</section>
 {% endif %}
 
 {% if stats.deployed > stats.verified %}
-<div class="card mb-4" style="border-left:4px solid var(--amber)" data-nav="/dashboard/agents">
-    <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
-        <p class="text-sm" style="margin:0"><strong style="color:var(--amber)">{{ stats.deployed - stats.verified }} agente(s) ativo(s) sem verificação.</strong> O status "ativo" não prova que o modelo responde — reimplante para gerar a evidência.</p>
-        <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Ver agentes →</a>
-    </div>
+<div class="alert alert-warning mb-4" role="alert">
+    <svg style="width:17px;height:17px;flex-shrink:0;margin-top:1px" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M12 4 2.8 20h18.4Z"/><path stroke-linecap="round" d="M12 10v4.5M12 17.6h.01"/></svg>
+    <span style="flex:1"><strong>{{ stats.deployed - stats.verified }} agente(s) ativo(s) sem verificação.</strong> O status "ativo" não prova que o modelo responde — reimplante para gerar a evidência.</span>
+    <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Ver agentes</a>
 </div>
 {% endif %}
 
-<!-- KPIs -->
-<div class="grid-4 mb-4">
-    <div class="stat-card" data-nav="/dashboard/agents">
-        <p class="stat-label">Agentes ativos</p>
-        <p class="stat-value">{{ stats.active_agents }}</p>
-        <span class="text-xs text-tertiary">{{ stats.agents }} no total · {{ stats.verified }} verificados</span>
-        <a href="/dashboard/agents" class="stat-link">Gerenciar agentes</a>
-    </div>
-    <div class="stat-card" data-nav="/dashboard/billing">
-        <p class="stat-label">Custo LLM no mês</p>
-        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format((usage_monthly.total_cost or 0)*5.5)}}</p>
-        <span class="text-xs text-tertiary">{{ usage_monthly.total_tokens or 0 }} tokens</span>
-    </div>
-    <div class="stat-card" data-nav="/dashboard/agents">
-        <p class="stat-label">Custo (ativos)</p>
-        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(stats.active_cost*5.5)}}</p>
-        <span class="text-xs text-tertiary">Estimado em agentes ativos</span>
-    </div>
-    <div class="stat-card" data-nav="/dashboard/conversations">
-        <p class="stat-label">Mensagens</p>
-        <p class="stat-value">{{ stats.messages }}</p>
-        <span class="text-xs text-tertiary">{{ stats.conversations }} conversas</span>
-    </div>
-</div>
-
-<!-- Business health KPIs -->
+<!-- KPIs principais -->
 <div class="grid-4 mb-4">
     <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">Pipeline aberto</p>
-        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.open_pipeline_value)}}</p>
+        <div class="stat-top">
+            <p class="stat-label">Pipeline aberto</p>
+            <span class="kpi-icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></span>
+        </div>
+        <p class="stat-value" style="font-size:1.375rem;margin-top:0.55rem">R$ {{"%.2f"|format(kpi.open_pipeline_value)}}</p>
         <span class="text-xs text-tertiary">{{ kpi.open_deals }} negócio(s) em aberto</span>
         <a href="/dashboard/crm" class="stat-link">Ver CRM</a>
     </div>
     <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">Conversão histórica</p>
-        {% if kpi.win_rate is not none %}
-        <p class="stat-value">{{ kpi.win_rate }}%</p>
-        <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} ganhos · {{ kpi.closed_lost_total }} perdidos</span>
-        {% else %}
-        <p class="stat-value">—</p>
-        <span class="text-xs text-tertiary">Sem negócios fechados</span>
-        {% endif %}
+        <div class="stat-top">
+            <p class="stat-label">Receita no mês</p>
+            <span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" d="M12 6.8v10.4M15 9.1c-.6-.7-1.7-1.1-3-1.1-1.7 0-3 .9-3 2.1 0 2.9 6.1 1.5 6.1 4 0 1.3-1.4 2.1-3.1 2.1-1.4 0-2.6-.5-3.2-1.3"/></svg></span>
+        </div>
+        <p class="stat-value" style="font-size:1.375rem;margin-top:0.55rem">R$ {{"%.2f"|format(goal_progress.won_brl)}}</p>
+        <span class="text-xs text-tertiary">{{ goal_progress.deals_won }} venda(s) fechada(s){% if kpi.revenue_mom_pct is not none %} · <span style="color:{{ 'var(--accent)' if kpi.revenue_mom_pct >= 0 else 'var(--red)' }}">{{ kpi.revenue_mom_pct }}% vs mês anterior</span>{% endif %}</span>
+        <a href="/dashboard/crm" class="stat-link">Ver CRM</a>
     </div>
-    <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">Ticket médio</p>
-        {% if kpi.avg_deal %}
-        <p class="stat-value" style="font-size:1.25rem">R$ {{"%.2f"|format(kpi.avg_deal)}}</p>
-        <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} venda(s) fechada(s)</span>
-        {% else %}
-        <p class="stat-value">—</p>
-        <span class="text-xs text-tertiary">Sem vendas fechadas</span>
-        {% endif %}
-    </div>
-    <div class="stat-card" data-nav="/dashboard/conversations">
-        <p class="stat-label">Precisam de atendente</p>
-        <p class="stat-value" style="color:{% if kpi.handover_pending %}var(--amber){% endif %}">{{ kpi.handover_pending }}</p>
-        <span class="text-xs text-tertiary">Conversas aguardando humano</span>
+    <div class="stat-card" data-nav="/dashboard/conversations" {% if kpi.handover_pending %}style="border-color:rgba(245,181,68,0.4)"{% endif %}>
+        <div class="stat-top">
+            <p class="stat-label">Precisam de atendente</p>
+            <span class="kpi-icon {% if kpi.handover_pending %}is-amber{% endif %}"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg></span>
+        </div>
+        <p class="stat-value" style="margin-top:0.55rem;{% if kpi.handover_pending %}color:var(--amber){% endif %}">{{ kpi.handover_pending }}</p>
+        <span class="text-xs text-tertiary">Conversas aguardando humano{% if kpi.unanswered_questions %} · {{ kpi.unanswered_questions }} pergunta(s) sem resposta{% endif %}</span>
         <a href="/dashboard/conversations" class="stat-link">Abrir conversas</a>
+    </div>
+    <div class="stat-card" data-nav="/dashboard/agents">
+        <div class="stat-top">
+            <p class="stat-label">Agentes ativos</p>
+            <span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path stroke-linecap="round" d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path stroke-linecap="round" d="M2.5 13.5H4M20 13.5h1.5M9 13.5h.01M15 13.5h.01"/></svg></span>
+        </div>
+        <p class="stat-value" style="margin-top:0.55rem">{{ stats.active_agents }}</p>
+        <span class="text-xs text-tertiary">{{ stats.agents }} no total · {{ stats.verified }} verificados · {{ stats.messages }} mensagens</span>
+        <a href="/dashboard/agents" class="stat-link">Gerenciar agentes</a>
     </div>
 </div>
 
-<!-- Business revenue goal + progress -->
+<!-- Meta de receita -->
 <section class="card mb-4" id="revenue-goal" aria-labelledby="revenue-goal-title" data-nav="/dashboard/crm#goals">
-    <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem">
-        <div>
-            <h2 id="revenue-goal-title" style="font-size:0.9375rem;margin:0">Meta de receita — {{ current_month }}</h2>
-            <p class="text-xs text-tertiary" style="margin:0">Feito no mês vs meta mensal · vendas fechadas</p>
+    <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;margin-bottom:0.85rem">
+        <div style="display:flex;align-items:center;gap:0.65rem">
+            <span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/></svg></span>
+            <div>
+                <h2 id="revenue-goal-title" style="font-size:0.9375rem;margin:0">Meta de receita — {{ current_month }}</h2>
+                <p class="text-xs text-tertiary" style="margin:0">Feito no mês vs meta mensal · vendas fechadas</p>
+            </div>
         </div>
-        <a href="/dashboard/crm#goals" class="btn btn-ghost btn-sm">Ajustar meta →</a>
+        <a href="/dashboard/crm#goals" class="btn btn-ghost btn-sm">Ajustar meta</a>
     </div>
     {% if goal_progress.target_brl and goal_progress.target_brl > 0 %}
     {% set pct = goal_progress.pct %}
     {% set bar_pct = [pct,100]|min %}
     <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;font-size:0.8125rem">
-        <span><strong>R$ {{"%.2f"|format(goal_progress.won_brl)}}</strong> feito</span>
-        <span><strong>R$ {{"%.2f"|format(goal_progress.target_brl)}}</strong> meta</span>
-        <span><strong>R$ {{"%.2f"|format([goal_progress.remaining_brl,0]|max)}}</strong> restam</span>
+        <span><strong>R$ {{"%.2f"|format(goal_progress.won_brl)}}</strong><span class="text-secondary" style="margin-left:0.35rem">feito</span></span>
+        <span><strong>R$ {{"%.2f"|format(goal_progress.target_brl)}}</strong><span class="text-secondary" style="margin-left:0.35rem">meta</span></span>
+        <span><strong>R$ {{"%.2f"|format([goal_progress.remaining_brl,0]|max)}}</strong><span class="text-secondary" style="margin-left:0.35rem">restam</span></span>
     </div>
-    <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ bar_pct }}" aria-label="Progresso da meta de receita" style="height:8px;background:var(--bg);border-radius:99px;margin-top:0.5rem;overflow:hidden">
-        <div style="height:100%;width:{{ bar_pct }}%;background:{{ 'var(--accent)' if pct >= 100 else 'var(--amber)' }}"></div>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ bar_pct }}" aria-label="Progresso da meta de receita" style="margin-top:0.65rem">
+        <div style="width:{{ bar_pct }}%;background:{{ 'var(--accent)' if pct >= 100 else 'var(--amber)' }}"></div>
     </div>
-    <div class="text-xs text-tertiary" style="margin-top:0.375rem">
+    <div class="text-xs text-tertiary" style="margin-top:0.5rem">
         {{ pct }}% da meta
         {% if goal_progress.status == 'ahead' %}· no ritmo{% elif goal_progress.status == 'behind' %}· atrasado{% endif %}
         {% if goal_progress.expected_brl and goal_progress.expected_brl > 0 %}· esperado até hoje R$ {{"%.2f"|format(goal_progress.expected_brl)}}{% endif %}
@@ -126,95 +119,128 @@
     {% endif %}
 </section>
 
-<!-- Extra KPIs: growth, return, mission budget, attention, WhatsApp -->
-<div class="grid-4 mb-4">
-    <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">Receita vs mês anterior</p>
-        {% if kpi.revenue_mom_pct is not none %}
-        <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.revenue_mom_pct >= 0 else 'var(--red)' }}">{{ kpi.revenue_mom_pct }}%</p>
-        <span class="text-xs text-tertiary">mês ant. R$ {{"%.2f"|format(kpi.previous_won_brl)}} · atual R$ {{"%.2f"|format(goal_progress.won_brl)}}</span>
-        {% else %}
-        <p class="stat-value">—</p>
-        <span class="text-xs text-tertiary">Sem receita no mês anterior</span>
-        {% endif %}
+<!-- Saúde financeira -->
+<section class="card mb-4" style="padding:0;overflow:hidden" aria-labelledby="finance-title" data-nav="/dashboard/crm">
+    <div class="flex-between" style="padding:1.15rem 1.25rem 0.85rem">
+        <h2 id="finance-title" style="font-size:0.9375rem;margin:0">Saúde financeira</h2>
+        <a href="/dashboard/crm" class="stat-link" style="margin:0">Ver CRM</a>
     </div>
-    <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">ROAS (LLM + WhatsApp)</p>
-        {% if kpi.roas is not none %}
-        <p class="stat-value">{{ kpi.roas }}x</p>
-        <span class="text-xs text-tertiary">receita R$ {{"%.2f"|format(goal_progress.won_brl)}} / custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}</span>
-        {% else %}
-        <p class="stat-value">—</p>
-        <span class="text-xs text-tertiary">Sem custo no mês</span>
-        {% endif %}
+    <div class="mini-stats">
+        <div class="mini-stat">
+            <p class="stat-label">Conversão histórica</p>
+            {% if kpi.win_rate is not none %}
+            <p class="mini-stat-value">{{ kpi.win_rate }}%</p>
+            <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} ganhos · {{ kpi.closed_lost_total }} perdidos</span>
+            {% else %}
+            <p class="mini-stat-value">—</p>
+            <span class="text-xs text-tertiary">Sem negócios fechados</span>
+            {% endif %}
+        </div>
+        <div class="mini-stat">
+            <p class="stat-label">Ticket médio</p>
+            {% if kpi.avg_deal %}
+            <p class="mini-stat-value">R$ {{"%.2f"|format(kpi.avg_deal)}}</p>
+            <span class="text-xs text-tertiary">{{ kpi.closed_won_total }} venda(s) fechada(s)</span>
+            {% else %}
+            <p class="mini-stat-value">—</p>
+            <span class="text-xs text-tertiary">Sem vendas fechadas</span>
+            {% endif %}
+        </div>
+        <div class="mini-stat">
+            <p class="stat-label">ROAS (LLM + WhatsApp)</p>
+            {% if kpi.roas is not none %}
+            <p class="mini-stat-value">{{ kpi.roas }}x</p>
+            <span class="text-xs text-tertiary">receita R$ {{"%.2f"|format(goal_progress.won_brl)}} / custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}</span>
+            {% else %}
+            <p class="mini-stat-value">—</p>
+            <span class="text-xs text-tertiary">Sem custo no mês</span>
+            {% endif %}
+        </div>
+        <div class="mini-stat">
+            <p class="stat-label">Margem estimada</p>
+            {% if kpi.margin_pct is not none %}
+            <p class="mini-stat-value" style="color:{{ 'var(--accent)' if kpi.margin_pct >= 0 else 'var(--red)' }}">{{ kpi.margin_pct }}%</p>
+            <span class="text-xs text-tertiary">receita - LLM - WhatsApp{% if kpi.cost_brl_month %} · custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}{% endif %}</span>
+            {% else %}
+            <p class="mini-stat-value">—</p>
+            <span class="text-xs text-tertiary">Sem receita no mês</span>
+            {% endif %}
+        </div>
     </div>
-    <div class="stat-card" data-nav="/dashboard/crm">
-        <p class="stat-label">Margem estimada</p>
-        {% if kpi.margin_pct is not none %}
-        <p class="stat-value" style="color:{{ 'var(--accent)' if kpi.margin_pct >= 0 else 'var(--red)' }}">{{ kpi.margin_pct }}%</p>
-        <span class="text-xs text-tertiary">receita - LLM - WhatsApp{% if kpi.cost_brl_month %} · custo R$ {{"%.2f"|format(kpi.cost_brl_month)}}{% endif %}</span>
-        {% else %}
-        <p class="stat-value">—</p>
-        <span class="text-xs text-tertiary">Sem receita no mês</span>
-        {% endif %}
-    </div>
-    <div class="stat-card" data-nav="/dashboard/missions">
-        <p class="stat-label">Orçamento missões</p>
-        {% if kpi.mission_budget_usd and kpi.mission_budget_usd > 0 %}
-        <p class="stat-value" style="font-size:1.25rem">${{"%.2f"|format(kpi.mission_spent_usd)}} / ${{"%.2f"|format(kpi.mission_budget_usd)}}</p>
-        <span class="text-xs text-tertiary">{{ kpi.mission_pct }}% · restam ${{"%.2f"|format([kpi.mission_remaining_usd,0]|max)}} · {{ kpi.mission_budgeted_count }}/{{ kpi.mission_count }} missão(ões)</span>
-        {% else %}
-        <p class="stat-value">{{ kpi.mission_count }}</p>
-        <span class="text-xs text-tertiary">missão(ões) ativa(s) · sem orçamento definido</span>
-        {% endif %}
-    </div>
-    <div class="stat-card" data-nav="/dashboard/conversations">
-        <p class="stat-label">Perguntas sem resposta</p>
-        <p class="stat-value" style="color:{% if kpi.unanswered_questions %}var(--amber){% endif %}">{{ kpi.unanswered_questions }}</p>
-        <span class="text-xs text-tertiary">{{ kpi.unanswered_conversations }} conversa(s) com perguntas abertas</span>
-    </div>
-    <div class="stat-card" data-nav="/dashboard/whatsapp">
-        <p class="stat-label">WhatsApp no mês</p>
-        <p class="stat-value">{{ usage_monthly.whatsapp_messages or 0 }}</p>
-        <span class="text-xs text-tertiary">mensagens · custo R$ {{"%.2f"|format((usage_monthly.whatsapp_cost_usd or 0)*5.5)}}</span>
-    </div>
+</section>
+
+<!-- Operação: uso, WhatsApp, missões -->
+<div class="grid-2 mb-4">
+    {% if usage_monthly %}
+    <section class="card" aria-labelledby="usage-title" data-nav="/dashboard/billing" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}">
+        <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
+            <div style="display:flex;align-items:center;gap:0.65rem">
+                <span class="kpi-icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="3" width="13" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7.5h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M12 18.5h.01"/></svg></span>
+                <div>
+                    <h2 id="usage-title" style="font-size:0.9375rem;margin:0">Uso no mês · R$ {{"%.2f"|format(usage_monthly.total_cost_all*5.5)}}{% if not internal_mode %} <span style="font-weight:400;color:var(--text-tertiary)">(LLM + WhatsApp)</span>{% endif %}</h2>
+                    <div class="text-xs text-tertiary">{{usage_monthly.total_tokens}} tokens{% if internal_mode %} · controle interno, sem cobrança{% else %} · {{usage_monthly.pct_tokens}}% do limite · previsão R$ {{"%.2f"|format((usage_monthly.forecast_cost + (usage_monthly.whatsapp_cost_usd or 0))*5.5)}} até {{usage_monthly.next_billing}} ({{usage_monthly.remaining_days}} dias){% endif %}</div>
+                </div>
+            </div>
+            {% if billing_enabled %}
+            <a href="/dashboard/billing" class="btn btn-ghost btn-sm">Detalhar</a>
+            {% endif %}
+        </div>
+        {% if not internal_mode %}<div class="progress" style="height:6px;margin-top:0.85rem"><div style="width:{{ [usage_monthly.pct_tokens,100]|min }}%;background:{{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status=='warning' else 'var(--accent)' }}"></div></div>
+        {% if usage_monthly.will_exceed %}<div style="display:flex;gap:0.4rem;align-items:center;font-size:0.75rem;color:var(--red);margin-top:0.5rem"><svg style="width:14px;height:14px;flex-shrink:0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M12 4 2.8 20h18.4Z"/><path stroke-linecap="round" d="M12 10v4.5M12 17.6h.01"/></svg>Vai estourar limite projetado ({{usage_monthly.forecast_tokens}} &gt; {{usage_monthly.max_tokens}}).</div>{% endif %}{% endif %}
+        <div class="text-xs text-tertiary" style="margin-top:0.65rem">Custo LLM no mês R$ {{"%.2f"|format((usage_monthly.total_cost or 0)*5.5)}} · agentes ativos R$ {{"%.2f"|format(stats.active_cost*5.5)}}</div>
+    </section>
+    {% endif %}
+
+    <section class="card" aria-labelledby="ops-title" data-nav="/dashboard/whatsapp">
+        <div style="display:flex;align-items:center;gap:0.65rem;margin-bottom:0.85rem">
+            <span class="kpi-icon is-accent"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path stroke-linecap="round" d="M11 18.5h2"/></svg></span>
+            <h2 id="ops-title" style="font-size:0.9375rem;margin:0">Canais e missões</h2>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+            <div>
+                <p class="stat-label">WhatsApp no mês</p>
+                <p class="mini-stat-value">{{ usage_monthly.whatsapp_messages or 0 }}</p>
+                <span class="text-xs text-tertiary">mensagens · custo R$ {{"%.2f"|format((usage_monthly.whatsapp_cost_usd or 0)*5.5)}} · {{ stats.conversations }} conversas</span>
+            </div>
+            <div>
+                <p class="stat-label">Orçamento missões</p>
+                {% if kpi.mission_budget_usd and kpi.mission_budget_usd > 0 %}
+                <p class="mini-stat-value">${{"%.2f"|format(kpi.mission_spent_usd)}} <span style="font-size:0.8125rem;color:var(--text-tertiary);font-weight:500">/ ${{"%.2f"|format(kpi.mission_budget_usd)}}</span></p>
+                <span class="text-xs text-tertiary">{{ kpi.mission_pct }}% · restam ${{"%.2f"|format([kpi.mission_remaining_usd,0]|max)}} · {{ kpi.mission_budgeted_count }}/{{ kpi.mission_count }} missão(ões)</span>
+                <div class="progress" style="height:6px;margin-top:0.5rem"><div style="width:{{ [kpi.mission_pct,100]|min }}%;background:var(--accent)"></div></div>
+                {% else %}
+                <p class="mini-stat-value">{{ kpi.mission_count }}</p>
+                <span class="text-xs text-tertiary">missão(ões) ativa(s) · sem orçamento definido</span>
+                {% endif %}
+            </div>
+        </div>
+        <a href="/dashboard/missions" class="stat-link" data-nav="/dashboard/missions">Ver missões</a>
+    </section>
 </div>
 
-{% if usage_monthly %}
-<div class="card mb-4" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}" data-nav="/dashboard/billing">
-    <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
-        <div><h2 style="font-size:0.9375rem">Uso no mês • R$ {{"%.2f"|format(usage_monthly.total_cost_all*5.5)}}{% if not internal_mode %} <span style="font-weight:400;color:var(--text-tertiary)">(LLM + WhatsApp)</span> <span style="font-weight:400;color:var(--text-tertiary)">• tokens: {{usage_monthly.pct_tokens}}% do limite</span>{% endif %}</h2>
-        <div style="font-size:0.75rem;color:var(--text-secondary)">{{usage_monthly.total_tokens}} tokens{% if internal_mode %} • controle interno, sem cobrança{% else %} • previsão R$ {{"%.2f"|format((usage_monthly.forecast_cost + (usage_monthly.whatsapp_cost_usd or 0))*5.5)}} até {{usage_monthly.next_billing}} ({{usage_monthly.remaining_days}} dias){% endif %}</div></div>
-        {% if billing_enabled %}
-        <a href="/dashboard/billing" class="btn btn-ghost btn-sm">Detalhar →</a>
-        {% endif %}
-    </div>
-    {% if not internal_mode %}<div style="height:6px;background:var(--bg);border-radius:99px;margin-top:0.5rem;overflow:hidden"><div style="height:100%;width:{{ [usage_monthly.pct_tokens,100]|min }}%;background:{{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status=='warning' else 'var(--accent)' }}"></div></div>
-    {% if usage_monthly.will_exceed %}<div style="font-size:0.75rem;color:var(--red);margin-top:0.375rem">⚠️ Vai estourar limite projetado ({{usage_monthly.forecast_tokens}} > {{usage_monthly.max_tokens}}).</div>{% endif %}{% endif %}
-</div>
-{% endif %}
-
-<!-- Below the fold: sales advisor + secondary product links -->
-<section class="card mb-4" aria-labelledby="sales-advisor-title" style="border-left:4px solid var(--accent)" data-nav="/dashboard/funnels/advisor">
+<!-- Orientador comercial -->
+<section class="card mb-4" aria-labelledby="sales-advisor-title" data-nav="/dashboard/funnels/advisor">
     <div class="flex-between" style="flex-wrap:wrap;gap:1rem">
-        <div style="max-width:44rem">
-            <p class="text-xs text-tertiary" style="margin-bottom:0.25rem">VENDAS</p>
-            <h2 id="sales-advisor-title" style="font-size:1.125rem;margin-bottom:0.35rem">Organize seu processo comercial</h2>
-            <p class="text-sm text-secondary" style="margin:0">Converse sobre como sua equipe vende, confira o que já está no CRM e revise uma sugestão de etapas antes de criar um funil.</p>
+        <div style="display:flex;gap:0.85rem;align-items:flex-start;max-width:44rem">
+            <span class="kpi-icon is-accent" style="width:2.5rem;height:2.5rem;border-radius:12px"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px"><path stroke-linejoin="round" d="M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5Z"/></svg></span>
+            <div>
+                <h2 id="sales-advisor-title" style="font-size:1.0625rem;margin-bottom:0.3rem">Organize seu processo comercial</h2>
+                <p class="text-sm text-secondary" style="margin:0">Converse sobre como sua equipe vende, confira o que já está no CRM e revise uma sugestão de etapas antes de criar um funil.</p>
+            </div>
         </div>
         <div class="flex-center gap-2" style="flex-wrap:wrap">
-            <a href="/dashboard/automations" class="btn btn-ghost" style="border-color:var(--accent);color:var(--accent)">⚡ Automações</a>
-            <a href="/dashboard/funnels/advisor" class="btn btn-primary">Abrir orientador comercial →</a>
+            <a href="/dashboard/automations" class="btn btn-ghost">Automações</a>
+            <a href="/dashboard/funnels/advisor" class="btn btn-primary">Abrir orientador comercial<span class="btn-ic"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
         </div>
     </div>
 </section>
 
 <script>
 window.aiosI18n.register({
-    'Suas operações de agentes em um relance': 'Sus operaciones de agentes de un vistazo',
     'Receita, custos e agentes em um relance': 'Ingresos, costos y agentes de un vistazo',
-    '⚡ Automações': '⚡ Automatizaciones',
-    '👋 Bem-vindo ao AIOS': '👋 Bienvenido a AIOS',
+    'Novo agente': 'Nuevo agente',
+    'Conversas': 'Conversaciones',
+    'Bem-vindo ao AIOS': 'Bienvenido a AIOS',
     'Comece em 3 passos:': 'Comience en 3 pasos:',
     'Crie um agente': 'Cree un agente',
     '— escolha um tipo (SDR, suporte, closer, etc.) e dê um nome': '— elija un tipo (SDR, soporte, closer, etc.) y póngale un nombre',
@@ -222,17 +248,16 @@ window.aiosI18n.register({
     '— conecte WhatsApp, e-mail, Slack ou use o chat web': '— conecte WhatsApp, e-mail, Slack o use el chat web',
     'Implante': 'Implemente',
     '— ative seu agente e comece a enviar mensagens': '— active su agente y comience a enviar mensajes',
-    'Crie seu primeiro agente →': 'Cree su primer agente →',
+    'Crie seu primeiro agente': 'Cree su primer agente',
     'O status "ativo" não prova que o modelo responde — reimplante para gerar a evidência.': 'El estado "activo" no prueba que el modelo responda — vuelva a implementar para generar la evidencia.',
-    'VENDAS': 'VENTAS',
+    'Ver agentes': 'Ver agentes',
     'Organize seu processo comercial': 'Organice su proceso comercial',
     'Converse sobre como sua equipe vende, confira o que já está no CRM e revise uma sugestão de etapas antes de criar um funil.': 'Hable sobre cómo vende su equipo, consulte lo que ya está en el CRM y revise una sugerencia de etapas antes de crear un embudo.',
-    'Abrir orientador comercial →': 'Abrir asesor comercial →',
+    'Abrir orientador comercial': 'Abrir asesor comercial',
+    'Automações': 'Automatizaciones',
     'Gerenciar agentes': 'Gestionar agentes',
     'Agentes ativos': 'Agentes activos',
     'Custo LLM no mês': 'Costo LLM del mes',
-    'Custo (ativos)': 'Costo (activos)',
-    'Estimado em agentes ativos': 'Estimado en agentes activos',
     'Mensagens': 'Mensajes',
     'Pipeline aberto': 'Pipeline abierto',
     'negócio(s) em aberto': 'negocio(s) abierto(s)',
@@ -246,11 +271,14 @@ window.aiosI18n.register({
     'Precisam de atendente': 'Necesitan atención',
     'Conversas aguardando humano': 'Conversaciones esperando humano',
     'Abrir conversas': 'Abrir conversaciones',
+    'Receita no mês': 'Ingresos del mes',
+    'venda(s) fechada(s)': 'venta(s) cerrada(s)',
+    'Saúde financeira': 'Salud financiera',
+    'Canais e missões': 'Canales y misiones',
+    'Ver missões': 'Ver misiones',
     'Feito no mês vs meta mensal · vendas fechadas': 'Logrado en el mes vs meta mensual · ventas cerradas',
-    'Ajustar meta →': 'Ajustar meta →',
+    'Ajustar meta': 'Ajustar meta',
     'Sem meta de receita para o mês.': 'Sin meta de ingresos para el mes.',
-    'Receita vs mês anterior': 'Ingresos vs mes anterior',
-    'Sem receita no mês anterior': 'Sin ingresos en el mes anterior',
     'ROAS (LLM + WhatsApp)': 'ROAS (LLM + WhatsApp)',
     'Sem custo no mês': 'Sin costo en el mes',
     'Margem estimada': 'Margen estimado',
@@ -265,7 +293,7 @@ window.aiosI18n.register({
     '• previsão R$': '• previsión R$',
     'até': 'hasta',
     'dias)': 'días)',
-    '⚠️ Vai estourar limite projetado (': '⚠️ Va a superar el límite proyectado ('
+    'Vai estourar limite projetado (': 'Va a superar el límite proyectado ('
 });
 </script>
 {% endblock %}

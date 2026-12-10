@@ -1866,9 +1866,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/base.html": {
-    "mtime": 1796929188.5870159,
-    "seen": 1796929572.5038323,
-    "ast_hash": "165b2716f216ba1ad9361f0ae3fedcdd",
+    "mtime": 1796930023.8133073,
+    "seen": 1796930052.2096212,
+    "ast_hash": "045178a79d39fb548353ec4068fd8d92",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/billing.html": {
@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/dashboard.html": {
-    "mtime": 1796929214.738121,
-    "seen": 1796929572.504352,
-    "ast_hash": "0e48ba478d21cec51d7a6230a6950c95",
+    "mtime": 1796929967.4329255,
+    "seen": 1796930052.2103288,
+    "ast_hash": "b584c40a9ce7fe0182321c2f0a822477",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/dev.html": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796928765.5431397,
-    "seen": 1796929572.512822,
-    "ast_hash": "4a5a316acff42a78cda79899face9645",
+    "mtime": 1796929577.8424644,
+    "seen": 1796930052.2148237,
+    "ast_hash": "8b6ca08c50b68fe983990323654dd041",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
