@@ -123,10 +123,18 @@
                 <div class="text-sm text-secondary" style="text-align:center;padding:0.5rem">O Chat Web não precisa de configuração.</div>
             </div>
             <div>
-                <label>Atribuir a agente <span class="text-xs text-tertiary">(opcional)</span></label>
-                <select name="agent_id" class="input">
+                <label>Atribuir a <span class="text-xs text-tertiary">(opcional)</span></label>
+                <div class="flex-center gap-3" style="flex-wrap:wrap;margin-bottom:0.375rem">
+                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="quick_assignment_mode" value="agent" checked onchange="setQuickChannelMode(this.value)"> Agente único</label>
+                    <label class="flex-center gap-1" style="cursor:pointer"><input type="radio" name="quick_assignment_mode" value="team" onchange="setQuickChannelMode(this.value)"> Equipe</label>
+                </div>
+                <select name="agent_id" id="quick-assign-agent" class="input">
                     <option value="">— Nenhum —</option>
                     {% for a in agents %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}
+                </select>
+                <select name="team_id" id="quick-assign-team" class="input" style="margin-top:0.375rem" disabled>
+                    <option value="">— Nenhuma —</option>
+                    {% for tm in teams|default([], true) %}<option value="{{ tm.id }}">{{ tm.name }}</option>{% endfor %}
                 </select>
             </div>
             <div class="flex-between" style="padding-top:0.5rem;border-top:1px solid var(--border)">
@@ -155,6 +163,14 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
         document.getElementById('channel-fields').innerHTML = CHANNEL_FIELDS[type] || '<div class="text-sm text-secondary" style="text-align:center">Selecione uma plataforma</div>';
     }
     function closeModal(id) { document.getElementById(id).close(); }
+    function setQuickChannelMode(mode) {
+        var agent = document.getElementById('quick-assign-agent'), team = document.getElementById('quick-assign-team');
+        if (!agent || !team) return;
+        var isTeam = mode === 'team';
+        agent.disabled = isTeam; team.disabled = !isTeam;
+        if (isTeam) agent.value = ''; else team.value = '';
+    }
+    document.addEventListener('DOMContentLoaded', function () { setQuickChannelMode('agent'); });
     async function quickTestConnection() {
         var btn = event.target; var result = document.getElementById("quick-test-result");
         btn.disabled = true; btn.textContent = "⏳"; result.style.display = "none";

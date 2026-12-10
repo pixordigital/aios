@@ -257,3 +257,70 @@ async def test_stream_both_bound_conversation_runs_direct_agent_not_team(
     assert "direct stream wins" in response.text
     assert _StreamRuntime.instances
     assert _StreamRuntime.instances[0].agent.id == agent.id
+
+
+@pytest_asyncio.fixture(loop_scope="function")
+async def team_only_conv(test_db_session, test_org, agent_conv):
+    """Team-only conversation with TWO members (prod teams are single-member;
+    this exercises the multi-member pool the opt-in path depends on)."""
+    agent, _conv = agent_conv
+    other = Agent(
+        org_id=test_org.id,
+        name="Second Member",
+        agent_type="custom",
+        llm_config={"model": "test/model"},
+        system_prompt="p",
+        tools=[],
+        governance_config={"autonomous": False},
+    )
+    test_db_session.add(other)
+    await test_db_session.commit()
+    await test_db_session.refresh(other)
+    team = Team(org_id=test_org.id, name="Pair Team", agents=[agent, other])
+    test_db_session.add(team)
+    await test_db_session.commit()
+    await test_db_session.refresh(team)
+    conv = Conversation(org_id=test_org.id, channel="web", team_id=team.id)
+    test_db_session.add(conv)
+    await test_db_session.commit()
+    await test_db_session.refresh(conv)
+    return agent, other, team, conv
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_turn_team_only_conversation_runs_orchestrator_with_full_pool(
+    test_db_session, test_org, team_only_conv, monkeypatch
+):
+    """No agent_id -> TeamOrchestrator gets BOTH members; its reply is written
+    and no direct AgentRuntime failover runs."""
+    agent, other, team, conv = team_only_conv
+
+    class _FakeOrch:
+        instances = []
+
+        def __init__(self, team_obj, available):
+            self.team = team_obj
+            self.available = list(available)
+            _FakeOrch.instances.append(self)
+
+        async def handle_message(self, conversation_id, text, db=None):
+            return "team reply"
+
+    def _no_direct(*a, **kw):
+        raise AssertionError("team reply existed; direct failover must not run")
+
+    monkeypatch.setattr("aios.core.orchestrator.TeamOrchestrator", _FakeOrch)
+    monkeypatch.setattr("aios.core.agent.AgentRuntime", _no_direct)
+    msg = await _user_message(test_db_session, conv, test_org.id)
+
+    assert await _run_turn(test_db_session, agent, conv, msg) == {"ok": True}
+    assert _FakeOrch.instances and _FakeOrch.instances[0].team.id == team.id
+    assert {a.id for a in _FakeOrch.instances[0].available} == {agent.id, other.id}
+    rows = (
+        await test_db_session.execute(
+            select(Message).where(
+                Message.conversation_id == conv.id, Message.role == "assistant"
+            )
+        )
+    ).scalars().all()
+    assert [r.content for r in rows] == ["team reply"]

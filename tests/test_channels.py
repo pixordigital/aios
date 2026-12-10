@@ -241,3 +241,36 @@ class TestChannelTenantScope:
         assert resp.status_code == 200 and resp.json()["ok"] is False
         after = (await test_db_session.execute(stmt)).scalars().all()
         assert len(after) == before
+
+
+class TestChannelListQuickModal:
+    """Quick-connect modal must offer BOTH bindings (regression: the route
+    passed neither agents nor teams, so the selects rendered empty)."""
+
+    async def test_channels_page_quick_modal_lists_agents_and_teams(
+        self, async_client, test_db_session, test_org, test_user
+    ):
+        import jwt as _jwt
+        from datetime import datetime, timedelta, timezone
+
+        from aios.config import settings
+        from aios.db.models import Agent, Team
+
+        tok = _jwt.encode(
+            {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+             "iat": datetime.now(timezone.utc),
+             "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+            settings.jwt_secret, algorithm=settings.jwt_algorithm,
+        )
+        async_client.cookies.set("aios_token", tok)
+
+        agent = Agent(org_id=test_org.id, name="Quick Agent", agent_type="custom",
+                      llm_config={"model": "test/model"}, system_prompt="p", tools=[])
+        team = Team(org_id=test_org.id, name="Quick Team", agents=[agent])
+        test_db_session.add_all([agent, team])
+        await test_db_session.commit()
+
+        r = await async_client.get("/dashboard/channels")
+        assert r.status_code == 200
+        assert "quick-assign-agent" in r.text and "Quick Agent" in r.text
+        assert "quick-assign-team" in r.text and "Quick Team" in r.text

@@ -810,6 +810,16 @@ def test_muse_free_is_routable_and_escalates_to_frontier():
     assert d is not None and d.changed and d.model == FRONTIER
 
 
+def test_mini_failure_chain_walks_mini_to_muse_to_frontier():
+    """If muse is weaker than mini at tool calls, the chain self-corrects:
+    mini fails -> muse (free) -> fails again -> frontier. One wasted free
+    call worst case, never a shipped failure from the ordering guess."""
+    d1 = should_escalate(CHEAP, malformed_tool_call=True)
+    assert d1 is not None and d1.model == MUSE_FREE
+    d2 = should_escalate(d1.model, malformed_tool_call=True)
+    assert d2 is not None and d2.model == FRONTIER
+
+
 def test_muse_free_trivial_turn_holds_at_floor():
     """Orchestrator role floor is frontier: a trivial no-tools turn must NOT
     downgrade muse below itself (floor is a downgrade floor, not a target)."""
