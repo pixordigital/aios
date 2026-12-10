@@ -274,3 +274,37 @@ class TestChannelListQuickModal:
         assert r.status_code == 200
         assert "quick-assign-agent" in r.text and "Quick Agent" in r.text
         assert "quick-assign-team" in r.text and "Quick Team" in r.text
+
+    async def test_channels_page_shows_type_description(
+        self, async_client, test_db_session, test_org, test_user
+    ):
+        """Each created channel shows a brief purpose line for its type,
+        and every known type has one (labels/descriptions stay in sync)."""
+        import jwt as _jwt
+        from datetime import datetime, timedelta, timezone
+
+        from aios.config import settings
+        from aios.dashboard.app import _channel_type_description
+        from aios.db.models import ChannelConnection
+
+        for t in ("web", "evolution", "slack", "telegram", "email", "voice"):
+            assert _channel_type_description(t), t
+
+        tok = _jwt.encode(
+            {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+             "iat": datetime.now(timezone.utc),
+             "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+            settings.jwt_secret, algorithm=settings.jwt_algorithm,
+        )
+        async_client.cookies.set("aios_token", tok)
+
+        test_db_session.add_all([
+            ChannelConnection(org_id=test_org.id, channel_type="telegram", label="TG Suporte", config={}),
+            ChannelConnection(org_id=test_org.id, channel_type="web", label="Web Teste", config={}),
+        ])
+        await test_db_session.commit()
+
+        r = await async_client.get("/dashboard/channels")
+        assert r.status_code == 200
+        assert _channel_type_description("telegram") in r.text
+        assert _channel_type_description("web") in r.text
