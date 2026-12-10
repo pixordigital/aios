@@ -33,7 +33,7 @@ class TestDashboardCSRF:
         "path",
         [
             "/dashboard/agents/abc/delete",
-            "/dashboard/teams/abc/delete",
+            "/dashboard/agents/teams/abc/delete",
             "/dashboard/conversations/abc/delete",
             "/dashboard/channels/abc/toggle",
             "/dashboard/members/invite/abc/revoke",

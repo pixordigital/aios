@@ -233,7 +233,7 @@ async def test_agent_edit_shows_mode_shortcut_card(async_client: AsyncClient, te
     assert r.status_code == 200
     assert "Modo de uso" in r.text
     assert "Shortcut Channel" in r.text and f"/dashboard/channels/{ch_id}/edit" in r.text
-    assert "Shortcut Team" in r.text and f"/dashboard/teams/{team_id}/edit" in r.text
+    assert "Shortcut Team" in r.text and f"/dashboard/agents/teams/{team_id}/edit" in r.text
     assert "troca entre agente único e equipe é por canal" in r.text
 
 
@@ -301,6 +301,19 @@ async def test_channel_save_stores_both_bindings(async_client: AsyncClient, test
         select(ChannelConnection).where(ChannelConnection.label == "Both Bind Channel")
     )).scalars().one()
     assert ch.agent_id == agent_id and ch.team_id == team_id
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_teams_page_at_agents_teams_and_legacy_redirects(async_client: AsyncClient, test_session, test_org, test_user):
+    """Canonical teams URL is /dashboard/agents/teams; old /dashboard/teams
+    307-redirects there (was the 404 users hit from the agents menu)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.get("/dashboard/agents/teams")
+    assert r.status_code == 200
+    assert "Equipes especializadas" in r.text
+    old = await async_client.get("/dashboard/teams", follow_redirects=False)
+    assert old.status_code == 307
+    assert old.headers.get("location", "").endswith("/dashboard/agents/teams")
 
 
 @pytest.mark.asyncio(loop_scope="function")

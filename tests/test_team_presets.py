@@ -130,13 +130,13 @@ async def test_preset_install_endpoint_redirects_and_creates_team(
     async_client.cookies.set("aios_token", tok)
 
     r = await async_client.post(
-        "/dashboard/teams/preset-install",
-        headers={"referer": "http://test/dashboard/teams"},
+        "/dashboard/agents/teams/preset-install",
+        headers={"referer": "http://test/dashboard/agents/teams"},
         data={"preset_id": "sdr_team", "count__sdr": "2"},
         follow_redirects=False,
     )
     assert r.status_code == 303
-    assert r.headers.get("location", "").endswith("/dashboard/teams?preset=1")
+    assert r.headers.get("location", "").endswith("/dashboard/agents/teams?preset=1")
 
     team = (
         await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))

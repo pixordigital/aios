@@ -4,11 +4,11 @@
 <div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
     <div><h1>Equipes</h1><p class="text-sm text-secondary mt-1">{{ teams|length }} <span>equipe</span>{{ 's' if teams|length != 1 }}</p></div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-        <form method="POST" action="/dashboard/teams/business-setup" style="display:inline"
+        <form method="POST" action="/dashboard/agents/teams/business-setup" style="display:inline"
               onsubmit="return confirm(window.aiosI18n.t('Criar o Coordenador Geral e as equipes de Marketing, Customer Success e Receita?\\n\\nOs agentes serão criados ativos. A jornada diária continua desligada até você ligar em Configurações.'))">
           <button type="submit" class="btn btn-ghost">Montar empresa</button>
         </form>
-        <a href="/dashboard/teams/new" class="btn btn-primary">Nova equipe</a>
+        <a href="/dashboard/agents/teams/new" class="btn btn-primary">Nova equipe</a>
     </div>
 
 {% set bs = request.query_params.get('business_setup') %}
@@ -49,7 +49,7 @@
         <span style="font-weight:600;font-size:0.9375rem">{{ preset.name }}</span>
         <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ strategy_label(preset.strategy) }}</span>
       </div>
-      <form method="POST" action="/dashboard/teams/preset-install">
+      <form method="POST" action="/dashboard/agents/teams/preset-install">
         <input type="hidden" name="preset_id" value="{{ preset.id }}">
         {% for role in preset.roles %}
         <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.8125rem;margin-bottom:0.375rem">{{ role.label }}<input type="number" class="input" style="width:72px" name="count__{{ role.template }}" value="{{ role.default }}" min="{{ role.min }}" max="{{ role.max }}"></label>
@@ -76,7 +76,7 @@
     <div class="card" style="{% if compat.score < 60 %}border-color:var(--amber);{% endif %}">
         <div class="flex-between mb-2">
             <div class="flex-center gap-2">
-                <a href="/dashboard/teams/{{ t.id }}/edit" style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.9375rem">{{ t.name }}</a>
+                <a href="/dashboard/agents/teams/{{ t.id }}/edit" style="color:var(--text);text-decoration:none;font-weight:600;font-size:0.9375rem">{{ t.name }}</a>
                 <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ strategy_label(t.routing_strategy) }}</span>
                 {% if compat.score >= 80 %}
                 <span class="badge" style="border-color:var(--green);color:var(--green);font-size:0.625rem"><span>Compatibilidade</span> {{ compat.score }}%</span>
@@ -87,8 +87,8 @@
                 {% endif %}
             </div>
             <div class="flex-center gap-1">
-                <a href="/dashboard/teams/{{ t.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
-                <a href="/dashboard/teams/{{ t.id }}/delete" class="btn btn-danger btn-sm">Excluir</a>
+                <a href="/dashboard/agents/teams/{{ t.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
+                <a href="/dashboard/agents/teams/{{ t.id }}/delete" class="btn btn-danger btn-sm">Excluir</a>
             </div>
         </div>
 
@@ -102,7 +102,7 @@
             {% else %}
             <div class="flex-center gap-1" style="font-size:0.75rem;color:var(--red)">
                 <span>Nenhum orquestrador atribuído</span>
-                <a href="/dashboard/teams/{{ t.id }}/edit" style="color:var(--accent);text-decoration:underline">Atribuir</a>
+                <a href="/dashboard/agents/teams/{{ t.id }}/edit" style="color:var(--accent);text-decoration:underline">Atribuir</a>
             </div>
             {% endif %}
             {% set mgr_id = t.manager_agent_id %}
@@ -148,7 +148,7 @@
             </div>
             <h3>Sem equipes</h3>
             <p>As equipes roteiam conversas entre agentes com estratégias configuráveis e coordenação liderada por orquestrador.</p>
-            <a href="/dashboard/teams/new" class="btn btn-primary mt-2">Criar equipe</a>
+            <a href="/dashboard/agents/teams/new" class="btn btn-primary mt-2">Criar equipe</a>
         </div>
     </div>
     {% endfor %}

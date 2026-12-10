@@ -91,7 +91,7 @@ async function verifyFromDetail(btn){
       {% for tm in _at %}
       <div class="flex-between mb-1">
         <span>Membro da equipe <strong>{{ tm.name }}</strong> <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ strategy_label(tm.routing_strategy) }}</span></span>
-        <a href="/dashboard/teams/{{ tm.id }}/edit" class="btn btn-ghost btn-sm" style="text-decoration:none">Ver equipe</a>
+        <a href="/dashboard/agents/teams/{{ tm.id }}/edit" class="btn btn-ghost btn-sm" style="text-decoration:none">Ver equipe</a>
       </div>
       {% endfor %}
     {% else %}
