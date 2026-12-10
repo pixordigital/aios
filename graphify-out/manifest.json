@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796933885.0412405,
-    "seen": 1796933974.842542,
-    "ast_hash": "396e0cd8491f2728ce3256ebbf33d295",
+    "mtime": 1796934849.8409417,
+    "seen": 1796934923.352018,
+    "ast_hash": "d46d836fc6ea832cfe595b113de259b7",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -1464,9 +1464,9 @@
     "semantic_hash": ""
   },
   "tests/test_channels.py": {
-    "mtime": 1796933498.0279152,
-    "seen": 1796933974.9047844,
-    "ast_hash": "128f5aa0e7b4e3ca1069360666e08260",
+    "mtime": 1796934778.1852903,
+    "seen": 1796934923.3679843,
+    "ast_hash": "99f6a6c9613d6ae4041ef2046769981b",
     "semantic_hash": ""
   },
   "tests/test_config.py": {
@@ -1884,9 +1884,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/channels.html": {
-    "mtime": 1796934165.6018195,
-    "seen": 1796934366.8412786,
-    "ast_hash": "50c51020ef6825f5b7654c429d94efac",
+    "mtime": 1796934761.7255247,
+    "seen": 1796934923.3820744,
+    "ast_hash": "76d93311e32e3f7856d45a86798cd22e",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/control_center.html": {
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796934107.8363144,
-    "seen": 1796934366.8451653,
-    "ast_hash": "0081fa55ab2fb0a091ea99157162f9aa",
+    "mtime": 1796934806.89713,
+    "seen": 1796934923.3870378,
+    "ast_hash": "b06a6ed223c50d6ff06022ad11dd45eb",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
