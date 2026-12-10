@@ -32,7 +32,7 @@ def _has_table(name: str) -> bool:
 
 
 def upgrade() -> None:
-    if _has_table("skills"):
+    if _has_table("skills") and op.get_bind().dialect.name == "postgresql":
         # skills.agent_id was NOT NULL; imported skill rows have no owner.
         op.alter_column(
             "skills",
@@ -41,6 +41,8 @@ def upgrade() -> None:
             nullable=True,
         )
     if not (_has_table("skills") and _has_table("agents")):
+        return
+    if op.get_bind().dialect.name != "postgresql":
         return
     op.execute(
         sa.text(
@@ -59,6 +61,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if not (_has_table("skills") and _has_table("agents")):
+        return
+    if op.get_bind().dialect.name != "postgresql":
         return
     op.execute(
         sa.text("UPDATE agents SET status = 'draft' WHERE status = 'archived' AND id IN (SELECT id FROM skills)")
