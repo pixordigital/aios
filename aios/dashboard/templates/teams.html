@@ -4,10 +4,6 @@
 <div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
     <div><h1>Equipes</h1><p class="text-sm text-secondary mt-1">{{ teams|length }} <span>equipe</span>{{ 's' if teams|length != 1 }}</p></div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
-        <form method="POST" action="/dashboard/teams/quick-create" style="display:inline"><input type="hidden" name="template" value="followup"><button class="btn btn-ghost btn-sm" title="SDR → Follow-up → Closer (Follow-up orquestrador + Manager)">⚡ Follow-up</button></form>
-        <form method="POST" action="/dashboard/teams/quick-create" style="display:inline"><input type="hidden" name="template" value="comercial"><button class="btn btn-ghost btn-sm" title="SDR → Closer → Manager (Manager + Closer orquestrador)">💼 Comercial</button></form>
-        <form method="POST" action="/dashboard/teams/quick-create" style="display:inline"><input type="hidden" name="template" value="suporte"><button class="btn btn-ghost btn-sm" title="Support → Manager (Manager orquestrador)">🎧 Suporte</button></form>
-        <form method="POST" action="/dashboard/teams/quick-create" style="display:inline"><input type="hidden" name="template" value="dados"><button class="btn btn-ghost btn-sm" title="Analyst → Scientist → Manager (Manager orquestrador)">📊 Dados</button></form>
         <form method="POST" action="/dashboard/teams/business-setup" style="display:inline"
               onsubmit="return confirm(window.aiosI18n.t('Criar o Coordenador Geral e as equipes de Marketing, Customer Success e Receita?\\n\\nOs agentes serão criados ativos. A jornada diária continua desligada até você ligar em Configurações.'))">
           <button type="submit" class="btn btn-ghost">Montar empresa</button>
@@ -29,14 +25,50 @@
     <p class="text-sm" style="margin:0">Não foi possível montar a empresa. Veja o log.</p>
   </div>
 {% endif %}
+{% if request.query_params.get('preset') %}
+  <div class="card" style="border-left:3px solid var(--green)">
+    <p class="text-sm" style="margin:0">Equipe especializada criada. Abra Editar para ajustar agentes, ou atribua a equipe a um canal em Canais → Editar canal.</p>
+  </div>
+{% endif %}
+{% set preset_error = request.query_params.get('error') %}
+{% if preset_error in ('preset-quota', 'preset-exists', 'preset-invalid') %}
+  <div class="card" style="border-left:3px solid var(--red)">
+    <p class="text-sm" style="margin:0">{% if preset_error == 'preset-quota' %}Limite de agentes do plano atingido. Exclua agentes não usados ou faça upgrade.{% elif preset_error == 'preset-exists' %}Essa equipe já existe nesta organização.{% else %}Preset inválido.{% endif %}</p>
+  </div>
+{% endif %}
 </div>
+
+{% set preset_list = presets|default([], true) %}
+{% if preset_list %}
+<div class="mb-4">
+  <h2 style="font-size:0.9375rem;margin-bottom:0.5rem">Equipes especializadas</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0.75rem">
+    {% for preset in preset_list %}
+    <div class="card">
+      <div class="flex-between mb-2">
+        <span style="font-weight:600;font-size:0.9375rem">{{ preset.name }}</span>
+        <span class="badge" style="color:var(--text-secondary);font-size:0.625rem;background:var(--bg-hover)">{{ strategy_label(preset.strategy) }}</span>
+      </div>
+      <form method="POST" action="/dashboard/teams/preset-install">
+        <input type="hidden" name="preset_id" value="{{ preset.id }}">
+        {% for role in preset.roles %}
+        <label style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.8125rem;margin-bottom:0.375rem">{{ role.label }}<input type="number" class="input" style="width:72px" name="count__{{ role.template }}" value="{{ role.default }}" min="{{ role.min }}" max="{{ role.max }}"></label>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary btn-sm" style="width:100%;margin-top:0.25rem">Montar equipe</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <div class="flex-col gap-3">
     {% for t in teams %}
     {% set members = t.agents if t.agents else [] %}
     {% set compat = compat_scores.get(t.id, {"score": 0, "issues": []}) %}
     {% set tools_all = members | map(attribute="tools") | list %}
-    {% set conflicts = tool_conflicts(tools_all) %}
+    {% set types_all = members | map(attribute="agent_type") | list %}
+    {% set conflicts = tool_conflicts(tools_all, types_all) %}
     {% set orch_id = t.orchestrator_agent_id %}
     {% set orch = agents | selectattr("id", "equalto", orch_id) | first %}
     {% set active_count = members | selectattr("status", "equalto", "active") | list | length %}
@@ -125,12 +157,12 @@
 window.aiosI18n.register({
     'Equipes': 'Equipos',
     'equipe': 'equipo',
-    'SDR → Follow-up → Closer (Follow-up orquestrador + Manager)': 'SDR → Follow-up → Closer (Follow-up orquestador + Manager)',
-    'SDR → Closer → Manager (Manager + Closer orquestrador)': 'SDR → Closer → Manager (Manager + Closer orquestador)',
-    'Support → Manager (Manager orquestrador)': 'Support → Manager (Manager orquestador)',
-    'Analyst → Scientist → Manager (Manager orquestrador)': 'Analyst → Scientist → Manager (Manager orquestador)',
-    '🎧 Suporte': '🎧 Soporte',
-    '📊 Dados': '📊 Datos',
+    'Equipes especializadas': 'Equipos especializados',
+    'Montar equipe': 'Crear equipo',
+    'Equipe especializada criada. Abra Editar para ajustar agentes, ou atribua a equipe a um canal em Canais → Editar canal.': 'Equipo especializado creado. Abre Editar para ajustar agentes, o asigna el equipo a un canal en Canales → Editar canal.',
+    'Limite de agentes do plano atingido. Exclua agentes não usados ou faça upgrade.': 'Límite de agentes del plan alcanzado. Elimina agentes no usados o haz upgrade.',
+    'Essa equipe já existe nesta organização.': 'Ese equipo ya existe en esta organización.',
+    'Preset inválido.': 'Preset inválido.',
     'Criar o Coordenador Geral e as equipes de Marketing, Customer Success e Receita?\\n\\nOs agentes serão criados ativos. A jornada diária continua desligada até você ligar em Configurações.': '¿Crear el Coordenador Geral y los equipos de Marketing, Customer Success y Receita?\\n\\nLos agentes se crearán activos. La jornada diaria sigue desactivada hasta que la actives en Configuración.',
     'Montar empresa': 'Configurar empresa',
     'Nova equipe': 'Nuevo equipo',

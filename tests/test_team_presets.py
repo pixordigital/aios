@@ -1,0 +1,153 @@
+"""Team presets: one-click install of multi-agent teams (N of same type)."""
+
+import pytest
+from sqlalchemy import func, select
+
+from aios.core.team_presets import get_preset, install_team_preset
+from aios.dashboard.app import _tool_conflicts
+from aios.db.models import Agent, Team, team_agents
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_sdr_team_creates_n_same_type_agents(test_db_session, test_org):
+    result = await install_team_preset(test_org.id, "sdr_team", {"sdr": 3})
+
+    assert result["team_name"] == "Time de SDRs"
+    assert result["members"] == 4
+    assert len(result["created_agents"]) == 4
+    assert result["reused_agents"] == []
+
+    team = (
+        await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))
+    ).scalars().one()
+    assert team.id == result["team_id"]
+    assert team.routing_strategy == "round_robin"
+    assert (team.extra_data or {}).get("preset") == "sdr_team"
+
+    member_count = (
+        await test_db_session.execute(
+            select(func.count()).select_from(team_agents).where(team_agents.c.team_id == team.id)
+        )
+    ).scalar()
+    assert member_count == 4
+
+    agents = (
+        await test_db_session.execute(select(Agent).where(Agent.org_id == test_org.id))
+    ).scalars().all()
+    assert len(agents) == 4
+    sdr_type = get_preset("sdr_team")["roles"][0]
+    from aios.templates import apply_template
+
+    sdr_agent_type = apply_template(sdr_type["template"])["agent_type"]
+    sdrs = [a for a in agents if a.agent_type == sdr_agent_type]
+    assert len(sdrs) == 3
+    assert len({a.id for a in sdrs}) == 3
+    assert len({a.name for a in sdrs}) == 3
+    assert all(a.status == "active" for a in agents)
+    assert team.manager_agent_id is not None
+    assert team.orchestrator_agent_id in {a.id for a in sdrs}
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_same_preset_twice_raises_exists(test_db_session, test_org):
+    await install_team_preset(test_org.id, "sdr_team", {"sdr": 2})
+    with pytest.raises(ValueError, match="team exists"):
+        await install_team_preset(test_org.id, "sdr_team", {"sdr": 2})
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_unknown_preset_raises(test_db_session, test_org):
+    with pytest.raises(ValueError, match="preset invalido"):
+        await install_team_preset(test_org.id, "nope", {})
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_quota_creates_nothing(test_db_session, test_org, monkeypatch):
+    from aios.config import settings
+
+    monkeypatch.setattr(settings, "internal_mode", False)
+    test_org.extra_data = {"plan": "free"}  # max_agents=2, preset needs 4
+    await test_db_session.commit()
+
+    with pytest.raises(ValueError, match="quota"):
+        await install_team_preset(test_org.id, "sdr_team", {"sdr": 3})
+
+    teams = (
+        await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))
+    ).scalars().all()
+    assert teams == []
+    agents = (
+        await test_db_session.execute(select(Agent).where(Agent.org_id == test_org.id))
+    ).scalars().all()
+    assert agents == []
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_cs_does_not_claim_unrelated_custom_agent(test_db_session, test_org):
+    """customer_success template agent_type is generic 'custom': a pre-existing
+    unmarked custom agent must NOT be reused as CS (wrong prompt/tools)."""
+    stray = Agent(
+        org_id=test_org.id, name="Random Custom", agent_type="custom",
+        llm_config={"model": "test/model"}, system_prompt="unrelated", tools=[], status="active",
+    )
+    test_db_session.add(stray)
+    await test_db_session.commit()
+
+    result = await install_team_preset(test_org.id, "cs", {"customer_success": 2})
+
+    assert result["members"] == 3  # 2 CS + manager_cs
+    assert "Random Custom" not in result["reused_agents"]
+    assert len(result["created_agents"]) == 3
+    agents = (
+        await test_db_session.execute(select(Agent).where(Agent.org_id == test_org.id))
+    ).scalars().all()
+    cs_agents = [
+        a for a in agents
+        if (a.extra_data or {}).get("role") == "customer_success"
+    ]
+    assert len(cs_agents) == 2 and stray not in cs_agents
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_preset_install_endpoint_redirects_and_creates_team(
+    async_client, test_db_session, test_org, test_user
+):
+    """E2E: POST form -> 303 ?preset=1 and team+agents in DB."""
+    import jwt as _jwt
+    from datetime import datetime, timedelta, timezone
+
+    from aios.config import settings
+
+    tok = _jwt.encode(
+        {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+         "iat": datetime.now(timezone.utc),
+         "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+        settings.jwt_secret, algorithm=settings.jwt_algorithm,
+    )
+    async_client.cookies.set("aios_token", tok)
+
+    r = await async_client.post(
+        "/dashboard/teams/preset-install",
+        headers={"referer": "http://test/dashboard/teams"},
+        data={"preset_id": "sdr_team", "count__sdr": "2"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers.get("location", "").endswith("/dashboard/teams?preset=1")
+
+    team = (
+        await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))
+    ).scalars().one()
+    assert (team.extra_data or {}).get("preset") == "sdr_team"
+
+
+def test_tool_conflicts_same_type_duplicate_is_allowed():
+    tools = [["crm_create_deal"], ["crm_create_deal"]]
+    assert _tool_conflicts(tools, ["sdr", "sdr"]) == []
+
+
+def test_tool_conflicts_different_type_duplicate_conflicts():
+    tools = [["crm_create_deal"], ["crm_create_deal"]]
+    assert _tool_conflicts(tools, ["sdr", "closer"])
+    # 1-arg back-compat (template global): any second holder conflicts.
+    assert _tool_conflicts(tools)
