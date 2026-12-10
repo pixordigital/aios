@@ -24,3 +24,12 @@ def test_entrypoint_embeds_worker_for_gunicorn_only():
     assert "AIOS_EMBEDDED_WORKER" in text
     # Embedded launch must happen before the main command exec.
     assert text.index("aios.tasks.worker &") < text.index('exec "$@"')
+
+
+def test_entrypoint_skips_postgres_wait_when_host_unresolvable():
+    """External-DB deploys (Supabase bridge hostname) cannot resolve the
+    compose service name from the app network; waiting 15 retries burned
+    ~75s of every boot's healthcheck budget."""
+    text = ENTRYPOINT.read_text()
+    assert "getaddrinfo" in text
+    assert "skipping wait (external DB)" in text

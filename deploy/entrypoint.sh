@@ -7,6 +7,13 @@ wait_for_postgres() {
   if echo "${AIOS_DATABASE_URL:-}" | grep -q "supabase-db"; then
     PG_CHECK_HOST="supabase-db"
   fi
+  # External-DB deploys (Supabase via bridge hostname) may not resolve the
+  # compose service name from the app network at all; waiting 15 retries
+  # there only burns ~75s of the healthcheck start-period every boot.
+  if ! python3 -c "import socket,sys; socket.getaddrinfo(sys.argv[1], int(sys.argv[2]))" "$PG_CHECK_HOST" "${PGPORT:-5432}" 2>/dev/null; then
+    echo "[entrypoint] postgres host $PG_CHECK_HOST unresolvable — skipping wait (external DB)"
+    return 0
+  fi
   echo "[entrypoint] waiting for postgres at $PG_CHECK_HOST..."
   i=0
   until pg_isready -h "$PG_CHECK_HOST" -p "${PGPORT:-5432}" -U "${POSTGRES_USER:-aios}" -d "${POSTGRES_DB:-aios}" 2>/dev/null; do

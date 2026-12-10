@@ -18,6 +18,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import time
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -28,7 +29,34 @@ from aios.config import settings
 # Arbitrary but fixed: every container must use the same key. 0x41494F53 = "AIOS".
 LOCK_KEY = 0x41494F53
 
-LOCK_SQL = "SELECT pg_advisory_xact_lock(:key)"
+LOCK_SQL = "SELECT pg_try_advisory_xact_lock(:key)"
+
+# Bounded wait for the lock. A blocking pg_advisory_xact_lock hangs forever
+# when a previous deploy was killed mid-migration and its backend survived
+# as an orphan through the socat DB bridge (aios-supabase-db-8778): every
+# following deploy then timed out in healthcheck and orphaned another
+# holder. Fail fast instead so the entrypoint exits cleanly (no new orphan)
+# and the operator gets a actionable error. Override via env for slow boots.
+LOCK_WAIT_DEADLINE_S = float(os.getenv("AIOS_MIGRATION_LOCK_TIMEOUT_S", "60"))
+_LOCK_POLL_S = 2.0
+
+
+async def _acquire_lock(conn, deadline_s: float = LOCK_WAIT_DEADLINE_S, poll_s: float = _LOCK_POLL_S) -> None:
+    """Poll pg_try_advisory_xact_lock until acquired or deadline passes."""
+    waited = 0.0
+    while True:
+        got = (await conn.execute(text(LOCK_SQL), {"key": LOCK_KEY})).scalar()
+        if got:
+            return
+        if waited >= deadline_s:
+            raise TimeoutError(
+                f"migration advisory lock still held after {deadline_s:.0f}s — "
+                "likely an orphaned backend from a killed deploy container "
+                "(check pg_locks/pg_stat_activity for locktype='advisory' and "
+                "pg_terminate_backend the idle holder)"
+            )
+        await asyncio.sleep(poll_s)
+        waited += poll_s
 
 
 def uses_advisory_lock(database_url: str) -> bool:
@@ -42,7 +70,7 @@ async def _run_locked(url: str, argv: list[str]) -> int:
             # The open transaction pins the server backend and holds the lock
             # until the block exits, even under a transaction pooler.
             async with conn.begin():
-                await conn.execute(text(LOCK_SQL), {"key": LOCK_KEY})
+                await _acquire_lock(conn)
                 return subprocess.call(["alembic", *argv])
     finally:
         await engine.dispose()

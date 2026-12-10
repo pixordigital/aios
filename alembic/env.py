@@ -58,7 +58,14 @@ def do_run_migrations(connection):
 async def run_async_migrations() -> None:
     connect_args = {}
     if "postgresql" in settings.database_url:
-        connect_args["server_settings"] = {"search_path": "aios, public, extensions"}
+        # Bound DDL lock waits: a long idle-in-transaction session elsewhere
+        # must make a migration FAIL in seconds, not hang until the deploy
+        # healthcheck kills the container mid-migration (which orphaned the
+        # advisory lock holder behind the socat DB bridge, 2026-12-10).
+        connect_args["server_settings"] = {
+            "search_path": "aios, public, extensions",
+            "lock_timeout": "30s",
+        }
     connectable = create_async_engine(
         settings.database_url, poolclass=pool.NullPool,
         connect_args=connect_args,
