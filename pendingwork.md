@@ -8,6 +8,14 @@
 - Verificação: zero pictogramas restantes (scan U+1F000–1FAFF+sets); parse Jinja dos 69 templates ok; nenhum teste asserta emoji de template (grep tests só hits fora de templates); `aios/dashboard/app.py|forms.py` sem emoji (nenhum JS compara contra string do servidor); pytest card_nav+channels+agent_form_tipo 18 passed. Net 29 arquivos, ±275 linhas (troca 1:1 texto).
 - Fora de escopo mantido: `website/` (marketing) não tocado; strings de agente/Telegram no backend (core/) não são templates.
 
+### 2026-12-10 channel type descriptions DEPLOYED (adf6097, deploy dspa8710 finished)
+- Owner pediu: menu Canais com descrição breve do que cada canal criado é/serve. Draft já existia não-commitado na tree (sessão anterior/paralela interrompida) — verificado, completado e shipado.
+- `_CHANNEL_TYPE_DESCRIPTIONS` (6 tipos: web/evolution/slack/telegram/email/voice) em `aios/dashboard/app.py` + globals Jinja `channel_type_description(s)`; renderiza sob cada canal criado em `channels.html`, no select do quick-connect modal (JS troca ao selecionar) e no `channel_form.html`; traduções ES registradas nos dois templates.
+- Claims conferidos no código (princípio verdade): voice queued sem bridge (`core/voice.py:8`), Baileys instável → Meta prod (warning já existia no form).
+- Teste novo `test_channels_page_shows_type_description` (guarda cobertura dos 6 tipos + render na página): classe 2 passed; suíte channels+channel_types 61 passed (run pré-test-novo), ruff limpo.
+- INCIDENTE paralelo: sessão paralela restaurou `app.py` (commit 99a42ef) e apagou o hunk de descrições já aplicado — templates ficaram quebrados (global indefinido) até re-aplicação nesta sessão; teste novo pegou via ImportError. Tree compartilhada: conferir `git diff <arquivo>` antes de checkout/restore.
+- Deploy: push adf6097 (inclui docs e7628ca da sessão paralela), Coolify PATCH+POST `dspa8710` finished; verificado: app running:healthy sha adf6097, /health/ready all-ok, `_CHANNEL_TYPE_DESCRIPTIONS` no container. graphify-out regenerado NÃO commitado (sweep docs próximo).
+
 ### 2026-12-10 DB unique (org_id,name) agents DEPLOYED (ec5c182, deploy zhr1oc2g finished em 37c06c7 c/ nav overhaul paralelo)
 - Migration c7d8e9f0a1b2 = merge revision (parents a9b8 drop-packs + b1c2 merge owner-notifications) → single head restaurado; batch_alter_table (sqlite) / ALTER direto (PG). Downgrade relativo -1 ambíguo em merge (semântica alembic); downgrade p/ parent explícito + re-upgrade verificados em sqlite scratch.
 - Colisão revision id b1c2d3e4f5a6 com merge paralelo detectada por test_no_duplicate_revision_ids → renomeado/reparentado antes do push.
