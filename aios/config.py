@@ -201,12 +201,6 @@ class Settings(BaseSettings):
     # registered user (legacy behavior); set AIOS_LOGIN_ALLOWLIST in production.
     # Env: AIOS_LOGIN_ALLOWLIST
     login_allowlist: str = ""
-    # Guided agent-pack local install: extra absolute paths accepted as
-    # target_root/records_dir. Empty = only canonical per-target roots and the
-    # default records dir; operator must opt in explicitly to any extra root.
-    # Env: AIOS_AGENT_PACK_ALLOWED_ROOTS (comma-separated absolute paths).
-    agent_pack_allowed_roots: str = ""
-
     # ─── Internal mode (P1 pivot) ───
     # True = ferramenta interna de times de agentes: ignora quotas PLANS,
     # gates de CRM/billing e limites de instâncias. Tracking de uso continua.

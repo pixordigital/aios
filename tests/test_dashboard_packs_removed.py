@@ -1,4 +1,4 @@
-"""Dashboard Agent Packs menu removed (backend frozen); OnePersonOS shows the single agent."""
+"""Dashboard Agent Packs menu removed (tombstone redirect); OnePersonOS shows the single agent."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -26,8 +26,9 @@ def _cookie(user):
 async def test_agent_packs_dashboard_routes_removed(async_client, test_user):
     async_client.cookies.set("aios_token", _cookie(test_user))
     for path in ("/dashboard/agent-packs", "/dashboard/agent-packs/design"):
-        r = await async_client.get(path)
-        assert r.status_code == 404, (path, r.status_code, r.text[:200])
+        r = await async_client.get(path, follow_redirects=False)
+        assert r.status_code == 302, (path, r.status_code, r.text[:200])
+        assert r.headers["location"].endswith("/dashboard/agents")
 
 
 @pytest.mark.asyncio(loop_scope="function")

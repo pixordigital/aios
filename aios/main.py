@@ -10,7 +10,7 @@ setup_logging()
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from aios.api.errors import _problem, register_error_handlers
@@ -306,6 +306,13 @@ app.state.business_idempotency_store = get_business_idempotency_store()
 
 from aios.dashboard.app import router as dash_router  # noqa: E402
 app.include_router(dash_router)
+
+
+# Tombstone: Agent Packs menu removed (single-agent reality); old links land on Agents.
+@app.get("/dashboard/agent-packs")
+@app.get("/dashboard/agent-packs/{rest:path}")
+async def agent_packs_tombstone():
+    return RedirectResponse("/dashboard/agents", status_code=302)
 
 # ─── PWA assets (manifest, icons, service worker) ───
 # Served outside the /dashboard auth gate: browsers fetch these pre-login.
@@ -1052,20 +1059,7 @@ async def health():
 
 
 
-def _run_pack_cli(argv: list[str]) -> int:
-    from aios.core.agent_pack_cli import main as pack_main
-
-    return pack_main(argv)
-
-
 def run():
-    import sys
-
-    # Preserve default behavior: `aios`/`python -m aios.main` starts server.
-    # Subcommand dispatch: `aios pack ...` handles agent-pack CLI only.
-    if len(sys.argv) > 1 and sys.argv[1] == "pack":
-        raise SystemExit(_run_pack_cli(sys.argv[2:]))
-
     import uvicorn
     uvicorn.run("aios.main:app", host="0.0.0.0", port=8777, reload=False)
 
