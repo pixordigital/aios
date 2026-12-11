@@ -582,8 +582,10 @@ async def dashboard_auth(request: Request, call_next):
         if not user:
             from fastapi.responses import RedirectResponse
             resp = RedirectResponse("/dashboard/login", status_code=303)
-            if path.startswith("/dashboard/sso/"):
-                resp.set_cookie("aios_login_next", path, max_age=600, httponly=True, samesite="lax", path="/dashboard")
+            # Remember the intended page (deep links from Slack buttons
+            # land here unauthenticated); login validates before redirecting.
+            nxt = path + (f"?{request.url.query}" if request.url.query else "")
+            resp.set_cookie("aios_login_next", nxt, max_age=600, httponly=True, samesite="lax", path="/dashboard")
             return resp
         request.state.user_id = user.id
         request.state.user_email = user.email
