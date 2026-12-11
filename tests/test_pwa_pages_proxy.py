@@ -1,0 +1,72 @@
+"""PWA assets + Pages proxy wiring.
+
+Origin side tested live via ASGI; Pages Functions themselves have no local
+runtime harness in this repo, so wiring (shared module, wrappers, sw
+no-cache) is asserted structurally and verified post-deploy with curl.
+"""
+import json
+import struct
+from pathlib import Path
+
+import pytest
+from httpx import AsyncClient
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "aios" / "dashboard" / "static"
+FUNCTIONS = ROOT / "website" / "functions"
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    with path.open("rb") as f:
+        head = f.read(24)
+    assert head[:8] == b"\x89PNG\r\n\x1a\n"
+    return struct.unpack(">II", head[16:24])
+
+
+def test_manifest_icons_exist_and_sizes_match():
+    manifest = json.loads((STATIC / "manifest.webmanifest").read_text())
+    assert manifest["start_url"] == "/dashboard"
+    assert manifest["scope"] == "/"
+    assert manifest["display"] == "standalone"
+    for icon in manifest["icons"]:
+        path = STATIC / Path(icon["src"]).name
+        assert path.exists(), icon["src"]
+        w, h = _png_size(path)
+        assert (w, h) == tuple(int(x) for x in icon["sizes"].split("x"))
+
+
+@pytest.mark.asyncio
+async def test_sw_js_get_and_head(async_client: AsyncClient):
+    r = await async_client.get("/sw.js")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/javascript")
+    assert "aios-pwa" in r.text
+
+    r = await async_client.head("/sw.js")
+    assert r.status_code == 200
+    assert r.content == b""
+    assert r.headers["content-type"].startswith("application/javascript")
+
+
+@pytest.mark.asyncio
+async def test_manifest_served(async_client: AsyncClient):
+    r = await async_client.get("/static/manifest.webmanifest")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/manifest+json")
+
+
+def test_pages_proxy_wiring():
+    shared = (FUNCTIONS / "_shared" / "proxy.js").read_text()
+    assert "https://178-105-181-38.sslip.io" in shared
+    assert "x-forwarded-for" in shared
+    wrappers = {
+        "dashboard/[[path]].js": "../_shared/proxy.js",
+        "api/[[path]].js": "../_shared/proxy.js",
+        "static/[[path]].js": "../_shared/proxy.js",
+        "sw.js": "./_shared/proxy.js",
+    }
+    for rel, imp in wrappers.items():
+        text = (FUNCTIONS / rel).read_text()
+        assert f'from "{imp}"' in text, rel
+        assert "proxy(context" in text, rel
+    assert "no-cache" in (FUNCTIONS / "sw.js").read_text()
