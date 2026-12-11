@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "aios/channels/telegram.py": {
-    "mtime": 1796946040.6001775,
-    "seen": 1796946292.8231916,
-    "ast_hash": "ef66d7b6be7b45e3d89e3a9b5cbede38",
+    "mtime": 1796985961.7319708,
+    "seen": 1796986763.9250998,
+    "ast_hash": "62f3cd07d070fcd65301ccedc6e4fa7e",
     "semantic_hash": ""
   },
   "aios/channels/voice.py": {
@@ -354,9 +354,9 @@
     "semantic_hash": "4135c4f79bf3357569a5d5ef39052370"
   },
   "aios/core/autonomous_agent.py": {
-    "mtime": 1796982264.0800362,
-    "seen": 1796984807.4074008,
-    "ast_hash": "6d121ecca44408d24725f88e370d63c6",
+    "mtime": 1796986627.9010599,
+    "seen": 1796986763.9264245,
+    "ast_hash": "f7671233f0c2f8828917096a1b91308d",
     "semantic_hash": ""
   },
   "aios/core/autoscaling.py": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1796945760.5883646,
-    "seen": 1796946292.8492475,
-    "ast_hash": "8847467179a139af6647e38d2936ee87",
+    "mtime": 1796986251.0031679,
+    "seen": 1796986763.9461446,
+    "ast_hash": "8fedd1f495417362eb42ba767b551b13",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -894,9 +894,9 @@
     "semantic_hash": "176aa26e24eb2b8b27ba4513354d3352"
   },
   "aios/tasks/jobs.py": {
-    "mtime": 1796947438.1941264,
-    "seen": 1796984807.41514,
-    "ast_hash": "cbdb91e64d25a8632722b25ad0bf7d25",
+    "mtime": 1796986009.8049977,
+    "seen": 1796986763.9558175,
+    "ast_hash": "0a6a39a3ab19a1aaa043b16fedea5eae",
     "semantic_hash": ""
   },
   "aios/tasks/learning_worker.py": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "tests/test_wizard_smoke.py": {
-    "mtime": 1796984177.8527348,
-    "seen": 1796984807.4337597,
-    "ast_hash": "76259d1a1e9195dac5d4b36f18fc674b",
+    "mtime": 1796986251.007168,
+    "seen": 1796986764.016774,
+    "ast_hash": "427547649cdcf2bef920ae292c133d53",
     "semantic_hash": ""
   },
   "tests/test_workflows_async.py": {
@@ -2028,9 +2028,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/teams.html": {
-    "mtime": 1796940203.9149425,
-    "seen": 1796940786.9997244,
-    "ast_hash": "9d2d7122a317ea34b4250245875920bf",
+    "mtime": 1796986251.007168,
+    "seen": 1796986764.0341353,
+    "ast_hash": "b7581fcaac05ba775e073937cacbae4c",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/versions.html": {
@@ -2808,15 +2808,15 @@
     "semantic_hash": ""
   },
   "tests/test_telegram_channel.py": {
-    "mtime": 1796947797.860299,
-    "seen": 1796984807.432777,
-    "ast_hash": "15719496b2ba3a45699781999de097fa",
+    "mtime": 1796986017.586326,
+    "seen": 1796986764.0153902,
+    "ast_hash": "b88dc4b40f3897a198081e0e25b937f3",
     "semantic_hash": ""
   },
   "tests/test_delivery_and_channels.py": {
-    "mtime": 1796915926.6895247,
-    "seen": 1796926523.16064,
-    "ast_hash": "7e50ff6342864e9a5a0f07644db13de1",
+    "mtime": 1796986017.593326,
+    "seen": 1796986763.992536,
+    "ast_hash": "afdfc891a6a4b2cada3785d8221df473",
     "semantic_hash": ""
   },
   "tests/test_tool_execution_and_guards.py": {
@@ -2916,8 +2916,8 @@
     "semantic_hash": ""
   },
   "aios/tools/cal_booking.py": {
-    "mtime": 1796985106.3858974,
-    "seen": 1796985384.8488655,
+    "mtime": 1796986253.2022605,
+    "seen": 1796986763.9593723,
     "ast_hash": "4a99cf5dcc038ec97dd88ef1c5af465c",
     "semantic_hash": ""
   },
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1796985358.9595509,
-    "seen": 1796985384.8773253,
-    "ast_hash": "ae2d01665abfbdc712022c1a47176a19",
+    "mtime": 1796986428.355646,
+    "seen": 1796986764.0382388,
+    "ast_hash": "5a95abde1d0657fcee13a449c9194c2f",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -4224,9 +4224,9 @@
     "semantic_hash": ""
   },
   "tests/test_autonomous_hitl.py": {
-    "mtime": 1796982279.242675,
-    "seen": 1796984807.4252157,
-    "ast_hash": "1d5dbabcd82a66f705a28f6017d06ebd",
+    "mtime": 1796986634.5573406,
+    "seen": 1796986763.9900086,
+    "ast_hash": "cb7f285cba3e2968b458b0b9e1113941",
     "semantic_hash": ""
   },
   "aios/core/routines.py": {
