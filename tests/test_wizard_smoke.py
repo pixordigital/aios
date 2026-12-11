@@ -412,6 +412,19 @@ async def test_automation_credential_create_persists_encrypted(async_client: Asy
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_dashboard_responses_are_never_cached(async_client: AsyncClient, test_session, test_org, test_user):
+    """Cache-Control: no-store on dashboard HTML and errors, so a transient
+    deploy-window 404 cannot stick in a mobile browser (heuristic caching)."""
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    ok = await async_client.get("/dashboard/agents/teams")
+    assert ok.status_code == 200
+    assert ok.headers.get("cache-control") == "no-store"
+    missing = await async_client.get("/dashboard/agents/teams-bogus-404test")
+    assert missing.status_code == 404
+    assert missing.headers.get("cache-control") == "no-store"
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}
