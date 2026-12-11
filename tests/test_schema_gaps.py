@@ -7,6 +7,7 @@ without the full Alembic history or production data.
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -305,3 +306,145 @@ def test_migration_upgrade_backfill_idempotence_and_downgrade(tmp_path):
         assert json.loads(stored) == original_kpi_extra
 
     engine.dispose()
+
+
+# --- crm_deals FK ondelete (c9d8e7f6a5b4) ------------------------------------
+# Versions/interactions were NO ACTION FKs: any deal with history could not
+# be deleted on Postgres (live 500). The sqlite suite runs with FKs ON here
+# (model_engine pragma) so the cascade/set-null behavior is testable without
+# a server; the migration itself is Postgres-only and gets a gated PG test.
+
+CRM_FK_MIGRATION_PATH = ROOT / "alembic" / "versions" / "c9d8e7f6a5b4_crm_deal_fk_ondelete.py"
+
+
+def _load_crm_fk_migration():
+    spec = importlib.util.spec_from_file_location("_crm_fk_migration", CRM_FK_MIGRATION_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_crm_fk_migration_revision_chain():
+    migration = _load_crm_fk_migration()
+    assert migration.revision == "c9d8e7f6a5b4"
+    assert migration.down_revision == "e8f9a0b1c2d3"
+
+
+def test_crm_deal_fk_ondelete_rules_and_bare_delete(model_engine):
+    """Models encode CASCADE (versions) / SET NULL (interactions), so a bare
+    parent delete — no purge helper — leaves no orphans under FK enforcement."""
+    from aios.core.crm_intelligence import InteractionEvent
+
+    inspector = sa.inspect(model_engine)
+    versions_fk = next(
+        fk for fk in inspector.get_foreign_keys("crm_deal_versions")
+        if fk["referred_table"] == "crm_deals"
+    )
+    assert versions_fk["options"].get("ondelete") == "CASCADE"
+    interactions_fk = next(
+        fk for fk in inspector.get_foreign_keys("crm_interactions")
+        if fk["referred_table"] == "crm_deals"
+    )
+    assert interactions_fk["options"].get("ondelete") == "SET NULL"
+
+    with Session(model_engine) as session:
+        org = models.Organization(name="Org", slug="org")
+        session.add(org)
+        session.flush()
+        deal = models.CrmDeal(org_id=org.id, lead_name="Ana")
+        session.add(deal)
+        session.flush()
+        session.add(models.CrmDealVersion(deal_id=deal.id, org_id=org.id, field="create"))
+        session.add(InteractionEvent(org_id=org.id, deal_id=deal.id, summary="oi"))
+        session.commit()
+
+        session.delete(deal)  # bare delete: the DB must handle the children
+        session.commit()
+
+        assert session.scalar(sa.select(sa.func.count()).select_from(models.CrmDealVersion)) == 0
+        events = session.scalars(sa.select(InteractionEvent)).all()
+        assert len(events) == 1 and events[0].deal_id is None
+
+
+@pytest.mark.skipif(
+    not os.environ.get("AIOS_TEST_PG_DSN"),
+    reason="set AIOS_TEST_PG_DSN to a disposable Postgres (database name must contain 'test')",
+)
+def test_crm_fk_migration_on_postgres():
+    """Real-PG round-trip: NO ACTION -> CASCADE/SET NULL -> NO ACTION."""
+    dsn = os.environ["AIOS_TEST_PG_DSN"]
+    assert "test" in (sa.make_url(dsn).database or "")
+    migration = _load_crm_fk_migration()
+    engine = sa.create_engine(dsn)
+    try:
+        with engine.begin() as conn:
+            conn.execute(sa.text("DROP SCHEMA IF EXISTS aios CASCADE"))
+            conn.execute(sa.text("CREATE SCHEMA aios"))
+            conn.execute(sa.text("CREATE TABLE aios.crm_deals (id VARCHAR(36) PRIMARY KEY)"))
+            conn.execute(sa.text("""
+                CREATE TABLE aios.crm_deal_versions (
+                    id VARCHAR(36) PRIMARY KEY, deal_id VARCHAR(36) NOT NULL,
+                    CONSTRAINT crm_deal_versions_deal_id_fkey
+                    FOREIGN KEY (deal_id) REFERENCES aios.crm_deals(id))
+            """))
+            conn.execute(sa.text("""
+                CREATE TABLE aios.crm_interactions (
+                    id VARCHAR(36) PRIMARY KEY, deal_id VARCHAR(36),
+                    CONSTRAINT crm_interactions_deal_id_fkey
+                    FOREIGN KEY (deal_id) REFERENCES aios.crm_deals(id))
+            """))
+            conn.execute(sa.text("INSERT INTO aios.crm_deals VALUES ('d1')"))
+            conn.execute(sa.text("INSERT INTO aios.crm_deal_versions VALUES ('v1', 'd1')"))
+            conn.execute(sa.text("INSERT INTO aios.crm_interactions VALUES ('e1', 'd1')"))
+
+            # Legacy NO ACTION: bare parent delete is refused.
+            with pytest.raises(IntegrityError):
+                with conn.begin_nested():
+                    conn.execute(sa.text("DELETE FROM aios.crm_deals WHERE id='d1'"))
+
+        with engine.begin() as conn:
+            context = MigrationContext.configure(conn)
+            with Operations.context(context):
+                migration.upgrade()
+                migration.upgrade()  # idempotent re-run
+
+            rules = {
+                r.constraint_name: r.delete_rule
+                for r in conn.execute(sa.text("""
+                    SELECT constraint_name, delete_rule
+                    FROM information_schema.referential_constraints
+                    WHERE constraint_schema='aios'
+                """)).all()
+            }
+            assert rules["crm_deal_versions_deal_id_fkey"] == "CASCADE"
+            assert rules["crm_interactions_deal_id_fkey"] == "SET NULL"
+
+            conn.execute(sa.text("DELETE FROM aios.crm_deals WHERE id='d1'"))
+            assert conn.execute(sa.text(
+                "SELECT count(*) FROM aios.crm_deal_versions")).scalar_one() == 0
+            row = conn.execute(sa.text(
+                "SELECT deal_id FROM aios.crm_interactions WHERE id='e1'")).one()
+            assert row[0] is None
+
+            with Operations.context(context):
+                migration.downgrade()
+            rules = {
+                r.constraint_name: r.delete_rule
+                for r in conn.execute(sa.text("""
+                    SELECT constraint_name, delete_rule
+                    FROM information_schema.referential_constraints
+                    WHERE constraint_schema='aios'
+                """)).all()
+            }
+            assert rules["crm_deal_versions_deal_id_fkey"] == "NO ACTION"
+            assert rules["crm_interactions_deal_id_fkey"] == "NO ACTION"
+
+            conn.execute(sa.text("INSERT INTO aios.crm_deals VALUES ('d2')"))
+            conn.execute(sa.text("INSERT INTO aios.crm_deal_versions VALUES ('v2', 'd2')"))
+            with pytest.raises(IntegrityError):
+                with conn.begin_nested():
+                    conn.execute(sa.text("DELETE FROM aios.crm_deals WHERE id='d2'"))
+    finally:
+        with engine.begin() as conn:
+            conn.execute(sa.text("DROP SCHEMA IF EXISTS aios CASCADE"))
+        engine.dispose()

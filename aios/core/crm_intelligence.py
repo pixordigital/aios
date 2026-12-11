@@ -78,7 +78,7 @@ class InteractionEvent(Base, TimestampMixin):
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     account_id: Mapped[str | None] = mapped_column(ForeignKey("crm_accounts.id"), nullable=True, index=True)
     contact_id: Mapped[str | None] = mapped_column(ForeignKey("crm_contacts.id"), nullable=True, index=True)
-    deal_id: Mapped[str | None] = mapped_column(ForeignKey("crm_deals.id"), nullable=True, index=True)
+    deal_id: Mapped[str | None] = mapped_column(ForeignKey("crm_deals.id", ondelete="SET NULL"), nullable=True, index=True)
     channel: Mapped[str] = mapped_column(String(40), default="manual")
     direction: Mapped[str] = mapped_column(String(20), default="outbound")
     event_type: Mapped[str] = mapped_column(String(60), default="message")
@@ -340,13 +340,14 @@ async def record_interaction_event(
 async def purge_deal_children(db, deal_id: str) -> None:
     """Clear the FK children that block deleting a CrmDeal row.
 
-    crm_deal_versions.deal_id and crm_interactions.deal_id are NO ACTION
-    FKs, so a bare delete raises IntegrityError on Postgres (the dashboard
-    delete endpoint 500'd) while SQLite, which does not enforce FKs here,
-    never noticed. Versions are the deal's own audit trail and go with it
-    (same choice as the crm_delete_deal tool); interactions are the
-    append-only timeline and survive, unlinked. finance_contracts.deal_id
-    already has ON DELETE SET NULL.
+    crm_deal_versions / crm_interactions are now ON DELETE CASCADE /
+    SET NULL (migration c9d8e7f6a5b4), but databases that predate it —
+    and SQLite, which does not enforce FKs here — still need this purge
+    (a bare delete raised IntegrityError on Postgres and 500'd the
+    dashboard delete endpoint). Versions are the deal's own audit trail
+    and go with it (same choice as the crm_delete_deal tool);
+    interactions are the append-only timeline and survive, unlinked.
+    finance_contracts.deal_id already has ON DELETE SET NULL.
     """
     from sqlalchemy import delete, update
 
