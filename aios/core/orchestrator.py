@@ -138,12 +138,12 @@ _GREETING_PHRASES = (
     "bom dia", "boa tarde", "boa noite", "good morning", "good afternoon",
     "good evening", "good night", "buenos dias", "buenas tardes", "buenas noches",
     "como voce esta", "tudo bem", "como vai", "how are you",
-    "hello", "hey", "oi", "ola", "opa", "eae", "e ai", "salve", "hi",
+    "hello", "hey", "oi", "ola", "opa", "eae", "e ai", "salve", "hi", "hola",
 )
 _GREETING_FILLER = {
     "tudo", "bem", "como", "vai", "how", "are", "you", "there", "e", "ai",
     "tranquilo", "suave", "pessoal", "equipe", "time", "gente", "amigo",
-    "amiga", "everyone", "all", "world", "bom", "dia", "boa", "tarde",
+    "amiga", "everyone", "all", "world", "bom", "dia", "boa", "tarde", "buenas", "buenos", "dias", "tardes", "noches",
     "noite", "morning", "afternoon", "evening", "night", "esta", "voce",
     "senhor", "senhora", "chefe",
 }
