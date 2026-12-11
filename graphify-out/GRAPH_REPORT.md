@@ -1,42 +1,42 @@
 # Graph Report - pixor_aios  (2026-12-11)
 
 ## Corpus Check
-- 936 files · ~764,495 words
+- 936 files · ~764,565 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 21 file(s) not represented in the graph (top: (none) 7, .service 6, .example 2)
 
 ## Summary
-- 15212 nodes · 38139 edges · 661 communities (531 shown, 130 thin omitted)
+- 15214 nodes · 38141 edges · 688 communities (546 shown, 142 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 4193 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5ae7d385`
+- Built from commit: `bcc48dde`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - CrmDeal
 - crm2.py
-- SharedTask
+- governance/ocp.py
 - core/agent.py
 - business_run.py
 - KPI Management
 - Environment Configuration
 - tracing.py
-- Memory
+- Reunião Técnica — Validação Final: Todos os Agentes e Times 100% Autônomos?
 - _runtime
 - Task Distribution Coordinator
 - MemoryManager
 - YouTube — Canais Pesquisados: Agentes Autônomos
-- api/auth.py
+- execute_business_action
 - mission.py
-- test_leads.py
+- SharedTask
 - test_whatsapp_batching.py
 - Calendar Management
 - append
 - Meta Webhook Management
-- Organization
+- User
 - test_team_presets.py
 - Internal CRM Adapter
 - Transaction Management
@@ -57,21 +57,21 @@
 - config.py
 - meetings.py
 - test_evolution_via_aios.py
-- route
+- Reflector
 - syscalls.py
 - test_template_lint.py
 - Evolution Integration Testing
 - test_routines.py
 - apply_template
-- business_execution_service.py
-- test_subagent_seat_gate.py
+- decrypt_secret
+- decrypt_channel_config
 - Cron Clock Management
 - Evaluator
-- core/orchestrator.py
+- test_crm_tools.py
 - test_fleet_activation_readiness.py
 - Department
 - Coolify Setup
-- rag.py
+- _register_syscall_handlers
 - ICP Validation
 - ToolEngine
 - test_curated_memory.py
@@ -82,7 +82,7 @@
 - S3 Security Hardening
 - Product Discovery Simulation
 - Channel Management Testing
-- get_redis_pool
+- core/events.py
 - test_conversation_turn_job.py
 - whatsapp.py
 - test_mission_verifier.py
@@ -98,7 +98,7 @@
 - Technical Meeting Summary
 - Team Management Testing
 - evolution_webhook.py
-- api/security.py
+- Organization
 - Audit Logging
 - test_sales_funnels.py
 - EvolutionChannel
@@ -111,7 +111,7 @@
 - HookPoint
 - providers.py
 - run_once
-- billing.py
+- Artifact
 - test_migrations.py
 - Feature Testing
 - Agent Deployment Testing
@@ -121,7 +121,7 @@
 - Build Request Testing
 - test_model_intelligence.py
 - test_wire_owner_dm.py
-- Evolution API Integration Tests
+- YOUTUBE_TODOS_CANAIS_APLICACAO.md
 - Agent Management Testing
 - OutboundMessage
 - test_crm_tools.py
@@ -152,10 +152,10 @@
 - record_interaction
 - Marketing Copy Review
 - test_analytics_kpi.py
-- check_org_limits
+- Business OS — Scope & Limits (Honest Status)
 - lint_template
 - ChannelConnection
-- _org_id
+- test_crm_external_internal_fallback.py
 - governance/privacy.py
 - Agent Deal Pipeline
 - Dashboard Navigation
@@ -166,28 +166,28 @@
 - Evolution Instance Management
 - .run
 - Client Onboarding Documentation
-- missions.py
+- mission.py
 - Simulation Meeting Agenda
 - core/finance_sor.py
 - worker.py
-- _get_recording_or_404
+- _org_id
 - whatsapp_guard.py
 - Car Dealership Management
 - Idempotency Management
 - WhatsApp Alerts and Recovery
-- test_agent_autonomy_regressions.py
-- StripeBillingAdapter
+- api/tools.py
+- ExecutionDenied
 - test_meta_api.py
 - CRM KPI Management
 - test_tools.py
 - model_select.py
-- autonomous_agent.py
+- core/agent.py
 - Admin Backup and Restore
 - Dashboard Home Features
 - AIOS Deployment Procedures
 - SQLAlchemyBackend
 - WhatsApp Template Management
-- _recurring_business_runs_tick
+- _looks_like_build_request
 - test_enqueue_outbox_session_bound_defers_flush_until_commit
 - Hybrid Search
 - test_security_audit.py
@@ -216,7 +216,7 @@
 - test_evolution_channel.py
 - test_night_shift.py
 - approval.py
-- test_enqueue_outbox_standalone_commits_and_schedules
+- sync_model_catalog.py
 - API Security Guidelines
 - Client Instance Management
 - Development Tools Integration
@@ -240,12 +240,12 @@
 - Service Entrypoint Management
 - test_media_growth.py
 - _team_graph
-- agent_binding.py
-- Creation Flow Redesign — Proposal
+- wire_team_channels.py
+- test_oauth_no_signup.py
 - Requisito (alvo): Agentes com loop ReAct/Reflexion + HITL por threshold
 - worker.py
 - test_capability_api.py
-- test_tool_rows_are_not_replayed_into_context
+- anti_ban/signals.py
 - Meta Agent Improvement
 - Autonomous Architecture Analysis
 - Knowledge Base Management
@@ -259,9 +259,9 @@
 - test_audit_blockers.py
 - scheduler.py
 - test_deliver_retryability
-- db/models.py
+- Base
 - deploy_agents.py
-- MetaWhatsAppClient
+- _cookie
 - Email Verification Templates
 - HITL Actions Management
 - Multi-Tenant Platform
@@ -273,7 +273,7 @@
 - Backup Script
 - Client Deployment Script
 - Simple Client Deployment
-- Instrumentator
+- stripe_webhook
 - VibeSec Skill Documentation
 - OpenTelemetry Configuration
 - AIOS Configuration
@@ -294,7 +294,7 @@
 - Security Vulnerability Prevention
 - test_capability_registry.py
 - errors.py
-- GoogleCalendarAdapter
+- check_url
 - ContextManager
 - _FakeClient
 - analytics.py
@@ -326,17 +326,17 @@
 - Bypass Techniques for Security
 - Cloud Metadata Protection
 - asyncio
-- Team
-- AsyncClient
+- ensure_business_setup
+- TestChannelTypes
 - fleet_verify.py
 - Access Control Guidelines
 - Security Vulnerabilities
 - CSRF Protection
 - Host Forwarding Script
-- ServiceFulfillmentAdapter
+- workday_job
 - core/lia.py
 - Language-Based Security
-- FakeAdapter
+- routine_enforcement.py
 - Seat Model Management
 - TestNewTemplates
 - vector_store.py
@@ -347,16 +347,16 @@
 - dashboard_data.py
 - Business Execution API Testing
 - test_cal_booking.py
-- test_worker_websocket_seat_identity_enforces_model
+- _channel_api_key
 - storage.py
 - Implementation Roadmap
 - ConversationHandle
 - Autonomy Policy Management
 - test_second_brain_curated.py
-- TemplateComponents
-- MetaAPIError
+- test_event_task_materialization.py
+- cutover_supabase_main_db.py
 - test_innovation_api.py
-- errors
+- TestManagerTemplates
 - CrmDeal
 - test_whatsapp_evolution_adapter.py
 - test_settings_test_csrf.py
@@ -368,31 +368,31 @@
 - Distraction Level Metrics
 - WhatsApp Cross-Tenant Testing
 - Slack Migration Planning
-- test_dashboard_preapprovals.py
+- rls.py
 - test_whatsapp_approval_hardening.py
 - KPI Definitions
 - httpx
 - weekly_sales_report.py
 - redact_pii
 - test_icm_team_workspaces.py
-- datetime
+- D
 - Agent Type Testing
 - ICM-X Architecture Overview
-- verify_org_access_async
+- test_routines_api.py
 - Approval Management
 - TestVoice
 - Logging Configuration
-- migration_state
+- test_crm_board.py
 - Authentication Configuration
 - Content Scanning
 - Reunião 7 Times — Validação ICP e Decisão de Launch
 - jwt
 - SQLQueryTool
 - Secrets Management Procedures
-- test_events_bus.py
-- test_dlq_insert_retry_uses_org_bound_session
+- dispatch_event
+- is_quarantined
 - test_tool_registry_closure.py
-- record_cross_tenant_block_if_mismatch
+- .execute
 - WhatsApp Guard Testing
 - test_leads.py
 - test_migration_downgrade_guard.py
@@ -400,20 +400,20 @@
 - test_operator_inbox.py
 - Authentication Configuration
 - Resource Deployment
-- login_action
+- test_gateway.py
 - Container Deployment Configuration
 - _AgentDB
 - AIOS Operating Model — implemented foundations
 - Model Catalog Sync
-- test_second_brain.py
-- env.py
+- monthly_report_job
+- contextlib
 - TestEvolutionChannel
 - Billing System Testing
 - _as_utc
 - b2c3d4e5f6a7_agent_packs.py
 - ICM Side-Effect Management
 - PendingAction
-- limits.py
+- AgentTelemetry
 - Stream Retry Mechanism
 - Alert Manager Configuration
 - Slack Manifest Configuration
@@ -421,7 +421,7 @@
 - SparcWorkflow
 - API Key Configuration
 - Event Rules Management
-- get_trace_scoped
+- TestChannelValidation
 - test_privacy_governance.py
 - Business Run Playbook
 - One-Click Docker Compose
@@ -433,7 +433,7 @@
 - Oncall Alerting Procedures
 - Agent
 - kpi_instrumentation.py
-- _parse_redis
+- AIOS Runbook — Live Enterprise
 - _Permissive
 - Deployment Configuration
 - Self-Service Signup Testing
@@ -446,7 +446,7 @@
 - db/backend.py
 - Cost Calculation Tool
 - Data Volume Management
-- publish
+- _DedupePool
 - Screenshot Capture Process
 - Document Type Configuration
 - TestManagerToolsMatchTeam
@@ -463,7 +463,7 @@
 - User Behavior Parameters
 - Organization Goals Management
 - Channel Routing Logic
-- reset_rls_org_id
+- cron_scheduler.py
 - AIOSClient
 - month_progress
 - Speaker Transcript Processing
@@ -471,17 +471,17 @@
 - User Behavior Parameters
 - Production Configuration Documentation
 - KnowledgeRecord
-- TestPublicClaimsRegistry
+- Production Readiness Report
 - BackendRegistry
 - YouTube Transcript Management
-- q1r2s3t4u5v6_arvo_absorbed_models.py
+- Evolution API Integration Tests
 - Workflow Template Management
 - Component Decisions
 - test_slack_interactions.py
 - Team Manager Testing
 - test_restore_drill.py
-- test_schema_gaps.py
-- heartbeat
+- DBIdempotencyStore
+- Simulação Final — AIOS Voz & Dados Multi-canal 1-Click BYOK
 - conftest.py
 - Business OS Sandbox Setup
 - Mission Domain Management
@@ -493,17 +493,23 @@
 - Alerting Configuration
 - Container Deployment
 - Voice Configuration
-- _memory
+- TestFailsClosed
 - Privacy Rules Management
 - registry_entries
 - Container Deployment
+- TestKPIHonesty
+- capture_deal_insight
 - proxy_pool.py
 - Security/Reliability Hardening — Gaps, Scaffolds, Runbooks
+- _tool_conflicts
+- test_update_slack_message_payload
 - test_agent_cost_ceiling.py
 - Extractor
 - test_limits_locking.py
 - _bind_usage
 - m2n3o4p5q6r7_grant_manager_collaboration_tools.py
+- should_work_day
+- deal_desk.py
 - Health Check Configuration
 - ResponseCache
 - Health Check Configuration
@@ -513,6 +519,8 @@
 - s3t4u5v6w7x8_arvo_teardown_fks_rls.py
 - Security Preapprovals API
 - voice/__init__.py
+- Architecture Gap Analysis
+- Existing Component Inventory
 - ArvoEnvelope
 - test_refresh_token_carries_a_persisted_jti
 - WhatsApp Alert Configuration
@@ -523,13 +531,14 @@
 - Health Check Configuration
 - Assistive Technology Parameters
 - Assistive Technology Parameters
-- PayrollProviderAdapter
-- test_second_brain_ingest.py
+- TestChannelWebhookEndpoints
+- Reunião 6 Times — O que passou despercebido e deixaria a ferramenta mais completa e competitiva
 - Voice Response Prompts
 - Business Strategy
-- y5z6a7b8c9d0_strip_phantom_agent_tools.py
+- test_arvo_absorbed_pages.py
 - Accessibility and Assistive Tech
 - Inbox Support Prompts
+- test_model_intelligence_api.py
 - Decision Documentation
 - Financial Overview
 - Business Mission
@@ -539,23 +548,30 @@
 - Service Dependencies Management
 - Service Configuration Management
 - Litellm Service Configuration
+- TaxFiscalAdapter
 - _BudgetListResult
 - Worker Container Configuration
 - Buyer Persona Documentation
 - LGPD Compliance Documentation
 - Sales Manager Persona Documentation
+- _send_budget_alert
 - Resource Management
 - Postgres Database Setup
 - Vault Configuration Management
+- AsyncClient
+- test_cross_tenant_workflow_versions.py
 - test_tool_org_scope.py
 - send_via_gateway
 - f1a2b3c4d5e6_whatsapp_templates.py
 - GPU Deployment Configuration
+- _FakeDB
 - Asynchronous Workflow Testing
-- c9d0e1f2a3b4_knowledge_grants.py
+- _Result
+- test_is_sqlite_accepts_raw_session_like_object
+- report_targets
 - test_errors.py
-- _validate_security_config
-- q9r0s1t2u3v4_security_operations.py
+- arvo/agents.py
+- TestGuardSendIsNotDoubleCounted
 - v2w3x4y5z6a7_usage_records_defaults.py
 - e5f6a7b8c9d0_merge_b4_approval_governance_heads.py
 - check_migration_head.py
@@ -564,32 +580,39 @@
 - Calcom Database Setup
 - API Contract
 - Postgres Database Configuration
-- r0s1t2u3v4w5_model_registry.py
+- _slim_descriptions
 - Data Volume Management
+- Backend Patterns
 - 834529df9a09_merge_unify_template_studio_and_.py
 - Health Check Configuration
 - sqlalchemy
-- wa_template_edit
+- test_dashboard_packs_removed.py
 - Worker Configuration Management
+- unittest_mock
 - Competitive Analysis Report
 - test_usage_check_uses_and_commits_its_own_session
 - i6j7k8l9m0n1_business_idempotency.py
 - test_icm_section_routing.py
 - Service Worker Management
+- consent.py
+- u3v4w5x6y7z8_crm_accounts.py
 - engine.py
 - _gated_markers
+- 2. Via AIOS API Test (`test_evolution_via_aios.py`)
 - o7p8q9r0s1t2_ocp_foundations.py
 - g4h5i6j7k8l9_finance_sor_minimal.py
 - h5i6j7k8l9m0_rls_scaffold_optional.py
 - j7k8l9m0n1o2_pending_action_consumed_at.py
 - r2s3t4u5v6w7_pending_actions_requester.py
 - t2u3v4w5x6y7_innovation_learning.py
+- TestApprovalIsDecidableAcrossProcesses
 - v4w5x6y7z8a9_lia_acquisition.py
 - agent_events.py
-- crm_handoff_decision
-- db
-- _process_inbound_once
+- agent_mode_bare
+- Análise Detalhada — Arquitetura e Operacional de Agentes Autônomos vs AIOS
+- test_record_interaction_event_normalizes_tz_aware_occurred_at
 - test_cross_tenant_producers_api.py
+- evolution_client
 - a0deb8aa39f7_agents_add_extra_data_json_models_drift.py
 - a9b8c7d6e5f4_drop_agent_packs.py
 - pendingwork.md
@@ -598,6 +621,7 @@
 - b6m9n2p4q7r8_mission_task_stage_contract.py
 - Field Rationale Documentation
 - Demographic Data Management
+- test_skill_agent_optional.py
 - Current Workflow Analysis
 - Field Rationale Documentation
 - Demographic Data Management
@@ -613,51 +637,51 @@
 - Database Dependencies
 - Redis Configuration
 - SeaweedFS Configuration
+- c20f298909c0_video_skill_migration.py
+- s4l3sg0a1s01_sales_goals.py
+- w5x6y7z8a9b0_knowledge_records.py
 - Collaboration Context
 - Collaboration Context
 - Collaboration Context
 - Product Versioning
 - Safety Configurations
+- z6a7b8c9d0e1_sales_funnels.py
 - Privacy Governance
 - Privacy Governance
 - c1d2e3f4a5b6_add_organization_memberships.py
+- TestEvolutionInstanceLimit
 - c7d8e9f0a1b2_agent_name_unique.py
 - recommend_orchestrator
 - d9e0f1a2b3c4_agent_metrics_unique.py
+- TestBanSignalWiring
+- _FakeSess
 - Attention Metrics
 - Help-Seeking Behavior
 - Attention Metrics
 - Help-Seeking Behavior
 - g3a4b5c6d7e8_add_workflow_node_failure_handling.py
+- test_voice_recordings.py
 - n3o4p5q6r7s8_conversation_per_contact.py
 - test_skills_page.py
-- x4y5z6a7b8c9_messages_dedup.py
+- ._validate_graph
+- ResponseDenied
+- get_solution
 - contextlib
-- FakeTransport
-- 3. Test baseline (executed, full suite)
-- test_execute_contract.py
+- test_session
+- OrgEvent
 - test_wizard_car_dealership_us.py
 - .select
 - db_session
 - prune_old_images.sh
 - test_operator_inbox_actions.py
 - _channel_purpose
-- test_routine_toggle.py
 - send_owner_digest
 - AsyncClient
 - enqueue_outbox
-- core/skills.py
-- f3a4b5c6d7e8_membership_allowed_models.py
+- Skill
 - s1t2u3v4w5x6_capability_registry.py
 - u1q2r3s4t5u6_usage_records_unique.py
-- test_agent_update_rejects_unmatchable_subscriptions
-- _isolated_run_caches
 - _fresh_db
-- _agent_type_label
-- _channel_type_label
-- _compatible_agent_types
-- _plan_label
-- _status_label
 
 ## God Nodes (most connected - your core abstractions)
 1. `db_session()` - 476 edges
@@ -672,8 +696,6 @@
 10. `Base` - 132 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `2026-12-10 legacy provisioning duplicate-name handling DEPLOYED (99a42ef, deploy jkezeqjt finished em adf6097)` --references--> `_agent_name_taken()`  [INFERRED]
-  pendingwork.md → aios/dashboard/app.py
 - `Proposed wiring (minimal)` --references--> `InteractionEvent`  [INFERRED]
   docs/B5_4_CRM_OUTCOME_WIRING_SPEC.md → aios/core/crm_intelligence.py
 - `4. Anwar Hermuche (29.3K, Engenheiro de IA, dascia.academy)` --references--> `Skill`  [INFERRED]
@@ -682,6 +704,8 @@
   docs/AUTONOMOUS_AGENTS_RESEARCH.md → aios/core/autonomous_agent.py
 - `3. Andrej Karpathy (@AndrejKarpathy — 1.3M)` --references--> `AutonomousAgent`  [INFERRED]
   docs/YOUTUBE_CANAIS_AUTONOMOS.md → aios/core/autonomous_agent.py
+- ``custom` — Base` --references--> `AutonomousAgent`  [INFERRED]
+  REUNIAO_TECNICA_VALIDACAO_FINAL_2026_09_13.md → aios/core/autonomous_agent.py
 
 ## Import Cycles
 - 2-file cycle: `aios/db/models.py -> aios/governance/arvo/models.py -> aios/db/models.py`
@@ -694,8 +718,8 @@
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/privacy.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/innovation.py -> aios/db/engine.py`
 - 3-file cycle: `aios/core/lia.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/lia.py`
-- 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/security.py -> aios/db/engine.py`
 - 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/knowledge.py -> aios/db/engine.py`
+- 3-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/security.py -> aios/db/engine.py`
 - 4-file cycle: `aios/core/lia.py -> aios/governance/capability_registry.py -> aios/db/engine.py -> aios/db/models.py -> aios/core/lia.py`
 - 4-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/mission.py -> aios/governance/ocp.py -> aios/db/engine.py`
 - 4-file cycle: `aios/db/engine.py -> aios/db/models.py -> aios/governance/ocp.py -> aios/governance/innovation.py -> aios/db/engine.py`
@@ -719,27 +743,27 @@
 - **Observability pipeline OTEL -> Prometheus WhatsApp alerts** — deploy_otel_collector, otel_pipeline_concept, deploy_prometheus_rules_whatsapp_rules_config, deploy_prometheus_rules_whatsapp_alerts_concept, docs_whatsapp_gateway_runbook [INFERRED 0.85]
 - **WhatsApp Delivery Stack** — aios_dashboard_templates_evolution_evolution_gateway, aios_dashboard_templates_evolution_provider_router, aios_dashboard_templates_evolution_qr_connect, aios_dashboard_templates_channels_evolution_instance_manager, aios_dashboard_templates_whatsapp_risk_risk_score, docker_compose_coolify_evolution_service [INFERRED 0.85]
 
-## Communities (661 total, 130 thin omitted)
+## Communities (688 total, 142 thin omitted)
 
 ### Community 0 - "CrmDeal"
-Cohesion: 0.06
-Nodes (31): ensure_deal_for_contact(), _agent(), _cookie(), _deal(), _enable_workday(), _noop_publish(), _org(), test_a_paused_org_is_not_revived_by_an_agent_flag() (+23 more)
+Cohesion: 0.08
+Nodes (23): ensure_deal_for_contact(), _agent(), _deal(), _enable_workday(), _noop_publish(), _org(), test_a_paused_org_is_not_revived_by_an_agent_flag(), test_board_holds_only_my_open_deals() (+15 more)
 
 ### Community 1 - "crm2.py"
-Cohesion: 0.06
+Cohesion: 0.07
 Nodes (51): _account_or_404(), admin_all(), _contact_or_404(), create_account(), create_contact(), create_deal(), create_interaction(), crm_360_account() (+43 more)
 
-### Community 2 - "SharedTask"
-Cohesion: 0.03
-Nodes (74): load_org_context(), may_work(), _notify_owner(), _now(), _record(), render_instruction(), resolve_agent(), _run_agent() (+66 more)
+### Community 2 - "governance/ocp.py"
+Cohesion: 0.06
+Nodes (44): action_matches(), approval_bridge_metadata(), AuthorityGrant, authorize(), can_approve(), can_transition(), decide(), decision_level() (+36 more)
 
 ### Community 3 - "core/agent.py"
-Cohesion: 0.09
-Nodes (22): ActionClass, ActionDecision, _bulk_recipient_count(), classify_tool_action(), _has_destructive_payload(), load_org_deny_tools(), _parse_args(), requires_human_approval() (+14 more)
+Cohesion: 0.13
+Nodes (15): ActionClass, ActionDecision, _bulk_recipient_count(), classify_tool_action(), _has_destructive_payload(), load_org_deny_tools(), _parse_args(), test_bulk_email_requires_approval() (+7 more)
 
 ### Community 4 - "business_run.py"
 Cohesion: 0.07
-Nodes (52): advance_business_run(), _block(), _persist(), advance_ready_business_runs(), _advance_run_if_ready(), _agent_evidence(), _block_run(), _brief() (+44 more)
+Nodes (51): advance_business_run(), _block(), _persist(), advance_ready_business_runs(), _advance_run_if_ready(), _agent_evidence(), _brief(), BusinessRunSpec (+43 more)
 
 ### Community 5 - "KPI Management"
 Cohesion: 0.12
@@ -753,93 +777,93 @@ Nodes (59): environment, AIOS_ADMIN_MASTER_KEY, AIOS_ANTHROPIC_API_KEY, AIOS_APP
 Cohesion: 0.15
 Nodes (11): end_span(), flush_metrics(), _log_span_event(), _maybe_flush_metrics(), _maybe_otel_export(), _metric_upsert_stmt(), new_trace_id(), _persist_span() (+3 more)
 
-### Community 8 - "Memory"
-Cohesion: 0.06
-Nodes (26): capture_deal_insight(), _esaa_append(), WorkflowPlanner, Memory, capture_insight(), score_conversation(), main(), run() (+18 more)
+### Community 8 - "Reunião Técnica — Validação Final: Todos os Agentes e Times 100% Autônomos?"
+Cohesion: 0.08
+Nodes (18): _esaa_append(), WorkflowPlanner, main(), run(), 1. Método de Validação (combinado), 2. Por Tipo — Single Agent (SWE Lead + Dados), 3. Por Time — 5 Estratégias (Arquiteto), 5. Debate — É 100% de verdade? (+10 more)
 
 ### Community 9 - "_runtime"
-Cohesion: 0.06
-Nodes (40): _trim_tool_results(), floor_from_extra(), remember_floor(), estimate_cost_detailed(), _drain(), _fake_chat(), _fake_stream(), _stream() (+32 more)
+Cohesion: 0.04
+Nodes (53): _trim_tool_results(), floor_from_extra(), remember_floor(), should_escalate(), estimate_cost_detailed(), _drain(), _fake_chat(), _fake_stream() (+45 more)
 
 ### Community 10 - "Task Distribution Coordinator"
 Cohesion: 0.06
 Nodes (41): _agent_in_team(), _conversation_in_scope(), _depends_on_valid(), _lock_team_dispatch(), _normalize_idempotency_key(), _select_for_update(), SwarmCoordinator, SwarmScopedResult (+33 more)
 
 ### Community 11 - "MemoryManager"
-Cohesion: 0.08
-Nodes (9): MemoryManager, _vec_db(), 3. Análise Detalhada — Por Componente, test_tier_two_summary_is_reachable(), test_user_turn_extraction_does_not_touch_the_buffer(), test_user_turn_reaches_long_term_memory(), test_fts_hybrid_search(), test_fts_vector_db_has_fts_table() (+1 more)
+Cohesion: 0.06
+Nodes (17): MemoryManager, _vec_db(), ensure_vector_extension(), use_postgres(), _vec_literal(), test_tier_two_summary_is_reachable(), test_tool_rows_are_not_replayed_into_context(), test_user_turn_extraction_does_not_touch_the_buffer() (+9 more)
 
 ### Community 12 - "YouTube — Canais Pesquisados: Agentes Autônomos"
-Cohesion: 0.12
-Nodes (15): 1. AI Engineer (@aiDotEngineer — 520K, 800+ vídeos), 2. Rafael Melgaço (@melgarafael — 20K) / Rafael Milagre confusão, 3. Andrej Karpathy (@AndrejKarpathy — 1.3M), 4. Anwar Hermuche (29.3K, Engenheiro de IA, dascia.academy), 5. Ben AI (não encontrado direto, mas Ben AI / Ben's AI Lab), 6. Jake Van Clief (não encontrado direto — possível erro de nome), 7. Bredan Jowett (não encontrado direto), 8. Síntese — O que todos convergem (e como já aplicamos) (+7 more)
+Cohesion: 0.13
+Nodes (14): 1. AI Engineer (@aiDotEngineer — 520K, 800+ vídeos), 2. Rafael Melgaço (@melgarafael — 20K) / Rafael Milagre confusão, 3. Andrej Karpathy (@AndrejKarpathy — 1.3M), 4. Anwar Hermuche (29.3K, Engenheiro de IA, dascia.academy), 5. Ben AI (não encontrado direto, mas Ben AI / Ben's AI Lab), 6. Jake Van Clief (não encontrado direto — possível erro de nome), 7. Bredan Jowett (não encontrado direto), 9. Requisito Guardado (+6 more)
 
-### Community 13 - "api/auth.py"
-Cohesion: 0.03
-Nodes (50): _create_email_token(), _decode_jwt_token(), forgot_password(), get_jwt_key_info(), _get_jwt_signing_key(), _get_jwt_verification_key(), _get_oauth_redis(), github_callback() (+42 more)
+### Community 13 - "execute_business_action"
+Cohesion: 0.22
+Nodes (4): _approval_args_match(), BusinessExecutionRequest, execute_business_action(), audit_callback()
 
 ### Community 14 - "mission.py"
-Cohesion: 0.05
-Nodes (67): bounded_replan(), claim_mission_lease(), dispatch_ready_tasks(), invalidate_mission_task(), _iso(), _lease(), MissionOrchestrator, _now() (+59 more)
+Cohesion: 0.06
+Nodes (46): _dispatch_task_if_agent(), _builder(), _create_for_event(), materialize_event_tasks(), _task_spec(), bounded_replan(), claim_mission_lease(), dispatch_ready_tasks() (+38 more)
 
-### Community 15 - "test_leads.py"
-Cohesion: 0.19
-Nodes (11): LeadListInput, LeadListTool, LeadReviewInput, LeadReviewTool, LeadSaveInput, LeadSaveTool, _load(), _matches() (+3 more)
+### Community 15 - "SharedTask"
+Cohesion: 0.05
+Nodes (36): _block_run(), _transition_to(), load_org_context(), may_work(), _notify_owner(), _now(), _record(), render_instruction() (+28 more)
 
 ### Community 16 - "test_whatsapp_batching.py"
-Cohesion: 0.10
-Nodes (25): _join_texts(), _conn(), _dispatch_recorder(), _send(), fast_window(), _msg(), test_all_cancelled_waiters_send_nothing(), test_burst_becomes_one_bubble() (+17 more)
+Cohesion: 0.07
+Nodes (34): _Batch, _flush_now(), _join_texts(), _launch_flush(), _run(), _mergeable(), _merged_message(), _timer() (+26 more)
 
 ### Community 17 - "Calendar Management"
-Cohesion: 0.08
-Nodes (18): get_org_secret_async(), CalendarAvailabilityInput, CalendarAvailabilityTool, _query(), CalendarCreateEventInput, CalendarListInput, CalendarListTool, _list() (+10 more)
+Cohesion: 0.12
+Nodes (10): CalendarAvailabilityTool, CalendarListTool, CalendarTool, main(), creds_env(), _install_google_stub(), insert(), list() (+2 more)
 
 ### Community 18 - "append"
-Cohesion: 0.09
-Nodes (24): append(), emit_event(), mirror_telemetry(), read(), telemetry_flush_job(), 1) Audit sink independence / WORM, _FlushingDB, sink() (+16 more)
+Cohesion: 0.07
+Nodes (27): append(), emit_event(), LocalChainSink, mirror_telemetry(), read(), sink_path(), _ns_audit(), telemetry_flush_job() (+19 more)
 
 ### Community 19 - "Meta Webhook Management"
 Cohesion: 0.09
-Nodes (22): apply_meta_state(), _expected_secret(), meta_template_status_webhook(), WhatsappConnection, WhatsappTemplate, _connection(), WhatsappTemplateDraft, WhatsappTemplateList (+14 more)
+Nodes (20): apply_meta_state(), _expected_secret(), meta_template_status_webhook(), WhatsappConnection, WhatsappTemplate, WhatsappTemplateList, _mk_tpl(), test_agent_tools_refuse_without_org() (+12 more)
 
-### Community 20 - "Organization"
+### Community 20 - "User"
 Cohesion: 0.03
-Nodes (69): agent_db_stats(), create_knowledge(), create_learning(), create_reflection(), KnowledgeCreate, LearningCreate, list_knowledge(), list_learnings() (+61 more)
+Nodes (78): agent_db_stats(), create_knowledge(), create_learning(), create_reflection(), KnowledgeCreate, LearningCreate, list_knowledge(), list_learnings() (+70 more)
 
 ### Community 21 - "test_team_presets.py"
-Cohesion: 0.13
-Nodes (17): _clamped_count(), get_preset(), install_team_preset(), _next_agent_name(), _tool_conflicts(), 2026-12-10 specialized team presets DEPLOYED (eabdff4, deploy ibxa2bmx finished em e51ee7b c/ commits paralelos), test_install_cs_does_not_claim_unrelated_custom_agent(), test_install_quota_creates_nothing() (+9 more)
+Cohesion: 0.18
+Nodes (11): _clamped_count(), get_preset(), install_team_preset(), _next_agent_name(), test_install_cs_does_not_claim_unrelated_custom_agent(), test_install_quota_creates_nothing(), test_install_same_preset_twice_raises_exists(), test_install_sdr_team_creates_n_same_type_agents() (+3 more)
 
 ### Community 22 - "Internal CRM Adapter"
-Cohesion: 0.16
-Nodes (11): CrmInternalAdapter, _is_destructive(), ExecutionDenied, _search(), query(), _fake_db(), test_destructive_action_fails_closed(), test_idempotency_required() (+3 more)
+Cohesion: 0.18
+Nodes (10): CrmInternalAdapter, _is_destructive(), _search(), query(), _fake_db(), test_destructive_action_fails_closed(), test_idempotency_required(), test_missing_db_fails_closed() (+2 more)
 
 ### Community 23 - "Transaction Management"
 Cohesion: 0.05
-Nodes (8): _FakeDashboardRequest, test_dashboard_crm_create_enqueue_failure_aborts_commit(), fail_enqueue(), test_dashboard_crm_create_enqueues_in_domain_session(), fake_db_session(), fake_org_filter(), test_dashboard_crm_move_enqueue_failure_aborts_commit(), test_dashboard_crm_move_enqueues_in_domain_session()
+Nodes (8): _FakeDashboardRequest, test_dashboard_crm_create_enqueue_failure_aborts_commit(), fail_enqueue(), fake_db_session(), fake_org_filter(), test_dashboard_crm_move_enqueue_failure_aborts_commit(), test_dashboard_crm_move_enqueues_in_domain_session(), test_enqueue_outbox_standalone_commits_and_schedules()
 
 ### Community 24 - "test_login_allowlist.py"
 Cohesion: 0.06
-Nodes (41): _create_access_token(), _create_refresh_token(), _oauth_login_or_register(), LoginRequest, _allow(), _dash_req(), _DB, _login_page_marker() (+33 more)
+Nodes (40): _create_access_token(), _create_email_token(), _create_jwt_token(), _create_refresh_token(), _decode_jwt_token(), get_jwt_key_info(), _get_jwt_signing_key(), _get_jwt_verification_key() (+32 more)
 
 ### Community 25 - "api/agents.py"
 Cohesion: 0.03
-Nodes (73): _autonomy_enabled(), business_setup(), business_setup_status(), create_agent(), delete_agent(), deploy_agent(), export_agent(), get_agent() (+65 more)
+Nodes (58): _autonomy_enabled(), business_setup(), business_setup_status(), create_agent(), delete_agent(), deploy_agent(), export_agent(), get_agent() (+50 more)
 
 ### Community 26 - "Client Validation"
 Cohesion: 0.05
 Nodes (38): 10. Fernanda — Jurídico LexSmart (20 advogados), 1. Roberto — Clínica OdontoPrime (12 func), 2. Mariana — Imobiliária VivaReal (45 corretores), 3. Felipe — E-commerce ModaFit (80 func), 4. Carla — Agência GrowthLab (8 func), 5. André — SaaS FinTech Série A (120 func), 6. Patrícia — Franquias CaféCerto (200 unidades), 7. Ricardo — Contabilidade ContaFácil (35 contadores) (+30 more)
 
 ### Community 27 - "_FakePool"
-Cohesion: 0.08
-Nodes (15): consume_once(), ensure_group(), _FakePool, test_consume_dispatches_then_acks(), fake_dispatch(), test_consume_drops_poison_payload_without_crashing(), test_consume_leaves_failed_dispatch_unacked_for_reclaim(), boom() (+7 more)
+Cohesion: 0.06
+Nodes (22): consume_once(), ensure_group(), publish_many(), event_consume_job(), Batch 5 — Revenue Operations end-to-end (Phase 5), _FakePool, test_consume_dispatches_then_acks(), fake_dispatch() (+14 more)
 
 ### Community 28 - "WhatsAppProvider"
 Cohesion: 0.15
 Nodes (15): evo_delete(), HealthStatus, OutboundMessage, SendResult, WhatsAppProvider, _base(), EvolutionBaileysProvider, _headers() (+7 more)
 
 ### Community 29 - "score_from_events"
-Cohesion: 0.06
-Nodes (12): org_report(), RiskReport, score_from_events(), is_quarantined(), looks_like_ban(), record_event(), record_response(), sent_today() (+4 more)
+Cohesion: 0.15
+Nodes (3): RiskReport, score_from_events(), TestScoring
 
 ### Community 30 - "Channel Testing"
 Cohesion: 0.10
@@ -851,43 +875,39 @@ Nodes (34): 1. Criar branch limpa a partir de `f328da5`, 1. Instalar, 1. Instala
 
 ### Community 32 - "upload_file"
 Cohesion: 0.06
-Nodes (21): scan_with_clamav(), upload_file(), _check_magic(), _get_extension(), validate_file(), evolution_page(), files_upload(), simple_knowledge_upload() (+13 more)
+Nodes (19): scan_with_clamav(), upload_file(), _check_magic(), _get_extension(), validate_file(), evolution_page(), files_upload(), ffile() (+11 more)
 
 ### Community 33 - "governance/security.py"
-Cohesion: 0.04
-Nodes (63): _create_jwt_token(), create_jwt_token(), apply_response_gateway(), check_response(), classify_severity(), derive_actor_type(), emit_security_metric_event(), incident_metrics() (+55 more)
+Cohesion: 0.07
+Nodes (44): verify_org_access(), apply_response_gateway(), check_response(), classify_severity(), derive_actor_type(), emit_security_metric_event(), incident_metrics(), is_founder_authority() (+36 more)
 
 ### Community 35 - "Panel Summary"
 Cohesion: 0.12
 Nodes (14): Audience and viability interpretation, Next validation, Repeat findings, Run summary, ⚠️ Synthetic Business Prospect Panel — not market validation, 1. Run information, 2. Frozen user contract, 3. Task result (+6 more)
 
 ### Community 36 - "TestConversion"
-Cohesion: 0.09
-Nodes (6): _columns(), _funnel_stats(), test_deal_360_payload_exposes_heuristic_link_labels(), TestConversion, D, TestKPIHonesty
+Cohesion: 0.15
+Nodes (4): _columns(), _funnel_stats(), TestConversion, D
 
 ### Community 37 - "typing"
 Cohesion: 0.05
-Nodes (5): _cfg_get(), ContractEsignAdapter, _cfg_get(), TaxFiscalAdapter, ExecutionResult
+Nodes (5): _cfg_get(), ContractEsignAdapter, _cfg_get(), PayrollProviderAdapter, ExecutionResult
 
 ### Community 38 - "HTTP Request Management"
 Cohesion: 0.07
 Nodes (20): HttpRequestInput, HttpRequestTool, _operator_allows_private(), _FakeRequest, _LoginBody, _no_redis(), _noop(), test_agent_cannot_disable_ssrf_guard() (+12 more)
 
 ### Community 39 - "config.py"
-Cohesion: 0.10
-Nodes (13): channels_are_remote(), runs_channels(), runs_cron(), runs_telemetry_flush(), runtime_role(), ensure_storage(), lifespan(), close_pool() (+5 more)
+Cohesion: 0.08
+Nodes (14): channels_are_remote(), runs_channels(), runs_cron(), runs_telemetry_flush(), runtime_role(), lifespan(), _validate_security_config(), close_pool() (+6 more)
 
 ### Community 40 - "meetings.py"
 Cohesion: 0.06
-Nodes (35): _digest_due(), _attention_bullets(), decided_message_blocks(), _delta(), founder_report_blocks(), founder_report_text(), founder_targets(), _good_bullets() (+27 more)
+Nodes (39): _digest_due(), _attention_bullets(), _delta(), founder_report_blocks(), founder_report_text(), founder_targets(), _good_bullets(), human_slack_targets() (+31 more)
 
 ### Community 41 - "test_evolution_via_aios.py"
 Cohesion: 0.10
 Nodes (9): aios_client(), AIOSTestClient, run_manual_test(), test_channel_id(), test_create_instance_via_aios(), test_get_qrcode_via_aios(), test_instance_name(), test_list_instances() (+1 more)
-
-### Community 42 - "route"
-Cohesion: 0.04
-Nodes (34): Reflector, is_routable(), record(), route(), _hold(), RouteDecision, should_escalate(), _tier_index() (+26 more)
 
 ### Community 43 - "syscalls.py"
 Cohesion: 0.13
@@ -895,83 +915,83 @@ Nodes (5): SyscallDispatcher, SyscallError, SyscallRequest, SyscallResponse, Sys
 
 ### Community 44 - "test_template_lint.py"
 Cohesion: 0.13
-Nodes (28): clean(), ids(), test_bad_names_rejected(), test_dangling_end_rejected(), test_dangling_start_rejected(), test_different_wording_is_not_duplicate(), test_duplicate_detected_despite_accents(), test_duplicate_detected_despite_punctuation() (+20 more)
+Nodes (29): clean(), ids(), test_bad_names_rejected(), test_dangling_end_rejected(), test_dangling_start_rejected(), test_different_wording_is_not_duplicate(), test_duplicate_detected_despite_accents(), test_duplicate_detected_despite_punctuation() (+21 more)
 
 ### Community 45 - "Evolution Integration Testing"
-Cohesion: 0.12
-Nodes (11): evolution_client(), EvolutionTestClient, run_full_test_suite(), test_01_create_instance(), test_02_get_qrcode(), test_03_wait_for_connection(), test_04_send_text_message(), test_05_send_media_message() (+3 more)
+Cohesion: 0.14
+Nodes (9): EvolutionTestClient, run_full_test_suite(), test_01_create_instance(), test_02_get_qrcode(), test_03_wait_for_connection(), test_04_send_text_message(), test_05_send_media_message(), test_06_receive_webhook_simulation() (+1 more)
 
 ### Community 46 - "test_routines.py"
-Cohesion: 0.11
-Nodes (32): _as_utc(), _event_subscriptions_from_agent(), fixed_tick_routines(), _get(), get_routine(), infer_mode(), _last_status_by_job(), list_routines() (+24 more)
+Cohesion: 0.14
+Nodes (30): _as_utc(), _event_subscriptions_from_agent(), fixed_tick_routines(), _get(), get_routine(), infer_mode(), _last_status_by_job(), list_routines() (+22 more)
 
 ### Community 47 - "apply_template"
-Cohesion: 0.07
-Nodes (5): providers(), apply_template(), test_seed_inventory_passes_deploy_credential_preflight(), TestManagerTemplates, TestPerAgentTools
-
-### Community 48 - "business_execution_service.py"
 Cohesion: 0.10
-Nodes (18): IdempotencyStore, InMemoryIdempotencyStore, build_controlled_business_registry(), execute_controlled_business_action(), get_business_idempotency_store(), _idempotency_required(), is_business_idempotency_durable(), reclaim_stale_business_idempotency_processing() (+10 more)
+Nodes (4): providers(), apply_template(), test_seed_inventory_passes_deploy_credential_preflight(), TestPerAgentTools
 
-### Community 49 - "test_subagent_seat_gate.py"
-Cohesion: 0.07
-Nodes (12): _org_has_seat_config(), _subagent_audit(), _subagent_worker(), SubagentResult, SubagentSpawnError, _DummyDB, _DummySessionCtx, test_backup_tick_rejects_unexpected_script_path() (+4 more)
+### Community 48 - "decrypt_secret"
+Cohesion: 0.09
+Nodes (21): _candidate_raws(), _db_password(), decrypt_secret(), get_org_secrets(), _key(), _unwrap_encrypted(), internal_add_activity(), internal_create_deal() (+13 more)
+
+### Community 49 - "decrypt_channel_config"
+Cohesion: 0.11
+Nodes (12): decrypt_channel_config(), _org_has_seat_config(), main(), _mask(), _ReadOnlyDB, _Rows, _verify_dm(), _edited_row() (+4 more)
 
 ### Community 50 - "Cron Clock Management"
 Cohesion: 0.09
 Nodes (9): _freeze_cron_clock(), test_crm_non_stage_edit_does_not_publish(), test_crm_stage_change_publishes_event(), test_mql_stale_tick_publishes_instead_of_texting(), test_mql_tick_does_not_run_before_its_hour(), test_mql_tick_still_runs_after_a_delayed_worker(), fake_publish(), test_sales_drop_tick_publishes_instead_of_texting() (+1 more)
 
 ### Community 51 - "Evaluator"
-Cohesion: 0.08
-Nodes (28): Evaluator, 1. O que o alvo de autonomia significa no AIOS, 2. YouTube — O que cada canal ensina e como aplicar, 3. Comportamento Autônomo no AIOS (WhatsApp), 4. Implementação no Código (já guardado), 5. Próximo Passo, Alan Nicolas (251K, Lendár[IA] 20k alunos, Brasil), Jack Roberts (262K, vendeu startup 60k clientes, Hermes/Agentic OS) (+20 more)
+Cohesion: 0.06
+Nodes (34): Evaluator, Memory, 1. O que o alvo de autonomia significa no AIOS, 2. YouTube — O que cada canal ensina e como aplicar, 3. Comportamento Autônomo no AIOS (WhatsApp), 4. Implementação no Código (já guardado), 5. Próximo Passo, Alan Nicolas (251K, Lendár[IA] 20k alunos, Brasil) (+26 more)
 
-### Community 52 - "core/orchestrator.py"
-Cohesion: 0.11
-Nodes (6): event_stream(), _bow_embed(), _embed(), _load_sentence_transformer(), _get_runtime(), _maybe_reflect()
+### Community 52 - "test_crm_tools.py"
+Cohesion: 0.14
+Nodes (12): CRMPipelineStatsTool, _approved_action(), _deal(), _org(), TestCrmControl, TestCrmDelete, TestCrmPipelineStats, TestEnginePropagatesOrg (+4 more)
 
 ### Community 53 - "test_fleet_activation_readiness.py"
-Cohesion: 0.14
-Nodes (8): _static_checks(), __init__(), _agent_for(), _FakeLLM, _FakeRuntime, test_every_seed_agent_activates_with_working_provider(), test_live_probe_seed_inventory(), test_template_passes_activation_static_gate()
+Cohesion: 0.17
+Nodes (7): __init__(), _agent_for(), _FakeLLM, _FakeRuntime, test_every_seed_agent_activates_with_working_provider(), test_live_probe_seed_inventory(), test_template_passes_activation_static_gate()
 
 ### Community 54 - "Department"
-Cohesion: 0.06
-Nodes (38): build(), _now_iso(), _prov(), _departments(), _instruction(), _metric(), plan_from_goal(), Department (+30 more)
+Cohesion: 0.07
+Nodes (36): _agents_by_department(), _departments(), _instruction(), _metric(), plan_from_goal(), Department, DepartmentMember, OrgGoal (+28 more)
 
 ### Community 55 - "Coolify Setup"
 Cohesion: 0.08
 Nodes (24): 1. PostgreSQL (Supabase), 2. Redis, 3. Convex (Optional — for real-time features), 4. AIOS App (Main Service), 5. Caddy (Reverse Proxy), App Service Settings:, App won't start, Convex (+16 more)
 
-### Community 56 - "rag.py"
-Cohesion: 0.13
-Nodes (10): _acl_conditions(), ensure_vector_extension(), store_knowledge_vectors(), _vec_literal(), _vector_candidates(), use_postgres(), _vec_literal(), test_auto_follows_dialect() (+2 more)
+### Community 56 - "_register_syscall_handlers"
+Cohesion: 0.09
+Nodes (21): all_org_secrets(), get_org_secret(), get_org_secret_async(), model_to_secret_key(), resolve_api_key(), get_artifact_content(), list_artifacts(), read_artifact_text() (+13 more)
 
 ### Community 57 - "ICP Validation"
 Cohesion: 0.09
 Nodes (22): 1. ICPs Validados (8 arquétipos), 2.1 Roteiro Entrevista (validar problema, não solução), 2.2 Tarefas Críticas (5) — sucesso = completa sem ajuda em ≤3min, 2.3 Métricas, 2. Metodologia, 3.1 Geral (n=14 entrevistas + 32 surveys), 3.2 Por ICP, 3. Resultados Quantitativos (+14 more)
 
 ### Community 58 - "ToolEngine"
-Cohesion: 0.06
-Nodes (22): get_metrics(), is_denied(), ApprovalProof, ToolEngine, ToolExecutionError, test_deny_rules_beat_approval(), test_deny_rules_from_settings(), test_org_deny_tools_block_execution() (+14 more)
+Cohesion: 0.05
+Nodes (25): get_metrics(), is_denied(), requires_human_approval(), ToolEngine, ToolExecutionError, test_ask_rules_require_approval(), test_deny_rules_beat_approval(), test_deny_rules_from_settings() (+17 more)
 
 ### Community 59 - "test_curated_memory.py"
 Cohesion: 0.08
 Nodes (32): add_entry(), _capacity_error(), format_block(), load_blocks(), _locate(), _now(), remove_entry(), replace_entry() (+24 more)
 
 ### Community 60 - "board_for_agent"
-Cohesion: 0.07
-Nodes (22): routine_idempotency_key(), board_for_agent(), org_workday_enabled(), render_board(), should_work_day(), workday_job(), _agent(), test_empty_board_renders_to_nothing() (+14 more)
+Cohesion: 0.15
+Nodes (14): board_for_agent(), _overdue(), _task_due(), _agent(), _deal(), _FakeDB, _Result, _task() (+6 more)
 
 ### Community 61 - "Service Authentication"
-Cohesion: 0.08
-Nodes (33): _body_hash(), _canonical(), _clear_nonces(), _normalize_query(), _register_nonce(), sign_request(), verify_request(), _clear_events() (+25 more)
+Cohesion: 0.07
+Nodes (37): _body_hash(), _canonical(), _clear_nonces(), _forget_nonce(), _normalize_query(), _register_nonce(), sign_request(), verification_keys() (+29 more)
 
 ### Community 62 - "test_subagent_seat_gate.py"
-Cohesion: 0.09
-Nodes (19): SubAgentPool, _config(), _install_fake_process(), _patch_db(), _Result, _SeatDB, _SessionCtx, test_api_spawn_threads_authenticated_user_and_model() (+11 more)
+Cohesion: 0.04
+Nodes (30): _subagent_audit(), _subagent_worker(), SubAgentPool, SubagentResult, SubagentSpawnError, _DummyDB, _DummySessionCtx, test_backup_tick_rejects_unexpected_script_path() (+22 more)
 
 ### Community 63 - "Coolify Deployment Guide"
-Cohesion: 0.10
-Nodes (19): Coolify Setup Guide, Deploy Guide, App URL, Auth (Required), Database (Supabase PostgreSQL), Email (SMTP), Error Tracking (Sentry), LLM Provider (At least one) (+11 more)
+Cohesion: 0.09
+Nodes (21): Coolify Setup Guide, Deploy Guide, App URL, Auth (Required), Concurrency budget, Connection budget, Database (Supabase PostgreSQL), Email (SMTP) (+13 more)
 
 ### Community 64 - "S3 Security Hardening"
 Cohesion: 0.09
@@ -981,45 +1001,45 @@ Nodes (21): 1. Server-Side Encryption (SSE-S3), 2. Bucket Versioning, 3. Object 
 Cohesion: 0.09
 Nodes (21): 1. Abertura (5 min), 2. Round 1: Dores Atuais (20 min), 3. Round 2: Apresentação Conceitual (10 min), 4. Round 3: Reações & Validação (35 min), 5. Round 4: Objeções & Dealbreakers (15 min), 6. Fechamento & Compromissos (5 min), André (SaaS Série A) — **COMPRARIA Enterprise Embedded**, Carla (Agência) — **COMPRARIA Pro + Revenda** (+13 more)
 
-### Community 67 - "get_redis_pool"
-Cohesion: 0.09
-Nodes (25): _builder(), _create_for_event(), materialize_event_tasks(), _task_spec(), task_specs_for_event(), agent_matches_event(), _claim(), claim_idempotency() (+17 more)
+### Community 67 - "core/events.py"
+Cohesion: 0.12
+Nodes (13): agent_matches_event(), _claim(), claim_idempotency(), default_event_agent_names(), ev_type_matches(), matching_agents(), _release(), release_idempotency() (+5 more)
 
 ### Community 68 - "test_conversation_turn_job.py"
 Cohesion: 0.11
 Nodes (15): conversation_turn_job(), _fake_runtime(), run(), _run_turn(), test_send_message_enqueues_instead_of_running(), test_stream_both_bound_conversation_runs_direct_agent_not_team(), test_turn_both_bound_conversation_runs_direct_agent_not_team(), _no_team() (+7 more)
 
 ### Community 69 - "whatsapp.py"
-Cohesion: 0.14
-Nodes (18): _approval_args_match(), _approval_fingerprint(), _assert_whatsapp_instance_owned(), CallBody, _canonical_json(), _consume_whatsapp_approval(), evolution_webhook(), ivr_synthesize() (+10 more)
+Cohesion: 0.17
+Nodes (15): _approval_args_match(), _approval_fingerprint(), _assert_whatsapp_instance_owned(), CallBody, _canonical_json(), _consume_whatsapp_approval(), evolution_webhook(), ivr_synthesize() (+7 more)
 
 ### Community 70 - "test_mission_verifier.py"
 Cohesion: 0.10
 Nodes (25): collect_results(), _clip(), criteria_for(), deliverable_text(), deterministic_verdict(), judge(), review_sensitive_action(), Verdict (+17 more)
 
 ### Community 71 - "ICM-X Stage Adapter"
-Cohesion: 0.05
-Nodes (36): _as_dict(), _check_shape(), register_schema(), _require_dict(), SchemaValidationError, unregister_schema(), validate_schema(), _validate_spec() (+28 more)
+Cohesion: 0.07
+Nodes (39): _as_dict(), _check_shape(), register_schema(), _require_dict(), SchemaValidationError, unregister_schema(), validate_schema(), _validate_spec() (+31 more)
 
 ### Community 72 - "Prompt Tags Structure"
 Cohesion: 0.10
 Nodes (19): 10. `#FORMATO_SAIDA` — Contrato de saída (crítico para parsing), 11. `#SEGURANCA` — Guardrails, 12. `#VERIFICACAO` — Checklist testável (Runtime Instruction), 1. `#ROLE` — Quem é o agente (âncora de identidade), 2. `#CONTEXTO` — Onde ele opera (variável por chamada), 3. `#OBJETIVO` — O que deve fazer (verbo de ação + prioridades rankeadas), 4. `#CONHECIMENTO` — O que ele sabe (estável vs transitório), 5. `#FERRAMENTAS` — Como age (quando/por que/como) (+11 more)
 
 ### Community 73 - "Department"
-Cohesion: 0.11
-Nodes (29): get_lead_lifecycle_template(), lead_lifecycle_template_names(), apply_org_pack(), _ensure_agents(), _ensure_departments(), _ensure_documents(), _ensure_grant(), _ensure_member() (+21 more)
+Cohesion: 0.10
+Nodes (30): get_lead_lifecycle_template(), lead_lifecycle_template_names(), apply_org_pack(), _ensure_agents(), _ensure_departments(), _ensure_documents(), _ensure_grant(), _ensure_member() (+22 more)
 
 ### Community 74 - "test_business_execution_controlled.py"
-Cohesion: 0.08
-Nodes (26): ExecutionAdapter, ExecutionRegistry, _Base, BusinessIdempotencyRecord, DBIdempotencyStore, IdempotencyClaimRecord, _scope_for(), _sync_database_url() (+18 more)
+Cohesion: 0.06
+Nodes (37): ExecutionAdapter, ExecutionRegistry, IdempotencyStore, InMemoryIdempotencyStore, build_controlled_business_registry(), execute_controlled_business_action(), get_business_idempotency_store(), _idempotency_required() (+29 more)
 
 ### Community 75 - ".commit"
-Cohesion: 0.04
-Nodes (94): _kpi_event_count(), _kpi_persistence(), _kpi_target_payload(), _kpi_target_rows(), list_kpi_targets_endpoint(), set_kpi_target_endpoint(), toggle_proactive_alerts(), transition_kpi_target_endpoint() (+86 more)
+Cohesion: 0.02
+Nodes (174): telemetry_agent(), toggle_proactive_alerts(), forgot_password(), _get_oauth_redis(), github_callback(), github_login(), google_calendar_callback(), google_calendar_disconnect() (+166 more)
 
 ### Community 76 - "Cost Estimation"
-Cohesion: 0.10
-Nodes (22): _check(), estimate(), _fitting_plan(), _wa_meta_brl(), estimate_creation_cost(), _fx(), get_rates(), whatsapp_cost_for_messages() (+14 more)
+Cohesion: 0.12
+Nodes (18): _check(), estimate(), _fitting_plan(), _wa_meta_brl(), estimate_creation_cost(), _fx(), get_rates(), whatsapp_cost_for_messages() (+10 more)
 
 ### Community 77 - "test_agent_canvas_events.py"
 Cohesion: 0.09
@@ -1038,72 +1058,72 @@ Cohesion: 0.11
 Nodes (18): 1. Contexto Atual, 2. Posições Iniciais, 3. Análise de Viabilidade: Build vs Buy, 4. Análise de Custos: Otimização "Free/Self-Hosted", 5. Riscos e Mitigações, 6. Decisão: **VAMOS CONSTRUIR (Opção C — Hybrid)**, 7. Próximos Passos Imediatos, 8. Conclusão da Reunião (+10 more)
 
 ### Community 81 - "Team Management Testing"
-Cohesion: 0.13
-Nodes (3): TestTeamListRobust, TestTeamManagerRequired, TestTeams
+Cohesion: 0.11
+Nodes (4): TestTeamListRobust, TestTeamManagerRequired, TestTeams, TestTeamTenantScope
 
 ### Community 82 - "evolution_webhook.py"
-Cohesion: 0.16
-Nodes (11): evolution_webhook(), _resolve_channel(), verify_evolution_webhook(), human_handover_needed(), is_opt_in(), is_opt_out(), persist_opt_in(), persist_opt_out() (+3 more)
+Cohesion: 0.15
+Nodes (11): evolution_webhook(), _resolve_channel(), verify_evolution_webhook(), human_handover_needed(), is_opt_in(), persist_opt_in(), persist_opt_out(), record_opt_in() (+3 more)
 
-### Community 83 - "api/security.py"
-Cohesion: 0.16
-Nodes (24): add_preapproval_record(), add_preapproved_action(), close_incident(), _get_incident(), get_preapprovals(), ingest_event(), list_events(), list_incidents() (+16 more)
+### Community 83 - "Organization"
+Cohesion: 0.05
+Nodes (44): delete_org(), list_secrets(), add_preapproval_record(), add_preapproved_action(), close_incident(), create_incident(), _get_incident(), get_preapprovals() (+36 more)
 
 ### Community 84 - "Audit Logging"
-Cohesion: 0.06
-Nodes (28): AuditLog, IntegrationEvent, _forget_nonce(), verification_keys(), ContextRequest, _db_claim_event(), _db_complete_event(), _db_get_event() (+20 more)
+Cohesion: 0.07
+Nodes (27): AuditLog, IntegrationEvent, IntegrationNonce, ContextRequest, _db_claim_event(), _db_complete_event(), _db_get_event(), _db_mark_done_in_session() (+19 more)
 
 ### Community 85 - "test_sales_funnels.py"
-Cohesion: 0.12
-Nodes (9): FunnelInsight, SalesPipelineAssessment, Agent Responsibility Map — orphan features from the audit, _cookie(), _funnel(), TestDomainSplit, TestFunnelDetail, TestFunnelPages (+1 more)
+Cohesion: 0.11
+Nodes (10): FunnelInsight, SalesFunnel, SalesPipelineAssessment, Agent Responsibility Map — orphan features from the audit, _cookie(), _funnel(), TestDomainSplit, TestFunnelDetail (+2 more)
 
 ### Community 86 - "EvolutionChannel"
-Cohesion: 0.07
-Nodes (13): OutboundMessage, _Batch, EvolutionChannel, _flush_now(), _launch_flush(), _run(), _mergeable(), _merged_message() (+5 more)
+Cohesion: 0.09
+Nodes (3): EvolutionChannel, send_alert_via_evolution(), TestEvolutionSSRF
 
 ### Community 87 - "test_delivery_and_channels.py"
 Cohesion: 0.05
-Nodes (21): _process_inbound_email(), test_channel_toggle_and_create_start_the_adapter(), test_dlq_replay_marks_recovered_only_after_enqueue(), test_dlq_replay_passes_args_positionally(), test_email_and_voice_webhooks_do_not_pick_an_arbitrary_tenant(), test_email_reply_is_addressed_to_the_sender(), test_event_triggers_actually_fire(), test_failed_agent_run_retries_and_dead_letters() (+13 more)
+Nodes (20): test_channel_toggle_and_create_start_the_adapter(), test_dlq_replay_marks_recovered_only_after_enqueue(), test_dlq_replay_passes_args_positionally(), test_email_and_voice_webhooks_do_not_pick_an_arbitrary_tenant(), test_email_reply_is_addressed_to_the_sender(), test_event_triggers_actually_fire(), test_failed_agent_run_retries_and_dead_letters(), test_guard_deferral_counts_and_eventually_dead_letters() (+12 more)
 
 ### Community 88 - "Deal Desk Governance"
 Cohesion: 0.16
 Nodes (18): Control Center Page (Deal Desk Governado), Deal Desk Team Template, Performance Degradation 24h Panel, Audit Trail / 3-Layer Evidence Pack, Human vs Agent Deal Change View (CrmDealVersion), Pricing Guardian Financial Panel, Daily Call Queue With Timing Score, Deal Change History (C6) (+10 more)
 
 ### Community 89 - "uuid"
-Cohesion: 0.08
-Nodes (31): estimate_cost(), _acquire_run_lease(), _get_org_semaphore(), _lease_live(), _lease_now(), _release_run_lease(), WorkflowDef, WorkflowEngine (+23 more)
+Cohesion: 0.05
+Nodes (42): _record_webhook_security_event(), webhook_dispatch(), _webhook_header_anomalies(), resume_run(), estimate_cost(), _acquire_run_lease(), _get_org_semaphore(), _lease_live() (+34 more)
 
 ### Community 90 - "KnowledgeRecord"
-Cohesion: 0.39
-Nodes (9): _cookie_for(), test_dashboard_ingest_creates_governed_records_not_memory(), test_dashboard_ingest_fail_closed_missing_provenance(), test_dashboard_ingest_requires_founder(), test_dashboard_knowledge_page_shows_governed_record_and_promote(), test_dashboard_knowledge_pagination_uses_visible_total(), test_dashboard_knowledge_truncated_total_is_partial(), test_dashboard_promote_requires_authenticated_founder() (+1 more)
+Cohesion: 0.14
+Nodes (20): _acl_conditions(), _knowledge_hit(), search_knowledge_records(), store_knowledge_vectors(), _vec_literal(), _vector_candidates(), knowledge_citation(), knowledge_text_score() (+12 more)
 
 ### Community 91 - "test_action_policy_guardrails.py"
-Cohesion: 0.07
-Nodes (17): call_mcp_tool(), connect_mcp_server(), list_mcp_tools(), McpExternalTool, McpNamespacedTool, namespaced_tool_name(), register_mcp_tools(), _safe_ns() (+9 more)
+Cohesion: 0.10
+Nodes (14): call_mcp_tool(), connect_mcp_server(), list_mcp_tools(), McpExternalTool, McpNamespacedTool, namespaced_tool_name(), register_mcp_tools(), _safe_ns() (+6 more)
 
 ### Community 92 - "Autonomous Testing"
 Cohesion: 0.06
-Nodes (25): _Agent, _ApprovalRow, _Conv, _DB, _EmptyStreamRuntime, _FallbackDB, _harness(), _session() (+17 more)
+Nodes (27): _detect_reply_language(), _Agent, _ApprovalRow, _Conv, _DB, _EmptyStreamRuntime, _FallbackDB, _harness() (+19 more)
 
 ### Community 93 - "HookPoint"
-Cohesion: 0.14
+Cohesion: 0.17
 Nodes (3): HookPoint, HookRegistry, test_register_hooks_is_idempotent_per_process()
 
 ### Community 94 - "providers.py"
-Cohesion: 0.05
-Nodes (26): AnthropicProvider, _circuit_allowed(), _circuit_key(), _circuit_record_failure(), _circuit_record_success(), _circuit_state(), enforce_model_runtime_policy(), _fallback_models() (+18 more)
+Cohesion: 0.06
+Nodes (25): AnthropicProvider, _circuit_allowed(), _circuit_key(), _circuit_record_failure(), _circuit_record_success(), _circuit_state(), enforce_model_runtime_policy(), _fallback_models() (+17 more)
 
 ### Community 95 - "run_once"
-Cohesion: 0.13
-Nodes (12): _backup_audit(), _backup_tick(), _resolve_backup_script(), run_once(), _try_singleton_lock(), cron_tick_job(), WorkerSettings, 2026-12-10 advisory-lock orphan risk FIXED in code (pool reset unlock; deploy segue neste commit) (+4 more)
+Cohesion: 0.19
+Nodes (7): cron_tick_job(), WorkerSettings, 2026-12-10 advisory-lock orphan risk FIXED in code (pool reset unlock; deploy segue neste commit), test_cron_scheduler_run_once_is_the_always_on_entrypoint(), test_cron_tick_job_scheduled_on_worker(), test_cron_tick_registered_and_scheduled(), test_run_once_on_sqlite()
 
-### Community 96 - "billing.py"
-Cohesion: 0.11
-Nodes (13): budget_forecast(), creation_cost(), delete_budget(), get_plans(), list_budgets(), patch_budget(), update_budget(), usage_summary() (+5 more)
+### Community 96 - "Artifact"
+Cohesion: 0.28
+Nodes (4): LibraryIndex, Artifact, test_cross_tenant_file_read_records_metric(), test_cross_tenant_telemetry_agent_records_metric()
 
 ### Community 97 - "test_migrations.py"
-Cohesion: 0.04
-Nodes (21): _has_alembic_version(), _acquire_lock(), _lock_holder_info(), LockTimeoutError, main(), _run_alembic(), _run_locked(), uses_advisory_lock() (+13 more)
+Cohesion: 0.05
+Nodes (20): _acquire_lock(), _lock_holder_info(), LockTimeoutError, main(), _run_alembic(), _run_locked(), uses_advisory_lock(), 2026-12-10 migration-lock residual HARDENED + DEPLOYED (5690625, deploy jginr5qs finished) (+12 more)
 
 ### Community 98 - "Feature Testing"
 Cohesion: 0.09
@@ -1122,24 +1142,24 @@ Cohesion: 0.31
 Nodes (15): Voice Channel Provider Options (selfhosted/elevenlabs/vapi/retell/livekit), FastAPI App Service (port 8777), Compose Profiles (voice, voice-stt), AIOS Deployment Topology (postgres, redis, otel, evolution, app, worker, voice), Evolution IP Allowlist Hardening (C10), Evolution API v2.3.7 Service, Coolify One-Click Compose Variant, OpenTelemetry Collector (+7 more)
 
 ### Community 102 - "write_dlq"
-Cohesion: 0.04
-Nodes (31): agent_health_status(), clear_dlq(), evolution_ip_allowlist(), evolution_key_status(), fleet_health_refresh(), get_dlq(), register_remote_admin(), remote_health() (+23 more)
+Cohesion: 0.07
+Nodes (21): clear_dlq(), _entry_to_dict(), list_dlq(), list_dlq_for_org(), retry_dlq(), write_dlq(), admin_dlq_retry(), DeadLetter (+13 more)
 
 ### Community 103 - "Build Request Testing"
-Cohesion: 0.04
-Nodes (12): _agent(), _deal(), _org(), _team(), TestFailsClosed, TestJustificationGate, TestNoSilentPath, TestOwnerIsAlwaysTold (+4 more)
+Cohesion: 0.10
+Nodes (9): _agent(), _deal(), _org(), _team(), TestOwnerIsAlwaysTold, TestWorkdayDigest, targets(), wired() (+1 more)
 
 ### Community 104 - "test_model_intelligence.py"
-Cohesion: 0.08
-Nodes (33): model_runtime_eligible(), _org_model_policy(), _policy_allows_model(), _registry_allows_model(), cost_per_successful_task(), eligible_models(), ModelRegistryEntry, _now() (+25 more)
+Cohesion: 0.05
+Nodes (43): model_runtime_eligible(), _org_model_policy(), _policy_allows_model(), record(), _registry_allows_model(), route(), _hold(), RouteDecision (+35 more)
 
 ### Community 105 - "test_wire_owner_dm.py"
 Cohesion: 0.10
 Nodes (16): args(), fake_db(), session(), FakeDB, FakeResult, make_conn(), _no_slack_calls(), test_apply_and_dry_run_are_mutually_exclusive() (+8 more)
 
-### Community 106 - "Evolution API Integration Tests"
-Cohesion: 0.07
-Nodes (27): Anthropic Workflows vs Agents, Ben AI Manager Agent Team, 100% autonomo HITL requirement, Jack Roberts Agentic OS, OpenAI Agents SDK Swarm, 1. Direct Evolution API Test (`test_evolution_integration.py`), 2. Via AIOS API Test (`test_evolution_via_aios.py`), Adding New Tests (+19 more)
+### Community 106 - "YOUTUBE_TODOS_CANAIS_APLICACAO.md"
+Cohesion: 0.15
+Nodes (11): Anthropic Workflows vs Agents, Ben AI Manager Agent Team, 100% autonomo HITL requirement, Jack Roberts Agentic OS, OpenAI Agents SDK Swarm, Evolution API v2.3.7, /api/agents API, /api/auth API (+3 more)
 
 ### Community 107 - "Agent Management Testing"
 Cohesion: 0.11
@@ -1147,11 +1167,11 @@ Nodes (3): TestAgentArchiveReduction, _mk(), TestAgents
 
 ### Community 108 - "OutboundMessage"
 Cohesion: 0.06
-Nodes (6): Channel, InboundMessage, ChannelManager, VoiceChannel, WebChannel, test_web_channel_send_returns_an_id()
+Nodes (7): Channel, InboundMessage, OutboundMessage, ChannelManager, VoiceChannel, WebChannel, test_web_channel_send_returns_an_id()
 
 ### Community 109 - "test_crm_tools.py"
-Cohesion: 0.05
-Nodes (37): CrmDealVersion, CRMCreateDealInput, CRMDeleteDealInput, CRMDeleteDealTool, CRMListDealsInput, CRMListDealsTool, CRMMergeDealsInput, CRMMergeTool (+29 more)
+Cohesion: 0.07
+Nodes (24): CrmDealVersion, CRMCreateDealInput, CRMDeleteDealInput, CRMDeleteDealTool, CRMListDealsInput, CRMListDealsTool, CRMMergeDealsInput, CRMMergeTool (+16 more)
 
 ### Community 110 - "test_evolution_channel.py"
 Cohesion: 0.23
@@ -1178,8 +1198,8 @@ Cohesion: 0.08
 Nodes (18): IntegrationOutbox, _claim_rows(), _deliver(), flush_outbox(), integration_outbox_flush(), _notify_exhausted(), integration_outbox_cron(), integration_outbox_flush_job() (+10 more)
 
 ### Community 116 - "proactive_event_job"
-Cohesion: 0.11
-Nodes (7): _handle(), proactive_event_job(), render_event_instruction(), test_envelope_from_empty_dict_has_no_type(), test_proactive_event_job_explicit_routine_policy_pending_then_approved(), test_proactive_event_job_skips_completion_for_failed_run(), test_render_event_instruction_carries_type_and_payload()
+Cohesion: 0.09
+Nodes (13): _encode(), EventEnvelope, _handle(), publish(), proactive_event_job(), render_event_instruction(), test_envelope_roundtrips_through_dict(), test_proactive_event_job_explicit_routine_policy_pending_then_approved() (+5 more)
 
 ### Community 117 - "Channel Management Interface"
 Cohesion: 0.14
@@ -1190,7 +1210,7 @@ Cohesion: 0.05
 Nodes (48): environment, AIOS_ADMIN_MASTER_KEY, AIOS_ANTHROPIC_API_KEY, AIOS_APP_URL, AIOS_DASHBOARD_ENABLED, AIOS_DATABASE_URL, AIOS_DEBUG, AIOS_ELEVENLABS_API_KEY (+40 more)
 
 ### Community 119 - "SlackChannel"
-Cohesion: 0.11
+Cohesion: 0.13
 Nodes (8): SlackChannel, _Conn, _FakeClient, _FakeResponse, _msg(), _patch(), _factory(), TestSlackOutbound
 
 ### Community 120 - "Admin Environment Variables"
@@ -1202,12 +1222,12 @@ Cohesion: 0.06
 Nodes (29): _menu_reply_markup(), _plain_chat_text(), TelegramChannel, _Conn, _http(), _poll_client(), _get(), test_channels_health_reports_dead_poll() (+21 more)
 
 ### Community 123 - "slack_webhook.py"
-Cohesion: 0.15
-Nodes (7): _channel_id_of(), _find_connection(), _founder_user_sync(), _handle_interactions(), slack_webhook(), slack_webhook_verify(), _verify_slack_signature()
+Cohesion: 0.11
+Nodes (11): _channel_id_of(), _decide_and_update(), _find_connection(), _founder_user_sync(), _handle_interactions(), slack_webhook(), slack_webhook_verify(), _verify_slack_signature() (+3 more)
 
 ### Community 124 - "Agent Compiler"
-Cohesion: 0.11
-Nodes (8): compile_plug_and_play_agent(), create_default_agent(), test_all_solutions_compile_cleanly(), test_compile_default_whatsapp_atendente(), test_compile_sdr_vendedor_deep_model(), test_every_solution_tool_exists_in_registry(), test_removed_surfaces_have_no_route(), test_templates_load_cleanly()
+Cohesion: 0.07
+Nodes (18): compile_plug_and_play_agent(), Constraints, Context, Creation Flow Redesign — Proposal, Current creation flows, Open questions (owner decision), Options, Proposal (+10 more)
 
 ### Community 125 - "Agent Version Management"
 Cohesion: 0.15
@@ -1218,20 +1238,20 @@ Cohesion: 0.19
 Nodes (14): Internal Mode Nav Label (Uso & Custos vs Cobranca), Billing & Usage Page, Budget CRUD API (/api/billing/budget), Budget Burn Forecast (how long the budget lasts), Budget Scoping (org / team / agent), Cost Breakdown by Agent and by Model, 14-Day Pro Trial Offer, Internal Mode Cost Control (AIOS_INTERNAL_MODE) (+6 more)
 
 ### Community 127 - "Deployment Management"
-Cohesion: 0.13
-Nodes (26): AgentNotReady, AgentStopped, _clean(), deploy_and_verify(), deployment_view(), DeploymentError, _enforce_quota(), _instance_view() (+18 more)
+Cohesion: 0.12
+Nodes (28): AgentNotReady, AgentStopped, _clean(), deploy_and_verify(), deployment_view(), DeploymentError, _enforce_quota(), _instance_view() (+20 more)
 
 ### Community 128 - "Skill"
-Cohesion: 0.13
-Nodes (17): apply_org_skills(), OrgSkillSpec, OrgSkillsSpec, _Strict, _tags(), _slug(), Skill, main() (+9 more)
+Cohesion: 0.15
+Nodes (15): apply_org_skills(), OrgSkillSpec, OrgSkillsSpec, _Strict, _tags(), _slug(), _agent(), _skill() (+7 more)
 
 ### Community 129 - "test_workflow_guardrails.py"
-Cohesion: 0.07
-Nodes (19): automation_template_readiness(), _walk_strings(), audit_workflow_references(), _issue(), WorkflowNode, _agent(), FakeSession, _run_agent_node() (+11 more)
+Cohesion: 0.09
+Nodes (14): automation_template_readiness(), _walk_strings(), _agent(), FakeSession, _run_agent_node(), test_active_in_org_agent_can_run(), test_active_trigger_requires_active_workflow(), test_all_builtin_templates_are_runnable() (+6 more)
 
 ### Community 130 - "AutonomousAgent"
-Cohesion: 0.06
-Nodes (28): AutonomousAgent, 1. Arquitetura de Referência — Single Agent (100%), 3.1 Single Agent — Todos os 8 Tipos, 3.2 Time — 5 Estratégias, 3.3 OS Total — Checklist 55 itens (Agent Reliability), 3. Auditoria AIOS — Por Tipo e Por Time, 4. Operacional — Dia a dia, 5. Veredito — Estão 100% autônomos? (+20 more)
+Cohesion: 0.05
+Nodes (28): AutonomousAgent, 1. Arquitetura de Referência — Single Agent (100%), 3.1 Single Agent — Todos os 8 Tipos, 3.2 Time — 5 Estratégias, 3.3 OS Total — Checklist 55 itens (Agent Reliability), 3. Auditoria AIOS — Por Tipo e Por Time, 4. Operacional — Dia a dia, Análise Detalhada: Arquitetura e Operacional de Agentes e Times Autônomos vs AIOS (+20 more)
 
 ### Community 131 - "Agent Onboarding Process"
 Cohesion: 0.22
@@ -1254,24 +1274,24 @@ Cohesion: 0.15
 Nodes (12): 1. Diagnóstico — O que está pouco profissional hoje (Copywriter), 2. Princípios de Copy Aprovados (todos), 3. Antes → Depois (decisão), 4. Textos Finais Aprovados (para dev implementar), 5. Checklist Pós-Implementação, Data Section, Features, Hero (+4 more)
 
 ### Community 136 - "test_analytics_kpi.py"
-Cohesion: 0.16
-Nodes (12): KpiTarget, KpiTargetEvent, test_governance_kpis_are_org_scoped_and_no_fake(), test_kpi_target_endpoints_are_org_scoped(), test_kpi_target_history_and_transition_endpoints(), test_kpi_target_set_and_list_persisted_in_schema_tables(), test_kpi_target_set_fail_closed_no_persist(), test_process_global_metrics_require_superadmin() (+4 more)
+Cohesion: 0.13
+Nodes (15): KpiTarget, KpiTargetEvent, SalesGoal, 10. Duplicate or overlapping responsibilities (must be resolved in Phase 1), Batch 2 — Business context and objectives (Phase 4), test_governance_kpis_are_org_scoped_and_no_fake(), test_kpi_target_endpoints_are_org_scoped(), test_kpi_target_history_and_transition_endpoints() (+7 more)
 
-### Community 137 - "check_org_limits"
-Cohesion: 0.12
-Nodes (15): check_org_limits(), _fx(), _report_conversation(), Business OS — Scope & Limits (Honest Status), Capability / Domain Status, Evidence / Source of Truth, Guardrails, Principle (+7 more)
+### Community 137 - "Business OS — Scope & Limits (Honest Status)"
+Cohesion: 0.33
+Nodes (5): Business OS — Scope & Limits (Honest Status), Capability / Domain Status, Evidence / Source of Truth, Guardrails, Principle
 
 ### Community 138 - "lint_template"
-Cohesion: 0.21
-Nodes (16): _check_braces(), _check_category(), _check_dangling(), _check_duplicate(), _check_examples(), _check_floating(), _check_footer(), _check_header() (+8 more)
+Cohesion: 0.10
+Nodes (30): can_submit(), _check_braces(), _check_category(), _check_dangling(), _check_duplicate(), _check_examples(), _check_floating(), _check_footer() (+22 more)
 
 ### Community 139 - "ChannelConnection"
-Cohesion: 0.03
-Nodes (86): create_channel(), create_evolution_instance(), delete_channel(), delete_evolution_instance(), evolution_analytics(), get_channel(), _get_channel_or_404(), get_evolution_qrcode() (+78 more)
+Cohesion: 0.02
+Nodes (96): create_channel(), create_evolution_instance(), delete_channel(), delete_evolution_instance(), evolution_analytics(), get_channel(), _get_channel_or_404(), get_evolution_qrcode() (+88 more)
 
-### Community 140 - "_org_id"
-Cohesion: 0.04
-Nodes (40): _candidate_raws(), _db_password(), decrypt_secret(), get_org_secrets(), _key(), _legacy_key(), _unwrap_encrypted(), CalBookingInput (+32 more)
+### Community 140 - "test_crm_external_internal_fallback.py"
+Cohesion: 0.08
+Nodes (14): CalBookingTool, HubSpotTool, test_cal_booking_external_failure_falls_back_internal(), test_cal_booking_without_calcom_records_internal(), _sched(), test_calendar_create_without_google_records_internal(), test_calendar_google_failure_falls_back_internal(), test_hubspot_search_without_token_uses_internal_crm() (+6 more)
 
 ### Community 141 - "governance/privacy.py"
 Cohesion: 0.13
@@ -1282,8 +1302,8 @@ Cohesion: 0.21
 Nodes (12): Agent-Operated Deal Pipeline (6 stages), Per-Pipeline Custom Fields Definition (C9), AI CRM Kanban Page, Custom Fields Stored In deal.extra_data JSON, Deal Detail Modal, Deal Comments And Notes (C7), Deal Win Probability And Close Forecast (C10), Duplicate Deal Merge (C8) (+4 more)
 
 ### Community 143 - "Dashboard Navigation"
-Cohesion: 0.05
-Nodes (33): _eval_expr(), _get_path(), render_mapping(), render_template(), repl(), render_value(), AskTeamManagerInput, _fold() (+25 more)
+Cohesion: 0.06
+Nodes (25): _eval_expr(), _get_path(), render_mapping(), render_template(), repl(), render_value(), _read(), test_base_has_card_nav_click_handler() (+17 more)
 
 ### Community 144 - "build_business_execution_registry"
 Cohesion: 0.10
@@ -1291,7 +1311,7 @@ Nodes (24): _approved_set(), _as_set(), build_business_execution_registry(), _cf
 
 ### Community 145 - "test_context_cache.py"
 Cohesion: 0.14
-Nodes (6): _DB, _Msg, _Result, test_agent_reads_the_cache_when_it_is_not_stale(), test_cache_preserves_tool_calls_that_the_db_replay_drops(), test_cache_round_trips_what_save_stored()
+Nodes (5): _DB, _Msg, _Result, test_agent_reads_the_cache_when_it_is_not_stale(), test_cache_round_trips_what_save_stored()
 
 ### Community 146 - "Continuous Integration"
 Cohesion: 0.06
@@ -1306,16 +1326,16 @@ Cohesion: 0.29
 Nodes (11): Evolution Instance Manager Modal, Evolution Gateway Wrapper (Baileys + Cloud API + Coexistence), Evolution API Gateway Page, Instance Cards With Message Counters, WhatsApp Provider Router (Baileys / Cloud / Coexistence), QR Pairing Flow, Risk Score Limitation Disclaimer, Persistent Blocked Numbers / LGPD Opt-Out List (+3 more)
 
 ### Community 149 - ".run"
-Cohesion: 0.05
-Nodes (47): manager_narrative(), report_targets(), _post_team_reports(), AskTeamManagerTool, NotifyHumanTool, _require_org(), TestNoBypass, _agent() (+39 more)
+Cohesion: 0.07
+Nodes (38): AskTeamManagerTool, NotifyHumanTool, _agent(), _async_empty(), _coordinator(), _join(), _org(), _StubRuntime (+30 more)
 
 ### Community 150 - "Client Onboarding Documentation"
 Cohesion: 0.18
 Nodes (10): Client Credentials Template, Client Onboarding Checklist, Client Training, Deployment, For Each New Client, Monitoring, Optional Configuration, Post-Deployment (+2 more)
 
-### Community 151 - "missions.py"
-Cohesion: 0.29
-Nodes (10): cancel_mission_endpoint(), create_mission_endpoint(), get_mission(), get_mission_status(), list_missions(), _load(), mission_control_overview(), replan_mission_endpoint() (+2 more)
+### Community 151 - "mission.py"
+Cohesion: 0.09
+Nodes (38): cancel_mission_endpoint(), create_mission_endpoint(), get_mission(), get_mission_status(), list_missions(), _load(), mission_control_overview(), replan_mission_endpoint() (+30 more)
 
 ### Community 152 - "Simulation Meeting Agenda"
 Cohesion: 0.18
@@ -1323,23 +1343,23 @@ Nodes (10): Abertura (5min), Participantes (12 ICPs), Roteiro 90min, Round 1 —
 
 ### Community 153 - "core/finance_sor.py"
 Cohesion: 0.06
-Nodes (81): _approval_denied(), _args_match(), _match(), _canon_str(), entities_meta(), get_entity(), get_reconciliation(), LedgerPostingRequest (+73 more)
+Nodes (84): _approval_denied(), _args_match(), _match(), _canon_str(), entities_meta(), get_entity(), get_reconciliation(), LedgerPostingRequest (+76 more)
 
 ### Community 154 - "worker.py"
-Cohesion: 0.06
-Nodes (30): latest_instances(), effective_knobs(), get_saved_knobs(), save_knobs(), validate_knob(), restore_all_orgs(), admin_runtime(), admin_runtime_save() (+22 more)
+Cohesion: 0.04
+Nodes (41): _depends_on_in_team_org(), _log(), latest_instances(), effective_knobs(), get_saved_knobs(), save_knobs(), validate_knob(), current_trace_id() (+33 more)
 
-### Community 155 - "_get_recording_or_404"
-Cohesion: 0.14
-Nodes (7): download_recording_audio(), get_recording(), _get_recording_or_404(), _highlight_match(), list_recordings(), search_recordings(), transcribe_recording()
+### Community 155 - "_org_id"
+Cohesion: 0.10
+Nodes (19): _book_internal(), _client(), _get(), _ok(), _post(), _safe_json(), _version_for(), CalendarAvailabilityInput (+11 more)
 
 ### Community 156 - "whatsapp_guard.py"
-Cohesion: 0.07
-Nodes (32): can_send(), can_send_shared(), check_opt_out(), _global_quota(), guard_send(), has_spam_signals(), is_duplicate(), _limit_reason() (+24 more)
+Cohesion: 0.09
+Nodes (31): can_send(), can_send_shared(), check_opt_out(), _global_quota(), guard_send(), has_spam_signals(), is_duplicate(), is_opt_out() (+23 more)
 
 ### Community 157 - "Car Dealership Management"
-Cohesion: 0.07
-Nodes (29): ContextPolicy, OutcomeCounts, _pct(), summarize_outcomes(), _contains_opt_out(), FollowUpDecision, may_follow_up(), requires_human() (+21 more)
+Cohesion: 0.06
+Nodes (30): _paid_workflow_registry(), ContextPolicy, OutcomeCounts, _pct(), summarize_outcomes(), _contains_opt_out(), FollowUpDecision, may_follow_up() (+22 more)
 
 ### Community 158 - "Idempotency Management"
 Cohesion: 0.11
@@ -1349,17 +1369,17 @@ Nodes (15): SideEffectDuplicateError, ICMSideEffect, _now(), _uuid(), _adapter()
 Cohesion: 0.20
 Nodes (9): WhatsApp Prometheus alerts (BanRisk, ProxyPool, MOS, LGPD), whatsapp.yml prometheus rules, Disaster Recovery, Instance Quarantine (ban risk >85), LGPD DSR, Proxy Pool <30%, Runbook: WhatsApp Gateway, Vault Sealed (+1 more)
 
-### Community 160 - "test_agent_autonomy_regressions.py"
-Cohesion: 0.14
-Nodes (4): test_approval_request_carries_org_id(), test_ask_autonomy_is_recognised(), test_autonomous_reflection_persists_to_agent_db(), test_overlapping_runs_do_not_leak_capacity()
+### Community 160 - "api/tools.py"
+Cohesion: 0.11
+Nodes (17): get_superadmin(), mcp_call(), approval_tool_args_match(), tool_actor_context(), create_tool(), _direct_tool_hitl_reason(), get_tool(), _is_dynamic_or_code_tool() (+9 more)
 
-### Community 161 - "StripeBillingAdapter"
-Cohesion: 0.27
-Nodes (9): _cfg_get(), StripeBillingAdapter, _cfg(), _payload(), test_idempotency_required(), test_missing_approval_or_sandbox_mode_fail_closed(), test_missing_config_fail_closed_not_configured(), test_no_real_sender_fail_closed() (+1 more)
+### Community 161 - "ExecutionDenied"
+Cohesion: 0.14
+Nodes (17): _cfg_get(), StripeBillingAdapter, ServiceFulfillmentAdapter, ExecutionDenied, _cfg(), _payload(), test_idempotency_required(), test_missing_approval_or_sandbox_mode_fail_closed() (+9 more)
 
 ### Community 162 - "test_meta_api.py"
-Cohesion: 0.20
-Nodes (17): appsecret_proof(), client(), test_appsecret_proof_sent_on_every_call(), test_bearer_token_and_pinned_version(), test_create_sends_expected_payload(), test_does_not_retry_duplicate_name(), test_does_not_retry_permission_errors(), test_error_carries_code_and_actionable_hint() (+9 more)
+Cohesion: 0.06
+Nodes (34): appsecret_proof(), _decode_error(), _meta_examples(), MetaAPIError, MetaWhatsAppClient, TemplateComponents, check(), main() (+26 more)
 
 ### Community 163 - "CRM KPI Management"
 Cohesion: 0.17
@@ -1367,15 +1387,15 @@ Nodes (26): _add_column(), _backfill_crm_links(), _backfill_kpi(), _columns(), _
 
 ### Community 164 - "test_tools.py"
 Cohesion: 0.03
-Nodes (58): ToolCreate, ToolOut, DynamicTool, _validate_ast(), _coro(), _FakeDB, _FakeOrg, _FakeUser (+50 more)
+Nodes (61): ToolCreate, ToolOut, DynamicTool, _validate_ast(), _coro(), _FakeDB, _FakeOrg, _FakeUser (+53 more)
 
 ### Community 165 - "model_select.py"
-Cohesion: 0.09
-Nodes (30): apply_updates(), _base(), _created(), diff_catalog(), _family(), _price(), _provider(), _aa() (+22 more)
+Cohesion: 0.16
+Nodes (15): _aa(), _eligible(), _main(), Pick, _price(), profile_for(), rank(), recommend() (+7 more)
 
-### Community 166 - "autonomous_agent.py"
-Cohesion: 0.21
-Nodes (7): _detect_reply_language(), _is_greeting_only(), _menu_choice_role(), _normalize_chat_text(), test_detect_reply_language(), test_greeting_plus_task_is_not_pure(), test_pure_greetings_detected()
+### Community 166 - "core/agent.py"
+Cohesion: 0.11
+Nodes (15): _ctx_window(), _is_tool_failure(), _missing_required_result(), harness_block(), 2026-12-10 harness contract DEPLOYED (244f799, deploy ygpeafly6 finished), _agent(), test_build_context_harness_lists_offered_tool_required_args(), test_build_context_injects_harness_for_custom_agent() (+7 more)
 
 ### Community 167 - "Admin Backup and Restore"
 Cohesion: 0.25
@@ -1390,36 +1410,32 @@ Cohesion: 0.22
 Nodes (8): AIOS Deployment, Convex Deploy (Optional Failover Backend), Coolify Deploy, Database Migrations, Environment Variables, Monitoring, Production Checklist, Quick Start (Docker Compose)
 
 ### Community 170 - "SQLAlchemyBackend"
-Cohesion: 0.15
-Nodes (3): SQLAlchemyBackend, run_rows(), _db()
+Cohesion: 0.11
+Nodes (6): SQLAlchemyBackend, run_rows(), test_backend_execute_takes_one_arg(), test_module_uses_bindparams(), test_no_wrapper_execute_with_positional_params(), _wrapper_execute_calls()
 
 ### Community 171 - "WhatsApp Template Management"
 Cohesion: 0.22
 Nodes (8): aios_reengajamento_1 Utility Template, Como submeter (1x), Corpo (pt_BR), Error 131047 Fora da janela 24h, PendingAction HITL escalation, Template WhatsApp — HITL 131047 (Fora da janela 24h), Teste, Uso no AIOS (autônomo)
 
-### Community 172 - "_recurring_business_runs_tick"
-Cohesion: 0.21
-Nodes (7): _recurring_business_runs_tick(), _recurring_due(), test_recurring_business_runs_tick_arms_empty_last_created_at(), test_recurring_business_runs_tick_creates_pending_approval(), fake_create_business_run(), test_recurring_due_disabled_and_missing_cron(), test_recurring_due_past_future_and_invalid_cron()
+### Community 172 - "_looks_like_build_request"
+Cohesion: 0.09
+Nodes (7): _fold(), _is_build_capable(), _looks_like_build_request(), _looks_like_information_request(), TestJustificationGate, TestNoBypass, test_build_guard_classification()
 
 ### Community 174 - "Hybrid Search"
-Cohesion: 0.06
-Nodes (27): check_sales_drop(), ProactiveAlertsTool, _instance_is_owned(), SendWhatsAppTool, _record_send(), _sql(), test_argument_shape_errors_are_not_retried(), test_calendar_reads_per_org_credential() (+19 more)
+Cohesion: 0.07
+Nodes (25): ProactiveAlertsTool, _instance_is_owned(), SendWhatsAppTool, _record_send(), _sql(), test_argument_shape_errors_are_not_retried(), test_calendar_reads_per_org_credential(), test_code_tool_executes() (+17 more)
 
 ### Community 175 - "test_security_audit.py"
 Cohesion: 0.06
 Nodes (21): validate(), _FakeRequest, _sig(), test_cal_booking_is_granted_to_both_sales_templates(), test_channel_config_is_encrypted_on_write(), test_ciphertext_wins_over_stale_cleartext(), test_crm_page_loads_deals_regardless_of_the_flag(), test_empty_signature_header_is_rejected() (+13 more)
 
 ### Community 176 - "test_logging.py"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (8): _extra_fields(), JSONFormatter, setup_logging(), TextFormatter, TraceIDFilter, _record(), test_json_formatter_includes_ids_and_extras(), test_text_formatter_shows_ids_and_extras()
 
 ### Community 178 - "main.py"
-Cohesion: 0.05
-Nodes (28): _problem(), _is_sqlite(), agent_packs_tombstone(), _channels_health(), context_status(), dashboard_auth(), dashboard_csrf(), disabled_billing_404() (+20 more)
-
-### Community 179 - "_verify_request"
-Cohesion: 0.13
-Nodes (3): _parse_message(), TestParseMessage, TestSignatureVerification
+Cohesion: 0.04
+Nodes (32): migration_state(), redis_state(), system_status(), _is_sqlite(), agent_packs_tombstone(), _channels_health(), context_status(), dashboard_auth() (+24 more)
 
 ### Community 180 - "HITL Queue Management"
 Cohesion: 0.32
@@ -1430,8 +1446,8 @@ Cohesion: 0.14
 Nodes (14): AccountingErpAdapter, _cfg_get(), _cfg_get(), FiscalProviderAdapter, test_accounting_erp_fail_closed_by_default(), test_accounting_erp_requires_approval_and_sandbox(), test_accounting_erp_sandbox_stub_executes_without_external_calls(), sender() (+6 more)
 
 ### Community 182 - "Booking Approval"
-Cohesion: 0.08
-Nodes (18): _booking_approved(), CalComAdapter, make_calcom_client(), availability(), cancel(), create(), _request(), _calcom() (+10 more)
+Cohesion: 0.06
+Nodes (25): _booking_approved(), CalComAdapter, make_calcom_client(), availability(), cancel(), create(), _request(), _booking_approved() (+17 more)
 
 ### Community 183 - "Development API Management"
 Cohesion: 0.17
@@ -1474,28 +1490,36 @@ Cohesion: 0.13
 Nodes (6): ContextCompressor, count_message_tokens(), count_messages_tokens(), count_tokens(), _load_tiktoken(), truncate_context()
 
 ### Community 194 - "Credential"
-Cohesion: 0.12
-Nodes (21): resolve_scoped_credential(), Credential, CredentialScope, test_credential_rotate_reencrypts_and_appends_audit_event(), test_credential_rotation_endpoints_are_org_scoped(), test_list_automations_returns_workflows(), test_webhook_anomaly_metric_registered(), test_webhook_dispatch_signature_anomaly_records_event_preserves_404() (+13 more)
+Cohesion: 0.20
+Nodes (16): resolve_scoped_credential(), Credential, CredentialScope, _add_scope(), _resolve(), seed(), test_agent_scope_allow(), test_cross_org_deny() (+8 more)
 
 ### Community 195 - "Actor Context Management"
 Cohesion: 0.10
 Nodes (13): hybrid_search(), RagSearchTool, test_hybrid_search_defaults_to_permissioned_knowledge(), fake_search(), test_hybrid_search_no_legacy_memory_bypass_by_default(), test_rag_search_actor_resolved_user_only_still_resolves_scope(), fake_grants(), test_rag_search_db_grant_resolution_error_fails_closed() (+5 more)
 
+### Community 196 - "AgentHealthTracker"
+Cohesion: 0.15
+Nodes (3): AgentHealth, AgentHealthTracker, test_health_refresh_applies_shared_stopped_status()
+
 ### Community 197 - "test_orchestrator_routing.py"
-Cohesion: 0.06
-Nodes (32): _json_from_text(), _supervisor_prompt(), TeamOrchestrator, _run_one(), `manager` — Gerente Handoff + SLA (SWE Lead), 2. Teste ao vivo — WhatsApp objeção (Voz Eng, 10min), 6. Arquiteto — OS como um todo (10min), _A (+24 more)
+Cohesion: 0.05
+Nodes (35): _get_runtime(), _is_greeting_only(), _json_from_text(), _supervisor_prompt(), TeamOrchestrator, _run_one(), `manager` — Gerente Handoff + SLA (SWE Lead), 2. Teste ao vivo — WhatsApp objeção (Voz Eng, 10min) (+27 more)
 
 ### Community 198 - "test_evolution_channel.py"
-Cohesion: 0.10
-Nodes (9): _verify_evolution_sig(), _verify_request(), _Conn, _Req, TestBanSignalWiring, TestEvolutionInstanceLimit, TestEvolutionWebhookAuth, test_evolution_full_loop() (+1 more)
+Cohesion: 0.14
+Nodes (7): _verify_evolution_sig(), _verify_request(), _Conn, _Req, TestEvolutionWebhookAuth, test_evolution_full_loop(), test_transcribe_tool_exists()
 
 ### Community 199 - "test_night_shift.py"
-Cohesion: 0.21
-Nodes (17): _async(), _naive(), _org(), _snap_channels(), _snap_deals(), _snap_tasks(), test_night_shift_audit_written(), test_night_shift_cron_registry_has_job() (+9 more)
+Cohesion: 0.14
+Nodes (24): night_shift_job(), _night_shift_security_scan(), _night_shift_stale_sweep(), _ns_claimed(), _ns_iso(), _ns_security_event(), _ns_utcnow(), _async() (+16 more)
 
 ### Community 200 - "approval.py"
-Cohesion: 0.14
+Cohesion: 0.12
 Nodes (12): apply_standing_preapproval(), _apply(), test_agent_discards_minted_standing_approval_when_verification_fails(), test_agent_tool_preapproval_normalization_keeps_scope(), test_agent_tool_preapprovals_api_founder_scope(), test_agent_uses_standing_preapproval(), _fake_exec(), _fake_stream() (+4 more)
+
+### Community 201 - "sync_model_catalog.py"
+Cohesion: 0.19
+Nodes (15): apply_updates(), _base(), _created(), diff_catalog(), _family(), _price(), _provider(), fetch_catalog() (+7 more)
 
 ### Community 202 - "API Security Guidelines"
 Cohesion: 0.17
@@ -1534,8 +1558,8 @@ Cohesion: 0.26
 Nodes (8): check_conformance(), test_clean_run_has_no_deviation(), test_invalid_output_is_execution_deviation(), test_limit_exceeded_is_policy_violation(), test_missing_approval_is_policy_violation(), test_skipped_step_is_execution_deviation(), test_tool_outside_allowlist_is_policy_violation(), test_un_escalated_exception_is_execution_deviation()
 
 ### Community 213 - "test_context_efficiency.py"
-Cohesion: 0.20
-Nodes (9): classify_tool_intent(), _tool_in_group(), _LongDescTool, _skill(), test_intent_ambiguous_or_absent_falls_back_to_all(), test_intent_crm_subset_excludes_comms_keeps_core(), test_rank_skills_fallback_order_when_no_match(), test_rank_skills_matches_task_keywords() (+1 more)
+Cohesion: 0.12
+Nodes (13): rank_skills_for_task(), SkillSection, _split_frontmatter(), _task_tokens(), classify_tool_intent(), _tool_in_group(), _LongDescTool, _skill() (+5 more)
 
 ### Community 214 - "Cost Estimation Tools"
 Cohesion: 0.67
@@ -1546,16 +1570,16 @@ Cohesion: 0.17
 Nodes (13): bind_approval(), invalidate_dependents(), load_stage_attempts(), record_run_metrics(), record_stage_attempt(), test_bind_approval_binds_to_artifact_version(), test_bind_approval_records_fingerprint(), test_bind_approval_rejects_artifact_version_mismatch() (+5 more)
 
 ### Community 216 - "get_redis_pool"
-Cohesion: 0.05
-Nodes (23): _expected_secret(), telegram_webhook(), EmailChannel, _menu_label_for_callback(), _menu_lang_for_text(), _cached_context_is_fresh(), SavedContext, dispatch_inbound() (+15 more)
+Cohesion: 0.08
+Nodes (13): EmailChannel, _cached_context_is_fresh(), acquire_lease(), release_lease(), renew_lease(), FakeHealthPool, FakeLeasePool, test_context_cache_is_ignored_when_another_turn_landed() (+5 more)
 
 ### Community 217 - "test_routines_hitl.py"
-Cohesion: 0.08
-Nodes (29): _approved_action_exists(), enforce_routine_side_effect(), _marker_matches(), _normalize_dispatch_job(), _normalize_dispatch_payload(), _normalize_side_effects(), request_routine_side_effect_approval(), _routine_marker() (+21 more)
+Cohesion: 0.10
+Nodes (20): enforce_routine_side_effect(), _approval_row(), _Ctx, _FakeDB, _routine(), test_approval_dispatch_enqueues_whitelisted_job(), _allow(), _fake_enqueue() (+12 more)
 
 ### Community 218 - "audit_sink.py"
 Cohesion: 0.09
-Nodes (29): _append_payload(), AuditChainError, AuditSink, _bool_env(), _canonical(), _cfg_bool(), _cfg_str(), _emit_external() (+21 more)
+Nodes (27): _append_payload(), AuditChainError, AuditSink, _bool_env(), _canonical(), _cfg_bool(), _cfg_str(), _emit_external() (+19 more)
 
 ### Community 219 - "test_rag.py"
 Cohesion: 0.11
@@ -1581,21 +1605,25 @@ Nodes (16): agent_config(), analyze_performance(), build_editorial_brief(), phas
 Cohesion: 0.21
 Nodes (13): _recent_activity(), _team_graph(), _agent(), _by_id(), _team(), test_dangling_role_ids_are_skipped(), test_empty_org_is_valid(), test_leadership_and_membership_edges() (+5 more)
 
-### Community 225 - "agent_binding.py"
-Cohesion: 0.18
-Nodes (10): assert_paid_workflow_contract(), bind_agent_stage(), ICMContractRequired, _paid_workflow_registry(), _resolve_icm_preapproved(), _agent(), test_internal_agent_needs_no_contract(), test_paid_workflow_with_binding_passes() (+2 more)
+### Community 225 - "wire_team_channels.py"
+Cohesion: 0.19
+Nodes (11): build_parser(), build_plan(), Change, ChannelSpec, default_backup_path(), execute_plan(), load_mapping_file(), normalize_mapping() (+3 more)
 
-### Community 226 - "Creation Flow Redesign — Proposal"
-Cohesion: 0.20
-Nodes (9): Constraints, Context, Creation Flow Redesign — Proposal, Current creation flows, Open questions (owner decision), Options, Proposal, Recommendation (+1 more)
+### Community 226 - "test_oauth_no_signup.py"
+Cohesion: 0.12
+Nodes (7): FakeDB, FakeResult, FakeStmt, _oauth_fakes(), test_linked_provisioned_user_still_logs_in(), test_unknown_oauth_identity_denied_without_signup(), test_unlinked_provisioned_user_gets_identity_link_without_new_account()
 
 ### Community 227 - "Requisito (alvo): Agentes com loop ReAct/Reflexion + HITL por threshold"
 Cohesion: 0.08
 Nodes (22): Autonomous Agent ReAct+Reflexion loop, API Exemplos — Automações, WhatsApp, Uso, Automações sem n8n, Handover Humano, Uso e Custo, WhatsApp Cloud API (100%), 1. O que é Agente Autônomo (vs Chatbot), 2.1 Loop ReAct (base de tudo) (+14 more)
 
 ### Community 228 - "worker.py"
-Cohesion: 0.08
-Nodes (24): check_autoscale(), AgentLearning, EvalRun, eval_review_job(), memory_consolidation_job(), optimization_review_job(), pattern_extraction_job(), approval_expire_job() (+16 more)
+Cohesion: 0.07
+Nodes (20): AgentDB, _pattern_sig(), _wa_apply_meta_state(), AgentLearning, AgentReflection, EvalRun, OptimizationRecord, template_status_reconcile_job() (+12 more)
+
+### Community 230 - "anti_ban/signals.py"
+Cohesion: 0.15
+Nodes (6): looks_like_ban(), record_event(), record_response(), sent_today(), WhatsappEvent, TestBanDetection
 
 ### Community 232 - "Autonomous Architecture Analysis"
 Cohesion: 0.67
@@ -1618,40 +1646,44 @@ Cohesion: 0.11
 Nodes (18): openai/gpt-4o, anthropic/claude-fable-5-1, openai/gpt-5.6-sol, api_base, api_key, model, litellm_settings, drop_params (+10 more)
 
 ### Community 237 - "os"
-Cohesion: 0.07
-Nodes (21): scaffold_one_person_os(), sync_one_person_os_to_team_brain(), main(), build_parser(), build_plan(), Change, ChannelSpec, default_backup_path() (+13 more)
+Cohesion: 0.15
+Nodes (8): scaffold_one_person_os(), sync_one_person_os_to_team_brain(), test_scaffold_creates_five_dirs(), test_scaffold_is_idempotent(), test_sync_returns_zero_without_org(), test_invariant_one_person_os_importable(), test_matrix_owner_visible_output(), test_matrix_risky_requires_block()
 
 ### Community 238 - "team_collaboration.py"
 Cohesion: 0.07
-Nodes (17): is_failed_run(), _agent_on_team(), _caller_agent(), _caller_team(), _collab_thread(), _has_evidence(), _is_org_coordinator(), RequestBuildTool (+9 more)
+Nodes (22): is_failed_run(), _agent_on_team(), AskTeamManagerInput, _caller_agent(), _caller_team(), _collab_thread(), _has_evidence(), _is_org_coordinator() (+14 more)
 
 ### Community 239 - "Product Discovery Simulation"
 Cohesion: 1.00
 Nodes (3): Product Discovery Simulation — AIOS Voice Agents, Simulacao ICP AIOS Voz Dados Multi-canal, Simulacao Final AIOS Voz Dados Multi-canal 1-Click BYOK
 
 ### Community 243 - "test_audit_blockers.py"
-Cohesion: 0.06
-Nodes (11): _channel_api_key(), _strip_comments(), TestAgentGovernanceIsPersisted, TestAgentRuntimeIsNotAmputated, TestApprovalIsDecidableAcrossProcesses, TestEvolutionEnvPrefix, TestIllustrativeClaimLabels, TestInboxJsonFiltersCompile (+3 more)
+Cohesion: 0.07
+Nodes (9): _strip_comments(), TestAgentGovernanceIsPersisted, TestAgentRuntimeIsNotAmputated, TestEvolutionEnvPrefix, TestIllustrativeClaimLabels, TestInboxJsonFiltersCompile, TestMessagesCarryOrgId, TestOrchestratorRoutingClamps (+1 more)
 
 ### Community 244 - "scheduler.py"
-Cohesion: 0.18
-Nodes (8): AgentState, SchedulerPolicy, wakeup_agent(), _FakeDB, _install(), test_wakeup_agent_coalesces_within_window(), test_wakeup_over_budget_skips_enqueue(), test_wakeup_within_budget_enqueues_proactive_job()
+Cohesion: 0.26
+Nodes (6): wakeup_agent(), _FakeDB, _install(), test_wakeup_agent_coalesces_within_window(), test_wakeup_over_budget_skips_enqueue(), test_wakeup_within_budget_enqueues_proactive_job()
 
 ### Community 245 - "test_deliver_retryability"
 Cohesion: 0.25
 Nodes (3): test_deliver_retryability(), fail_send(), make_error()
 
-### Community 246 - "db/models.py"
-Cohesion: 0.07
-Nodes (40): Base, AgentReflection, Artifact, BusinessIdempotencyRecord, CredentialEvent, Dataset, EventRule, FinanceContract (+32 more)
+### Community 246 - "Base"
+Cohesion: 0.10
+Nodes (30): Base, BusinessIdempotencyRecord, Dataset, FinanceContract, FinanceContractVersion, FinanceInvoice, FinanceInvoiceLine, FinanceLedgerEntry (+22 more)
 
 ### Community 247 - "deploy_agents.py"
-Cohesion: 0.24
-Nodes (9): probe_agent(), provider_health(), _clean(), _credential_preflight(), _load_agents(), main(), one(), _select_targets() (+1 more)
+Cohesion: 0.29
+Nodes (7): _clean(), _credential_preflight(), _load_agents(), main(), one(), _select_targets(), _snapshot()
 
-### Community 248 - "MetaWhatsAppClient"
+### Community 248 - "_cookie"
+Cohesion: 0.11
+Nodes (8): _cookie(), test_settings_page_form_wraps_save_button(), test_settings_page_shows_the_switch(), test_settings_save_persists_key_and_untouched_save_keeps_it(), test_settings_switch_is_not_reachable_cross_origin(), test_settings_switch_writes_the_flag(), test_settings_test_endpoint_uses_typed_key(), test_toggle_endpoint_flips_the_switch()
+
+### Community 260 - "stripe_webhook"
 Cohesion: 0.14
-Nodes (5): MetaWhatsAppClient, test_allow_category_change_defaults_on(), test_requires_access_token(), test_requires_waba_id(), test_retries_transport_errors()
+Nodes (10): _already_processed(), BudgetCreate, CheckoutRequest, create_checkout(), create_portal(), _org_hmac(), PortalRequest, _stripe() (+2 more)
 
 ### Community 261 - "VibeSec Skill Documentation"
 Cohesion: 0.20
@@ -1670,20 +1702,20 @@ Cohesion: 0.11
 Nodes (17): 1) Data Map Template, 2) Lawful Basis Register Template, 3) DPO / Owner Roles Checklist, 4) DSAR Export/Delete Procedure, 5) Retention Schedule Template, 6) Incident / Legal Signoff Checklist, Evaluate request, Execute (approved only) (+9 more)
 
 ### Community 265 - "verify_and_consume_approval"
-Cohesion: 0.25
-Nodes (11): approval_fingerprint(), approval_proof_matches(), ApprovalEvidenceResult, _proof_expired(), verify_and_consume_approval(), _mk_action(), test_verify_and_consume_fail_closed_cases(), test_verify_and_consume_happy_path() (+3 more)
+Cohesion: 0.21
+Nodes (13): approval_fingerprint(), approval_proof_matches(), ApprovalEvidenceResult, ApprovalProof, _proof_expired(), verify_and_consume_approval(), _mk_action(), test_verify_and_consume_fail_closed_cases() (+5 more)
 
 ### Community 266 - "Docker Compose Configuration"
 Cohesion: 0.17
 Nodes (10): build, env_file, ports, services, aios, postgres-data, redis-data, seaweedfs-data (+2 more)
 
 ### Community 270 - "owner_notify.py"
-Cohesion: 0.09
-Nodes (20): ack_notification(), deliver_owner(), escalate_due(), _now(), send_telegram(), _telegram_channels(), OwnerNotification, owner_escalation_job() (+12 more)
+Cohesion: 0.08
+Nodes (23): _expected_secret(), telegram_webhook(), _menu_label_for_callback(), _menu_lang_for_text(), ack_notification(), deliver_owner(), escalate_due(), _now() (+15 more)
 
 ### Community 275 - "Slack Taxonomy Validation"
-Cohesion: 0.18
-Nodes (11): steps(), validate(), migration_steps(), slack_may_become_decision(), TaxonomyError, validate_channel(), test_known_channels_validate(), test_no_agent_channels() (+3 more)
+Cohesion: 0.20
+Nodes (10): validate(), migration_steps(), slack_may_become_decision(), TaxonomyError, validate_channel(), test_known_channels_validate(), test_no_agent_channels(), test_restricted_areas_present_and_migration_gated() (+2 more)
 
 ### Community 278 - "Security Vulnerability Prevention"
 Cohesion: 0.22
@@ -1691,27 +1723,31 @@ Nodes (9): Additional Defenses, Injection Points to Watch, Path Traversal, Path 
 
 ### Community 279 - "test_capability_registry.py"
 Cohesion: 0.08
-Nodes (34): _cap_guard(), _cap_has_evidence(), _cap_track_c_autonomous(), create_capability(), evaluate_fit(), list_assessments(), list_capabilities(), list_seat_configs() (+26 more)
+Nodes (36): _cap_guard(), _cap_has_evidence(), _cap_track_c_autonomous(), create_capability(), evaluate_fit(), list_assessments(), list_capabilities(), list_seat_configs() (+28 more)
 
 ### Community 280 - "errors.py"
-Cohesion: 0.18
-Nodes (6): ProblemResponse, register_error_handlers(), global_handler(), http_exception_handler(), validation_handler(), _translate_detail()
+Cohesion: 0.19
+Nodes (7): _problem(), ProblemResponse, register_error_handlers(), global_handler(), http_exception_handler(), validation_handler(), _translate_detail()
 
-### Community 281 - "GoogleCalendarAdapter"
-Cohesion: 0.22
-Nodes (7): _booking_approved(), GoogleCalendarAdapter, make_google_calendar_client(), availability(), cancel(), create(), _request()
+### Community 281 - "check_url"
+Cohesion: 0.17
+Nodes (9): _is_private(), check_url(), is_private_host(), test_allow_private_override(), test_fails_closed_on_unresolvable_host(), test_internal_targets_blocked(), test_no_hostname(), test_non_http_schemes_blocked() (+1 more)
+
+### Community 282 - "ContextManager"
+Cohesion: 0.13
+Nodes (3): ContextManager, _fire_hook(), SavedContext
 
 ### Community 284 - "analytics.py"
-Cohesion: 0.06
-Nodes (35): _agent_health_rows(), business_outcomes(), evolution_rate(), get_proactive_alerts(), get_trace_api(), governance_kpis(), _governance_snapshot(), _health_entry() (+27 more)
+Cohesion: 0.04
+Nodes (48): _agent_health_rows(), business_outcomes(), evolution_rate(), get_proactive_alerts(), get_trace_api(), governance_kpis(), _governance_snapshot(), _health_entry() (+40 more)
 
 ### Community 285 - "AgentScheduler"
 Cohesion: 0.08
 Nodes (6): AgentProcess, AgentScheduler, 2.1 Taxonomia (Academy + Deloitte + Manager Agent Paper), 2.2 Operacional — Como time autônomo trabalha (Ben AI, Polsia, Jake Van Clief), 2. Arquitetura de Referência — Times Autônomos (100%), TestSchedulerBookkeeping
 
 ### Community 288 - "SkillLoader"
-Cohesion: 0.07
-Nodes (17): Extractor, LoadedSkill, rank_skills_for_task(), SkillLoader, SkillSection, _split_frontmatter(), _task_tokens(), test_extractor_three_part() (+9 more)
+Cohesion: 0.10
+Nodes (10): LoadedSkill, SkillLoader, test_build_context_injects_identity_contract(), test_get_skills_for_task_matches_description_trigger(), test_load_identity_contract_empty_when_no_files(), test_load_identity_contract_joins_files_and_truncates(), test_load_identity_contract_reads_agents_md(), test_directory_skill_subfiles_loaded() (+2 more)
 
 ### Community 290 - "test_discord_removed.py"
 Cohesion: 0.18
@@ -1726,16 +1762,16 @@ Cohesion: 0.25
 Nodes (8): Best Practices, Client-Side Bugs, Cross-Site Scripting (XSS), Input Sources to Protect, Never Expose in Client-Side Code, Protection Strategies, Secret Keys and Sensitive Data Exposure, Where Secrets Hide (Check These!)
 
 ### Community 308 - "test_security.py"
-Cohesion: 0.07
-Nodes (8): TestArtifactOrgIsolation, TestDashboardCSRF, TestDeploymentHardening, TestInviteEmailMatch, TestProductionSurface, TestTemplateXSS, TestUnauthenticatedEndpoints, TestWebhookFailClosed
+Cohesion: 0.06
+Nodes (16): _get_redis(), _is_allowlisted(), _rate_limit(), _verify_password(), create_jwt_token(), accept_invite(), login_action(), Invitation (+8 more)
 
 ### Community 310 - "test_webhook_signatures.py"
 Cohesion: 0.07
-Nodes (16): email_webhook(), email_webhook_verify(), _verify_email_signature(), _twilio_form_to_body(), _verify_twilio_signature(), voice_webhook(), _mailgun_sig(), _Req (+8 more)
+Nodes (15): email_webhook(), email_webhook_verify(), _process_inbound_email(), _verify_email_signature(), _verify_twilio_signature(), _mailgun_sig(), _Req, test_asymmetric_providers_fail_closed_rather_than_faking_it() (+7 more)
 
 ### Community 311 - "app.py"
-Cohesion: 0.03
-Nodes (150): get_dashboard_user(), list_dlq_for_org(), get_monthly_usage(), get_usage_summary(), accept_invite(), admin_backup_now(), admin_backup_page(), admin_backup_restore() (+142 more)
+Cohesion: 0.02
+Nodes (133): check_autoscale(), mask_key(), current_month(), get_trace_scoped(), instance_report(), gather_counts(), admin_backup_now(), admin_backup_page() (+125 more)
 
 ### Community 312 - "Email Sending Management"
 Cohesion: 0.05
@@ -1753,17 +1789,13 @@ Nodes (7): Bypass Techniques to Block, IDN Homograph Attack Protection, Open Red
 Cohesion: 0.29
 Nodes (7): Cloud Metadata Protection, DNS Rebinding Prevention, Implementation Checklist, IP and DNS Bypass Techniques to Block, Potential Vulnerable Features, Protection Strategies, Server-Side Request Forgery (SSRF)
 
-### Community 317 - "Team"
-Cohesion: 0.05
-Nodes (26): _create_agent(), ensure_business_orchestrator(), ensure_business_setup(), ensure_business_team(), _find_agent(), _marker(), _channel_type_description(), Team (+18 more)
-
-### Community 318 - "AsyncClient"
-Cohesion: 0.05
-Nodes (15): Reuniao SWE Cyberseguranca AIOS, ✅ Completed This Session, Git Status, P1: Agent Type Tests (46 tests), P1: Channel Type Tests (51 tests), P1: Pagination + Alembic, P1: Webhooks + Storage (d6ae12a), Production Readiness Report (+7 more)
+### Community 317 - "ensure_business_setup"
+Cohesion: 0.11
+Nodes (8): _create_agent(), ensure_business_orchestrator(), ensure_business_setup(), ensure_business_team(), _find_agent(), _marker(), _org(), TestBootstrap
 
 ### Community 319 - "fleet_verify.py"
-Cohesion: 0.14
-Nodes (26): verify_fleet_status(), _acquire_lock(), cancel_fleet_verification(), FleetVerifyError, get_fleet_state(), _key(), _lock_key(), _now() (+18 more)
+Cohesion: 0.11
+Nodes (29): _acquire_lock(), cancel_fleet_verification(), FleetVerifyError, get_fleet_state(), _key(), _lock_key(), _now(), _redis() (+21 more)
 
 ### Community 320 - "Access Control Guidelines"
 Cohesion: 0.40
@@ -1781,21 +1813,25 @@ Nodes (5): Cross-Site Request Forgery (CSRF), Edge Cases and Common Mistakes, En
 Cohesion: 0.80
 Nodes (4): main(), kokoro-host-forward.sh script, target_ip(), wait_for_target()
 
-### Community 324 - "ServiceFulfillmentAdapter"
-Cohesion: 0.28
-Nodes (7): ServiceFulfillmentAdapter, _configured_adapter(), _payload(), test_deliver_without_approval_fails_closed(), test_idempotency_required(), test_missing_config_fails_closed(), test_sandbox_handler_ok()
+### Community 324 - "workday_job"
+Cohesion: 0.13
+Nodes (8): routine_idempotency_key(), org_workday_enabled(), render_board(), workday_job(), test_empty_board_renders_to_nothing(), test_render_board_names_the_deals_and_the_rules(), TestOrgSwitch, test_render_board_names_both_sources_and_keeps_crm_only_prompt()
 
 ### Community 325 - "core/lia.py"
-Cohesion: 0.08
-Nodes (31): Campaign, CampaignMember, can_contact(), can_transition_stage(), channel_priority(), human_approval_required(), LeadSignal, _now() (+23 more)
+Cohesion: 0.07
+Nodes (42): Campaign, CampaignMember, can_contact(), can_transition_stage(), channel_priority(), crm_handoff_decision(), human_approval_required(), LeadSignal (+34 more)
 
 ### Community 326 - "Language-Based Security"
 Cohesion: 0.50
 Nodes (4): Prevention by Language/Parser, Vulnerable Scenarios, XML External Entity (XXE), XXE Prevention Checklist
 
+### Community 327 - "routine_enforcement.py"
+Cohesion: 0.23
+Nodes (9): _approved_action_exists(), _marker_matches(), _normalize_dispatch_job(), _normalize_dispatch_payload(), _normalize_side_effects(), request_routine_side_effect_approval(), _routine_marker(), RoutineSideEffectBlocked (+1 more)
+
 ### Community 328 - "Seat Model Management"
-Cohesion: 0.18
-Nodes (14): normalize_allowed_models(), seat_allows_model(), _org(), test_check_org_limits_denies_membership_model_mismatch(), execute(), get(), test_membership_allowed_models_used_without_org_seats(), test_missing_model_never_enforces_seat() (+6 more)
+Cohesion: 0.12
+Nodes (18): normalize_allowed_models(), seat_allows_model(), _inbound_seat_identity(), _org(), test_check_org_limits_denies_membership_model_mismatch(), execute(), get(), test_membership_allowed_models_used_without_org_seats() (+10 more)
 
 ### Community 330 - "vector_store.py"
 Cohesion: 0.21
@@ -1810,12 +1846,12 @@ Cohesion: 0.26
 Nodes (8): SkillLifecycleError, transition_skill(), _skill(), test_deprecation_requires_founder_approval(), test_full_lifecycle_is_ordered(), test_impossible_transition_rejected(), test_lifecycle_reaches_archive(), test_publish_requires_founder_approval()
 
 ### Community 334 - "evolution_api.py"
-Cohesion: 0.11
-Nodes (21): _base(), evo_connect(), evo_create_instance(), evo_fetch_instances(), _evo_headers(), evo_logout(), evo_restart(), evo_send_text() (+13 more)
+Cohesion: 0.13
+Nodes (16): _base(), check_evolution_ip_allowed(), evo_connect(), evo_create_instance(), evo_fetch_instances(), _evo_headers(), evo_logout(), evo_restart() (+8 more)
 
 ### Community 335 - "dashboard_data.py"
-Cohesion: 0.14
-Nodes (13): risk_score(), should_quarantine(), daily_limit(), is_allowed(), compute(), human_delay(), typing_duration(), evaluate() (+5 more)
+Cohesion: 0.19
+Nodes (7): risk_score(), should_quarantine(), daily_limit(), is_allowed(), org_report(), human_delay(), typing_duration()
 
 ### Community 336 - "Business Execution API Testing"
 Cohesion: 0.20
@@ -1825,45 +1861,41 @@ Nodes (12): _app(), _FakeDB, test_api_approved_executes_and_dedupes(), build(), 
 Cohesion: 0.10
 Nodes (16): TestWebhookSetMatchesEvolutionSchema, post(), _cfg(), _Client, _configure(), _Resp, test_availability_needs_window(), test_availability_request_shape() (+8 more)
 
-### Community 338 - "test_worker_websocket_seat_identity_enforces_model"
-Cohesion: 0.29
-Nodes (3): _inbound_seat_identity(), test_worker_websocket_seat_identity_enforces_model(), get()
+### Community 338 - "_channel_api_key"
+Cohesion: 0.17
+Nodes (3): _channel_api_key(), TestWebhookAuthUsesTheDecryptedKey, TestSignatureVerification
 
 ### Community 339 - "storage.py"
-Cohesion: 0.05
-Nodes (24): all_org_secrets(), get_org_secret(), mask_key(), model_to_secret_key(), resolve_api_key(), backend(), get_artifact_content(), _get_backend() (+16 more)
+Cohesion: 0.09
+Nodes (6): backend(), ensure_storage(), _get_backend(), LocalStorage, S3Storage, StorageBackend
 
 ### Community 340 - "Implementation Roadmap"
-Cohesion: 0.12
-Nodes (15): mission_tick(), Batch 0 — Security and migration integrity (do first), Batch 1 — Mission domain and persistence (Phase 1 + Phase 2 core), Batch 2 — Business context and objectives (Phase 4), Batch 3 — Mission orchestrator and durable execution (Phase 2 rest), Batch 4 — Unified governance and autonomy (Phase 3), Batch 6 — ICM-X integration and capability packs (Phase 6), Batch 7 — Executive experience (Phase 7) (+7 more)
+Cohesion: 0.10
+Nodes (16): build(), _now_iso(), _prov(), Batch 0 — Security and migration integrity (do first), Batch 3 — Mission orchestrator and durable execution (Phase 2 rest), Batch 4 — Unified governance and autonomy (Phase 3), Batch 6 — ICM-X integration and capability packs (Phase 6), Batch 7 — Executive experience (Phase 7) (+8 more)
 
 ### Community 342 - "Autonomy Policy Management"
 Cohesion: 0.19
 Nodes (11): evaluate_autonomy(), normalize_autonomy_level(), test_level_four_escalates_high_risk_above_founder_authority(), test_level_one_allows_low_risk_autonomous_only(), test_level_three_allows_low_plus_medium_within_cap(), test_level_two_allows_medium_only_within_financial_cap(), test_level_zero_allows_read_only_actions(), test_level_zero_requires_human_approval_for_side_effects() (+3 more)
 
 ### Community 343 - "test_second_brain_curated.py"
-Cohesion: 0.12
-Nodes (25): _curated_allowed(), curated_content_hash(), _curated_key(), _curated_line(), _curated_meta(), delete_curated_document(), get_second_brain_injections(), list_curated_documents() (+17 more)
+Cohesion: 0.06
+Nodes (39): consolidate_reflection(), _curated_allowed(), curated_content_hash(), _curated_key(), _curated_line(), _curated_meta(), delete_curated_document(), get_second_brain_injections() (+31 more)
 
-### Community 344 - "TemplateComponents"
-Cohesion: 0.25
-Nodes (6): TemplateComponents, check(), main(), probe_full(), probe_shape(), probe_version()
+### Community 344 - "test_event_task_materialization.py"
+Cohesion: 0.23
+Nodes (10): task_specs_for_event(), _ev(), test_agent_matches_event_default_binding(), test_default_event_agent_names_covers_agent_events_bindings(), test_materialize_event_tasks_creates_mission_once(), fake_claim(), test_materialize_event_tasks_skips_redelivered_event(), test_task_specs_for_event_message_received() (+2 more)
 
-### Community 345 - "MetaAPIError"
-Cohesion: 0.18
-Nodes (5): _decode_error(), _meta_examples(), MetaAPIError, test_from_connection_refuses_incomplete_row(), test_from_connection_refuses_missing_token()
+### Community 345 - "cutover_supabase_main_db.py"
+Cohesion: 0.30
+Nodes (10): code_head(), Dsn, evaluate_versions(), fail(), GuardFailure, ident(), main(), parse_dsn() (+2 more)
 
 ### Community 346 - "test_innovation_api.py"
 Cohesion: 0.33
 Nodes (10): _decl(), _hypothesis(), test_budget_breach_stops_and_decides_stop(), test_create_experiment_cross_tenant_hypothesis_emits_metric(), test_experiment_ladder_scoreboard_and_founder_decision(), test_experiment_list_bounded_page_and_offset(), test_experiments_are_tenant_scoped(), test_hypothesis_linkage_track_c_and_mvp_promotion_guards() (+2 more)
 
-### Community 347 - "errors"
-Cohesion: 0.17
-Nodes (13): can_submit(), errors(), summarise(), warnings(), _existing_bodies(), WhatsappTemplateDraftInput, WhatsappTemplateLint, WhatsappTemplateLintInput (+5 more)
-
 ### Community 348 - "CrmDeal"
-Cohesion: 0.07
-Nodes (22): rank_queue(), timing_score(), _overdue(), _task_due(), _stage_transitions(), CrmDeal, KPI — Checklist de medição, _render_crm() (+14 more)
+Cohesion: 0.12
+Nodes (13): rank_queue(), timing_score(), _stage_transitions(), CrmDeal, KPI — Checklist de medição, _cookie_for(), test_lojista_bad_phone(), test_lojista_bad_solution() (+5 more)
 
 ### Community 349 - "test_whatsapp_evolution_adapter.py"
 Cohesion: 0.11
@@ -1874,24 +1906,24 @@ Cohesion: 0.17
 Nodes (8): _Client, _cookie(), _mock_httpx(), _Resp, test_csrf_accepts_pages_dev_referer(), test_csrf_accepts_x_public_host_without_referer(), test_csrf_rejects_pages_dev_suffix_attack(), test_openrouter_test_uses_auth_key_and_strips_whitespace()
 
 ### Community 351 - "test_sandbox_security.py"
-Cohesion: 0.07
-Nodes (20): _collect(), _docker_available(), _image_present(), _run_in_container(), run_isolated(), _scrubbed_env(), validate_code(), PythonSandboxTool (+12 more)
+Cohesion: 0.06
+Nodes (23): _collect(), _docker_available(), _image_present(), _run_in_container(), run_isolated(), _scrubbed_env(), validate_code(), PythonSandboxTool (+15 more)
 
 ### Community 352 - "AgentRuntime"
-Cohesion: 0.05
-Nodes (26): AgentRuntime, _context_tokens(), _ctx_window(), _is_tool_failure(), _missing_required_result(), harness_block(), 2026-12-10 harness contract DEPLOYED (244f799, deploy ygpeafly6 finished), TestToolEngineResilience (+18 more)
+Cohesion: 0.06
+Nodes (23): AgentRuntime, _context_tokens(), is_routable(), test_approval_request_carries_org_id(), test_ask_autonomy_is_recognised(), _agent(), test_agent_runtime_injects_actor_context_hints(), test_icm_context_ceiling_enforced() (+15 more)
 
 ### Community 353 - "logging"
 Cohesion: 0.03
-Nodes (47): BaseTool, _cap_desc(), _slim_descriptions(), CalculatorInput, CalculatorTool, _safe_eval(), CodeInput, CodeTool (+39 more)
+Nodes (36): BaseTool, CalBookingInput, CalculatorInput, CalculatorTool, _safe_eval(), CodeInput, CodeTool, CurrentDatetimeTool (+28 more)
 
 ### Community 354 - "json"
-Cohesion: 0.04
-Nodes (44): human_slack_targets(), decrypt_channel_config(), decrypt(), encrypt(), _local_key(), log_action(), main(), code_head() (+36 more)
+Cohesion: 0.06
+Nodes (22): decrypt(), encrypt(), _local_key(), log_action(), _clean(), upgrade(), main(), build_parser() (+14 more)
 
 ### Community 355 - "FakeSession"
-Cohesion: 0.08
-Nodes (8): FakeResult, FakeSession, session_factory(), switching_session(), test_commitment_forwards_amount_to_action_completed(), execute(), fake_enqueue(), __init__()
+Cohesion: 0.06
+Nodes (10): FakeResult, FakeSession, session_factory(), switching_session(), test_commitment_forwards_amount_to_action_completed(), execute(), fake_enqueue(), test_dashboard_crm_create_enqueues_in_domain_session() (+2 more)
 
 ### Community 356 - "Distraction Level Metrics"
 Cohesion: 0.09
@@ -1905,9 +1937,9 @@ Nodes (6): _cross_tenant_rows(), test_whatsapp_health_cross_tenant_emits_metric(
 Cohesion: 0.22
 Nodes (8): Channels (36 total, 0 private, 32 active, 4 archived), Inventory, Required before any mutation, Slack Migration Map — DRAFT (AIOS mutations: none), Status, System of record (AIOS), Taxonomy status (32/32 active channels represented), Users (3, non-deleted)
 
-### Community 359 - "test_dashboard_preapprovals.py"
-Cohesion: 0.52
-Nodes (4): _cookie_for(), test_cross_org_denied(), test_founder_sees_stored_values_and_no_write_route(), test_non_founder_denied()
+### Community 359 - "rls.py"
+Cohesion: 0.21
+Nodes (7): get_rls_org_id(), _is_postgres_session(), normalize_org_id(), rls_context_enabled(), rls_session_kwargs(), main(), _org_membership_count()
 
 ### Community 360 - "test_whatsapp_approval_hardening.py"
 Cohesion: 0.30
@@ -1918,92 +1950,96 @@ Cohesion: 0.10
 Nodes (20): descricao, unidade, kpis, happy_clients_pct, new_clients, sale_time_day, sold_qty, sold_value_brl (+12 more)
 
 ### Community 362 - "httpx"
-Cohesion: 0.14
-Nodes (10): _elevenlabs_tts(), _openai_compat_tts(), place_call(), _redact_pii(), _retell_call(), synthesize(), transcribe_audio(), _vapi_call() (+2 more)
+Cohesion: 0.13
+Nodes (12): _legacy_key(), emit_usage_event(), _elevenlabs_tts(), _openai_compat_tts(), place_call(), _redact_pii(), _retell_call(), synthesize() (+4 more)
 
 ### Community 363 - "weekly_sales_report.py"
-Cohesion: 0.09
-Nodes (18): collect_week(), completed_week(), _recommendations(), render_pdf(), send_pdf(), smtp_configured(), monthly_report_job(), weekly_report_job() (+10 more)
+Cohesion: 0.19
+Nodes (6): collect_week(), completed_week(), _recommendations(), test_completed_week_uses_previous_monday_to_monday_window(), test_pdf_renders_report_and_aios_links(), test_recommendations_require_recorded_goal_or_missing_owner_evidence()
 
 ### Community 364 - "redact_pii"
-Cohesion: 0.16
-Nodes (10): redact_pii(), redact_pii_obj(), emit_usage_event(), _leaks(), test_empty_and_non_string(), test_mixed_message_with_several_fields(), test_no_catastrophic_backtracking(), test_non_pii_is_not_destroyed() (+2 more)
+Cohesion: 0.18
+Nodes (9): redact_pii(), redact_pii_obj(), _leaks(), test_empty_and_non_string(), test_mixed_message_with_several_fields(), test_no_catastrophic_backtracking(), test_non_pii_is_not_destroyed(), test_pii_is_redacted() (+1 more)
 
 ### Community 365 - "test_icm_team_workspaces.py"
-Cohesion: 0.08
-Nodes (28): load_stage_manifest(), _role_stage(), seed_team_workspaces(), _stage(), _agent(), test_agent_runtime_injects_actor_context_hints(), test_icm_context_ceiling_enforced(), test_icm_stage_and_model_policy_coexist() (+20 more)
+Cohesion: 0.12
+Nodes (20): load_stage_manifest(), _role_stage(), seed_team_workspaces(), _stage(), test_kpis_yaml_lists_expected_kpis(), test_team_workspaces_seed_valid_manifests(), _load_provisioner(), _published_event_types() (+12 more)
 
-### Community 366 - "datetime"
-Cohesion: 0.08
-Nodes (20): _uuid(), transition_action(), audit_deal(), materiality(), parse_ai_risks(), build_pack(), calc_discount_exposure(), calc_proposal_total() (+12 more)
+### Community 366 - "D"
+Cohesion: 0.22
+Nodes (7): audit_deal(), materiality(), parse_ai_risks(), calc_discount_exposure(), calc_proposal_total(), D(), money()
 
 ### Community 368 - "ICM-X Architecture Overview"
 Cohesion: 0.22
 Nodes (8): Architectural boundary, CI fixture note, Deployment and rollout, Example stage manifest, Execution and reliability, ICM-X for AIOS — architecture and rollout, Stage contract, Workspace layout
 
-### Community 369 - "verify_org_access_async"
-Cohesion: 0.05
-Nodes (60): create_credential(), create_from_template(), create_trigger(), credential_events(), delete_credential(), delete_trigger(), fire_event_triggers(), list_automations() (+52 more)
+### Community 369 - "test_routines_api.py"
+Cohesion: 0.53
+Nodes (4): test_routines_detail_404_for_missing(), test_routines_detail_path_id(), test_routines_list_returns_200_and_known_fixed_tick(), test_routines_org_scoping()
 
 ### Community 370 - "Approval Management"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (13): ApprovalManager, PendingAction, _add_action(), replay_engines(), _row(), test_cross_org_and_missing_actor_never_replay(), test_non_allowlisted_tools_never_replay(), test_orphan_approval_replays_allowed_tool_once() (+5 more)
 
 ### Community 372 - "Logging Configuration"
 Cohesion: 0.18
 Nodes (15): logging, logging, driver, options, max-file, max-size, logging, logging (+7 more)
 
-### Community 373 - "migration_state"
-Cohesion: 0.18
-Nodes (5): migration_state(), redis_state(), system_status(), Health, test_migration_state_reads_dialect_version_table()
+### Community 373 - "test_crm_board.py"
+Cohesion: 0.27
+Nodes (7): _render_crm(), _seed(), test_all_nine_columns_render_with_zero_deals(), test_drag_hooks_present(), test_move_accepts_every_board_stage(), test_odd_stage_deal_is_visible_not_dropped(), test_page_survives_nonempty_pipelines()
 
 ### Community 374 - "Authentication Configuration"
 Cohesion: 0.11
 Nodes (19): AUTHENTICATION_API_KEY, AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES, AUTHENTICATION_TYPE, CACHE_LOCAL_ENABLED, CACHE_REDIS_ENABLED, CACHE_REDIS_PREFIX_KEY, CACHE_REDIS_URI, DATABASE_CONNECTION_URI (+11 more)
 
 ### Community 375 - "Content Scanning"
-Cohesion: 0.09
-Nodes (21): _char_script(), check_store_text(), find_injection(), _has_mixed_script_token(), scrub_invisible(), ReadSkillTool, test_exists_supports_auto_extractor_dedup(), test_fullwidth_lookalikes_cannot_dodge_the_patterns() (+13 more)
+Cohesion: 0.10
+Nodes (20): _char_script(), check_store_text(), find_injection(), _has_mixed_script_token(), scrub_invisible(), ReadSkillTool, test_exists_supports_auto_extractor_dedup(), test_fullwidth_lookalikes_cannot_dodge_the_patterns() (+12 more)
 
 ### Community 376 - "Reunião 7 Times — Validação ICP e Decisão de Launch"
 Cohesion: 0.18
 Nodes (10): 1. Produto — Apresenta resultado (10min), 2. UI/UX — Defende P0 com dados (10min), 3. SWE — Custo e capacidade (10min), 4. Dados — Lineage e alerta (8min), 5. Cyberseg — Riscos dos pedidos (8min), 6. WhatsApp/Voz — Barge-in e template (8min), 7. Produto — Síntese e decisão (15min), 8. Decisão Final (+2 more)
 
 ### Community 377 - "jwt"
-Cohesion: 0.09
-Nodes (12): _get_org_key(), _cookie_for(), test_role_governance_is_injected_into_autonomy_card(), _cookie_for(), test_tipo_dropdown_maps_every_role_to_its_blueprint(), _add_agent(), _cookie(), test_custom_agent_keeps_name() (+4 more)
+Cohesion: 0.10
+Nodes (13): _get_org_key(), _cookie_for(), test_role_governance_is_injected_into_autonomy_card(), _cookie_for(), test_tipo_dropdown_maps_every_role_to_its_blueprint(), _cookie_for(), test_cross_org_denied(), test_founder_sees_stored_values_and_no_write_route() (+5 more)
 
 ### Community 378 - "SQLQueryTool"
-Cohesion: 0.13
+Cohesion: 0.15
 Nodes (6): SQLQueryTool, test_every_org_table_requires_an_org_filter(), test_sandbox_blocks_escape_attempts(), test_scoped_query_is_still_allowed(), test_server_side_file_and_dos_functions_are_blocked(), test_sql_query_blocks_refresh_tokens_table()
 
 ### Community 379 - "Secrets Management Procedures"
 Cohesion: 0.11
 Nodes (18): Audit and monitoring, Break-glass procedure (human-gated), Current state (code-observed), Detection commands (safe, local), Environment separation, Generic rotation flow, Human-gated checklist, If secret leaked (+10 more)
 
-### Community 380 - "test_events_bus.py"
-Cohesion: 0.08
-Nodes (28): dispatch_event(), _DedupePool, _mk_agent(), _noop(), _org(), test_dedupe_fails_open_when_redis_is_unreachable(), dead_pool(), test_different_deals_are_not_suppressed() (+20 more)
+### Community 380 - "dispatch_event"
+Cohesion: 0.13
+Nodes (17): dispatch_event(), EventRule, _mk_agent(), _noop(), _org(), test_dedupe_fails_open_when_redis_is_unreachable(), test_different_deals_are_not_suppressed(), test_dispatch_is_silent_when_nobody_subscribes() (+9 more)
+
+### Community 381 - "is_quarantined"
+Cohesion: 0.23
+Nodes (3): is_quarantined(), TestQuarantineGate, feed()
 
 ### Community 382 - "test_tool_registry_closure.py"
-Cohesion: 0.14
-Nodes (6): test_every_registered_tools_module_is_allow_listed(), test_every_registering_module_is_imported_at_package_init(), test_every_template_tool_resolves(), test_missing_is_not_write_only(), test_registered_tool_loads(), test_unresolvable_tool_is_reported_not_silently_dropped()
+Cohesion: 0.17
+Nodes (5): test_every_registered_tools_module_is_allow_listed(), test_every_registering_module_is_imported_at_package_init(), test_every_template_tool_resolves(), test_missing_is_not_write_only(), test_unresolvable_tool_is_reported_not_silently_dropped()
 
-### Community 383 - "record_cross_tenant_block_if_mismatch"
-Cohesion: 0.07
-Nodes (35): approve_model(), eligible(), _entries(), _entry(), _filters(), list_models(), recommend(), recommend_for_agent() (+27 more)
+### Community 383 - ".execute"
+Cohesion: 0.06
+Nodes (40): add_suppression(), advance_stage(), approve_campaign(), contact_check(), create_campaign(), create_member(), create_source(), handoff() (+32 more)
 
 ### Community 384 - "WhatsApp Guard Testing"
 Cohesion: 0.28
 Nodes (8): _install(), test_guard_denial_blocks_send(), test_guard_error_fails_closed(), test_happy_path_sends_through_guard(), test_invalid_number_rejected(), test_missing_or_unsafe_instance_rejected(), test_quarantined_instance_blocks_send(), _tool()
 
 ### Community 385 - "test_leads.py"
-Cohesion: 0.22
-Nodes (6): _lead_tool(), _org(), TestLeadSave, TestOrgIsolation, TestReviewAndHandoff, TestTemplate
+Cohesion: 0.11
+Nodes (16): LeadListInput, LeadListTool, LeadReviewInput, LeadReviewTool, LeadSaveInput, LeadSaveTool, _load(), _now() (+8 more)
 
 ### Community 386 - "test_migration_downgrade_guard.py"
-Cohesion: 0.14
-Nodes (14): _load(), test_expansion_template_shape(), test_retention_template_shape(), _context(), _legacy_schema(), _load(), test_icm_precreated_table_survives_downgrade_and_gets_missing_unique(), test_icm_table_created_by_migration_is_dropped() (+6 more)
+Cohesion: 0.09
+Nodes (23): _load(), test_expansion_template_shape(), test_retention_template_shape(), _context(), _legacy_schema(), _load(), test_icm_precreated_table_survives_downgrade_and_gets_missing_unique(), test_icm_table_created_by_migration_is_dropped() (+15 more)
 
 ### Community 387 - "Action Lifecycle Management"
 Cohesion: 0.28
@@ -2021,17 +2057,17 @@ Nodes (21): AUTHENTICATION_API_KEY, AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES, AU
 Cohesion: 0.13
 Nodes (15): deploy, resources, deploy, image, labels, restart, volumes, cpus (+7 more)
 
-### Community 391 - "login_action"
-Cohesion: 0.33
-Nodes (5): _get_redis(), _is_allowlisted(), _rate_limit(), _verify_password(), login_action()
+### Community 391 - "test_gateway.py"
+Cohesion: 0.27
+Nodes (7): compute(), evaluate(), MigrationRecommendation, mos_from_metrics(), test_health_green(), test_migration_warn(), test_mos()
 
 ### Community 392 - "Container Deployment Configuration"
 Cohesion: 0.10
 Nodes (20): deploy, resources, deploy, cpus, memory, deploy, cpus, memory (+12 more)
 
 ### Community 393 - "_AgentDB"
-Cohesion: 0.12
-Nodes (4): _AgentDB, _Result, _Scalars, execute()
+Cohesion: 0.13
+Nodes (3): _AgentDB, _Result, _Scalars
 
 ### Community 395 - "AIOS Operating Model — implemented foundations"
 Cohesion: 0.16
@@ -2041,13 +2077,13 @@ Nodes (9): AIOS Operating Model — implemented foundations, Blocked / needs ext
 Cohesion: 0.10
 Nodes (19): GH_TOKEN, jobs, sync, name, on, schedule, workflow_dispatch, permissions (+11 more)
 
-### Community 397 - "test_second_brain.py"
+### Community 397 - "monthly_report_job"
 Cohesion: 0.17
-Nodes (6): _FakeAgentDB, _FakeUpsert, test_consolidate_reflection_stores_curated_doc(), test_retrieval_curated_only_ignores_reflections_decisions_learnings(), test_retrieval_filters_by_query(), test_retrieval_returns_empty_without_org_or_curated_docs()
+Nodes (8): monthly_report_job(), Control Center, Deploy, Health, Suite AIOS + ARVO, Suite teste, Times reportando pro dono, test_report_jobs_skip_off_their_day()
 
-### Community 398 - "env.py"
-Cohesion: 0.47
-Nodes (3): do_run_migrations(), run_async_migrations(), run_migrations_online()
+### Community 398 - "contextlib"
+Cohesion: 0.23
+Nodes (4): _add_agent(), _cookie(), test_custom_agent_keeps_name(), test_nome_column_shows_role_label()
 
 ### Community 402 - "b2c3d4e5f6a7_agent_packs.py"
 Cohesion: 0.90
@@ -2058,12 +2094,8 @@ Cohesion: 0.40
 Nodes (10): downgrade(), _drop_owned_table_if_empty(), _ensure_owned_table(), _has_table(), _indexes(), _inspector(), _owned(), _owned_table() (+2 more)
 
 ### Community 405 - "PendingAction"
-Cohesion: 0.11
-Nodes (25): PendingAction, audit_deal_change(), check_human_deviation(), _expiry_days_for_org(), _exposure(), _max_discount_for_plan(), _mk_pending(), test_bulk_approve_blocks_self_approval() (+17 more)
-
-### Community 407 - "limits.py"
-Cohesion: 0.08
-Nodes (11): detect_cost_anomalies(), get_agent_usage_breakdown(), _get_plan(), get_team_usage_breakdown(), _plan_limit(), AgentTelemetry, _current_hour(), AgentMetric (+3 more)
+Cohesion: 0.16
+Nodes (20): PendingAction, _mk_pending(), test_bulk_approve_blocks_self_approval(), test_bulk_approve_partial_success(), _agent(), _cookie(), test_approve_cannot_cross_tenant(), test_contracts_page_shows_contract_and_governed_agent() (+12 more)
 
 ### Community 410 - "Alert Manager Configuration"
 Cohesion: 0.11
@@ -2074,11 +2106,11 @@ Cohesion: 0.11
 Nodes (18): always_online, display_name, display_information, background_color, description, name, bot_events, request_url (+10 more)
 
 ### Community 412 - "WorkflowNode"
-Cohesion: 0.06
-Nodes (34): ICMStageAdapter, find_existing(), manifest_fingerprint(), RetryPolicy, BudgetExceeded, check_tool(), classify_failure(), idempotency_key() (+26 more)
+Cohesion: 0.05
+Nodes (36): ICMStageAdapter, find_existing(), manifest_fingerprint(), RetryPolicy, BudgetExceeded, check_tool(), classify_failure(), idempotency_key() (+28 more)
 
 ### Community 413 - "SparcWorkflow"
-Cohesion: 0.22
+Cohesion: 0.24
 Nodes (3): SparcEngine, SparcPhaseLog, SparcWorkflow
 
 ### Community 414 - "API Key Configuration"
@@ -2086,8 +2118,8 @@ Cohesion: 0.15
 Nodes (18): ANTHROPIC_API_KEY, COOLIFY_BRANCH, COOLIFY_CONTAINER_NAME, COOLIFY_RESOURCE_UUID, DEEPSEEK_API_KEY, GOOGLE_API_KEY, MUSE_API_KEY, OPENAI_API_KEY (+10 more)
 
 ### Community 415 - "Event Rules Management"
-Cohesion: 0.12
-Nodes (21): EventEnvelope, _tenant_rules_gate(), active_rules(), check_dedupe(), evaluate_condition(), EventRule, _matches(), reset_event_rules_dedupe() (+13 more)
+Cohesion: 0.13
+Nodes (19): _tenant_rules_gate(), active_rules(), check_dedupe(), evaluate_condition(), EventRule, _matches(), reset_event_rules_dedupe(), should_dispatch() (+11 more)
 
 ### Community 417 - "test_privacy_governance.py"
 Cohesion: 0.32
@@ -2110,8 +2142,8 @@ Cohesion: 0.18
 Nodes (10): Aprovação e revisão, Brand Kit — [Nome da Marca], Cores, Identidade visual, Imagens e ícones, O que NÃO é permitido, One-person OS, Regras de uso (o que é permitido) (+2 more)
 
 ### Community 422 - "test_check_migration_head.py"
-Cohesion: 0.29
-Nodes (11): _db(), _script_dir(), test_behind_uses_env_dsn_and_lists_pending(), test_current_head_passes(), test_dsn_credentials_masked_even_when_db_read_fails(), test_missing_down_revision_refused(), test_multiple_applied_versions_refused(), test_multiple_script_heads_refused() (+3 more)
+Cohesion: 0.14
+Nodes (17): _dsn(), main(), _read_postgres(), _read_sqlite(), main(), _read_store(), _db(), _script_dir() (+9 more)
 
 ### Community 423 - "Authentication Configuration"
 Cohesion: 0.12
@@ -2126,12 +2158,16 @@ Cohesion: 0.13
 Nodes (14): AIOSBackupFailed, AIOSBackupStale, AIOSHTTPErrorRateHigh, AIOSHTTPLatencyP95High, AIOSQueueLagHigh, AIOSServiceDown, Alert Runbooks, Alertmanager Notes (+6 more)
 
 ### Community 426 - "Agent"
-Cohesion: 0.06
-Nodes (29): eval_history(), list_datasets(), apply_improvement(), ApplyRequest, eval_history(), EvalRequest, get_suggestions(), run_eval() (+21 more)
+Cohesion: 0.03
+Nodes (55): _hash_password(), eval_history(), list_datasets(), call(), CallRequest, webhook(), say(), SayRequest (+47 more)
 
 ### Community 427 - "kpi_instrumentation.py"
 Cohesion: 0.07
 Nodes (42): update_deal(), clear_sources(), _coerce_ts(), _ensure_approval_source(), _ensure_mission_sources(), _ensure_revenue_sources(), get_source(), _is_number() (+34 more)
+
+### Community 428 - "AIOS Runbook — Live Enterprise"
+Cohesion: 0.18
+Nodes (10): canary_rollback_job(), AIOS Runbook — Live Enterprise, Backup/Restore, Canary, Deploy, Incidente, PromptLab, RLS (+2 more)
 
 ### Community 430 - "Deployment Configuration"
 Cohesion: 0.12
@@ -2159,7 +2195,7 @@ Nodes (3): downgrade(), _has_table(), upgrade()
 
 ### Community 438 - "db/backend.py"
 Cohesion: 0.02
-Nodes (87): _already_processed(), BudgetCreate, CheckoutRequest, create_checkout(), create_portal(), _org_hmac(), PortalRequest, _stripe() (+79 more)
+Nodes (81): agent_health_status(), clear_dlq(), evolution_ip_allowlist(), evolution_key_status(), fleet_health_refresh(), get_dlq(), register_remote_admin(), remote_health() (+73 more)
 
 ### Community 439 - "Cost Calculation Tool"
 Cohesion: 0.25
@@ -2169,9 +2205,9 @@ Nodes (12): deleteScenario(), fmt(), loadScenarios(), params(), paramsObject(), 
 Cohesion: 0.22
 Nodes (9): volumes, app-data, evolution-data, evolution-store, ollama-data, postgres-data, redis-data, voice-kokoro-data (+1 more)
 
-### Community 441 - "publish"
-Cohesion: 0.12
-Nodes (7): _encode(), publish(), publish_many(), _maybe_publish_org_event(), test_consume_does_not_ack_partially_failed_dispatch(), test_publish_returns_none_and_does_not_raise_when_redis_down(), dead_pool()
+### Community 441 - "_DedupePool"
+Cohesion: 0.09
+Nodes (9): _DedupePool, test_consume_does_not_ack_partially_failed_dispatch(), dead_pool(), fake_pool(), test_failed_enqueue_releases_the_claim_so_a_retry_still_delivers(), test_partial_failure_releases_only_the_failed_agents_claim(), flaky_enqueue(), test_partial_failure_retries_only_the_missed_subscriber() (+1 more)
 
 ### Community 442 - "Screenshot Capture Process"
 Cohesion: 0.13
@@ -2225,17 +2261,17 @@ Nodes (14): communication_style, error_response, navigation, patience, risk_tole
 Cohesion: 0.81
 Nodes (6): downgrade(), _has_column(), _has_index(), _has_table(), _inspector(), upgrade()
 
-### Community 459 - "reset_rls_org_id"
-Cohesion: 0.11
-Nodes (16): _escalation_digest_tick(), _expire_pending_tick(), _proactive_alerts_tick(), apply_rls_org_context(), bind_session_rls(), get_rls_org_id(), _is_postgres_session(), normalize_org_id() (+8 more)
+### Community 459 - "cron_scheduler.py"
+Cohesion: 0.08
+Nodes (23): _backup_audit(), _backup_tick(), _crm_mql_stale_tick(), _escalation_digest_tick(), _expire_pending_tick(), _morning_digest_tick(), _proactive_alerts_tick(), _recurring_business_runs_tick() (+15 more)
 
 ### Community 460 - "AIOSClient"
 Cohesion: 0.12
 Nodes (5): discard_standing_preapproval(), _delete_row(), AIOSClient, ConversationsAPI, TeamsAPI
 
 ### Community 461 - "month_progress"
-Cohesion: 0.12
-Nodes (14): current_month(), _month_bounds(), month_progress(), sales_goal_metric_key(), Command center / CS workspace / Revenue Intelligence, CRM Schema / Truth Notes (updated 2026-11-25), Deal <-> account/contact: typed nullable FKs exist (no FK gap), Landed FK shape (already migrated; not re-applied) (+6 more)
+Cohesion: 0.11
+Nodes (14): _month_bounds(), month_progress(), sales_goal_metric_key(), Command center / CS workspace / Revenue Intelligence, CRM Schema / Truth Notes (updated 2026-11-25), Deal <-> account/contact: typed nullable FKs exist (no FK gap), Landed FK shape (already migrated; not re-applied), Minimal safe wiring done in this fix (+6 more)
 
 ### Community 462 - "Speaker Transcript Processing"
 Cohesion: 0.20
@@ -2254,12 +2290,20 @@ Cohesion: 0.33
 Nodes (5): Connection budget, DSN, Production configuration (Supabase main DB), Required environment, Version truth
 
 ### Community 466 - "KnowledgeRecord"
-Cohesion: 0.08
-Nodes (29): _knowledge_hit(), search_knowledge_records(), can_retrieve(), fact_promotion_allowed(), filter_retrievable(), hard_delete_eligible(), knowledge_citation(), knowledge_text_score() (+21 more)
+Cohesion: 0.09
+Nodes (21): can_retrieve(), fact_promotion_allowed(), filter_retrievable(), hard_delete_eligible(), KnowledgeGrant, _now(), TimestampMixin, validate_provenance() (+13 more)
+
+### Community 467 - "Production Readiness Report"
+Cohesion: 0.18
+Nodes (10): Reuniao SWE Cyberseguranca AIOS, ✅ Completed This Session, Git Status, P1: Agent Type Tests (46 tests), P1: Channel Type Tests (51 tests), P1: Pagination + Alembic, P1: Webhooks + Storage (d6ae12a), Production Readiness Report (+2 more)
 
 ### Community 469 - "YouTube Transcript Management"
 Cohesion: 0.20
 Nodes (9): Caching & Fallback, Chapters (`--chapters`), Error Cases, Output Directory, Script Directory, Speaker Identification (`--speakers`), Usage, Workflow (+1 more)
+
+### Community 470 - "Evolution API Integration Tests"
+Cohesion: 0.18
+Nodes (11): 1. Direct Evolution API Test (`test_evolution_integration.py`), Adding New Tests, CI/CD Integration, Environment Variables, Evolution API Integration Tests, Prerequisites, Quick Setup with Docker Compose, Run (+3 more)
 
 ### Community 471 - "Workflow Template Management"
 Cohesion: 0.38
@@ -2274,20 +2318,20 @@ Cohesion: 0.22
 Nodes (13): slack_decide_job(), 2026-12-10 slack HITL decidido persistido (ARQ) + BUG decided_at tz corrigido DEPLOYED (ef3e935, e2e live OK), _fake_enqueue_inline(), _payload(), _setup(), _sign(), test_approval_manager_writes_naive_decided_at(), test_slack_approve_button_decides_and_updates_message() (+5 more)
 
 ### Community 475 - "test_restore_drill.py"
-Cohesion: 0.11
-Nodes (15): _dsn(), main(), _read_postgres(), _read_sqlite(), main(), _read_store(), test_backup_strips_asyncpg_suffix_and_writes_non_empty_dump(), test_entrypoint_is_valid_sh() (+7 more)
+Cohesion: 0.19
+Nodes (9): test_backup_strips_asyncpg_suffix_and_writes_non_empty_dump(), test_entrypoint_is_valid_sh(), test_entrypoint_skips_postgres_wait_when_host_unresolvable(), _base_env(), _make_sqlite_backup(), _run(), test_restore_drill_fails_closed_on_prod_like_target(), test_restore_drill_requires_confirmation() (+1 more)
 
-### Community 476 - "test_schema_gaps.py"
-Cohesion: 0.17
-Nodes (9): _indexes(), _legacy_schema(), _load_migration(), model_engine(), _seed_legacy(), test_credential_model_carries_rotation_audit_scope_and_attribution(), test_crm_deal_links_are_nullable_but_enforced(), test_migration_upgrade_backfill_idempotence_and_downgrade() (+1 more)
+### Community 476 - "DBIdempotencyStore"
+Cohesion: 0.16
+Nodes (7): _Base, BusinessIdempotencyRecord, DBIdempotencyStore, IdempotencyClaimRecord, _scope_for(), _sync_database_url(), _utcnow()
 
-### Community 477 - "heartbeat"
-Cohesion: 0.11
-Nodes (13): require_admin_key(), heartbeat(), Fechamento, ICPs (11), Objeções finais + o que ainda precisam, Round 1 — Dores + O que precisam (2min cada), Round 2 — PM apresenta solução atual (com o que eles pediram), Round 3 — Validação: resolve? compram? o que falta? (+5 more)
+### Community 477 - "Simulação Final — AIOS Voz & Dados Multi-canal 1-Click BYOK"
+Cohesion: 0.25
+Nodes (7): Fechamento, ICPs (11), Objeções finais + o que ainda precisam, Round 1 — Dores + O que precisam (2min cada), Round 2 — PM apresenta solução atual (com o que eles pediram), Simulação Final — AIOS Voz & Dados Multi-canal 1-Click BYOK, Vale lançar?
 
 ### Community 478 - "conftest.py"
-Cohesion: 0.07
-Nodes (16): get_db(), init_db(), _is_postgres(), _set_search_path(), async_client(), auth_client(), auth_headers(), _fresh_db() (+8 more)
+Cohesion: 0.09
+Nodes (13): get_db(), async_client(), auth_client(), auth_headers(), _fresh_db(), _reset_tool_registry(), _restore_direct_module_patches(), second_org() (+5 more)
 
 ### Community 479 - "Business OS Sandbox Setup"
 Cohesion: 0.25
@@ -2298,8 +2342,8 @@ Cohesion: 0.36
 Nodes (11): _backfill_business_runs(), downgrade(), _has_column(), _has_fk(), _has_index(), _has_table(), _inspector(), _load_json() (+3 more)
 
 ### Community 481 - "test_rls_context.py"
-Cohesion: 0.15
-Nodes (17): set_rls_org_id(), _FakeBind, _FakeDialect, _FakeSession, _request_app(), test_request_path_binds_org_and_applies_rls(), test_request_path_fails_closed_when_org_missing_and_flag_on(), test_request_path_unchanged_when_flag_off() (+9 more)
+Cohesion: 0.11
+Nodes (21): apply_rls_org_context(), set_rls_org_id(), rls_middleware(), 2) Postgres RLS scaffold, _FakeBind, _FakeDialect, _FakeSession, _request_app() (+13 more)
 
 ### Community 483 - "Checklist antes de operar comercialmente"
 Cohesion: 0.20
@@ -2337,21 +2381,33 @@ Nodes (5): registry_entries(), test_entries_carry_descriptions_and_schemas(), te
 Cohesion: 0.16
 Nodes (14): build, depends_on, labels, networks, ports, restart, volumes, postgres (+6 more)
 
+### Community 494 - "capture_deal_insight"
+Cohesion: 0.29
+Nodes (3): capture_deal_insight(), capture_insight(), score_conversation()
+
 ### Community 496 - "Security/Reliability Hardening — Gaps, Scaffolds, Runbooks"
+Cohesion: 0.22
+Nodes (9): 3) Backup/restore drills, 4) SLO/oncall/DR gaps (documented, human-gated), 5) LGPD/compliance operational scaffold (docs-only), Backup/Restore Drill Procedure (safe, isolated), Checklist, Drill steps, Preconditions, Security/Reliability Hardening — Gaps, Scaffolds, Runbooks (+1 more)
+
+### Community 497 - "_tool_conflicts"
+Cohesion: 0.27
+Nodes (7): _tool_conflicts(), 2026-12-10 specialized team presets DEPLOYED (eabdff4, deploy ibxa2bmx finished em e51ee7b c/ commits paralelos), test_tool_conflicts_different_type_duplicate_conflicts(), test_tool_conflicts_same_type_duplicate_is_allowed(), test_shared_stateless_tools_are_not_conflicts(), test_single_agent_never_conflicts(), test_stateful_tool_shared_by_two_agents_is_flagged()
+
+### Community 498 - "test_update_slack_message_payload"
 Cohesion: 0.20
-Nodes (10): 2) Postgres RLS scaffold, 3) Backup/restore drills, 4) SLO/oncall/DR gaps (documented, human-gated), 5) LGPD/compliance operational scaffold (docs-only), Backup/Restore Drill Procedure (safe, isolated), Checklist, Drill steps, Preconditions (+2 more)
+Nodes (3): test_post_to_slack_includes_blocks_when_given(), _fake_urlopen(), test_update_slack_message_payload()
 
 ### Community 499 - "test_agent_cost_ceiling.py"
 Cohesion: 0.27
 Nodes (8): Settings, _agent(), test_bound_agent_keeps_manifest_ceiling(), test_default_unbound_ceiling_is_finite_and_positive(), test_non_finite_unbound_ceiling_is_rejected(), test_unbound_agent_uses_settings_ceiling(), test_unbound_ceiling_env_override(), test_debug_defaults_to_false()
 
 ### Community 500 - "Extractor"
-Cohesion: 0.22
-Nodes (3): Formatter, Injector, WriteBarrier
+Cohesion: 0.13
+Nodes (6): Extractor, Formatter, Injector, WriteBarrier, test_extractor_three_part(), test_extractor_records_correction_immediately()
 
 ### Community 501 - "test_limits_locking.py"
-Cohesion: 0.12
-Nodes (10): _is_sqlite(), _FakeDB, _FakeSess, test_is_sqlite_accepts_raw_session_like_object(), test_is_sqlite_awaits_and_reports_dialect(), test_is_sqlite_returns_bool_not_coroutine(), test_postgres_limit_check_emits_for_update(), test_sqlite_limit_check_omits_for_update() (+2 more)
+Cohesion: 0.24
+Nodes (5): test_is_sqlite_returns_bool_not_coroutine(), test_postgres_limit_check_emits_for_update(), test_sqlite_limit_check_omits_for_update(), test_track_usage_attribution_failure_keeps_counting(), test_track_usage_persists_attribution_row()
 
 ### Community 502 - "_bind_usage"
 Cohesion: 0.22
@@ -2360,6 +2416,10 @@ Nodes (4): TestRunGateIsSpendOnly, _bind_usage(), test_no_never_awaited_coroutin
 ### Community 503 - "m2n3o4p5q6r7_grant_manager_collaboration_tools.py"
 Cohesion: 0.32
 Nodes (3): _add(), _eligible_ids(), upgrade()
+
+### Community 505 - "deal_desk.py"
+Cohesion: 0.33
+Nodes (5): audit_deal_change(), check_human_deviation(), _expiry_days_for_org(), _exposure(), _max_discount_for_plan()
 
 ### Community 506 - "Health Check Configuration"
 Cohesion: 0.47
@@ -2397,6 +2457,14 @@ Nodes (7): Audit, Authz, Endpoints, Security Preapprovals API, Storage, Tests, V
 Cohesion: 0.24
 Nodes (8): route_inbound(), start_outbound(), IVRFlow, IVRNode, render_prompt(), synthesize_ivr(), webrtc_attach_plugin(), webrtc_create_session()
 
+### Community 515 - "Architecture Gap Analysis"
+Cohesion: 0.22
+Nodes (8): Architecture Gap Analysis, Critical gaps, ranked by business consequence, Layer A — Business Experience, Layer D — AI Workforce and Expertise, Layer E — Execution Infrastructure, Layer F — Platform Foundation, Mapping: target layer → canonical owner after transformation, Sequencing constraint (why phases cannot run in parallel)
+
+### Community 516 - "Existing Component Inventory"
+Cohesion: 0.22
+Nodes (8): 1. Agent runtime and orchestration, 3. Workflows, scheduling, events, 4. ICM-X, 6. Governance, approvals, tenancy, 7. Integrations and channels, 8. Data, API, UI, 9. Platform foundation, Existing Component Inventory
+
 ### Community 517 - "ArvoEnvelope"
 Cohesion: 0.06
 Nodes (21): _headers(), ping(), _request_with_retry(), send_event(), headers_factory(), ArvoEnvelope, 5-minute sweep, Checklist (+13 more)
@@ -2425,17 +2493,25 @@ Nodes (11): assistive_technology, needs, accessibility, browser, device, distrac
 Cohesion: 0.18
 Nodes (11): assistive_technology, needs, accessibility, browser, device, distractions, network, operating_system (+3 more)
 
-### Community 528 - "test_second_brain_ingest.py"
-Cohesion: 0.15
-Nodes (8): consolidate_reflection(), ingest_conversation(), fake_upsert(), _FakeUpsert, test_consolidate_reflection_empty_is_noop(), test_consolidate_reflection_joins_and_stores(), test_ingest_conversation_empty_text_is_noop(), test_ingest_conversation_stores_curated_doc()
+### Community 528 - "Reunião 6 Times — O que passou despercebido e deixaria a ferramenta mais completa e competitiva"
+Cohesion: 0.22
+Nodes (8): 1. SWE — “O que dói na operação e ninguém pediu”, 2. Produto — “O que ICP pediu sem falar”, 3. Comercial — “O que faz fechar ou perder pra `Tallk/WhatsGW`”, 4. Cyberseg — “O que falta pra `BAA` não ser `checklist`”, 5. Dados — “O que `Analyst/Scientist` não faz e `dono` precisa”, Decisão, Priorização — RICE + `competitividade`, Reunião 6 Times — O que passou despercebido e deixaria a ferramenta mais completa e competitiva
+
+### Community 531 - "test_arvo_absorbed_pages.py"
+Cohesion: 0.28
+Nodes (4): _routes(), test_findings_actual_render_with_data(), test_route_registered(), test_template_exists()
 
 ### Community 532 - "Accessibility and Assistive Tech"
 Cohesion: 0.18
 Nodes (11): assistive_technology, needs, accessibility, browser, device, distractions, network, operating_system (+3 more)
 
+### Community 534 - "test_model_intelligence_api.py"
+Cohesion: 0.39
+Nodes (7): _create(), _founder(), test_fail_closed_filters(), test_model_registry_global_visible_no_cross_tenant_metric(), test_models_are_tenant_scoped(), test_recommendation_and_rollback(), test_registry_approval_eligibility_and_selection()
+
 ### Community 539 - "2. BAA / DPA — LGPD (Encarregado + Medidas)"
-Cohesion: 0.33
-Nodes (4): 1. MSA — Master Service Agreement (resumo), 3. SLA 99,9% — Enterprise (modelo/template, não compromisso atual), 4. Checklist de Assinatura, Enterprise Legal Templates — AIOS
+Cohesion: 0.22
+Nodes (7): 1. MSA — Master Service Agreement (resumo), 3. SLA 99,9% — Enterprise (modelo/template, não compromisso atual), 4. Checklist de Assinatura, Enterprise Legal Templates — AIOS, Check (antes de cada deploy da home), PRINCÍPIO INEGOCIÁVEL — AIOS, Registry de claims públicos
 
 ### Community 540 - "Container Configuration"
 Cohesion: 0.20
@@ -2469,6 +2545,10 @@ Nodes (19): 1) LGPD Data Map Template, 2) DPO/Owner Checklist, 4) DSAR / Export 
 Cohesion: 0.20
 Nodes (9): primary, secondary, stakes, success_definition, persona, display_name, goals, id (+1 more)
 
+### Community 550 - "_send_budget_alert"
+Cohesion: 0.36
+Nodes (4): _send_budget_alert(), _send_quota_alert(), quota_alert_job(), SendEmailTool
+
 ### Community 551 - "Resource Management"
 Cohesion: 0.22
 Nodes (9): deploy, deploy, resources, cpus, memory, cpus, memory, limits (+1 more)
@@ -2481,13 +2561,13 @@ Nodes (9): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, environment, image, po
 Cohesion: 0.22
 Nodes (9): VAULT_ADDR, vault, cap_add, command, environment, image, ports, restart (+1 more)
 
-### Community 559 - "test_tool_org_scope.py"
-Cohesion: 0.15
-Nodes (4): get_superadmin(), test_no_x_api_key_param(), TestSuperadminGate, _EventDB
+### Community 558 - "test_cross_tenant_workflow_versions.py"
+Cohesion: 0.50
+Nodes (5): _metric_rows(), test_cross_tenant_version_diff_compare_records_metric(), test_cross_tenant_version_get_records_metric(), test_cross_tenant_workflow_resume_mismatch_records_metric(), test_cross_tenant_workflow_run_mismatch_records_metric()
 
 ### Community 560 - "send_via_gateway"
-Cohesion: 0.18
-Nodes (7): whatsapp_health(), get_provider(), send_via_gateway(), approvals_approve(), approvals_reject(), _dashboard_decision(), soak()
+Cohesion: 0.33
+Nodes (4): whatsapp_health(), get_provider(), send_via_gateway(), soak()
 
 ### Community 561 - "f1a2b3c4d5e6_whatsapp_templates.py"
 Cohesion: 0.62
@@ -2497,17 +2577,17 @@ Nodes (6): _columns(), downgrade(), _has_table(), _has_unique(), _index_exists()
 Cohesion: 0.25
 Nodes (8): USE_GPU, voice-tts-kokoro, deploy, environment, image, profiles, restart, volumes
 
-### Community 566 - "c9d0e1f2a3b4_knowledge_grants.py"
-Cohesion: 0.83
-Nodes (3): downgrade(), _has_table(), upgrade()
+### Community 566 - "test_is_sqlite_accepts_raw_session_like_object"
+Cohesion: 0.29
+Nodes (3): _is_sqlite(), test_is_sqlite_accepts_raw_session_like_object(), test_is_sqlite_awaits_and_reports_dialect()
+
+### Community 567 - "report_targets"
+Cohesion: 0.33
+Nodes (4): report_targets(), _Conn, test_report_targets_ignores_connection_missing_token_or_channel(), test_report_targets_prefers_dm_then_falls_back_to_team_channel()
 
 ### Community 568 - "test_errors.py"
 Cohesion: 0.47
 Nodes (3): test_404_route_miss(), test_413_oversized_body(), test_422_validation()
-
-### Community 570 - "q9r0s1t2u3v4_security_operations.py"
-Cohesion: 0.83
-Nodes (3): downgrade(), _has_table(), upgrade()
 
 ### Community 571 - "v2w3x4y5z6a7_usage_records_defaults.py"
 Cohesion: 0.47
@@ -2537,13 +2617,13 @@ Nodes (5): API Contract, Checklist per endpoint, Don't, Reuse in this repo, Rule
 Cohesion: 0.25
 Nodes (8): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, environment, image, restart, volumes, postgres
 
-### Community 579 - "r0s1t2u3v4w5_model_registry.py"
-Cohesion: 0.83
-Nodes (3): downgrade(), _has_table(), upgrade()
-
 ### Community 580 - "Data Volume Management"
 Cohesion: 0.25
 Nodes (8): volumes, app-data, evolution-data, evolution-store, postgres-data, redis-data, voice-kokoro-data, voice-kokoro-voices
+
+### Community 581 - "Backend Patterns"
+Cohesion: 0.33
+Nodes (5): Anti-patterns → fix, Backend Patterns, Check, Ladder (reuse ponytail), Patterns
 
 ### Community 583 - "Health Check Configuration"
 Cohesion: 0.46
@@ -2551,11 +2631,11 @@ Nodes (8): healthcheck, interval, retries, start_period, test, timeout, healthch
 
 ### Community 584 - "sqlalchemy"
 Cohesion: 0.03
-Nodes (52): upgrade(), downgrade(), upgrade(), upgrade(), upgrade(), upgrade(), upgrade(), upgrade() (+44 more)
+Nodes (53): upgrade(), downgrade(), upgrade(), upgrade(), upgrade(), upgrade(), upgrade(), upgrade() (+45 more)
 
-### Community 585 - "wa_template_edit"
-Cohesion: 0.40
-Nodes (3): _wa_edit_quota_note(), _wa_lint_for(), wa_template_edit()
+### Community 585 - "test_dashboard_packs_removed.py"
+Cohesion: 0.53
+Nodes (3): _cookie(), test_agent_packs_dashboard_routes_removed(), test_one_person_shows_single_agent()
 
 ### Community 586 - "Worker Configuration Management"
 Cohesion: 0.25
@@ -2570,16 +2650,28 @@ Cohesion: 0.90
 Nodes (4): downgrade(), _has_index(), _has_table(), upgrade()
 
 ### Community 591 - "test_icm_section_routing.py"
-Cohesion: 0.15
-Nodes (11): apply_stage_inputs(), extract_sections(), InputRow, parse_inputs_table(), resolve_input_file(), scope_headings(), test_apply_stage_inputs_dedupes_same_file(), test_apply_stage_inputs_scopes_file() (+3 more)
+Cohesion: 0.08
+Nodes (20): assert_paid_workflow_contract(), bind_agent_stage(), ICMContractRequired, _resolve_icm_preapproved(), apply_stage_inputs(), extract_sections(), InputRow, parse_inputs_table() (+12 more)
+
+### Community 593 - "consent.py"
+Cohesion: 0.80
+Nodes (3): check_consent(), _hash(), record_consent()
+
+### Community 594 - "u3v4w5x6y7z8_crm_accounts.py"
+Cohesion: 0.70
+Nodes (4): downgrade(), _has_table(), _ts(), upgrade()
 
 ### Community 595 - "engine.py"
-Cohesion: 0.22
-Nodes (8): AIOS — Coolify 1-Click, Deploy 1-Click, Migração do deploy manual, Opção A — Raw Compose (30s), Opção B — Git (recomendado), Por que concentrar no Coolify?, Pós-deploy (auto), Variáveis obrigatórias
+Cohesion: 0.14
+Nodes (12): _has_alembic_version(), init_db(), _is_postgres(), _set_search_path(), AIOS — Coolify 1-Click, Deploy 1-Click, Migração do deploy manual, Opção A — Raw Compose (30s) (+4 more)
 
 ### Community 596 - "_gated_markers"
 Cohesion: 0.33
 Nodes (5): _gated_markers(), has_name(), walk(), _template_ast(), test_crm_kanban_board_is_not_behind_the_paid_flag()
+
+### Community 597 - "2. Via AIOS API Test (`test_evolution_via_aios.py`)"
+Cohesion: 0.40
+Nodes (5): 2. Via AIOS API Test (`test_evolution_via_aios.py`), Environment Variables, Prerequisites, Run, What it tests
 
 ### Community 598 - "o7p8q9r0s1t2_ocp_foundations.py"
 Cohesion: 0.70
@@ -2610,20 +2702,16 @@ Cohesion: 0.70
 Nodes (4): downgrade(), _has_table(), _ts(), upgrade()
 
 ### Community 606 - "agent_events.py"
-Cohesion: 0.18
-Nodes (11): init(), _lifecycle_event(), _on_agent_end(), _on_agent_error(), _on_agent_start(), _pump(), register_hooks(), shutdown() (+3 more)
+Cohesion: 0.12
+Nodes (14): init(), _lifecycle_event(), _on_agent_end(), _on_agent_error(), _on_agent_start(), _pump(), register_hooks(), shutdown() (+6 more)
 
-### Community 607 - "crm_handoff_decision"
-Cohesion: 0.42
-Nodes (10): crm_handoff_decision(), _contact(), _member(), test_qualified_eligible_lead_hands_off_to_crm(), test_research_required_stays_in_lia(), test_source_not_allowed_blocks_handoff(), test_suppression_becomes_restricted_and_never_hands_off(), test_unapproved_campaign_does_not_hands_off() (+2 more)
+### Community 608 - "agent_mode_bare"
+Cohesion: 0.40
+Nodes (3): agent_mode_bare(), agent_mode_set(), _set_org_agent_mode()
 
-### Community 608 - "db"
-Cohesion: 0.07
-Nodes (26): _log(), encrypt_channel_config(), current_trace_id(), agent_clone(), agent_mode_bare(), agent_mode_set(), _agent_name_taken(), agent_save() (+18 more)
-
-### Community 609 - "_process_inbound_once"
-Cohesion: 0.09
-Nodes (17): _inbound_lock_key(), process_inbound(), _process_inbound_once(), 1.1 Componentes (Zylos 5 Patterns + AAS 7 Dimensões), 1.2 Operacional (YouTube + Checklist), 1. Arquitetura de Referência (Pesquisa 2023-2026), 2. Arquitetura AIOS Atual (pós-`e1cfeff` + `8e147cd` + `1f15f82`), 4. Operacional — Teste "tá caro" (WhatsApp) (+9 more)
+### Community 609 - "Análise Detalhada — Arquitetura e Operacional de Agentes Autônomos vs AIOS"
+Cohesion: 0.29
+Nodes (6): 1.1 Componentes (Zylos 5 Patterns + AAS 7 Dimensões), 1.2 Operacional (YouTube + Checklist), 1. Arquitetura de Referência (Pesquisa 2023-2026), 2. Arquitetura AIOS Atual (pós-`e1cfeff` + `8e147cd` + `1f15f82`), 4. Operacional — Teste "tá caro" (WhatsApp), Análise Detalhada — Arquitetura e Operacional de Agentes Autônomos vs AIOS
 
 ### Community 611 - "test_cross_tenant_producers_api.py"
 Cohesion: 0.47
@@ -2644,10 +2732,6 @@ Nodes (48): 2026-12-10 Agent Pack BACKEND DELETED + tombstone DEPLOYED (e100b7b,
 ### Community 616 - "Health Check Configuration"
 Cohesion: 0.43
 Nodes (7): healthcheck, healthcheck, interval, retries, start_period, test, timeout
-
-### Community 617 - "test_monthly_usage_is_aggregated_once_across_all_gates"
-Cohesion: 0.22
-Nodes (3): _AggregateDB, _Budget, test_monthly_usage_is_aggregated_once_across_all_gates()
 
 ### Community 618 - "b6m9n2p4q7r8_mission_task_stage_contract.py"
 Cohesion: 0.83
@@ -2717,6 +2801,18 @@ Nodes (6): ports, command, image, restart, volumes, redis
 Cohesion: 0.33
 Nodes (6): command, image, ports, restart, volumes, seaweedfs
 
+### Community 639 - "c20f298909c0_video_skill_migration.py"
+Cohesion: 0.83
+Nodes (3): downgrade(), _has_table(), upgrade()
+
+### Community 641 - "s4l3sg0a1s01_sales_goals.py"
+Cohesion: 0.83
+Nodes (3): downgrade(), _exists(), upgrade()
+
+### Community 642 - "w5x6y7z8a9b0_knowledge_records.py"
+Cohesion: 0.83
+Nodes (3): downgrade(), _has_table(), upgrade()
+
 ### Community 643 - "Collaboration Context"
 Cohesion: 0.33
 Nodes (6): collaboration_context, decision_authority, digital_proficiency, domain_proficiency, product_relationship, context
@@ -2736,6 +2832,10 @@ Nodes (6): name, start_location, surface, target, version, product
 ### Community 647 - "Safety Configurations"
 Cohesion: 0.33
 Nodes (6): allow_external_search, allow_irreversible_actions, allow_reversible_state_changes, synthetic_data_only, test_account_reference, safety
+
+### Community 648 - "z6a7b8c9d0e1_sales_funnels.py"
+Cohesion: 0.83
+Nodes (3): downgrade(), _has_table(), upgrade()
 
 ### Community 651 - "Privacy Governance"
 Cohesion: 0.40
@@ -2785,57 +2885,41 @@ Nodes (3): downgrade(), _exists(), upgrade()
 Cohesion: 0.38
 Nodes (7): _cookie(), _skill(), test_skills_page_empty_state(), test_skills_page_lists_org_skills(), test_skills_page_scopes_to_org(), test_skills_page_skill_with_agent_links_to_skill_page(), test_standalone_skill_edit_page_via_skill_id()
 
-### Community 668 - "x4y5z6a7b8c9_messages_dedup.py"
-Cohesion: 0.83
-Nodes (3): downgrade(), _has_constraint(), upgrade()
-
 ### Community 671 - "contextlib"
 Cohesion: 0.39
 Nodes (4): _agent(), _cookie(), test_id_preserving_skill_links_and_renders(), test_skill_found_by_skill_type_when_agent_id_null()
 
-### Community 675 - "3. Test baseline (executed, full suite)"
-Cohesion: 0.05
-Nodes (28): _conversation(), SkillStore, OrgEvent, Authority Wiring, Boundaries, Decision Execution, Event Model, OCP - Organizational Control Plane (+20 more)
-
-### Community 678 - "test_execute_contract.py"
-Cohesion: 0.25
-Nodes (4): test_backend_execute_takes_one_arg(), test_module_uses_bindparams(), test_no_wrapper_execute_with_positional_params(), _wrapper_execute_calls()
+### Community 675 - "OrgEvent"
+Cohesion: 0.22
+Nodes (8): OrgEvent, Authority Wiring, Boundaries, Decision Execution, Event Model, OCP - Organizational Control Plane, Scope, Task Views/Filters
 
 ### Community 679 - "test_wizard_car_dealership_us.py"
 Cohesion: 0.42
 Nodes (4): _cookie_for(), test_agent_save_seeds_car_dealership_us_follow_up_binding(), test_agent_save_seeds_car_dealership_us_lead_capture_binding(), test_wizard_create_seeds_car_dealership_us_binding()
 
 ### Community 682 - ".select"
-Cohesion: 0.06
-Nodes (31): _decide_and_update(), _send_budget_alert(), _send_quota_alert(), post_to_slack(), standup_text(), team_stats(), team_week_stats(), _ensure_reply_row() (+23 more)
+Cohesion: 0.07
+Nodes (26): _load(), SecurityIncident, _night_shift_integration_check(), _night_shift_memory_consolidation_report(), _ns_mark_complete(), _resolve_audio_meta(), _make_founder(), test_bearer_allowlist_reject_records_auth_metric() (+18 more)
 
 ### Community 684 - "db_session"
 Cohesion: 0.03
-Nodes (84): AgentDB, _pattern_sig(), admin_fleet_add(), agent_deploy(), agent_stop(), agent_test(), agent_verify(), agent_verify_fleet() (+76 more)
+Nodes (129): get_dashboard_user(), encrypt_channel_config(), admin_dlq_delete(), admin_fleet_add(), admin_org_custom_domain(), agent_clone(), agent_delete(), agent_deploy() (+121 more)
 
 ### Community 686 - "test_operator_inbox_actions.py"
 Cohesion: 0.50
 Nodes (5): _seed_action(), test_inbox_approve_and_reject_non_self(), test_inbox_blocks_foreign_org_action(), test_inbox_blocks_self_approval(), test_inbox_get_exposes_action_links_for_pending_only()
 
-### Community 691 - "test_routine_toggle.py"
-Cohesion: 0.52
-Nodes (4): _cookie(), test_toggle_disables_org_automation_trigger(), test_toggle_rejects_foreign_org_and_non_automation(), _trigger()
-
 ### Community 693 - "send_owner_digest"
-Cohesion: 0.13
-Nodes (10): build_owner_digest(), render_digest_text(), send_owner_digest(), 2026-12-10 founder-office weekly/monthly reports BUILT+TESTED, NOT deployed (commit pathspec neste turno), test_digest_counts_and_highlights(), test_digest_empty(), test_escalation_digest_tick_calls_send_owner_digest(), test_sends_digest_when_items_pending() (+2 more)
+Cohesion: 0.18
+Nodes (9): build_owner_digest(), render_digest_text(), send_owner_digest(), 2026-12-10 founder-office weekly/monthly reports BUILT+TESTED, NOT deployed (commit pathspec neste turno), test_digest_counts_and_highlights(), test_digest_empty(), test_sends_digest_when_items_pending(), fake_deliver() (+1 more)
 
 ### Community 697 - "enqueue_outbox"
 Cohesion: 0.50
 Nodes (3): enqueue_outbox(), _flush_after_commit(), schedule_flush()
 
-### Community 704 - "core/skills.py"
-Cohesion: 0.22
-Nodes (4): _add_skill(), test_list_matches_id_preserving_rows(), test_list_still_scopes_other_agents(), test_list_status_filter()
-
-### Community 705 - "f3a4b5c6d7e8_membership_allowed_models.py"
-Cohesion: 0.83
-Nodes (3): downgrade(), _has_column(), upgrade()
+### Community 704 - "Skill"
+Cohesion: 0.12
+Nodes (7): SkillStore, Skill, 5. Skills and packs, _add_skill(), test_list_matches_id_preserving_rows(), test_list_still_scopes_other_agents(), test_list_status_filter()
 
 ### Community 706 - "s1t2u3v4w5x6_capability_registry.py"
 Cohesion: 0.83
@@ -2859,22 +2943,22 @@ Nodes (3): downgrade(), _has_constraint(), upgrade()
 
 ## Knowledge Gaps
 - **107 isolated node(s):** `aios`, `Plan Label Rendering`, `Admin Nav Visibility Gate (is_superadmin)`, `Mobile Bottom Navigation`, `Dark Theme Design Token System` (+102 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5964 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **130 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5965 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **142 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Organization` connect `Organization` to `CrmDeal`, `crm2.py`, `SharedTask`, `core/agent.py`, `business_run.py`, `Task Distribution Coordinator`, `api/auth.py`, `mission.py`, `Calendar Management`, `test_team_presets.py`, `api/agents.py`, `config.py`, `test_routines.py`, `test_subagent_seat_gate.py`, `Department`, `test_curated_memory.py`, `board_for_agent`, `Service Authentication`, `get_redis_pool`, `whatsapp.py`, `Department`, `.commit`, `api/security.py`, `Audit Logging`, `EvolutionChannel`, `KnowledgeRecord`, `billing.py`, `db`, `write_dlq`, `Build Request Testing`, `test_model_intelligence.py`, `test_wire_owner_dm.py`, `test_crm_tools.py`, `Deployment Management`, `Skill`, `record_interaction`, `test_analytics_kpi.py`, `check_org_limits`, `ChannelConnection`, `.run`, `missions.py`, `worker.py`, `whatsapp_guard.py`, `Idempotency Management`, `.select`, `SQLAlchemyBackend`, `_recurring_business_runs_tick`, `Hybrid Search`, `main.py`, `Innovation Management`, `Credential`, `Actor Context Management`, `test_evolution_channel.py`, `test_night_shift.py`, `get_redis_pool`, `test_media_growth.py`, `_team_graph`, `worker.py`, `test_capability_api.py`, `db/models.py`, `deploy_agents.py`, `test_capability_registry.py`, `analytics.py`, `test_security.py`, `app.py`, `Telegram Webhook Authentication`, `Team`, `fleet_verify.py`, `core/lia.py`, `storage.py`, `test_innovation_api.py`, `CrmDeal`, `logging`, `json`, `datetime`, `verify_org_access_async`, `Approval Management`, `test_events_bus.py`, `record_cross_tenant_block_if_mismatch`, `test_leads.py`, `limits.py`, `Agent`, `kpi_instrumentation.py`, `db/backend.py`, `test_skills_lifecycle_api.py`, `reset_rls_org_id`, `month_progress`, `KnowledgeRecord`, `test_schema_gaps.py`, `heartbeat`, `conftest.py`?**
-  _High betweenness centrality (0.049) - this node is a cross-community bridge._
+- **Why does `db_session()` connect `db_session` to `crm2.py`, `AutonomousAgent`, `governance/ocp.py`, `stripe_webhook`, `Task Distribution Coordinator`, `ChannelConnection`, `MemoryManager`, `lint_template`, `owner_notify.py`, `contextlib`, `recommend_orchestrator`, `Calendar Management`, `Meta Webhook Management`, `User`, `test_team_presets.py`, `AgentTelemetry`, `api/agents.py`, `worker.py`, `analytics.py`, `SparcWorkflow`, `whatsapp_guard.py`, `upload_file`, `core/agent.py`, `_send_budget_alert`, `meetings.py`, `Agent`, `.select`, `Hybrid Search`, `send_via_gateway`, `decrypt_channel_config`, `main.py`, `Evaluator`, `test_security.py`, `test_crm_tools.py`, `test_webhook_signatures.py`, `db/backend.py`, `_register_syscall_handlers`, `app.py`, `test_curated_memory.py`, `test_subagent_seat_gate.py`, `fleet_verify.py`, `Skill`, `_build_teams_map_ops`, `test_conversation_turn_job.py`, `whatsapp.py`, `workday_job`, `test_night_shift.py`, `Department`, `evolution_webhook.py`, `Organization`, `Implementation Roadmap`, `test_second_brain_curated.py`, `uuid`, `providers.py`, `test_media_growth.py`, `AgentRuntime`, `agent_mode_bare`, `logging`, `json`, `worker.py`, `wire_team_channels.py`, `write_dlq`, `anti_ban/signals.py`, `rls.py`, `_team_graph`, `publisher.py`, `scheduler.py`, `TestVoice`, `Base`, `deploy_agents.py`, `slack_webhook.py`?**
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `db_session()` (e.g. with `1. O que foi entregue (SWE Lead, 10min)` and `test_write_dlq_retry_does_not_create_duplicate_rows()`) actually correct?**
   _`db_session()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `aios`, `Plan Label Rendering`, `Admin Nav Visibility Gate (is_superadmin)` to the rest of the system?**
   _107 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `CrmDeal` be split into smaller, more focused modules?**
-  _Cohesion score 0.05541346973572037 - nodes in this community are weakly interconnected._
-- **Why does `DatabaseBackend` connect `api/agents.py` to `crm2.py`, `core/agent.py`, `KPI Management`, `ChannelConnection`, `MemoryManager`, `api/auth.py`, `Organization`, `test_capability_registry.py`, `test_login_allowlist.py`, `core/finance_sor.py`, `missions.py`, `_get_recording_or_404`, `analytics.py`, `upload_file`, `Agent`, `kpi_instrumentation.py`, `db_session`, `SQLAlchemyBackend`, `test_tool_org_scope.py`, `core/orchestrator.py`, `db/backend.py`, `Innovation Management`, `test_orchestrator_routing.py`, `.commit`, `reset_rls_org_id`, `api/security.py`, `storage.py`, `BackendRegistry`, `billing.py`, `AgentRuntime`, `test_tool_rows_are_not_replayed_into_context`, `verify_org_access_async`, `test_audit_blockers.py`, `record_cross_tenant_block_if_mismatch`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _Cohesion score 0.08408163265306122 - nodes in this community are weakly interconnected._
+- **Why does `Agent` connect `Agent` to `CrmDeal`, `governance/ocp.py`, `business_run.py`, `Task Distribution Coordinator`, `MemoryManager`, `mission.py`, `SharedTask`, `User`, `test_team_presets.py`, `api/agents.py`, `_FakePool`, `test_routines.py`, `test_cross_tenant_workflow_versions.py`, `Evaluator`, `test_crm_tools.py`, `test_fleet_activation_readiness.py`, `Department`, `test_curated_memory.py`, `Service Authentication`, `test_subagent_seat_gate.py`, `core/events.py`, `test_conversation_turn_job.py`, `Department`, `.commit`, `Audit Logging`, `uuid`, `Artifact`, `Feature Testing`, `test_cross_tenant_producers_api.py`, `Build Request Testing`, `Agent Management Testing`, `test_skill_agent_optional.py`, `test_credential_scope_tools.py`, `process_commitment_at_risk`, `Agent Compiler`, `Deployment Management`, `Skill`, `test_workflow_guardrails.py`, `AutonomousAgent`, `ChannelConnection`, `.run`, `test_skills_page.py`, `contextlib`, `core/agent.py`, `test_wizard_car_dealership_us.py`, `SQLAlchemyBackend`, `db_session`, `main.py`, `Credential`, `approval.py`, `get_redis_pool`, `test_media_growth.py`, `_team_graph`, `Requisito (alvo): Agentes com loop ReAct/Reflexion + HITL por threshold`, `Meta Agent Improvement`, `team_collaboration.py`, `Base`, `deploy_agents.py`, `analytics.py`, `app.py`, `ensure_business_setup`, `fleet_verify.py`, `test_second_brain_curated.py`, `CrmDeal`, `AgentRuntime`, `logging`, `json`, `weekly_sales_report.py`, `TestVoice`, `dispatch_event`, `.execute`, `test_leads.py`, `contextlib`, `PendingAction`, `db/backend.py`, `_DedupePool`, `Wizard Smoke Testing`, `test_skills_lifecycle_api.py`, `cron_scheduler.py`, `capture_deal_insight`, `test_agent_cost_ceiling.py`, `should_work_day`?**
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
