@@ -138,6 +138,26 @@ async def _async(v):
 
 
 @pytest.mark.asyncio
+async def test_night_shift_security_scan_accepts_aware_since(test_session):
+    """Regression (prod 2026-12-11): tz-aware `since` bound made asyncpg reject
+    the security_scan filter on the naive TIMESTAMP column — subjob failed
+    nightly on Postgres (sqlite tolerates aware binds, so this also drives
+    the full subjob with an aware window)."""
+    from aios.tasks.jobs import _night_shift_security_scan
+
+    org = await _org(test_session, "ns-aware")
+    test_session.add(SecurityEvent(
+        org_id=org.id, source="auth", event_type="security.auth.failure",
+        severity="medium", payload={}))
+    await test_session.commit()
+
+    now = _utc(2026, 11, 25, 3, 0)  # aware, as _ns_utcnow returns in prod
+    res = await _night_shift_security_scan(test_session, org.id, now - timedelta(hours=24), now)
+    assert res["status"] == "ok"
+    assert res["counts"]["security_events_total"] >= 1
+
+
+@pytest.mark.asyncio
 async def test_night_shift_no_flush_no_consolidation_rerun(test_session, monkeypatch):
     now = _utc(2026, 11, 25, 3, 0)
     monkeypatch.setattr("aios.tasks.jobs._ns_utcnow", lambda: now)
