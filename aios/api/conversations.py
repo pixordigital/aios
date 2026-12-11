@@ -402,7 +402,7 @@ async def send_message_stream(
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id)
                 if team and team.agents:
-                    orch = TeamOrchestrator(team, list(team.agents))
+                    orch = TeamOrchestrator(team, [a for a in team.agents if getattr(a, "status", None) != "archived"])
                     toks = 0
                     async for ev in orch.handle_message_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):
