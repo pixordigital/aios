@@ -39,7 +39,24 @@ class PipedriveTool(BaseTool):
             except Exception:
                 return {"error": "credencial Pipedrive não autorizada"}
         if not token:
-            return {"error": "Pipedrive token ausente"}
+            # No external credential: internal AIOS CRM is the system of
+            # record — create person/deal/activity there instead of failing.
+            from aios.tools.crm_internal_fallback import (
+                internal_add_activity,
+                internal_create_deal,
+                internal_upsert_contact,
+            )
+
+            org_id = getattr(self, "_org_id", "") or ""
+            if action == "create_person":
+                r = await internal_upsert_contact(org_id, email, name=name, source="pipedrive")
+            elif action == "create_deal":
+                r = await internal_create_deal(org_id, name=name or email, email=email, value=value, source="pipedrive")
+            elif action == "create_activity":
+                r = await internal_add_activity(org_id, summary=name, email=email, deal_id=str((properties or {}).get("deal_id") or ""))
+            else:
+                return {"error": f"action {action} inválida"}
+            return {"status": 201 if r.get("ok") else 400, "ok": bool(r.get("ok")), "body": json.dumps(r)}
         base = f"https://{domain}/v1"
         async with httpx.AsyncClient(timeout=20) as client:
             if action == "create_person":

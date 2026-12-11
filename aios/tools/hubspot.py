@@ -37,7 +37,28 @@ class HubSpotTool(BaseTool):
             except Exception:
                 return {"error": "credencial HubSpot não autorizada"}
         if not token:
-            return {"error": "HubSpot token ausente (credential_id ou api_key)"}
+            # No external credential: operate on the AIOS internal CRM
+            # (system of record) instead of losing the lead.
+            from aios.tools.crm_internal_fallback import (
+                internal_create_deal,
+                internal_search_contact,
+                internal_upsert_contact,
+            )
+
+            org_id = getattr(self, "_org_id", "") or ""
+            if action == "search_contact":
+                found = await internal_search_contact(org_id, email)
+                return {"status": 200, "body": json.dumps({"results": [found] if found else []}), "ok": True}
+            if action == "create_deal":
+                r = await internal_create_deal(
+                    org_id, name=name or email, email=email,
+                    value=float((properties or {}).get("amount") or 0), source="hubspot",
+                )
+                return {"status": 201 if r.get("ok") else 400, "ok": bool(r.get("ok")), "body": json.dumps(r)}
+            if action in ("create_contact", "create"):
+                r = await internal_upsert_contact(org_id, email, name=name, source="hubspot")
+                return {"status": 201 if r.get("ok") else 400, "ok": bool(r.get("ok")), "body": json.dumps(r)}
+            return {"error": f"action desconhecida {action}"}
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         async with httpx.AsyncClient(timeout=20) as client:
             if action in ("create_contact","create"):

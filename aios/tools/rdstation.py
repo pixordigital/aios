@@ -37,7 +37,26 @@ class RDStationTool(BaseTool):
             except Exception:
                 return {"error": "credencial RD Station não autorizada"}
         if not token:
-            return {"error": "RD Station token ausente"}
+            # No external credential: record the lead on the AIOS internal
+            # CRM (contact + prospection deal / update by email) instead of
+            # dropping it.
+            from aios.tools.crm_internal_fallback import (
+                internal_create_deal,
+                internal_update_deal_by_email,
+                internal_upsert_contact,
+            )
+
+            org_id = getattr(self, "_org_id", "") or ""
+            if action == "create_lead":
+                await internal_upsert_contact(org_id, email, name=name, source="rdstation")
+                r = await internal_create_deal(org_id, name=name or email, email=email, source="rdstation")
+            elif action == "update_lead":
+                r = await internal_update_deal_by_email(
+                    org_id, email, name=name, stage=str((properties or {}).get("stage") or "")
+                )
+            else:
+                return {"error": f"action {action} inválida"}
+            return {"status": 201 if r.get("ok") else 400, "body": json.dumps(r), "ok": bool(r.get("ok"))}
         headers = {"Content-Type": "application/json"}
         async with httpx.AsyncClient(timeout=20) as client:
             payload = {"email": email, "name": name, "cf_custom": properties or {}, "api_key": token}
