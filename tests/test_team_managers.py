@@ -15,7 +15,7 @@ from aios.templates import TEMPLATES, apply_template
 from aios.tools.registry import TOOL_REGISTRY
 
 MANAGERS = ["manager_sales", "manager_dev", "manager_red", "manager_blue",
-            "manager_data"]
+            "manager_data", "manager_support"]
 
 
 class TestManagerTemplates:
@@ -121,6 +121,7 @@ class TestManagerToolsMatchTeam:
             "manager_red": ["red"],
             "manager_blue": ["blue"],
             "manager_data": ["data_analyst", "data_scientist"],
+            "manager_support": ["support"],
         }[key]
         needed = set()
         for w in workers:
@@ -135,6 +136,7 @@ WORKER_TEAMS = {
     "manager_red": ["red"],
     "manager_blue": ["blue"],
     "manager_data": ["data_analyst", "data_scientist"],
+    "manager_support": ["support"],
 }
 
 
