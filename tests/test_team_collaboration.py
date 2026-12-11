@@ -1079,3 +1079,15 @@ async def test_request_build_bad_marker_still_pends(
     assert len(rows) == 2 and len(new) == 1
     assert new[0].status == "pending"
     assert new[0].tool_args["requirement"] == requirement
+
+@pytest.mark.asyncio
+async def test_ask_team_manager_without_to_team_returns_actionable_error():
+    """Missing to_team used to raise TypeError at tool binding and burn
+    agent iterations re-calling it; now a structured error the LLM can fix."""
+    from aios.tools.team_collaboration import AskTeamManagerTool
+
+    tool = AskTeamManagerTool()
+    tool._org_id = "org-1"
+    out = await tool.run(question="preciso de ajuda com migration")
+    assert out["ok"] is False
+    assert "to_team" in out["error"]

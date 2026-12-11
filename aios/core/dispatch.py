@@ -72,7 +72,48 @@ async def dispatch_inbound(
         )
         logger.info("Dispatched inbound %s/%s to worker", channel_type, conversation_id[:8])
     except Exception as exc:
-        # Redis down or queue error — don't lose the message, land in DLQ.
+        # Redis enqueue failed (DNS/pool blip during deploy churn): process
+        # inline in this process instead of losing the message to DLQ-only.
+        # Provider dedup inside process_inbound still applies via msg_id.
+        logger.warning(
+            "dispatch_inbound enqueue failed (%s); falling back to inline processing", exc
+        )
+        try:
+            import asyncio as _asyncio
+
+            from aios.tasks.jobs import process_inbound
+
+            async def _inline():
+                try:
+                    await process_inbound(
+                        None, channel_type, channel_connection_id, conversation_id,
+                        text, user_id, json.dumps(extra_data or {}),
+                    )
+                except Exception as inline_exc:
+                    logger.exception("inline process_inbound failed")
+                    try:
+                        from aios.core.dead_letter import write_dlq as _wdlq
+
+                        await _wdlq(
+                            direction="inbound",
+                            channel_type=channel_type,
+                            job_name="aios.tasks.jobs.process_inbound",
+                            payload={
+                                "args": [channel_type, channel_connection_id, conversation_id, text, user_id, json.dumps(extra_data or {})],
+                                "kwargs": {},
+                            },
+                            error=f"enqueue+inline failed: {inline_exc}",
+                            channel_connection_id=channel_connection_id,
+                            conversation_id=conversation_id or None,
+                        )
+                    except Exception:
+                        logger.exception("DLQ write failed after inline failure")
+
+            _asyncio.create_task(_inline())
+            return
+        except Exception:
+            pass
+        # Inline scheduling itself failed — land in DLQ (never lose silently).
         from aios.core.dead_letter import write_dlq
         await write_dlq(
             direction="inbound",

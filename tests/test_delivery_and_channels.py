@@ -350,3 +350,41 @@ async def test_run_with_typing_refreshes_and_cancels(monkeypatch):
     builds.clear()
     result = await _run_with_typing(_run(), conn_slack, None, None, "777")
     assert result == "ok" and builds == []
+
+
+@pytest.mark.asyncio
+async def test_dispatch_enqueue_failure_processes_inline(monkeypatch):
+    """Redis enqueue failure (DNS/pool blip during deploy churn) must not
+    lose the message to DLQ-only: process inline in this process."""
+    import asyncio as _asyncio
+
+    import aios.core.dead_letter as dlq_mod
+    import aios.tasks.jobs as jobs_mod
+
+    calls = []
+
+    async def _fake_process(ctx, *args, **kw):
+        calls.append(args)
+
+    monkeypatch.setattr(jobs_mod, "process_inbound", _fake_process)
+
+    async def _boom_pool():
+        raise ConnectionError("redis pool unavailable (retry cooldown)")
+
+    monkeypatch.setattr("aios.tasks.queue.get_redis_pool", _boom_pool)
+    dlq_calls = []
+
+    async def _fake_dlq(**kw):
+        dlq_calls.append(kw)
+
+    monkeypatch.setattr(dlq_mod, "write_dlq", _fake_dlq)
+
+    from aios.core.dispatch import dispatch_inbound
+
+    await dispatch_inbound(
+        "telegram", "conn1", "", "Oi", "42",
+        {"chat_id": 777, "msg_id": "telegram:777:1"},
+    )
+    await _asyncio.sleep(0.2)
+    assert calls and calls[0][3] == "Oi"
+    assert dlq_calls == []
