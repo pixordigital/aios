@@ -283,7 +283,7 @@ class AutonomousAgent:
                 t = _normalize_chat_text(user_message)
                 if t.startswith(("hello", "hi", "good morning", "good afternoon", "good evening", "good night", "hey")):
                     greeting = _GREETING_MENU_EN
-                elif t.startswith(("buenos dias", "buenas tardes", "buenas noches")):
+                elif t.startswith(("hola", "buenos dias", "buenas tardes", "buenas noches")):
                     greeting = _GREETING_MENU_ES
                 else:
                     greeting = _GREETING_MENU_PT

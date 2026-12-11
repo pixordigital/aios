@@ -152,7 +152,7 @@ from aios.core.orchestrator import _is_greeting_only
 @pytest.mark.parametrize("text", [
     "Oi", "Olá!", "oi tudo bem?", "bom dia", "Boa tarde, tudo bem?",
     "good morning", "Good night!", "hello there", "e aí?", "/start",
-    "tudo bem", "como vai você?",
+    "tudo bem", "como vai você?", "Hola", "hola!", "hola buenas tardes",
 ])
 def test_pure_greetings_detected(text):
     assert _is_greeting_only(text) is True

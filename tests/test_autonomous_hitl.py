@@ -685,3 +685,33 @@ async def test_menu_choice_sdr_injects_name_first(monkeypatch):
     augmented = runtime.calls[0][1]
     assert "first name (Ana)" in augmented
     assert "[SKILL: sdr]" in augmented
+
+
+@pytest.mark.asyncio
+async def test_hola_returns_canonical_spanish_menu():
+    """Plain 'Hola' missed the ES fast-path (only 'buenos dias...' matched),
+    so the LLM improvised a differently-formatted menu (prod 2026-12-11
+    13:06Z: plain numbers, short labels, no buttons). ES must return the
+    canonical template, format-identical to PT/EN."""
+    from aios.core.autonomous_agent import (
+        _GREETING_MENU_ES,
+        _GREETING_MENU_PT,
+        AutonomousAgent,
+    )
+
+    conv = _Conv()
+    conv.channel = "telegram"
+    fake_db = _FallbackDB(conv, "")
+    auto = AutonomousAgent(_Agent())
+    auto.runtime = _HitlRuntime("LLM MUST NOT RUN")
+
+    result = await auto.run("conv-1", "Hola", fake_db)
+
+    assert result == _GREETING_MENU_ES
+    assert auto.runtime.calls == []
+    es_lines = result.splitlines()
+    pt_lines = _GREETING_MENU_PT.splitlines()
+    assert len(es_lines) == len(pt_lines)
+    assert [bool(line) for line in es_lines] == [bool(line) for line in pt_lines]
+    for i in range(1, 5):
+        assert f"{i}\ufe0f\u20e3" in es_lines[1 + i]
