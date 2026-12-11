@@ -16,7 +16,7 @@ import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import cast
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from aios.dashboard.forms import ffile, fstr
 
@@ -462,6 +462,23 @@ async def set_view_mode(request: Request, mode: str):
 
 # ─── Auth routes ───
 
+def _safe_login_next(value: str) -> str:
+    """Post-login landing: same-site /dashboard path only.
+
+    Deep links (Slack buttons → /dashboard/crm etc.) survive the login
+    round-trip via the aios_login_next cookie; open-redirect shapes
+    (scheme/netloc/backslash/control chars) fall back to /dashboard.
+    """
+    if not value or "\\" in value or "\n" in value or "\r" in value:
+        return "/dashboard"
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc:
+        return "/dashboard"
+    if parts.path != "/dashboard" and not parts.path.startswith("/dashboard/"):
+        return "/dashboard"
+    return parts.path + (f"?{parts.query}" if parts.query else "")
+
+
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request, error: str = ""):
     return await _render("login.html", request, title="Entrar", error=error)
@@ -519,7 +536,7 @@ async def login_action(request: Request, email: str = Form(...), password: str =
         token = create_jwt_token(user.id, user.org_id)
         cookies = getattr(request, "cookies", {}) or {}
         nxt = cookies.get("aios_login_next", "") if hasattr(cookies, "get") else ""
-        target = nxt if isinstance(nxt, str) and nxt.startswith("/dashboard/sso/") else "/dashboard"
+        target = _safe_login_next(nxt) if isinstance(nxt, str) else "/dashboard"
         resp = RedirectResponse(target, status_code=303)
         resp.delete_cookie("aios_login_next", path="/dashboard")
         is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
