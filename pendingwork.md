@@ -1,3 +1,6 @@
+### 2026-12-11 setup switch on teams page DEPLOYED (c166e45, deploy 4txsznpt finished em e0b0067)
+- Mesmo card "Setup ativo" (Um agente/Equipes) no topo de /dashboard/agents/teams: Um agente volta p/ lista em modo single, Equipes mantém teams em multi — vai-e-vem sem caçar menu. team_list passa agent_mode (lê extra_data pós set_mode). Push inicial rejeitado (paralelo), rebase+push ok; deploy bw0nxi09 com sha não-pushado falhou inofensivo, redeploy correto ok. Local uvicorn reiniciado.
+
 ### 2026-12-11 preset defaults = 1 per role DEPLOYED (bcc48dd, deploy gbnogbnx finished)
 - Owner esclareceu: não montar time já com 2+; começar 1 por papel e contratar mais só sob demanda. Defaults 2–3 → 1 em todos os roles dos 8 presets (maxes 3–5 intactos, hire via count no install ou agente novo + edição do time). Teste guarda defaults==1; presets 9 passed. Local uvicorn (:8899, via tunnel) reiniciado p/ servir código novo idêntico ao container.
 
@@ -337,3 +340,9 @@
 - User: keep cal_booking/calendar_create_event external (will use Cal.com), internal fallback as backup. Semantics now: configured+reachable external = primary (unchanged); unconfigured OR external failure (non-2xx/exception/Google insert error) -> internal_schedule_on_deal records follow-up+activity on internal deal and returns ok provider=aios_internal (uid internal-{deal_id} for cal). Availability/event_types remain external-only (no fake slots invented).
 - No local Cal.com key exists to provision (checked names only) — user sets AIOS_CALCOM_API_KEY (+ optionally AIOS_CALCOM_API_URL=https://api.cal.com for SaaS [no /v2 suffix, code appends /v2/...], AIOS_CALCOM_EVENT_TYPE_ID, AIOS_CALCOM_TIMEZONE=America/Sao_Paulo) on the Coolify app when ready; until then internal fallback carries bookings.
 - Tests: external-failure fallback cases for both tools + not-configured cases; 37 passed incl credential-scope suite. Deploy ytw5w8aws4r52y83adpt4x3m finished (a7b0fd7 on 11f0f09); boot clean, poll started, ready ok.
+
+### 2026-12-11 Telegram typing indicator while agent runs — DEPLOYED (c6a91a1)
+- TelegramChannel.send_chat_action (Bot API sendChatAction typing). process_inbound wraps every agent run (team handle_message, failover, autonomous, direct runtime) in _run_with_typing: channel built from a SimpleNamespace COPY of the connection (decrypt-on-copy; mid-run commits can never persist the decrypted bot token), refresher sends typing immediately then every 4s, cancelled in finally (incl. HITL/screened-failure paths). Telegram-only (hasattr gate; other channels untouched).
+- Tests: send_chat_action payload, refresher lifecycle (fires during run, stops after, non-telegram never builds) — telegram+delivery suites 42 passed.
+- Deploy v2pwhgjqlfplfrxyw6nxjyor finished (c6a91a1 on 3a1e0d0); boot clean, poll started, ready ok incl channels.
+- Note: WhatsApp/Evolution typing (presence composing) not implemented — different API; add when WhatsApp channel is actively used.
