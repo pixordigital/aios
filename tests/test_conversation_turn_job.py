@@ -386,3 +386,31 @@ async def test_turn_team_pool_excludes_archived_members(
 
     assert await _run_turn(test_db_session, agent, conv, msg) == {"ok": True}
     assert {a.id for a in _FakeOrch.instances[0].available} == {agent.id}
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_turn_team_pool_includes_archived_in_multi_mode(
+    test_db_session, test_org, team_only_conv, monkeypatch
+):
+    """Multi mode is teams-live opt-in: archived roster members are routable
+    there (agents stay archived for autonomous selectors)."""
+    agent, other, team, conv = team_only_conv
+    other.status = "archived"
+    test_org.extra_data = {"agent_mode": "multi"}
+    await test_db_session.commit()
+
+    class _FakeOrch:
+        instances = []
+
+        def __init__(self, team_obj, available):
+            self.available = list(available)
+            _FakeOrch.instances.append(self)
+
+        async def handle_message(self, conversation_id, text, db=None):
+            return "team reply"
+
+    monkeypatch.setattr("aios.core.orchestrator.TeamOrchestrator", _FakeOrch)
+    msg = await _user_message(test_db_session, conv, test_org.id)
+
+    assert await _run_turn(test_db_session, agent, conv, msg) == {"ok": True}
+    assert {a.id for a in _FakeOrch.instances[0].available} == {agent.id, other.id}

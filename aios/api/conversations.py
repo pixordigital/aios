@@ -373,11 +373,11 @@ async def send_message_stream(
             # both-bound conversation must run the same agent on every
             # entrypoint. Org mode 'multi' flips all three to the team.
             _conv_agent_id = conv.agent_id
-            if _conv_agent_id and conv.team_id:
-                from aios.core.dispatch import org_agent_mode
+            from aios.core.dispatch import org_agent_mode
 
-                if await org_agent_mode(db, org_id) == "multi":
-                    _conv_agent_id = None
+            _org_multi = await org_agent_mode(db, org_id) == "multi"
+            if _conv_agent_id and conv.team_id and _org_multi:
+                _conv_agent_id = None
             if _conv_agent_id:
                 agent_model = await db.get(Agent, conv.agent_id)
                 if agent_model:
@@ -402,7 +402,7 @@ async def send_message_stream(
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id)
                 if team and team.agents:
-                    orch = TeamOrchestrator(team, [a for a in team.agents if getattr(a, "status", None) != "archived"])
+                    orch = TeamOrchestrator(team, [a for a in team.agents if _org_multi or getattr(a, "status", None) != "archived"])
                     toks = 0
                     async for ev in orch.handle_message_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):
