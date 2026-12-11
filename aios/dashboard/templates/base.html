@@ -997,12 +997,17 @@ window.aiosI18n.register({
         if (!el || !txt || !go || !x) return;
         var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
         if (standalone) return;
+        // Dismissal expires after 7 days. Legacy value '1' parses as a
+        // 1970 timestamp, i.e. long expired, so old dismissals re-show.
         var dismissed = false;
-        try { dismissed = localStorage.getItem('aios-pwa-install-dismissed') === '1'; } catch (e) {}
+        try {
+            var t = parseInt(localStorage.getItem('aios-pwa-install-dismissed') || '', 10);
+            dismissed = !isNaN(t) && (Date.now() - t < 7 * 24 * 60 * 60 * 1000);
+        } catch (e) {}
         if (dismissed) return;
         function dismiss() {
             el.classList.remove('show');
-            try { localStorage.setItem('aios-pwa-install-dismissed', '1'); } catch (e) {}
+            try { localStorage.setItem('aios-pwa-install-dismissed', String(Date.now())); } catch (e) {}
         }
         x.addEventListener('click', dismiss);
         var deferred = null;

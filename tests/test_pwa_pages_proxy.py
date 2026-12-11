@@ -90,6 +90,9 @@ def test_native_behaviour_wiring():
     assert 'content="#08090b"' in base  # dark native status bar, not brand green
     assert "beforeinstallprompt" in base
     assert "pwa-install" in base
+    # Dismissal is a timestamp with 7-day expiry (legacy '1' = expired)
+    assert "7 * 24 * 60 * 60 * 1000" in base
+    assert "aios-pwa-install-dismissed') === '1'" not in base
     assert "display-mode: standalone" in base
     assert "overscroll-behavior-y: none" in base
 
