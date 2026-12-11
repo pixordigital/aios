@@ -770,6 +770,9 @@ async def test_post_team_reports_also_posts_summary_to_company_performance(test_
     (no narrative) to #company-performance."""
     from aios.tasks.jobs import _post_team_reports
 
+    from aios.config import settings as app_settings
+
+    monkeypatch.setattr(app_settings, "slack_public_base_url", "https://abos-e8i.pages.dev")
     org = await _org(test_session, "report-split")
     await _wire_report_team(test_session, org, "vendas")
     test_session.add(ChannelConnection(
