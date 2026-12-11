@@ -566,6 +566,11 @@ class AutonomousAgent:
             # Drain anything queued between the run finishing and this check.
             while not q.empty():
                 yield q.get_nowait()
+            # Authoritative final text for stream consumers (Telegram
+            # streaming): tokens alone cannot express HITL/screened
+            # outcomes or DB-fallback responses with no token events.
+            if task.done() and not task.cancelled() and task.exception() is None:
+                yield {"type": "autonomous_done", "result": task.result() or ""}
         finally:
             if not task.done():
                 task.cancel()

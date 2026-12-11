@@ -388,3 +388,113 @@ async def test_dispatch_enqueue_failure_processes_inline(monkeypatch):
     await _asyncio.sleep(0.2)
     assert calls and calls[0][3] == "Oi"
     assert dlq_calls == []
+
+
+class _StreamFakeCh:
+    def __init__(self):
+        self.sends = []
+        self.edits = []
+        self.deletes = []
+        self.typing = []
+        self._n = 0
+
+    async def send_chat_action(self, chat_id):
+        self.typing.append(chat_id)
+
+    async def send(self, message):
+        self._n += 1
+        self.sends.append(message.text)
+        return f"m{self._n}"
+
+    async def edit_message_text(self, chat_id, message_id, text):
+        self.edits.append((message_id, text))
+        return True
+
+    async def delete_message(self, chat_id, message_id):
+        self.deletes.append(message_id)
+        return True
+
+
+class _StreamFakeAuto:
+    def __init__(self, events):
+        self._events = events
+
+    def _needs_hitl(self, response, user_message):
+        return "8.000" in (response or "")
+
+    async def run_stream(self, conv_id, text, db=None):
+        for ev in self._events:
+            yield ev
+
+    async def run(self, conv_id, text, db=None):  # buffered path must stay unused
+        raise AssertionError("auto.run used instead of run_stream")
+
+
+def _stream_conn():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(channel_type="telegram", config={"bot_token": "x"}, id="c1", org_id="o1", label="t", agent_id="a1", team_id=None)
+
+
+@pytest.mark.asyncio
+async def test_stream_telegram_sends_early_and_final_edits(monkeypatch):
+    import aios.tasks.jobs as jobs_mod
+
+    ch = _StreamFakeCh()
+    monkeypatch.setattr(jobs_mod, "_telegram_channel_for", lambda conn, a, db: ch)
+    full = "Perfeito, posso te ajudar com isso hoje. Primeiro me conta sua maior dor."
+    auto = _StreamFakeAuto([
+        {"type": "trial_start", "trial": 1},
+        {"type": "token", "content": "Perfeito, posso te ajudar com isso hoje."},
+        {"type": "token", "content": " Primeiro me conta sua maior dor."},
+        {"type": "autonomous_done", "result": full},
+    ])
+    final, msg_id, _ = await jobs_mod._stream_telegram_reply(
+        auto, "conv1", "oi", None, _stream_conn(), None, {"chat_id": 777}
+    )
+    assert final == full and msg_id == "m1"
+    assert len(ch.sends) == 1 and ch.sends[0].startswith("Perfeito")
+    assert ch.deletes == []
+    assert ch.edits and ch.edits[-1] == ("m1", full)
+
+
+@pytest.mark.asyncio
+async def test_stream_telegram_trial_retry_retracts_and_resets(monkeypatch):
+    import aios.tasks.jobs as jobs_mod
+
+    ch = _StreamFakeCh()
+    monkeypatch.setattr(jobs_mod, "_telegram_channel_for", lambda conn, a, db: ch)
+    good = "Entendi seu cenário. Vamos começar pela dor principal da operação."
+    auto = _StreamFakeAuto([
+        {"type": "trial_start", "trial": 1},
+        {"type": "token", "content": "Rascunho ruim que nao deve ficar visivel ao cliente."},
+        {"type": "trial_start", "trial": 2},
+        {"type": "token", "content": good},
+        {"type": "autonomous_done", "result": good},
+    ])
+    final, msg_id, _ = await jobs_mod._stream_telegram_reply(
+        auto, "conv1", "oi", None, _stream_conn(), None, {"chat_id": 777}
+    )
+    assert final == good and msg_id == "m2"
+    assert ch.deletes == ["m1"]
+    assert len(ch.sends) == 2
+
+
+@pytest.mark.asyncio
+async def test_stream_telegram_hitl_gated_draft_retracted(monkeypatch):
+    import aios.tasks.jobs as jobs_mod
+
+    ch = _StreamFakeCh()
+    monkeypatch.setattr(jobs_mod, "_telegram_channel_for", lambda conn, a, db: ch)
+    hitl = "⏸️ [HITL] Ação requer aprovação humana (ID: a1). Valor > R$5000."
+    auto = _StreamFakeAuto([
+        {"type": "trial_start", "trial": 1},
+        {"type": "token", "content": "Perfeito, vou montar sua proposta detalhada agora mesmo."},
+        {"type": "token", "content": " Consigo fechar por R$ 8.000."},
+        {"type": "autonomous_done", "result": hitl},
+    ])
+    final, msg_id, _ = await jobs_mod._stream_telegram_reply(
+        auto, "conv1", "quero proposta", None, _stream_conn(), None, {"chat_id": 777}
+    )
+    assert final.startswith("⏸️ [HITL]") and msg_id is None
+    assert ch.deletes == ["m1"]  # gated draft retracted, never left visible
