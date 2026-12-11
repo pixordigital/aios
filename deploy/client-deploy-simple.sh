@@ -26,9 +26,14 @@ echo "=== AIOS Deploy for $CLIENT_NAME ==="
 # Install deps
 apt-get update -qq && apt-get install -y -qq python3 python3-pip git >/dev/null 2>&1
 
-# Clone & setup
+# Clone & setup (repo is private: pass a read-only token via AIOS_GITHUB_TOKEN)
 cd /opt
-git clone https://github.com/pixordigital/aios.git /opt/aios 2>/dev/null || (cd /opt/aios && git pull)
+GIT_TOKEN="${AIOS_GITHUB_TOKEN:-}"
+if [[ -n "$GIT_TOKEN" ]]; then
+    git clone "https://${GIT_TOKEN}@github.com/pixordigital/aios.git" /opt/aios 2>/dev/null || (cd /opt/aios && git -c credential.helper= pull "https://${GIT_TOKEN}@github.com/pixordigital/aios.git")
+else
+    git clone https://github.com/pixordigital/aios.git /opt/aios 2>/dev/null || (cd /opt/aios && git pull)
+fi
 cd aios
 pip3 install -e . 2>/dev/null
 pip3 install gunicorn asyncpg 2>/dev/null
