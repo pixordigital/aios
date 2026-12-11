@@ -476,7 +476,7 @@ class AutonomousAgent:
                 trajectory[-1]["confidence"] = evaluation.get("confidence", 0)
 
                 # HITL check: valor > threshold
-                needs_hitl = self.hitl_enabled and self._needs_hitl(response, user_message)
+                needs_hitl = self.hitl_enabled and self._needs_hitl(response, _orig_message)
 
                 # Falha: gera reflexão antes do trace, para a entry mostrar
                 # a própria reflexão (não a do trial anterior).
@@ -602,10 +602,18 @@ class AutonomousAgent:
         - Delete/drop → precisa aprovação
         - Fora disso, autônomo resolve sozinho
         """
-        text = (response + " " + user_message).lower()
+        # Callers must pass the ORIGINAL customer message, never injected
+        # scaffolding (skill bodies, menu/ICM context): skill text mentions
+        # thresholds like "R$5k"/"deal"/"proposta" and false-triggered HITL
+        # on the very first sales turn (2026-12-11). Money/discount scans
+        # below run on the RESPONSE only — the approval-requiring act is
+        # the agent's own quote/offer, not the customer stating a budget
+        # or asking a question. Deal/proposta context may come from either.
+        resp = (response or "").lower()
+        text = resp + " " + (user_message or "").lower()
         import re
         # 1. Valor alto (≥R$5k + deal/proposta) → HITL
-        for m in re.finditer(r"r\$\s*([\d.,]+)\s*(k)?|(\d+)\s*reais|\b(\d+)k\b", text):
+        for m in re.finditer(r"r\$\s*([\d.,]+)\s*(k)?|(\d+)\s*reais|\b(\d+)k\b", resp):
             val_str = m.group(1) or m.group(3) or m.group(4)
             if not val_str:
                 continue
@@ -622,18 +630,18 @@ class AutonomousAgent:
                         return True
             except Exception:
                 continue
-        if re.search(r"\b[5-9]\s*k\b|\b\d{2,}\s*k\b", text):
+        if re.search(r"\b[5-9]\s*k\b|\b\d{2,}\s*k\b", resp):
             if "crm_update" in text or "deal" in text or "proposta" in text:
                 return True
-        # 2. Desconto >X% → HITL (ex: 15% desconto)
-        for m in re.finditer(r"(\d+)\s*%\s*(desconto|off|discount)", text):
+        # 2. Desconto >X% → HITL (ex: 15% desconto) — agent's own offer only
+        for m in re.finditer(r"(\d+)\s*%\s*(desconto|off|discount)", resp):
             try:
                 pct = int(m.group(1))
                 if pct >= self.hitl_discount_threshold:
                     return True
             except Exception:
                 continue
-        if "desconto" in text and any(f"{p}%" in text for p in range(self.hitl_discount_threshold, 100)):
+        if "desconto" in resp and any(f"{p}%" in resp for p in range(self.hitl_discount_threshold, 100)):
             return True
         # 3. Delete / drop → HITL
         #
