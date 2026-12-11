@@ -2616,13 +2616,15 @@ async def team_list(request: Request):
     if _set_mode in ("single", "multi"):
         await _set_org_agent_mode(org_id, _set_mode)
     async with db_session() as db:
+        _org = await db.get(Organization, org_id)
+        agent_mode = ((_org.extra_data or {}).get("agent_mode") if _org else None) or "single"
         teams = (await db.execute(
             select(Team).options(selectinload(Team.agents)).where(Team.org_id == org_id).order_by(Team.created_at.desc())
         )).scalars().all()
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
         compat_scores = {t.id: _team_compatibility(t.agents or []) for t in teams}
     from aios.core.team_presets import TEAM_PRESETS
-    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS)
+    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS, agent_mode=agent_mode)
 
 
 @router.post("/agents/teams/business-setup")
