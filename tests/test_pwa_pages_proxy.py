@@ -63,10 +63,11 @@ def test_pages_proxy_wiring():
         "dashboard/[[path]].js": "../_shared/proxy.js",
         "api/[[path]].js": "../_shared/proxy.js",
         "static/[[path]].js": "../_shared/proxy.js",
-        "sw.js": "./_shared/proxy.js",
+        # Pages routing strips the extension: sw.js.js serves route /sw.js
+        "sw.js.js": "./_shared/proxy.js",
     }
     for rel, imp in wrappers.items():
         text = (FUNCTIONS / rel).read_text()
         assert f'from "{imp}"' in text, rel
         assert "proxy(context" in text, rel
-    assert "no-cache" in (FUNCTIONS / "sw.js").read_text()
+    assert "no-cache" in (FUNCTIONS / "sw.js.js").read_text()
