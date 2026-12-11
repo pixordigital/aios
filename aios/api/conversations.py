@@ -320,7 +320,9 @@ async def send_message(
         "org_id": org_id,
         "user_id": user.id,
     }
-    job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn)
+    job = await enqueue_task(
+        "aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}",
+    )
     if job is None:
         await write_dlq(
             direction="outbound",

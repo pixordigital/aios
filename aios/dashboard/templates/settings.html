@@ -14,7 +14,10 @@
     <select id="ui-language" class="input" aria-label="Idioma da interface">
       <option value="pt">Português</option>
       <option value="es">Español</option>
+      <option value="en">English</option>
     </select>
+    <p class="text-xs text-tertiary" style="margin-top:0.5rem">Meu idioma (interface + servidor): <b>{{ member_locale|default('pt') }}</b> · Padrão da organização (Slack/e-mail): <b>{{ org_locale|default('pt') }}</b></p>
+    <button type="button" class="btn btn-ghost btn-sm" id="ui-language-org" style="margin-top:0.375rem">Também definir como padrão da organização</button>
   </div>
 
   <form method="POST" action="/dashboard/settings/save" id="settings-form" style="display:flex;flex-direction:column;gap:1rem">
@@ -216,7 +219,9 @@ const t=window.aiosI18n.t;
   const sel=document.getElementById('ui-language');
   if(!sel) return;
   sel.value=localStorage.getItem('aios_lang')||'pt';
-  sel.addEventListener('change',function(){ localStorage.setItem('aios_lang',sel.value); location.reload(); });
+  sel.addEventListener('change',async function(){ localStorage.setItem('aios_lang',sel.value); try{ await fetch('/dashboard/settings/language',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({language:sel.value,scope:'me'})}); }catch(e){} location.reload(); });
+  const orgBtn=document.getElementById('ui-language-org');
+  if(orgBtn) orgBtn.addEventListener('click',async function(){ try{ await fetch('/dashboard/settings/language',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({language:sel.value,scope:'org'})}); }catch(e){} location.reload(); });
 })();
 async function toggleWorkday(el){
   try{

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # Directly-persisted HITL rows (crm.py / team_collaboration.py) name a real
 # registry tool. Alert-only Deal Desk rows are deliberately absent.
-_REPLAY_TOOLS = frozenset({"crm_update_deal", "request_build"})
+_REPLAY_TOOLS = frozenset({"crm_update_deal", "request_build", "hire_team_member"})
 
 
 @dataclass

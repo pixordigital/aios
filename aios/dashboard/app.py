@@ -1267,6 +1267,8 @@ async def approvals_page(request: Request, status: str = "pending"):
             "created_at": r.created_at,
             "decided_by": r.decided_by,
             "decided_at": r.decided_at,
+            "evidence": r.evidence or {},
+            "budget_impact": r.budget_impact,
         }
         for r in rows
     ]
@@ -2624,7 +2626,9 @@ async def team_list(request: Request):
         agents = (await db.execute(select(Agent).where(Agent.org_id == org_id).order_by(Agent.name))).scalars().all()
         compat_scores = {t.id: _team_compatibility(t.agents or []) for t in teams}
     from aios.core.team_presets import TEAM_PRESETS
-    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS, agent_mode=agent_mode)
+    from aios.templates import TEMPLATES
+
+    return await _render("teams.html", request, title="Equipes", teams=teams, agents=agents, compat_scores=compat_scores, presets=TEAM_PRESETS, agent_mode=agent_mode, hire_templates=sorted(TEMPLATES.keys()))
 
 
 @router.post("/agents/teams/business-setup")
@@ -2846,6 +2850,48 @@ async def team_preset_install(request: Request):
             error = "preset-invalid"
         return RedirectResponse(f"/dashboard/agents/teams?error={error}", status_code=303)
     return RedirectResponse("/dashboard/agents/teams?preset=1", status_code=303)
+
+
+@router.post("/agents/teams/{tid}/hire")
+async def team_hire_member(request: Request, tid: str):
+    """Human-initiated hire from the team card modal. The clicking user is
+    the approving authority; manager/autoscale hires go through HITL."""
+    org_id = await _resolve_org_id(request)
+    form = await request.form()
+    role_template = (str(form.get("role_template", "") or "")).strip()
+    justification = (str(form.get("justification", "") or "")).strip()
+    call_name = (str(form.get("call_name", "") or "")).strip()
+    lang = (str(form.get("lang", "") or "")).strip().lower()
+    if not justification:
+        return RedirectResponse("/dashboard/agents/teams?hire_error=justification", status_code=303)
+    if not role_template:
+        return RedirectResponse("/dashboard/agents/teams?hire_error=role", status_code=303)
+    from aios.core.team_presets import hire_team_member
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    try:
+        await hire_team_member(
+            org_id, tid, role_template,
+            requested_by=user_id, justification=justification,
+            custom_call_name=call_name, locale=lang or "pt",
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "quota" in msg:
+            error = "hire-quota"
+        elif "max reached" in msg:
+            error = "hire-max"
+        elif "name taken" in msg:
+            error = "hire-name"
+        elif "not found" in msg:
+            error = "hire-team"
+        else:
+            error = "hire-error"
+        return RedirectResponse(f"/dashboard/agents/teams?hire_error={error}", status_code=303)
+    except Exception:
+        logger.exception("team hire failed")
+        return RedirectResponse("/dashboard/agents/teams?hire_error=hire-error", status_code=303)
+    return RedirectResponse("/dashboard/agents/teams?hired=1", status_code=303)
 
 
 @router.get("/agents/teams/{tid}/delete")
@@ -7006,6 +7052,19 @@ async def settings_page(request: Request):
         masked = {k: mask_key(v) if v else "" for k, v in secrets.items()}
         has_key = {k: bool(secrets.get(k)) for k in ALLOWED_KEYS}
 
+        from aios.core.org_settings import get_org_locale, normalize_locale
+        org_locale = get_org_locale(org.extra_data if org else None)
+        member_locale = org_locale
+        _uid = getattr(request.state, "user_id", "") or ""
+        if _uid:
+            from aios.db.models import OrganizationMembership as _OM
+
+            _loc = (await db.execute(
+                select(_OM.locale).where(_OM.user_id == _uid, _OM.org_id == org_id)
+            )).scalar_one_or_none()
+            if _loc:
+                member_locale = normalize_locale(_loc)
+
         # Daily agent board. Rendered server-side so the switch shows the real
         # state on load rather than a guess the JS has to fetch and correct.
         from aios.core.workday import org_workday_enabled, should_work_day
@@ -7027,7 +7086,76 @@ async def settings_page(request: Request):
         workday_agent_count=len(workday_agents),
         workday_active_total=len(active_agents),
         weekly_report_email=weekly_report_email,
+        member_locale=member_locale, org_locale=org_locale,
     )
+
+
+@router.get("/settings/language")
+async def settings_language_get(request: Request):
+    """Effective server locale for the seed fetch (member -> org -> pt)."""
+    org_id = await _org_filter(request)
+    from aios.core.org_settings import resolve_locale
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    async with db_session() as db:
+        loc = await resolve_locale(org_id, user_id or None, db)
+    return JSONResponse({"locale": loc})
+
+
+@router.post("/settings/language")
+async def settings_language(request: Request):
+    """Persist locale. scope=me (default): membership row. scope=org: org
+    default_locale, admin only. Separate from settings/save on purpose:
+    that handler rewrites encrypted secrets."""
+    org_id = await _org_filter(request)
+    form = await request.form()
+    from aios.core.org_settings import SUPPORTED_LOCALES, normalize_locale
+
+    raw = (str(form.get("language", "") or "")).strip().lower()
+    if raw not in SUPPORTED_LOCALES and not raw.startswith("pt"):
+        return JSONResponse({"ok": False, "error": "unsupported language"}, status_code=422)
+    lang = normalize_locale(raw)
+    scope = (str(form.get("scope", "me") or "me")).strip().lower()
+    user_id = getattr(request.state, "user_id", "") or ""
+    async with db_session() as db:
+        from aios.db.models import Organization, OrganizationMembership, User
+
+        if scope == "org":
+            is_admin = False
+            if user_id:
+                u = await db.get(User, user_id)
+                is_admin = bool(u and (getattr(u, "role", "") or "") == "admin")
+                if not is_admin:
+                    m_role = (await db.execute(
+                        select(OrganizationMembership.role).where(
+                            OrganizationMembership.user_id == user_id,
+                            OrganizationMembership.org_id == org_id,
+                        )
+                    )).scalar_one_or_none()
+                    is_admin = m_role == "admin"
+            if not is_admin:
+                return JSONResponse({"ok": False, "error": "admin required"}, status_code=403)
+            org = await db.get(Organization, org_id)
+            if not org:
+                return JSONResponse({"ok": False, "error": "org not found"}, status_code=404)
+            data = dict(org.extra_data or {})
+            data["default_locale"] = lang
+            org.extra_data = data
+            await db.commit()
+            return JSONResponse({"ok": True, "locale": lang, "scope": "org"})
+        if not user_id:
+            return JSONResponse({"ok": False, "error": "no user"}, status_code=422)
+        mrow = (await db.execute(
+            select(OrganizationMembership).where(
+                OrganizationMembership.user_id == user_id,
+                OrganizationMembership.org_id == org_id,
+            )
+        )).scalar_one_or_none()
+        if mrow is None:
+            return JSONResponse({"ok": False, "error": "no membership"}, status_code=409)
+        mrow.locale = lang
+        await db.commit()
+        return JSONResponse({"ok": True, "locale": lang, "scope": "me"})
 
 
 @router.post("/settings/save")
