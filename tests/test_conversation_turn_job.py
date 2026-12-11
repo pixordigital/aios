@@ -414,3 +414,33 @@ async def test_turn_team_pool_includes_archived_in_multi_mode(
 
     assert await _run_turn(test_db_session, agent, conv, msg) == {"ok": True}
     assert {a.id for a in _FakeOrch.instances[0].available} == {agent.id, other.id}
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_turn_multi_pool_excludes_business_coordinator(
+    test_db_session, test_org, team_only_conv, monkeypatch
+):
+    """In multi the coordinator (business_setup marker) must not be in the
+    team pool — otherwise the supervisor can pick the generalist over the
+    specialist. Single mode keeps him (he does it all there)."""
+    agent, other, team, conv = team_only_conv
+    agent.extra_data = {"business_setup": "business_orchestrator", "business_key": "business_orchestrator"}
+    other.status = "archived"
+    test_org.extra_data = {"agent_mode": "multi"}
+    await test_db_session.commit()
+
+    class _FakeOrch:
+        instances = []
+
+        def __init__(self, team_obj, available):
+            self.available = list(available)
+            _FakeOrch.instances.append(self)
+
+        async def handle_message(self, conversation_id, text, db=None):
+            return "specialist reply"
+
+    monkeypatch.setattr("aios.core.orchestrator.TeamOrchestrator", _FakeOrch)
+    msg = await _user_message(test_db_session, conv, test_org.id)
+
+    assert await _run_turn(test_db_session, agent, conv, msg) == {"ok": True}
+    assert {a.id for a in _FakeOrch.instances[0].available} == {other.id}

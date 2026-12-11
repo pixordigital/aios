@@ -564,6 +564,13 @@ async def _process_inbound_once(
             # there even though status stays archived (autonomous selectors
             # key on active, team routing keys on mode)
             available = [a for a in agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
+            if _org_multi:
+                # Coordinator does it all in single; in multi the pool must
+                # be specialists only, or the supervisor can still pick the
+                # generalist for specialist work (marker: org_bootstrap)
+                specialists = [a for a in available if (a.extra_data or {}).get("business_setup") != "business_orchestrator"]
+                if specialists:
+                    available = specialists
             if not available:
                 # Every agent is `stopped` in the health tracker. Nothing can
                 # answer; record it rather than returning quietly.
@@ -992,6 +999,10 @@ async def conversation_turn_job(ctx, payload: dict):
                 team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
                 if team and team.agents:
                     available = [a for a in team.agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
+                    if _org_multi:
+                        specialists = [a for a in available if (a.extra_data or {}).get("business_setup") != "business_orchestrator"]
+                        if specialists:
+                            available = specialists
                     if available:
                         orch = TeamOrchestrator(team, available)
                         reply_text = await orch.handle_message(conversation_id, text, db)
