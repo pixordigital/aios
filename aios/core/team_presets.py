@@ -7,23 +7,25 @@ only the shortfall is created, and only after the plan quota check passes.
 
 from aios.templates import apply_template
 
+# Defaults start with ONE agent per role; raise the count at install (or add
+# a hired agent to the team later) only when demand needs a second pair of hands.
 TEAM_PRESETS = [
     {"id": "comercial", "name": "Time Comercial", "strategy": "supervisor", "orchestrator_role": "sdr", "manager_role": "manager_sales",
-     "roles": [{"template": "sdr", "label": "SDR", "default": 2, "min": 0, "max": 5}, {"template": "closer", "label": "Closer", "default": 1, "min": 1, "max": 3}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
+     "roles": [{"template": "sdr", "label": "SDR", "default": 1, "min": 0, "max": 5}, {"template": "closer", "label": "Closer", "default": 1, "min": 1, "max": 3}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
     {"id": "sdr_team", "name": "Time de SDRs", "strategy": "round_robin", "orchestrator_role": "sdr", "manager_role": "manager_sales",
-     "roles": [{"template": "sdr", "label": "SDR", "default": 3, "min": 1, "max": 5}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
+     "roles": [{"template": "sdr", "label": "SDR", "default": 1, "min": 1, "max": 5}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
     {"id": "closer_team", "name": "Time de Closers", "strategy": "supervisor", "orchestrator_role": "closer", "manager_role": "manager_sales",
-     "roles": [{"template": "closer", "label": "Closer", "default": 2, "min": 1, "max": 5}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
+     "roles": [{"template": "closer", "label": "Closer", "default": 1, "min": 1, "max": 5}, {"template": "manager_sales", "label": "Gerente de Vendas", "default": 1, "min": 1, "max": 1}]},
     {"id": "suporte", "name": "Time de Suporte", "strategy": "supervisor", "orchestrator_role": "support", "manager_role": "manager",
-     "roles": [{"template": "support", "label": "Suporte", "default": 2, "min": 1, "max": 5}, {"template": "manager", "label": "Gerente", "default": 1, "min": 1, "max": 1}]},
+     "roles": [{"template": "support", "label": "Suporte", "default": 1, "min": 1, "max": 5}, {"template": "manager", "label": "Gerente", "default": 1, "min": 1, "max": 1}]},
     {"id": "cs", "name": "Time de CS", "strategy": "supervisor", "orchestrator_role": "customer_success", "manager_role": "manager_cs",
-     "roles": [{"template": "customer_success", "label": "CS", "default": 2, "min": 1, "max": 5}, {"template": "manager_cs", "label": "Gerente de CS", "default": 1, "min": 1, "max": 1}]},
+     "roles": [{"template": "customer_success", "label": "CS", "default": 1, "min": 1, "max": 5}, {"template": "manager_cs", "label": "Gerente de CS", "default": 1, "min": 1, "max": 1}]},
     {"id": "engenharia", "name": "Time de Engenharia", "strategy": "hierarchical", "orchestrator_role": "frontend", "manager_role": "manager_dev",
      "roles": [{"template": "frontend", "label": "Frontend", "default": 1, "min": 0, "max": 3}, {"template": "backend", "label": "Backend", "default": 1, "min": 0, "max": 3}, {"template": "data_analyst", "label": "Analista de Dados", "default": 1, "min": 0, "max": 3}, {"template": "manager_dev", "label": "Gerente de Dev", "default": 1, "min": 1, "max": 1}]},
     {"id": "produto", "name": "Time de Produto", "strategy": "hierarchical", "orchestrator_role": "data_analyst", "manager_role": "manager_data",
      "roles": [{"template": "data_analyst", "label": "Analista de Produto", "default": 1, "min": 0, "max": 3}, {"template": "data_scientist", "label": "Cientista de Dados", "default": 1, "min": 0, "max": 3}, {"template": "manager_data", "label": "Gerente de Dados", "default": 1, "min": 1, "max": 1}]},
     {"id": "media", "name": "Time de Mídia", "strategy": "supervisor", "orchestrator_role": "media_manager", "manager_role": "media_manager",
-     "roles": [{"template": "media_manager", "label": "Gerente de Mídia", "default": 1, "min": 1, "max": 1}, {"template": "content_strategist", "label": "Estrategista de Conteúdo", "default": 1, "min": 0, "max": 3}, {"template": "content_producer", "label": "Produtor de Conteúdo", "default": 2, "min": 0, "max": 5}, {"template": "market_intelligence", "label": "Inteligência de Mercado", "default": 1, "min": 0, "max": 3}]},
+     "roles": [{"template": "media_manager", "label": "Gerente de Mídia", "default": 1, "min": 1, "max": 1}, {"template": "content_strategist", "label": "Estrategista de Conteúdo", "default": 1, "min": 0, "max": 3}, {"template": "content_producer", "label": "Produtor de Conteúdo", "default": 1, "min": 0, "max": 5}, {"template": "market_intelligence", "label": "Inteligência de Mercado", "default": 1, "min": 0, "max": 3}]},
 ]
 
 _PRESETS_BY_ID = {p["id"]: p for p in TEAM_PRESETS}

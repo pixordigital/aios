@@ -8,6 +8,16 @@ from aios.dashboard.app import _tool_conflicts
 from aios.db.models import Agent, Team, team_agents
 
 
+def test_preset_defaults_start_with_one_per_role():
+    """Start with one agent per role; hire more only on demand (counts stay
+    adjustable at install, maxes unchanged)."""
+    from aios.core.team_presets import TEAM_PRESETS
+
+    for preset in TEAM_PRESETS:
+        for role in preset["roles"]:
+            assert role["default"] == 1, (preset["id"], role["template"])
+
+
 @pytest.mark.asyncio(loop_scope="function")
 async def test_install_sdr_team_creates_n_same_type_agents(test_db_session, test_org):
     result = await install_team_preset(test_org.id, "sdr_team", {"sdr": 3})
