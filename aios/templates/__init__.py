@@ -40,6 +40,13 @@ from aios.templates.media_growth import (
     CONTENT_STRATEGIST_TEMPLATE,
     CONTENT_PRODUCER_TEMPLATE,
 )
+from aios.templates.product import (
+    PRODUCT_MANAGER_TEMPLATE,
+    PRODUCT_ANALYST_TEMPLATE,
+    PRODUCT_DESIGNER_TEMPLATE,
+    USER_RESEARCHER_TEMPLATE,
+    TECHNICAL_PRODUCT_MANAGER_TEMPLATE,
+)
 from aios.templates.car_dealership_us import (
     CAR_DEALERSHIP_US_LEAD_CAPTURE_TEMPLATE,
     CAR_DEALERSHIP_US_LEAD_FOLLOW_UP_TEMPLATE,
@@ -128,6 +135,11 @@ TEMPLATES = {
     "backend": BACKEND_TEMPLATE,
     "red": RED_TEMPLATE,
     "blue": BLUE_TEMPLATE,
+    "manager_product": PRODUCT_MANAGER_TEMPLATE,
+    "product_analyst": PRODUCT_ANALYST_TEMPLATE,
+    "product_designer": PRODUCT_DESIGNER_TEMPLATE,
+    "user_researcher": USER_RESEARCHER_TEMPLATE,
+    "technical_product_manager": TECHNICAL_PRODUCT_MANAGER_TEMPLATE,
     "car_dealership_us_lead_capture": CAR_DEALERSHIP_US_LEAD_CAPTURE_TEMPLATE,
     "car_dealership_us_lead_follow_up": CAR_DEALERSHIP_US_LEAD_FOLLOW_UP_TEMPLATE,
 }
