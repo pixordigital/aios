@@ -287,6 +287,9 @@ async def test_agents_toggle_links_set_mode_via_get(async_client: AsyncClient, t
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     r = await async_client.get("/dashboard/agents/teams?set_mode=multi")
     assert r.status_code == 200
+    # Teams page carries the same switch back to single-agent setup.
+    assert "/dashboard/agents?set_mode=single" in r.text
+    assert "/dashboard/agents/teams?set_mode=multi" in r.text
     await test_session.refresh(test_org)
     assert (test_org.extra_data or {}).get("agent_mode") == "multi"
     r = await async_client.get("/dashboard/agents?set_mode=single")
