@@ -154,6 +154,66 @@ async def test_preset_install_endpoint_redirects_and_creates_team(
     assert (team.extra_data or {}).get("preset") == "sdr_team"
 
 
+def test_produto_preset_is_product_roles_not_data():
+    """Regression: produto preset used data templates (data_analyst labeled
+    'Analista de Produto' + data_scientist + manager_data) because product
+    templates did not exist. Product and data are separate presets now."""
+    produto = get_preset("produto")
+    templates = [r["template"] for r in produto["roles"]]
+    assert "data_scientist" not in templates
+    assert "data_analyst" not in templates
+    assert "manager_data" not in templates
+    assert produto["manager_role"] == "manager_product"
+    assert templates == [
+        "manager_product", "technical_product_manager", "product_analyst",
+        "product_designer", "user_researcher",
+    ]
+
+    dados = get_preset("dados")
+    assert dados["name"] == "Time de Dados"
+    assert dados["manager_role"] == "manager_data"
+    assert [r["template"] for r in dados["roles"]] == [
+        "data_analyst", "data_scientist", "manager_data",
+    ]
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_produto_and_dados_creates_managed_teams(test_db_session, test_org):
+    from aios.templates import apply_template
+
+    prod = await install_team_preset(test_org.id, "produto", {})
+    assert prod["team_name"] == "Time de Produto"
+    assert prod["members"] == 5
+    assert len(prod["created_agents"]) == 5
+
+    dados = await install_team_preset(test_org.id, "dados", {})
+    assert dados["team_name"] == "Time de Dados"
+    assert dados["members"] == 3
+    assert len(dados["created_agents"]) == 3
+
+    teams = {
+        t.name: t for t in (
+            await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))
+        ).scalars().all()
+    }
+    for name, preset_id in (("Time de Produto", "produto"), ("Time de Dados", "dados")):
+        preset = get_preset(preset_id)
+        team = teams[name]
+        members = (
+            await test_db_session.execute(
+                select(Agent).where(Agent.id.in_(
+                    select(team_agents.c.agent_id).where(team_agents.c.team_id == team.id)
+                ))
+            )
+        ).scalars().all()
+        assert len(members) == len(preset["roles"])
+        assert all(a.status == "active" for a in members)
+        manager = next(a for a in members if a.id == team.manager_agent_id)
+        assert manager.agent_type == apply_template(preset["manager_role"])["agent_type"]
+        assert (manager.extra_data or {}).get("role") == preset["manager_role"]
+        assert team.orchestrator_agent_id in {a.id for a in members}
+
+
 def test_tool_conflicts_same_type_duplicate_is_allowed():
     tools = [["crm_create_deal"], ["crm_create_deal"]]
     assert _tool_conflicts(tools, ["sdr", "sdr"]) == []
