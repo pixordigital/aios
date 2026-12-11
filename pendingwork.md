@@ -1,3 +1,10 @@
+### 2026-12-11 GitHub->Coolify attach: API wall provado, falta clique OAuth do owner
+- Tentado via API/MCP: só existe o pseudo-app "Public GitHub" (id=0). Endpoint REST real = GET/POST /api/v1/github-apps; criação exige credenciais de um GitHub App real (app_id, client_id/secret, webhook_secret, private_key_id, installation_id — campos do GET). POST vazio -> 400. Sem tool create-github-app no MCP.
+- GitHub App só nasce pelo manifest flow no browser (github.com/settings/apps/new com webhook do Coolify) — PAT/gh não cria app via API. Agent não tem sessão web do owner p/ consentir OAuth. NÃO foi registrado app bogus no Coolify.
+- Deploy key segue pronta como alternativa sem OAuth (GitHub key id 172924952 read-only + Coolify key yhktjom1omvfly25qf2ktou7) — ver seção anterior.
+- Owner (2-3 min, browser): Coolify UI -> Sources/GitHub -> Connect/Create GitHub App -> instalar na conta pixordigital selecionando o repo aios (callback registra no Coolify). Depois: trocar source da app pixor-aios p/ esse GitHub App na UI (se a versão permitir) OU criar app nova Private Deploy Key com a chave salva copiando envs/domínios na UI.
+- Apos passo UI, agent: flip private -> test deploy -> reaplicar branch protection (flip apaga rule; hoje protected=true) -> health check. Repo segue public até lá.
+
 ### 2026-12-11 Coolify deploy-key pronto p/ privatizar (falta passo UI do owner)
 - Feito via API: GitHub deploy key read-only adicionada em pixordigital/aios (id 172924952, título "Coolify pixor-aios (deploy)") + chave privada espelhada no Coolify (uuid yhktjom1omvfly25qf2ktou7, nome "pixor-aios GitHub deploy key"). Cópia local da chave privada destruída (shred).
 - Bloqueio provado: app atual pixor-aios usa source "Public GitHub" (GithubApp id=0, sem app real). API não troca source de app existente: PATCH private_key_uuid -> 422 "This field is not allowed"; MCP updateApplication ignora o campo; sem endpoint clone/source-switch. git_repository restaurado p/ pixordigital/aios.git, app healthy.
