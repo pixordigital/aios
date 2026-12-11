@@ -55,6 +55,24 @@ async def test_manifest_served(async_client: AsyncClient):
     assert r.headers["content-type"].startswith("application/manifest+json")
 
 
+def test_deploy_traps_guarded():
+    # Trap 1: deploy from repo root uploads static only ("No Functions")
+    # and project name is `abos`, not the `abos-e8i` subdomain. The
+    # canonical script is the only sanctioned deploy path.
+    script = (ROOT / "scripts" / "deploy-pages.sh").read_text()
+    code = "\n".join(l for l in script.splitlines() if not l.lstrip().startswith("#"))
+    assert 'cd "$ROOT/website"' in code
+    assert "--project-name abos" in code
+    assert "--project-name abos-e8i" not in code
+    assert "pages deploy ." in code
+    assert "pages deploy website" not in code
+
+    # Trap 2: Pages routing strips the extension, so plain sw.js would
+    # serve route /sw and /sw.js would fall through to static HTML.
+    assert (FUNCTIONS / "sw.js.js").exists()
+    assert not (FUNCTIONS / "sw.js").exists()
+
+
 def test_pages_proxy_wiring():
     shared = (FUNCTIONS / "_shared" / "proxy.js").read_text()
     assert "https://178-105-181-38.sslip.io" in shared
