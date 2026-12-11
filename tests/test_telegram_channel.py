@@ -282,6 +282,16 @@ def test_channels_health_reports_dead_poll(monkeypatch):
 
         _cm._instances = {"c1": SimpleNamespace(channel_type="telegram", _poll_state="webhook", _last_poll_ok=0.0)}
         assert main_mod._channels_health() == "ok"
+
+        # Deploy-swap lease handover: never-polled but within 360s grace -> ok.
+        monkeypatch.setattr(main_mod, "_PROCESS_STARTED_AT", _time.monotonic() - 200)
+        _cm._instances = {"c1": SimpleNamespace(channel_type="telegram", _poll_state="running", _last_poll_ok=0.0)}
+        assert main_mod._channels_health() == "ok"
+
+        # no_token inside 30s grace -> ok; past it -> down (covered above).
+        monkeypatch.setattr(main_mod, "_PROCESS_STARTED_AT", _time.monotonic() - 10)
+        _cm._instances = {"c1": SimpleNamespace(channel_type="telegram", _poll_state="no_token", _last_poll_ok=0.0)}
+        assert main_mod._channels_health() == "ok"
     finally:
         _cm._instances = orig
 
