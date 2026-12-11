@@ -555,3 +555,70 @@ async def test_menu_choice_loads_role_skill(monkeypatch):
     assert "[SKILL: support]" in sent and "SKILL-BODY-SUPPORT" in sent
     assert usage == ["sk1"]
     assert result.startswith("Claro")
+
+
+def test_needs_hitl_ignores_customer_side_money():
+    """Budget stated by the CUSTOMER is not an agent quote: only money in
+    the agent's own response escalates. (2026-12-11: injected skill text
+    mentioning R$5k/deal/proposta false-triggered HITL on first menu tap.)"""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    auto = AutonomousAgent(_Agent())
+    assert auto._needs_hitl("Entendi, me conta sua dor principal.", "meu budget é R$ 10.000 para proposta") is False
+    assert auto._needs_hitl("Posso te fazer por R$ 8.000, proposta fechada.", "ok") is True
+    assert auto._needs_hitl("Não posso dar esse desconto.", "quero 15% de desconto") is False
+    assert auto._needs_hitl("Consigo 15% de desconto nessa proposta.", "ok") is True
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_skill_text_does_not_false_trigger_hitl(monkeypatch):
+    """Skill body mentions R$5k/deal/proposta thresholds — with clean agent
+    reply + clean original message, no HITL escalation may fire."""
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.core.skills import skill_store
+    from aios.db import backend as db_backend
+
+    menu = (
+        "Olá! 👋 Como posso te ajudar hoje?\n\n"
+        "1️⃣ Quero conhecer a solução\n"
+        "Responda com o número ou me conte o que você precisa."
+    )
+    conv = _Conv()
+    fake_db = _FallbackDB(conv, menu)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+
+    async def _fake_list(agent_id="", org_id="", limit=50, **kw):
+        return [SimpleNamespace(
+            id="sk1", name="role:sdr",
+            content="MEDDIC-light only if lead_score>=60 and deal>5k or enterprise; proposta deal R$5k",
+        )]
+
+    async def _fake_inc(skill_id, org_id=""):
+        return None
+
+    monkeypatch.setattr(skill_store, "list", _fake_list)
+    monkeypatch.setattr(skill_store, "increment_usage", _fake_inc)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Perfeito, posso te apresentar a solução. Qual é a principal dor que você quer resolver hoje?")
+    auto.runtime = runtime
+    hitl_calls = []
+
+    async def _record(*a, **kw):
+        hitl_calls.append((a, kw))
+        return "act-x"
+
+    auto._create_hitl = _record
+
+    result = await auto.run("conv-1", "1", fake_db)
+
+    assert result.startswith("Perfeito, posso te apresentar")
+    assert hitl_calls == []
