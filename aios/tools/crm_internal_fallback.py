@@ -167,3 +167,73 @@ async def internal_add_activity(org_id: str, summary: str = "", email: str = "",
         await s.commit()
         await s.refresh(ev)
         return {"ok": True, "id": ev.id}
+
+
+async def internal_schedule_on_deal(
+    org_id: str,
+    when_iso: str,
+    title: str = "",
+    email: str = "",
+    name: str = "",
+    deal_id: str = "",
+) -> dict:
+    """Record a requested meeting on the internal deal (follow-up date +
+    booking activity) — the no-Cal.com/no-Google fallback for booking tools.
+    Creates a prospection deal when the contact has none yet."""
+    if not org_id:
+        return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
+    from sqlalchemy import select
+
+    from aios.core.crm_intelligence import InteractionEvent
+    from aios.db.engine import async_session
+    from aios.db.models import CrmDeal, CrmDealVersion
+
+    async with async_session() as s:
+        deal = None
+        if deal_id:
+            deal = (
+                await s.execute(select(CrmDeal).where(CrmDeal.id == deal_id, CrmDeal.org_id == org_id))
+            ).scalars().first()
+        if deal is None and email:
+            deal = (
+                await s.execute(
+                    select(CrmDeal).where(
+                        CrmDeal.org_id == org_id,
+                        CrmDeal.lead_email == email,
+                        CrmDeal.stage.notin_(("closed_won", "closed_lost")),
+                    )
+                )
+            ).scalars().first()
+        if deal is None:
+            deal = CrmDeal(
+                org_id=org_id,
+                lead_name=name or email,
+                lead_email=email,
+                stage="prospection",
+                value=0,
+                source="aios_internal",
+                extra_data={},
+            )
+            s.add(deal)
+            await s.flush()
+        prev = (deal.extra_data or {}).get("next_follow_up", "")
+        deal.extra_data = {**(deal.extra_data or {}), "next_follow_up": when_iso}
+        if title:
+            deal.extra_data["follow_up_note"] = title[:300]
+        s.add(CrmDealVersion(
+            deal_id=deal.id, org_id=org_id, changed_by_type="agent",
+            field="next_follow_up", old_value=str(prev), new_value=when_iso,
+            extra_data={"note": (title or "")[:300]},
+        ))
+        ev = InteractionEvent(
+            org_id=org_id,
+            deal_id=deal.id,
+            channel="crm",
+            direction="outbound",
+            event_type="booking",
+            summary=f"{title} @ {when_iso}".strip()[:1000],
+            source="aios_internal",
+        )
+        s.add(ev)
+        await s.commit()
+        return {"ok": True, "id": ev.id, "deal_id": deal.id, "next_follow_up": when_iso}

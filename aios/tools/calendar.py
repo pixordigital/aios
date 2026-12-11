@@ -141,6 +141,27 @@ class CalendarTool(BaseTool):
 
         creds_info, calendar_id, err = await _resolve_google(getattr(self, "_org_id", "") or "")
         if err:
+            # No Google credential: record the event on the internal CRM
+            # deal (follow-up + activity) instead of losing the booking.
+            from aios.tools.crm_internal_fallback import internal_schedule_on_deal
+
+            r = await internal_schedule_on_deal(
+                getattr(self, "_org_id", "") or "",
+                when_iso=start_dt.isoformat(),
+                title=title.strip(),
+                email=attendee_email,
+            )
+            if r.get("ok"):
+                return {
+                    "ok": True,
+                    "provider": "aios_internal",
+                    "event_id": r["id"],
+                    "event_link": "",
+                    "title": title.strip(),
+                    "start": start_dt.isoformat(),
+                    "end": end_dt.isoformat(),
+                    "attendee_email": attendee_email,
+                }
             return {"ok": False, "error": err}
         try:
             body: dict = {

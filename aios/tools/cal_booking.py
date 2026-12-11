@@ -106,6 +106,32 @@ class CalBookingTool(BaseTool):
     ) -> dict:
         client = _client()
         if client is None:
+            # No Cal.com configured: record the booking request on the
+            # internal CRM deal (follow-up + activity) instead of losing it.
+            if action == "book":
+                if not start or not attendee_name or not attendee_email:
+                    return {"ok": False, "error": "book precisa de start, attendee_name e attendee_email"}
+                from aios.tools.crm_internal_fallback import internal_schedule_on_deal
+
+                r = await internal_schedule_on_deal(
+                    getattr(self, "_org_id", "") or "",
+                    when_iso=start,
+                    title=notes or "Reunião agendada",
+                    email=attendee_email,
+                    name=attendee_name,
+                )
+                if not r.get("ok"):
+                    return {"ok": False, "error": r.get("error") or "falha ao registrar agendamento interno"}
+                return {
+                    "ok": True,
+                    "uid": f"internal-{r['deal_id']}",
+                    "meeting_url": None,
+                    "status": "internal",
+                    "provider": "aios_internal",
+                    "next_follow_up": r.get("next_follow_up"),
+                }
+            if action == "cancel" and str(booking_uid).startswith("internal-"):
+                return {"ok": True, "cancelled": booking_uid, "provider": "aios_internal"}
             return {"ok": False, "error": "Cal.com não configurado (AIOS_CALCOM_API_KEY). Veja .env.example → Cal.com self-hosted."}
         etype = event_type_id or settings.calcom_event_type_id
         tz = attendee_timezone or settings.calcom_timezone

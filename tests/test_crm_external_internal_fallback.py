@@ -101,3 +101,57 @@ async def test_hubspot_with_token_stays_external(monkeypatch):
     out = await _tool(HubSpotTool).run(action="create_contact", email="a@b.com", name="Ana", api_key="tok-ext")
     assert out["ok"] is True and out["status"] == 201
     assert called == []
+
+
+@pytest.mark.asyncio
+async def test_cal_booking_without_calcom_records_internal(monkeypatch):
+    """No Cal.com key: book records follow-up+activity on the internal
+    deal instead of erroring and losing the booking request."""
+    import aios.tools.crm_internal_fallback as fb
+    from aios.config import settings
+    from aios.tools.cal_booking import CalBookingTool
+
+    monkeypatch.setattr(settings, "calcom_api_key", "")
+    calls = []
+
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+        calls.append((org_id, when_iso, title, email, name))
+        return {"ok": True, "id": "ev1", "deal_id": "d9", "next_follow_up": when_iso}
+
+    monkeypatch.setattr(fb, "internal_schedule_on_deal", _sched)
+    t = CalBookingTool()
+    t._org_id = "org-1"
+    out = await t.run(action="book", start="2026-12-12T14:00:00Z",
+                      attendee_name="Ana", attendee_email="a@b.com")
+    assert out["ok"] is True and out["provider"] == "aios_internal"
+    assert out["uid"] == "internal-d9"
+    assert calls == [("org-1", "2026-12-12T14:00:00Z", "Reunião agendada", "a@b.com", "Ana")]
+
+    out = await t.run(action="cancel", booking_uid="internal-d9")
+    assert out["ok"] is True and out["cancelled"] == "internal-d9"
+
+
+@pytest.mark.asyncio
+async def test_calendar_create_without_google_records_internal(monkeypatch):
+    """No Google credential: event lands on the internal CRM deal instead
+    of erroring (booking request must not be lost)."""
+    import aios.tools.calendar as cal
+    import aios.tools.crm_internal_fallback as fb
+    from aios.tools.calendar import CalendarTool
+
+    async def _no_google(org_id=""):
+        return None, "primary", "not configured"
+
+    monkeypatch.setattr(cal, "_resolve_google", _no_google)
+    calls = []
+
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+        calls.append((org_id, when_iso, title, email))
+        return {"ok": True, "id": "ev9", "deal_id": "d9", "next_follow_up": when_iso}
+
+    monkeypatch.setattr(fb, "internal_schedule_on_deal", _sched)
+    t = CalendarTool()
+    t._org_id = "org-1"
+    out = await t.run(title="Demo", datetime_iso="2026-12-12T14:00:00", attendee_email="a@b.com")
+    assert out["ok"] is True and out["provider"] == "aios_internal" and out["event_id"] == "ev9"
+    assert calls == [("org-1", "2026-12-12T14:00:00+00:00", "Demo", "a@b.com")]
