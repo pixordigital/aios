@@ -314,10 +314,41 @@ class AutonomousAgent:
                                 _menu_lang = _mlang
                                 _role = _menu_choice_role(user_message, ["sdr", "support", "closer", "cs"])
                                 if _role:
-                                    user_message = (
-                                        f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
-                                        f"Their message: {user_message}"
-                                    )
+                                    # Load the role skill (specialist playbook
+                                    # stored as a published skill) so the single
+                                    # orchestrator answers in that capacity this
+                                    # turn — role isolation without a team.
+                                    _skill_text = ""
+                                    try:
+                                        from aios.core.skills import skill_store as _ss
+
+                                        _org = getattr(self.agent, "org_id", "") or ""
+                                        for _s in await _ss.list(
+                                            agent_id=getattr(self.agent, "id", ""),
+                                            org_id=_org,
+                                            limit=200,
+                                        ):
+                                            if getattr(_s, "name", "") == f"role:{_role}":
+                                                _skill_text = getattr(_s, "content", "") or ""
+                                                try:
+                                                    await _ss.increment_usage(_s.id, org_id=_org)
+                                                except Exception:
+                                                    pass
+                                                break
+                                    except Exception:
+                                        _skill_text = ""
+                                    if _skill_text:
+                                        user_message = (
+                                            f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
+                                            f"Load and follow this role skill for this turn:\n\n"
+                                            f"[SKILL: {_role}]\n{_skill_text}\n\n"
+                                            f"Their message: {user_message}"
+                                        )
+                                    else:
+                                        user_message = (
+                                            f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
+                                            f"Their message: {user_message}"
+                                        )
                                 break
                 except Exception:
                     pass
