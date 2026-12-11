@@ -155,3 +155,74 @@ async def test_calendar_create_without_google_records_internal(monkeypatch):
     out = await t.run(title="Demo", datetime_iso="2026-12-12T14:00:00", attendee_email="a@b.com")
     assert out["ok"] is True and out["provider"] == "aios_internal" and out["event_id"] == "ev9"
     assert calls == [("org-1", "2026-12-12T14:00:00+00:00", "Demo", "a@b.com")]
+
+
+@pytest.mark.asyncio
+async def test_cal_booking_external_failure_falls_back_internal(monkeypatch):
+    """Cal.com primary; on API failure the booking is still recorded
+    internally instead of lost."""
+    import aios.tools.cal_booking as cb
+    import aios.tools.crm_internal_fallback as fb
+    from aios.config import settings
+    from aios.tools.cal_booking import CalBookingTool
+
+    monkeypatch.setattr(settings, "calcom_api_key", "test-key")
+    monkeypatch.setattr(settings, "calcom_event_type_id", 7)
+
+    class _Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr(cb, "_client", lambda: _Client())
+
+    async def _post(client, path, payload):
+        return {"status": 500, "data": {"error": "boom"}}
+
+    monkeypatch.setattr(cb, "_post", _post)
+    calls = []
+
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+        calls.append((org_id, when_iso, email))
+        return {"ok": True, "id": "ev1", "deal_id": "d9", "next_follow_up": when_iso}
+
+    monkeypatch.setattr(fb, "internal_schedule_on_deal", _sched)
+    t = CalBookingTool()
+    t._org_id = "org-1"
+    out = await t.run(action="book", start="2026-12-12T14:00:00Z",
+                      attendee_name="Ana", attendee_email="a@b.com")
+    assert out["ok"] is True and out["provider"] == "aios_internal" and out["uid"] == "internal-d9"
+    assert calls == [("org-1", "2026-12-12T14:00:00Z", "a@b.com")]
+
+
+@pytest.mark.asyncio
+async def test_calendar_google_failure_falls_back_internal(monkeypatch):
+    """Google primary; on API failure the event is recorded internally."""
+    import aios.tools.calendar as cal
+    import aios.tools.crm_internal_fallback as fb
+    from aios.tools.calendar import CalendarTool
+
+    async def _resolve(org_id=""):
+        return {"tok": 1}, "primary", ""
+
+    monkeypatch.setattr(cal, "_resolve_google", _resolve)
+
+    class _Boom:
+        def events(self):
+            raise RuntimeError("google down")
+
+    monkeypatch.setattr(cal, "_service", lambda creds: _Boom())
+    calls = []
+
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+        calls.append((org_id, when_iso, title, email))
+        return {"ok": True, "id": "ev9", "deal_id": "d9", "next_follow_up": when_iso}
+
+    monkeypatch.setattr(fb, "internal_schedule_on_deal", _sched)
+    t = CalendarTool()
+    t._org_id = "org-1"
+    out = await t.run(title="Demo", datetime_iso="2026-12-12T14:00:00", attendee_email="a@b.com")
+    assert out["ok"] is True and out["provider"] == "aios_internal" and out["event_id"] == "ev9"
+    assert calls == [("org-1", "2026-12-12T14:00:00+00:00", "Demo", "a@b.com")]

@@ -104,32 +104,37 @@ class CalBookingTool(BaseTool):
         booking_uid: str = "",
         cancellation_reason: str = "",
     ) -> dict:
+        async def _book_internal() -> dict:
+            """Backup path: record the booking request on the internal CRM
+            deal (follow-up + activity) instead of losing it. Used when
+            Cal.com is unconfigured OR the external call fails — Cal.com
+            stays primary whenever it is configured and reachable."""
+            from aios.tools.crm_internal_fallback import internal_schedule_on_deal
+
+            r = await internal_schedule_on_deal(
+                getattr(self, "_org_id", "") or "",
+                when_iso=start,
+                title=notes or "Reunião agendada",
+                email=attendee_email,
+                name=attendee_name,
+            )
+            if not r.get("ok"):
+                return {"ok": False, "error": r.get("error") or "falha ao registrar agendamento interno"}
+            return {
+                "ok": True,
+                "uid": f"internal-{r['deal_id']}",
+                "meeting_url": None,
+                "status": "internal",
+                "provider": "aios_internal",
+                "next_follow_up": r.get("next_follow_up"),
+            }
+
         client = _client()
         if client is None:
-            # No Cal.com configured: record the booking request on the
-            # internal CRM deal (follow-up + activity) instead of losing it.
             if action == "book":
                 if not start or not attendee_name or not attendee_email:
                     return {"ok": False, "error": "book precisa de start, attendee_name e attendee_email"}
-                from aios.tools.crm_internal_fallback import internal_schedule_on_deal
-
-                r = await internal_schedule_on_deal(
-                    getattr(self, "_org_id", "") or "",
-                    when_iso=start,
-                    title=notes or "Reunião agendada",
-                    email=attendee_email,
-                    name=attendee_name,
-                )
-                if not r.get("ok"):
-                    return {"ok": False, "error": r.get("error") or "falha ao registrar agendamento interno"}
-                return {
-                    "ok": True,
-                    "uid": f"internal-{r['deal_id']}",
-                    "meeting_url": None,
-                    "status": "internal",
-                    "provider": "aios_internal",
-                    "next_follow_up": r.get("next_follow_up"),
-                }
+                return await _book_internal()
             if action == "cancel" and str(booking_uid).startswith("internal-"):
                 return {"ok": True, "cancelled": booking_uid, "provider": "aios_internal"}
             return {"ok": False, "error": "Cal.com não configurado (AIOS_CALCOM_API_KEY). Veja .env.example → Cal.com self-hosted."}
@@ -161,21 +166,23 @@ class CalBookingTool(BaseTool):
                     return {"ok": True, "slots": res["data"]}
 
                 if action == "book":
-                    if not etype or not start or not attendee_name or not attendee_email:
-                        return {"ok": False, "error": "book precisa de event_type_id, start, attendee_name e attendee_email"}
-                    payload = {
-                        "eventTypeId": etype,
-                        "start": start,
-                        "attendee": {"name": attendee_name, "email": attendee_email, "timeZone": tz},
-                        "metadata": {"notes": notes, "source": "aios-sdr"} if notes else {"source": "aios-sdr"},
-                    }
-                    res = await _post(client, "/v2/bookings", payload)
-                    if res["status"] not in (200, 201):
-                        return {"ok": False, "error": f"Cal.com {res['status']}", "data": res["data"]}
-                    data = res["data"].get("data", res["data"]) if isinstance(res["data"], dict) else {}
-                    return {"ok": True, "uid": data.get("uid"),
-                            "meeting_url": data.get("meetingUrl") or (data.get("meeting") or {}).get("url") if isinstance(data, dict) else None,
-                            "status": data.get("status") if isinstance(data, dict) else None}
+                    if not start or not attendee_name or not attendee_email:
+                        return {"ok": False, "error": "book precisa de start, attendee_name e attendee_email"}
+                    if etype:
+                        payload = {
+                            "eventTypeId": etype,
+                            "start": start,
+                            "attendee": {"name": attendee_name, "email": attendee_email, "timeZone": tz},
+                            "metadata": {"notes": notes, "source": "aios-sdr"} if notes else {"source": "aios-sdr"},
+                        }
+                        res = await _post(client, "/v2/bookings", payload)
+                        if res["status"] in (200, 201):
+                            data = res["data"].get("data", res["data"]) if isinstance(res["data"], dict) else {}
+                            return {"ok": True, "uid": data.get("uid"),
+                                    "meeting_url": data.get("meetingUrl") or (data.get("meeting") or {}).get("url") if isinstance(data, dict) else None,
+                                    "status": data.get("status") if isinstance(data, dict) else None}
+                    # External unavailable/failed: internal backup records it.
+                    return await _book_internal()
 
                 if action == "cancel":
                     if not booking_uid:
@@ -189,6 +196,10 @@ class CalBookingTool(BaseTool):
                 return {"ok": False, "error": f"ação desconhecida: {action} (availability|book|cancel|event_types)"}
         except Exception as e:
             logger.exception("cal_booking %s failed", action)
+            if action == "book" and start and attendee_name and attendee_email:
+                fb = await _book_internal()
+                if fb.get("ok"):
+                    return fb
             return {"ok": False, "error": f"falha ao falar com Cal.com: {e}"}
 
 

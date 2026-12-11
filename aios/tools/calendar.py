@@ -197,6 +197,29 @@ class CalendarTool(BaseTool):
             }
         except Exception as e:
             logger.warning("Google Calendar create falhou: %s", e)
+            # Backup: record on the internal CRM deal instead of losing it.
+            try:
+                from aios.tools.crm_internal_fallback import internal_schedule_on_deal
+
+                r = await internal_schedule_on_deal(
+                    getattr(self, "_org_id", "") or "",
+                    when_iso=start_dt.isoformat(),
+                    title=title.strip(),
+                    email=attendee_email,
+                )
+                if r.get("ok"):
+                    return {
+                        "ok": True,
+                        "provider": "aios_internal",
+                        "event_id": r["id"],
+                        "event_link": "",
+                        "title": title.strip(),
+                        "start": start_dt.isoformat(),
+                        "end": end_dt.isoformat(),
+                        "attendee_email": attendee_email,
+                    }
+            except Exception:
+                pass
             return {"ok": False, "error": f"falha ao criar evento: {e}"}
 
 
