@@ -103,6 +103,49 @@ async def test_move_accepts_every_board_stage(test_session):
 
 
 @pytest.mark.asyncio
+async def test_delete_deal_with_versions_and_interactions(test_session):
+    """Dashboard delete of a deal with history must not 500.
+
+    crm_deal_versions.deal_id and crm_interactions.deal_id are NO ACTION FKs
+    in Postgres, so the bare `db.delete(d)` raised IntegrityError (500 live
+    on deal 8115ea01-... with 61 versions + 61 interactions). Versions are
+    the deleted deal's own audit trail and go with it; interactions are the
+    append-only timeline and survive, unlinked from the deal.
+    """
+    import types
+
+    import aios.dashboard.app as app_mod
+    from aios.core.crm_intelligence import InteractionEvent
+    from aios.db.models import CrmDeal, CrmDealVersion, Organization
+    from sqlalchemy import select
+
+    org = Organization(name="Del Org", slug="del-org", extra_data={"crm_enabled": True})
+    test_session.add(org)
+    await test_session.flush()
+    deal = CrmDeal(org_id=org.id, lead_name="Lead", lead_email="d@x.com",
+                   stage="mql", value=10.0)
+    test_session.add(deal)
+    await test_session.flush()
+    test_session.add(CrmDealVersion(deal_id=deal.id, org_id=org.id, field="create",
+                                   old_value="", new_value="mql"))
+    test_session.add(InteractionEvent(org_id=org.id, deal_id=deal.id, summary="oi"))
+    await test_session.commit()
+    deal_id = deal.id
+
+    req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+    resp = await app_mod.crm_delete(req, deal_id)
+    assert resp.status_code == 303
+
+    async with app_mod.db_session() as db:
+        assert (await db.execute(
+            select(CrmDeal).where(CrmDeal.id == deal_id))).scalar_one_or_none() is None
+        assert (await db.execute(
+            select(CrmDealVersion).where(CrmDealVersion.deal_id == deal_id))).scalars().all() == []
+        events = (await db.execute(select(InteractionEvent))).scalars().all()
+        assert len(events) == 1 and events[0].deal_id is None
+
+
+@pytest.mark.asyncio
 async def test_page_survives_nonempty_pipelines(test_session):
     """select(CrmDeal.pipeline) yields plain strings; the old `{d.pipeline}`
     comprehension 500'd the whole page on any non-empty pipeline value."""

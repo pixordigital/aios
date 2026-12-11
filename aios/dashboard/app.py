@@ -6257,10 +6257,13 @@ async def crm_move(request: Request, deal_id: str, stage: str = Form(...)):
 @router.post("/crm/{deal_id}/delete")
 async def crm_delete(request: Request, deal_id: str):
     org_id = await _org_filter(request)
+    from aios.core.crm_intelligence import purge_deal_children
     from aios.db.models import CrmDeal
     async with db_session() as db:
         d = await db.get(CrmDeal, deal_id)
         if d and d.org_id==org_id:
+            # versions/interactions FK-block a bare delete on Postgres.
+            await purge_deal_children(db, d.id)
             await db.delete(d)
             await db.commit()
     return RedirectResponse("/dashboard/crm", status_code=303)
@@ -6511,6 +6514,7 @@ async def crm_merge(request: Request):
     if not lead_email:
         return RedirectResponse("/dashboard/crm", status_code=303)
     async with db_session() as db:
+        from aios.core.crm_intelligence import purge_deal_children
         from aios.db.models import CrmDeal
         from sqlalchemy import select as _sel
         deals = (await db.execute(_sel(CrmDeal).where(
@@ -6532,6 +6536,7 @@ async def crm_merge(request: Request):
             if d.extra_data and d.extra_data.get("notes"):
                 combined_notes.append(f"[merged from {d.id[:8]}] {d.extra_data['notes']}")
             total_value = max(total_value, d.value or 0)
+            await purge_deal_children(db, d.id)
             await db.delete(d)
         if combined_notes:
             existing = keep_deal.extra_data.get("notes", "") if keep_deal.extra_data else ""

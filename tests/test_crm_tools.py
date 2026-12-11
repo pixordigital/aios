@@ -396,6 +396,22 @@ class TestCrmDelete:
             assert gone is None
 
     @pytest.mark.asyncio
+    async def test_delete_unlinks_interactions(self, test_session):
+        """Interactions FK-blocked the tool delete too (versions were handled)."""
+        from aios.core.crm_intelligence import InteractionEvent
+
+        org = await _org(test_session)
+        deal = await _deal(test_session, org)
+        test_session.add(CrmDealVersion(deal_id=deal.id, org_id=org.id, field="create",
+                                       old_value="", new_value="mql"))
+        test_session.add(InteractionEvent(org_id=org.id, deal_id=deal.id, summary="oi"))
+        await test_session.commit()
+        res = await _tool("crm_delete_deal", org.id).run(deal_id=deal.id, confirm=True)
+        assert res["ok"] is True
+        ev = (await test_session.execute(select(InteractionEvent))).scalars().all()
+        assert len(ev) == 1 and ev[0].deal_id is None
+
+    @pytest.mark.asyncio
     async def test_cannot_delete_other_org_deal(self, test_session):
         org_a, org_b = await _org(test_session, "A"), await _org(test_session, "B")
         deal_b = await _deal(test_session, org_b, "b@x.com")
