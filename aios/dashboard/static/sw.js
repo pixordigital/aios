@@ -3,13 +3,15 @@
    - cache fallback only for app shell + static assets (manifest, icons, sw.js)
    - never caches authenticated dashboard HTML or any request carrying cookies/auth */
 
-const CACHE_NAME = "aios-pwa-v1";
+const CACHE_NAME = "aios-pwa-v2";
 
 const PRECACHE_URLS = [
   "/static/manifest.webmanifest",
   "/static/pwa-192.png",
   "/static/pwa-512.png",
   "/static/pwa-192-maskable.png",
+  "/static/pwa-512-maskable.png",
+  "/static/offline.html",
   "/sw.js",
 ];
 
@@ -67,15 +69,26 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() =>
-        caches.match(request).then((cached) => {
+      .catch(() => {
+        // Offline navigation: serve the precached offline page instead of
+        // a bare 503. Authenticated HTML itself is still never cached.
+        if (request.mode === "navigate") {
+          return caches.match("/static/offline.html").then((cached) => {
+            if (cached) return cached;
+            return new Response("Offline", {
+              status: 503,
+              headers: { "Content-Type": "text/plain; charset=utf-8" },
+            });
+          });
+        }
+        return caches.match(request).then((cached) => {
           if (cached) return cached;
           // No offline fallback for authenticated HTML; just fail.
           return new Response("Offline", {
             status: 503,
             headers: { "Content-Type": "text/plain; charset=utf-8" },
           });
-        })
-      )
+        });
+      })
   );
 });
