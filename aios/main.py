@@ -995,6 +995,12 @@ def _channels_health() -> str:
     A dead poll loop (token undecryptable after a secret rotation, lease
     loss, crashed task) previously looked healthy everywhere except to
     customers waiting for replies. No telegram instance = nothing to poll.
+
+    Down conditions (deploy-swap lease handover can legitimately take
+    ~3min: old poller holds the Redis lease until removal + 60s TTL):
+    - no_token past 30s of process age (the recurring silent-death case)
+    - never polled successfully past 360s of process age
+    - last successful poll >180s ago
     """
     try:
         from aios.channels.manager import manager as _cm
@@ -1002,13 +1008,17 @@ def _channels_health() -> str:
         insts = [ch for ch in _cm._instances.values() if getattr(ch, "channel_type", "") == "telegram"]
         if not insts:
             return "ok"
-        if time.monotonic() - _PROCESS_STARTED_AT < 120:
-            return "starting"
+        age = time.monotonic() - _PROCESS_STARTED_AT
         for ch in insts:
             state = getattr(ch, "_poll_state", "down")
             if state == "webhook":
                 continue
-            if state == "running" and time.monotonic() - getattr(ch, "_last_poll_ok", 0.0) <= 180:
+            if state == "no_token" and age > 30:
+                return "down"
+            last_ok = getattr(ch, "_last_poll_ok", 0.0)
+            if last_ok and time.monotonic() - last_ok <= 180:
+                continue
+            if not last_ok and age <= 360:
                 continue
             return "down"
         return "ok"
