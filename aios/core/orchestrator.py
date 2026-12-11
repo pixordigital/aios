@@ -352,6 +352,11 @@ class TeamOrchestrator:
         cands = by_role[winners[0]]
         return await self._least_loaded(cands) or cands[0]
 
+    def _specialist_candidates(self) -> list:
+        """Pool minus the manager pointer (managers supervise, specialists answer)."""
+        mgr_id = str(getattr(self.team, "manager_agent_id", "") or "")
+        return [a for a in self.agents if not mgr_id or str(getattr(a, "id", "")) != mgr_id]
+
     # ── Name addressing (Slack/dashboard): "Roberto, dá [task] para Ana" ──
     def _agent_name_variants(self, agent) -> list[tuple[str, str]]:
         """(surface form, locale) for every addressable name of an agent."""
@@ -712,6 +717,16 @@ class TeamOrchestrator:
             if intent is not None:
                 await self._claim_conversation_owner(conversation_id, intent, db)
                 result = await _get_runtime(intent, self._db).run(conversation_id, message, db)
+            elif self.strategy == "supervisor":
+                # Front-desk greeting/menu stays deterministic ahead of fallback
+                result = await self._frontdesk_turn(conversation_id, message, db)
+            if result is None and self.strategy in ("supervisor", "hierarchical"):
+                # No intent signal: deterministic least-loaded specialist
+                # instead of the LLM router (multi = teams-live opt-in)
+                pick = await self._least_loaded(self._specialist_candidates())
+                if pick is not None:
+                    await self._claim_conversation_owner(conversation_id, pick, db)
+                    result = await _get_runtime(pick, self._db).run(conversation_id, message, db)
         if result is None:
             match self.strategy:
                 case "supervisor":
@@ -762,6 +777,21 @@ class TeamOrchestrator:
                 ):
                     yield ev
                 return
+            if self.strategy == "supervisor":
+                handled = await self._frontdesk_turn(conversation_id, message, db)
+                if handled is not None:
+                    yield {"type": STREAM_TOKEN, "content": handled}
+                    yield {"type": STREAM_DONE}
+                    return
+            if self.strategy in ("supervisor", "hierarchical"):
+                pick = await self._least_loaded(self._specialist_candidates())
+                if pick is not None:
+                    await self._claim_conversation_owner(conversation_id, pick, db)
+                    async for ev in _get_runtime(pick, self._db).run_stream(
+                        conversation_id, message, db
+                    ):
+                        yield ev
+                    return
         match self.strategy:
             case "supervisor":
                 async for ev in self._supervisor_route_stream(
