@@ -146,6 +146,7 @@ async def test_telegram_poll_loop_dispatches_inbound():
     assert dispatched[0]["user_id"] == "42"
     # the reply must be able to find its way back to the same chat
     assert dispatched[0]["channel_connection_id"] == "conn-1"
+    assert dispatched[0]["extra_data"]["from_name"] == "ana"  # username fallback
 
 
 @pytest.mark.asyncio
@@ -201,9 +202,13 @@ async def test_telegram_poll_loop_survives_a_transport_error():
     cm.__aenter__ = AsyncMock(return_value=client)
     cm.__aexit__ = AsyncMock(return_value=False)
 
+    _pool = MagicMock()
+    _pool.set = AsyncMock(return_value=True)
+    _pool.delete = AsyncMock()
+    _pool.eval = AsyncMock(return_value=1)
     with patch("httpx.AsyncClient", return_value=cm), patch(
         "asyncio.sleep", AsyncMock()
-    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=None)):
+    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=_pool)):
         ch._running = True
         await asyncio.wait_for(ch._poll_loop("123:ABC"), timeout=5)
 
@@ -585,3 +590,26 @@ async def test_telegram_edit_and_delete_message_payloads():
         assert await ch.delete_message("777", "55") is True
         assert post2.await_args[0][0].endswith("/deleteMessage")
         assert post2.await_args[1]["json"] == {"chat_id": "777", "message_id": "55"}
+
+
+@pytest.mark.asyncio
+async def test_telegram_poll_never_polls_without_lease(monkeypatch):
+    """Redis down must not fall back to unleased polling: a second poller
+    (local dev uvicorn) caused permanent 409 wars with prod. Wait instead."""
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    cm, _post, get = _http({"ok": True, "result": []})
+
+    async def _boom():
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr("aios.tasks.queue.get_redis_pool", _boom)
+    ch._running = True
+    with patch("httpx.AsyncClient", return_value=cm):
+        task = asyncio.create_task(ch._poll_loop("123:ABC"))
+        await asyncio.sleep(0.3)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    assert get.await_count == 0

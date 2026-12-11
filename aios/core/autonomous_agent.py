@@ -337,17 +337,46 @@ class AutonomousAgent:
                                                 break
                                     except Exception:
                                         _skill_text = ""
+                                    # Option 1 (sales): open by name — warm,
+                                    # personal first contact (owner ask
+                                    # 2026-12-11). Name rides in the user
+                                    # Message.extra_data from the channel.
+                                    _cust_name = ""
+                                    if _role == "sdr":
+                                        try:
+                                            _x = (
+                                                await db.execute(
+                                                    select(Message.extra_data)
+                                                    .where(
+                                                        Message.conversation_id == conversation_id,
+                                                        Message.role == "user",
+                                                    )
+                                                    .order_by(Message.created_at.desc())
+                                                )
+                                            ).scalars().first()
+                                            if isinstance(_x, dict):
+                                                _cust_name = str(
+                                                    _x.get("from_name") or _x.get("pushName") or ""
+                                                ).strip()
+                                        except Exception:
+                                            _cust_name = ""
+                                    _name_first = (
+                                        f"\n[Personalize: open your reply with the customer's first name ({_cust_name}) "
+                                        f"as the very first word — e.g. '{_cust_name}, ...' in their language — then continue warmly.]"
+                                        if _cust_name
+                                        else ""
+                                    )
                                     if _skill_text:
                                         user_message = (
                                             f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
                                             f"Load and follow this role skill for this turn:\n\n"
                                             f"[SKILL: {_role}]\n{_skill_text}\n\n"
-                                            f"Their message: {user_message}"
+                                            f"Their message: {user_message}{_name_first}"
                                         )
                                     else:
                                         user_message = (
                                             f"[initial menu] The customer chose: {MENU_ROLE_LABELS[_role]}. "
-                                            f"Their message: {user_message}"
+                                            f"Their message: {user_message}{_name_first}"
                                         )
                                 break
                 except Exception:

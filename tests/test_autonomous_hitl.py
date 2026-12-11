@@ -622,3 +622,66 @@ async def test_menu_choice_skill_text_does_not_false_trigger_hitl(monkeypatch):
 
     assert result.startswith("Perfeito, posso te apresentar")
     assert hitl_calls == []
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_sdr_injects_name_first(monkeypatch):
+    """Option 1 (sales) opens by the customer's first name when the channel
+    provided one (owner ask 2026-12-11). Name rides Message.extra_data."""
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.core.skills import skill_store
+    from aios.db import backend as db_backend
+
+    menu = (
+        "Olá! 👋 Como posso te ajudar hoje?\n\n"
+        "1️⃣ Quero conhecer a solução\n"
+        "Responda com o número ou me conte o que você precisa."
+    )
+
+    class _NameDB(_FallbackDB):
+        async def execute(self, stmt):
+            persisted = self.persisted
+            if "extra_data" in str(stmt):
+                persisted = {"from_name": "Ana"}
+
+            class _Scalars:
+                def first(self):
+                    return persisted
+
+            class _Result:
+                def scalars(self):
+                    return _Scalars()
+
+            return _Result()
+
+    conv = _Conv()
+    fake_db = _NameDB(conv, menu)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+
+    async def _fake_list(agent_id="", org_id="", limit=50, **kw):
+        return [SimpleNamespace(id="sk1", name="role:sdr", content="SDR playbook body")]
+
+    async def _fake_inc(skill_id, org_id=""):
+        return None
+
+    monkeypatch.setattr(skill_store, "list", _fake_list)
+    monkeypatch.setattr(skill_store, "increment_usage", _fake_inc)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Ana, perfeito — qual é sua principal dor hoje?")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "1", fake_db)
+
+    assert result.startswith("Ana,")
+    augmented = runtime.calls[0][1]
+    assert "first name (Ana)" in augmented
+    assert "[SKILL: sdr]" in augmented
