@@ -477,3 +477,31 @@ async def test_chat_style_injected_only_on_messaging_channels(monkeypatch):
         assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
         sent = runtime.calls[0][1]
         assert ("[Chat style" in sent) is expect, channel
+
+
+@pytest.mark.asyncio
+async def test_greeting_on_slack_skips_menu_fastpath(monkeypatch):
+    """Menu fast-path is for chat channels; Slack greetings run normally
+    (role isolation: specialists handle Telegram, orchestrator owns Slack)."""
+    from contextlib import asynccontextmanager
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.db import backend as db_backend
+
+    conv = _Conv()
+    conv.channel = "slack"
+    fake_db = _FallbackDB(conv, "persisted reply text long enough")
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Claro, posso ajudar com isso agora mesmo, me conta mais.")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "oi", fake_db)
+
+    assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
+    assert len(runtime.calls) == 1

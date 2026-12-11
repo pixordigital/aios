@@ -265,7 +265,21 @@ class AutonomousAgent:
                 _normalize_chat_text,
             )
 
-            if _is_greeting_only(user_message):
+            # Chat channels only: Slack/dashboard greetings go to the normal
+            # run (team front-desk menu handles Telegram via _frontdesk_turn;
+            # this fast path is the single-agent fallback for direct bindings).
+            _chan = None
+            if db is not None and conversation_id:
+                try:
+                    from aios.db.models import Conversation as _ConvModel
+
+                    _conv0 = await db.get(_ConvModel, conversation_id)
+                    _chan = getattr(_conv0, "channel", "") or ""
+                except Exception:
+                    _chan = None
+            if _is_greeting_only(user_message) and (
+                _chan is None or _chan in ("telegram", "whatsapp", "evolution")
+            ):
                 t = _normalize_chat_text(user_message)
                 if t.startswith(("hello", "hi", "good morning", "good afternoon", "good evening", "good night", "hey")):
                     greeting = _GREETING_MENU_EN
