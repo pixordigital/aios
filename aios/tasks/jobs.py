@@ -591,7 +591,7 @@ async def _process_inbound_once(
                     conversation_id=conv.id or None,
                 )
                 return
-            orch = TeamOrchestrator(agent_or_team, available)
+            orch = TeamOrchestrator(agent_or_team, available, include_archived=_org_multi)
             # db must be passed: without it AgentRuntime skips both the
             # check_org_limits gate and every Message write, so a team-bound
             # channel never recorded the agent's own replies — the next inbound
@@ -1004,7 +1004,7 @@ async def conversation_turn_job(ctx, payload: dict):
                         if specialists:
                             available = specialists
                     if available:
-                        orch = TeamOrchestrator(team, available)
+                        orch = TeamOrchestrator(team, available, include_archived=_org_multi)
                         reply_text = await orch.handle_message(conversation_id, text, db)
                         if reply_text:
                             agent_or_team = team

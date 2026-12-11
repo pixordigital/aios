@@ -407,7 +407,7 @@ async def send_message_stream(
                         specialists = [a for a in pool if (a.extra_data or {}).get("business_setup") != "business_orchestrator"]
                         if specialists:
                             pool = specialists
-                    orch = TeamOrchestrator(team, pool)
+                    orch = TeamOrchestrator(team, pool, include_archived=_org_multi)
                     toks = 0
                     async for ev in orch.handle_message_stream(conversation_id, body.content, db):
                         if ev.get("tokens"):

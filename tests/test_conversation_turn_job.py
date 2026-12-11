@@ -269,7 +269,7 @@ async def test_turn_both_bound_multi_mode_runs_team_not_direct_agent(
     await test_db_session.commit()
 
     class _FakeOrch:
-        def __init__(self, team_obj, available):
+        def __init__(self, team_obj, available, **kw):
             self.team = team_obj
 
         async def handle_message(self, conversation_id, text, db=None):
@@ -332,7 +332,7 @@ async def test_turn_team_only_conversation_runs_orchestrator_with_full_pool(
     class _FakeOrch:
         instances = []
 
-        def __init__(self, team_obj, available):
+        def __init__(self, team_obj, available, **kw):
             self.team = team_obj
             self.available = list(available)
             _FakeOrch.instances.append(self)
@@ -373,7 +373,7 @@ async def test_turn_team_pool_excludes_archived_members(
     class _FakeOrch:
         instances = []
 
-        def __init__(self, team_obj, available):
+        def __init__(self, team_obj, available, **kw):
             self.available = list(available)
             _FakeOrch.instances.append(self)
 
@@ -402,7 +402,7 @@ async def test_turn_team_pool_includes_archived_in_multi_mode(
     class _FakeOrch:
         instances = []
 
-        def __init__(self, team_obj, available):
+        def __init__(self, team_obj, available, **kw):
             self.available = list(available)
             _FakeOrch.instances.append(self)
 
@@ -432,7 +432,7 @@ async def test_turn_multi_pool_excludes_business_coordinator(
     class _FakeOrch:
         instances = []
 
-        def __init__(self, team_obj, available):
+        def __init__(self, team_obj, available, **kw):
             self.available = list(available)
             _FakeOrch.instances.append(self)
 
