@@ -26,7 +26,7 @@
 <div style="display:flex;flex-direction:column;gap:0.75rem">
   {% for a in actions %}
   {% set args = a.tool_args or {} %}
-  {% set is_wa = a.tool_name in ['whatsapp_template','voice_call'] %}
+  {% set is_wa = a.tool_name in ['whatsapp_template','voice_call'] %}{% set is_hire = a.tool_name == 'hire_team_member' %}
   <div class="card" style="border-left:3px solid {% if a.status == 'pending' %}var(--amber){% elif a.status == 'approved' %}var(--green){% elif a.status == 'rejected' %}var(--red){% else %}var(--border){% endif %};padding:1.25rem">
     <div class="flex-between" style="align-items:flex-start;gap:1.25rem;flex-wrap:wrap">
       <div style="flex:1;min-width:260px">
@@ -41,10 +41,15 @@
             <div><b style="color:var(--text);font-weight:600">Destino:</b> {{ args.get('to','—') }} {% if args.get('instance') %}<span class="text-tertiary">(instância {{ args.get('instance') }})</span>{% endif %}</div>
             <div><b style="color:var(--text);font-weight:600">Resumo da ação:</b> envio de mensagem WhatsApp (template/outbound)</div>
             <div><b style="color:var(--text);font-weight:600">Prévia:</b> <span style="white-space:pre-wrap">{{ (args.get('text','')[:500]) if args.get('text') else '—' }}{% if args.get('text') and args.get('text')|length > 500 %}…{% endif %}</span></div>
+          {% elif is_hire %}
+            <div><b style="color:var(--text);font-weight:600">Resumo:</b> {{ a.context_summary or '—' }}</div>
+            <div><b style="color:var(--text);font-weight:600">Contratação:</b> {{ (a.evidence or {}).get('team_name','—') }} · papel {{ (a.evidence or {}).get('role_template','—') }} · agentes atuais {{ (a.evidence or {}).get('role_agents','—') }}/{{ (a.evidence or {}).get('role_max','—') }}</div>
+            <div><b style="color:var(--text);font-weight:600">Justificativa:</b> {{ (a.evidence or {}).get('justification','—') }}</div>
+            <div><b style="color:var(--text);font-weight:600">Impacto estimado:</b> custo ~R${{ (a.evidence or {}).get('cost_estimate_brl_month') if (a.evidence or {}).get('cost_estimate_brl_month') is not none else '?' }}/mês · receita ~R${{ (a.evidence or {}).get('revenue_estimate_brl_month') if (a.evidence or {}).get('revenue_estimate_brl_month') is not none else 'não estimável' }} · ganho ~{{ (a.evidence or {}).get('capacity_gain_msg_day','?') }} msgs/dia</div>
           {% else %}
             <div><b style="color:var(--text);font-weight:600">Resumo:</b> {{ a.context_summary or '—' }}</div>
           {% endif %}
-          <div><b style="color:var(--text);font-weight:600">Custo:</b> custo desconhecido/estimativa (não informado pelo sistema)</div>
+          <div><b style="color:var(--text);font-weight:600">Custo:</b> {% if a.budget_impact %}~R${{ '%.2f'|format(a.budget_impact) }}/mês (estimativa){% else %}custo desconhecido/estimativa (não informado pelo sistema){% endif %}</div>
         </div>
         <details style="margin-top:0.75rem">
           <summary class="text-xs text-tertiary" style="cursor:pointer">Ver payload bruto (tool_args)</summary>

@@ -51,6 +51,13 @@
 {% endif %}
 </div>
 
+{% if request.query_params.get('hired') %}
+<div class="card mb-4" style="border-left:3px solid var(--green)"><p class="text-sm" style="margin:0">Agente contratado e adicionado à equipe.</p></div>
+{% endif %}
+{% set hire_error = request.query_params.get('hire_error') %}
+{% if hire_error %}
+<div class="card mb-4" style="border-left:3px solid var(--red)"><p class="text-sm" style="margin:0">{% if hire_error == 'hire-quota' %}Limite de agentes do plano atingido.{% elif hire_error == 'hire-max' %}Papel já no máximo do preset.{% elif hire_error == 'hire-name' %}Nome já usado nesta equipe.{% elif hire_error == 'justification' %}Justificativa é obrigatória.{% elif hire_error == 'hire-team' %}Equipe não encontrada.{% else %}Falha ao contratar. Veja o log.{% endif %}</p></div>
+{% endif %}
 {% set preset_list = presets|default([], true) %}
 {% if preset_list %}
 <div class="mb-4">
@@ -100,6 +107,7 @@
                 {% endif %}
             </div>
             <div class="flex-center gap-1">
+                <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('hire-{{ t.id }}').showModal()">+ Contratar</button>
                 <a href="/dashboard/agents/teams/{{ t.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
                 <a href="/dashboard/agents/teams/{{ t.id }}/delete" class="btn btn-danger btn-sm">Excluir</a>
             </div>
@@ -109,7 +117,7 @@
             {% if orch %}
             <div class="flex-center gap-2" style="font-size:0.75rem">
                 <span style="color:var(--accent);font-weight:500">Orquestrador:</span>
-                <span>{{ orch.name }}</span>
+                <span class="agent-display-name" data-name-pt="{{ orch.name }}" data-name-en="{{ (((orch.extra_data or {}).get('names') or {}).get('en') or {}).get('full') or orch.name }}" data-name-es="{{ (((orch.extra_data or {}).get('names') or {}).get('es') or {}).get('full') or orch.name }}">{{ orch.name }}</span>
                 <span class="text-xs text-tertiary">({{ agent_type_label(orch.agent_type) }})</span>
             </div>
             {% else %}
@@ -118,19 +126,41 @@
                 <a href="/dashboard/agents/teams/{{ t.id }}/edit" style="color:var(--accent);text-decoration:underline">Atribuir</a>
             </div>
             {% endif %}
+            <dialog id="hire-{{ t.id }}" style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:0;width:min(480px,94vw);color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,0.5)">
+              <form method="POST" action="/dashboard/agents/teams/{{ t.id }}/hire" style="padding:1.25rem" onsubmit="this.querySelector('input[name=lang]').value=localStorage.getItem('aios_lang')||'pt'">
+                <h3 style="margin:0 0 0.75rem">Contratar agente — {{ t.name }}</h3>
+                <label style="display:block;font-size:0.8125rem;margin-bottom:0.75rem">Papel
+                  <select name="role_template" class="input" required style="margin-top:0.25rem">
+                    {% set _preset = presets|selectattr('id','equalto',(t.extra_data or {}).get('preset'))|first %}
+                    {% if _preset %}{% for r in _preset.roles %}<option value="{{ r.template }}">{{ r.label }}</option>{% endfor %}{% else %}{% for tp in hire_templates|default([], true) %}<option value="{{ tp }}">{{ tp }}</option>{% endfor %}{% endif %}
+                  </select>
+                </label>
+                <label style="display:block;font-size:0.8125rem;margin-bottom:0.75rem">Nome (opcional)
+                  <input class="input" name="call_name" placeholder="Ex.: Ana" style="margin-top:0.25rem">
+                </label>
+                <label style="display:block;font-size:0.8125rem;margin-bottom:0.75rem">Justificativa
+                  <textarea class="input" name="justification" required rows="3" style="margin-top:0.25rem"></textarea>
+                </label>
+                <input type="hidden" name="lang" value="pt">
+                <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem">
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="this.closest('dialog').close()">Cancelar</button>
+                  <button type="submit" class="btn btn-primary btn-sm">Contratar</button>
+                </div>
+              </form>
+            </dialog>
             {% set mgr_id = t.manager_agent_id %}
             {% set mgr = agents | selectattr("id", "equalto", mgr_id) | first %}
             {% if mgr %}
             <div class="flex-center gap-2" style="font-size:0.75rem">
                 <span style="color:var(--text-secondary);font-weight:500">Gerente:</span>
-                <span>{{ mgr.name }}</span>
+                <span class="agent-display-name" data-name-pt="{{ mgr.name }}" data-name-en="{{ (((mgr.extra_data or {}).get('names') or {}).get('en') or {}).get('full') or mgr.name }}" data-name-es="{{ (((mgr.extra_data or {}).get('names') or {}).get('es') or {}).get('full') or mgr.name }}">{{ mgr.name }}</span>
                 <span class="text-xs text-tertiary">({{ agent_type_label(mgr.agent_type) }})</span>
             </div>
             {% endif %}
             <div class="flex-center gap-2" style="flex-wrap:wrap">
                 {% for a in members %}
                 <span class="badge" style="background:var(--bg-hover);border-color:var(--border);font-size:0.6875rem;opacity:{{ '1' if a.status == 'active' else '0.5' }}">
-                    {{ a.name }}
+                    <span class="agent-display-name" data-name-pt="{{ a.name }}" data-name-en="{{ (((a.extra_data or {}).get('names') or {}).get('en') or {}).get('full') or a.name }}" data-name-es="{{ (((a.extra_data or {}).get('names') or {}).get('es') or {}).get('full') or a.name }}">{{ a.name }}</span>
                     {% if a.status != 'active' %}<span class="text-xs" style="color:var(--amber)">({{ status_label(a.status) }})</span>{% endif %}
                 </span>
                 {% endfor %}

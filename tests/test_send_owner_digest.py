@@ -21,12 +21,24 @@ async def test_sends_digest_when_items_pending(test_db_session, test_org, monkey
 
     monkeypatch.setattr("aios.core.owner_notify.deliver_owner", fake_deliver)
 
+    # Org default_locale en -> English digest (historical format).
+    test_org.extra_data = {"default_locale": "en"}
+    await test_db_session.commit()
     out = await send_owner_digest(test_org.id)
     assert out["sent"] is True
     org_id, text, _urgency = sent[0]
     assert org_id == test_org.id
     assert "1 approvals pending" in text
     assert "APPROVAL [high] send_email" in text
+
+    # Org default_locale pt -> Portuguese digest.
+    sent.clear()
+    test_org.extra_data = {"default_locale": "pt"}
+    await test_db_session.commit()
+    out = await send_owner_digest(test_org.id)
+    assert out["sent"] is True
+    assert "1 aprovações pendentes" in sent[0][1]
+    assert "APROVAÇÃO [high] send_email" in sent[0][1]
 
 
 async def test_skips_when_nothing_pending(test_db_session, test_org, monkeypatch):

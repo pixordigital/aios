@@ -85,7 +85,8 @@ async def autoscale_job(ctx):
         from aios.db.models import Organization
         from sqlalchemy import select
 
-        from aios.core.autoscaling import check_autoscale
+        from aios.core.autoscaling import check_autoscale, evaluate_team_hire
+        from aios.db.models import Team
 
         async with async_session() as sess:
             orgs = (await sess.execute(select(Organization))).scalars().all()
@@ -94,6 +95,11 @@ async def autoscale_job(ctx):
             # the loop is cheap and correctness shouldn't depend on count.
             for org in orgs:
                 await check_autoscale(org.id)
+                teams = (await sess.execute(
+                    select(Team).where(Team.org_id == org.id)
+                )).scalars().all()
+                for team in teams:
+                    await evaluate_team_hire(org.id, team)
     except Exception:
         logging.getLogger(__name__).exception('cron job failed')
 
