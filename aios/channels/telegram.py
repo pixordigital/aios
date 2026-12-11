@@ -251,6 +251,50 @@ class TelegramChannel(Channel):
             raise RuntimeError(f"telegram sendMessage failed: {data.get('description')}")
         return str(data.get("result", {}).get("message_id", ""))
 
+    async def edit_message_text(self, chat_id: str, message_id: str, text: str) -> bool:
+        """Edit a previously sent message in place (streaming replies)."""
+        token = self._ensure_token()
+        if not token or not chat_id or not message_id:
+            return False
+        payload: dict = {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": _plain_chat_text(text)[:_MAX_MESSAGE_CHARS],
+        }
+        markup = _menu_reply_markup(text)
+        if markup:
+            payload["reply_markup"] = markup
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(f"{_API}/bot{token}/editMessageText", json=payload)
+            data = resp.json()
+        except Exception:
+            logger.debug("telegram editMessageText transport error", exc_info=True)
+            return False
+        if data.get("ok"):
+            return True
+        desc = str(data.get("description") or "")
+        if "not modified" in desc:
+            return True
+        logger.debug("telegram editMessageText failed: %s", desc)
+        return False
+
+    async def delete_message(self, chat_id: str, message_id: str) -> bool:
+        """Delete a message the bot sent (retracting streamed drafts)."""
+        token = self._ensure_token()
+        if not token or not chat_id or not message_id:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    f"{_API}/bot{token}/deleteMessage",
+                    json={"chat_id": chat_id, "message_id": message_id},
+                )
+            return bool(resp.json().get("ok"))
+        except Exception:
+            logger.debug("telegram deleteMessage transport error", exc_info=True)
+            return False
+
     async def send_chat_action(self, chat_id: str) -> None:
         """Show the 'typing...' indicator (expires ~5s; caller refreshes)."""
         token = self._ensure_token()

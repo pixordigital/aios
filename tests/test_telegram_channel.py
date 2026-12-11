@@ -568,3 +568,20 @@ async def test_telegram_send_chat_action_posts_typing():
     body = post.await_args[1]["json"]
     assert url.endswith("/sendChatAction")
     assert body == {"chat_id": "777", "action": "typing"}
+
+
+@pytest.mark.asyncio
+async def test_telegram_edit_and_delete_message_payloads():
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    cm, post, _ = _http({"ok": True, "result": {"message_id": 55, "text": "old"}})
+    with patch("httpx.AsyncClient", return_value=cm):
+        assert await ch.edit_message_text("777", "55", "novo texto **negrito**") is True
+        assert post.await_args[0][0].endswith("/editMessageText")
+        body = post.await_args[1]["json"]
+        assert body["chat_id"] == "777" and body["message_id"] == "55"
+        assert body["text"] == "novo texto negrito"
+    cm2, post2, _ = _http({"ok": True, "result": True})
+    with patch("httpx.AsyncClient", return_value=cm2):
+        assert await ch.delete_message("777", "55") is True
+        assert post2.await_args[0][0].endswith("/deleteMessage")
+        assert post2.await_args[1]["json"] == {"chat_id": "777", "message_id": "55"}

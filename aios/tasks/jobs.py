@@ -188,44 +188,46 @@ async def _inbound_seat_identity(db, org_id, channel_type, msg, extra, agent_or_
     return user_id, model
 
 
-async def _run_with_typing(coro, conn, agent_or_team, db, chat_id):
-    """Await an agent run while refreshing the Telegram 'typing...' action.
-
-    The channel is built from a COPY of the connection: manager.build
+def _telegram_channel_for(conn, agent_or_team, db):
+    """Telegram channel built from a COPY of the connection: manager.build
     decrypts config in-place, and this session commits mid-run — building
-    from the ORM row would persist the decrypted bot token in cleartext.
-    """
+    from the ORM row would persist the decrypted bot token in cleartext."""
+    from types import SimpleNamespace
+
+    from aios.channels.manager import manager as _cmgr
+
+    _copy = SimpleNamespace(
+        id=getattr(conn, "id", ""),
+        channel_type=getattr(conn, "channel_type", ""),
+        org_id=getattr(conn, "org_id", ""),
+        label=getattr(conn, "label", ""),
+        config=dict(getattr(conn, "config", None) or {}),
+        agent_id=getattr(conn, "agent_id", None),
+        team_id=getattr(conn, "team_id", None),
+    )
+    return _cmgr.build(_copy, agent_or_team, db)
+
+
+async def _typing_refresher(tch, chat_id):
+    try:
+        while True:
+            try:
+                await tch.send_chat_action(chat_id)
+            except Exception:
+                pass
+            await asyncio.sleep(4)
+    except asyncio.CancelledError:
+        pass
+
+
+async def _run_with_typing(coro, conn, agent_or_team, db, chat_id):
+    """Await an agent run while refreshing the Telegram 'typing...' action."""
     task = None
     if chat_id and getattr(conn, "channel_type", "") == "telegram":
         try:
-            from types import SimpleNamespace
-
-            from aios.channels.manager import manager as _cmgr
-
-            _copy = SimpleNamespace(
-                id=getattr(conn, "id", ""),
-                channel_type=getattr(conn, "channel_type", ""),
-                org_id=getattr(conn, "org_id", ""),
-                label=getattr(conn, "label", ""),
-                config=dict(getattr(conn, "config", None) or {}),
-                agent_id=getattr(conn, "agent_id", None),
-                team_id=getattr(conn, "team_id", None),
-            )
-            _tch = _cmgr.build(_copy, agent_or_team, db)
+            _tch = _telegram_channel_for(conn, agent_or_team, db)
             if hasattr(_tch, "send_chat_action"):
-
-                async def _refresh():
-                    try:
-                        while True:
-                            try:
-                                await _tch.send_chat_action(chat_id)
-                            except Exception:
-                                pass
-                            await asyncio.sleep(4)
-                    except asyncio.CancelledError:
-                        pass
-
-                task = asyncio.create_task(_refresh())
+                task = asyncio.create_task(_typing_refresher(_tch, chat_id))
         except Exception:
             task = None
     try:
@@ -233,6 +235,135 @@ async def _run_with_typing(coro, conn, agent_or_team, db, chat_id):
     finally:
         if task is not None:
             task.cancel()
+
+
+async def _stream_telegram_reply(auto, conv_id, text, db, conn, agent_or_team, extra):
+    """Stream an autonomous run into a Telegram message edited in place.
+
+    First meaningful chunk (>=20 chars) sends the message; later chunks
+    edit it (throttled, capped). Trial boundaries reset the buffer and
+    retract any already-sent draft, so a failed trial's text never
+    concatenates into the retry. A chunk that would trip HITL (the
+    agent quoting gated value/discount) stops the visible stream and
+    retracts what was sent — gated drafts must not reach the customer
+    before approval. Returns (final_text, sent_id_or_None, channel);
+    sent_id None means the caller must deliver final_text normally
+    (HITL/screened/buffered outcomes).
+    """
+    import time as _time
+
+    from aios.core.agent import is_failed_run
+    from aios.core.providers import STREAM_TOKEN
+    from aios.channels.base import OutboundMessage
+    from aios.channels.telegram import _plain_chat_text
+
+    chat_id = str(extra.get("chat_id") or "")
+    tch = None
+    if chat_id:
+        try:
+            tch = _telegram_channel_for(conn, agent_or_team, db)
+            if not hasattr(tch, "edit_message_text"):
+                tch = None
+        except Exception:
+            tch = None
+    if tch is None:
+        return await _run_with_typing(auto.run(conv_id, text, db), conn, agent_or_team, db, chat_id), None, None
+
+    typing_task = asyncio.create_task(_typing_refresher(tch, chat_id))
+    buffer = ""
+    sent_text = ""
+    msg_id = None
+    last_edit = 0.0
+    edits = 0
+    final_result = None
+    gated = False
+
+    async def _retract():
+        nonlocal msg_id, sent_text, edits, last_edit
+        if msg_id is not None:
+            try:
+                await tch.delete_message(chat_id, msg_id)
+            except Exception:
+                logger.debug("streaming retract failed", exc_info=True)
+            msg_id = None
+            sent_text = ""
+            edits = 0
+            last_edit = 0.0
+
+    try:
+        async for ev in auto.run_stream(conv_id, text, db):
+            etype = ev.get("type")
+            if etype == "trial_start":
+                # New attempt: prior trial's draft (visible or not) is dead.
+                await _retract()
+                buffer = ""
+                gated = False
+                continue
+            if etype == "autonomous_done":
+                final_result = ev.get("result") or ""
+                continue
+            if etype != STREAM_TOKEN:
+                continue
+            buffer += ev.get("content", "")
+            if gated:
+                continue
+            plain = _plain_chat_text(buffer)
+            # Approval-gated content streams into a dead end: retract and
+            # stop showing anything further this trial.
+            try:
+                if auto._needs_hitl(plain, text):
+                    gated = True
+                    await _retract()
+                    continue
+            except Exception:
+                pass
+            if is_failed_run(plain):
+                continue
+            if msg_id is None:
+                if len(plain) >= 20:
+                    try:
+                        msg_id = await tch.send(OutboundMessage(
+                            conversation_id=conv_id,
+                            text=plain,
+                            channel_connection_id=getattr(conn, "id", ""),
+                            extra_data={
+                                "chat_id": chat_id,
+                                **({"reply_to_message_id": extra["message_id"]} if extra.get("message_id") else {}),
+                            },
+                        ))
+                        sent_text = plain
+                        last_edit = _time.monotonic()
+                    except Exception:
+                        logger.debug("streaming first send failed; continuing buffered", exc_info=True)
+            elif edits < 20:
+                now = _time.monotonic()
+                if now - last_edit >= 2.0 and len(plain) > len(sent_text) + 20:
+                    try:
+                        if await tch.edit_message_text(chat_id, msg_id, plain):
+                            sent_text = plain
+                            last_edit = now
+                            edits += 1
+                    except Exception:
+                        logger.debug("streaming edit failed", exc_info=True)
+    except BaseException:
+        await _retract()
+        raise
+    finally:
+        typing_task.cancel()
+    final_text = final_result if final_result is not None else buffer
+    if is_failed_run(final_text) or "⏸️ [HITL]" in final_text:
+        await _retract()
+        return final_text, None, tch
+    final_plain = _plain_chat_text(final_text)
+    if msg_id is not None:
+        if final_plain != sent_text:
+            try:
+                await tch.edit_message_text(chat_id, msg_id, final_plain)
+            except Exception:
+                logger.debug("streaming final edit failed", exc_info=True)
+        return final_text, msg_id, tch
+    # Nothing reached the customer (short/buffered run): caller delivers.
+    return final_text, None, tch
 
 
 async def _process_inbound_once(
@@ -422,6 +553,7 @@ async def _process_inbound_once(
         # run agent with retry + team failover
         # Exceptions propagate to process_inbound wrapper for retry/DLQ.
         reply_text = None
+        streamed_id = None
         if hasattr(agent_or_team, "agents"):  # Team
             from aios.core.orchestrator import TeamOrchestrator
             from aios.core.agent_health import health_tracker
@@ -473,7 +605,15 @@ async def _process_inbound_once(
                 auto = AutonomousAgent(agent_or_team)
                 if seat_user_id:
                     auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
-                reply_text = await _run_with_typing(auto.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
+                # Telegram: stream tokens into a live-edited message so the
+                # customer sees the answer start in ~1-2s instead of after
+                # the full run. Other channels keep the buffered path.
+                if channel_type == "telegram":
+                    reply_text, streamed_id, _stch = await _stream_telegram_reply(
+                        auto, conv.id, text, db, conn, agent_or_team, extra
+                    )
+                else:
+                    reply_text = await _run_with_typing(auto.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                 # Se HITL, reply_text já contém ⏸️ [HITL] — não tenta team failover
                 if reply_text and "⏸️ [HITL]" in reply_text:
                     # Salva como pending e notifica canal mas não deliver como resposta normal
@@ -574,6 +714,10 @@ async def _process_inbound_once(
                     conversation_id=conv.id or None,
                 )
                 return
+            elif streamed_id:
+                # Already delivered live via streaming edits — the helper
+                # applied the final text. Re-delivering would duplicate.
+                logger.info("process_inbound: reply streamed to conv %s (msg %s)", conv.id, streamed_id)
             else:
                 # deliver reply via channel (with retry + DLQ)
                 await deliver_message(
