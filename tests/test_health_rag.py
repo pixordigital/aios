@@ -25,3 +25,12 @@ async def test_health_live(async_client: AsyncClient):
     r = await async_client.get("/health/live")
     assert r.status_code == 200
     assert r.json()["status"] == "live"
+
+@pytest.mark.asyncio
+async def test_health_head_ok(async_client: AsyncClient):
+    # Starlette @app.get does not auto-register HEAD (405 observed live on
+    # /health/live); machine endpoints must answer HEAD for monitors.
+    for path in ("/health/live", "/health/ready", "/health"):
+        r = await async_client.head(path)
+        assert r.status_code in (200, 503), path  # ready may 503 in test DB
+        assert r.content == b""

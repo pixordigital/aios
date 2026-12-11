@@ -324,7 +324,7 @@ _STATIC_DIR = _Path(__file__).parent / "dashboard" / "static"
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
-@app.get("/sw.js")
+@app.api_route("/sw.js", methods=["GET", "HEAD"])
 async def service_worker():
     """Service worker at root so it can control /dashboard/ scope."""
     return FileResponse(str(_STATIC_DIR / "sw.js"), media_type="application/javascript")
@@ -988,7 +988,7 @@ async def _register_syscall_handlers():
     syscall_dispatcher.register(SyscallType.STORAGE_LIST, handle_storage_list)
 
 
-@app.get("/health/live")
+@app.api_route("/health/live", methods=["GET", "HEAD"])
 async def health_live():
     """Lightweight liveness — process is alive and responding."""
     return {"status": "live"}
@@ -1031,7 +1031,7 @@ def _channels_health() -> str:
         return "unknown"
 
 
-@app.get("/health/ready")
+@app.api_route("/health/ready", methods=["GET", "HEAD"])
 async def health_ready():
     """Readiness — DB, migrations and Redis are checked honestly.
 
@@ -1072,7 +1072,7 @@ async def health_ready():
     )
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     """Overall status. `ready` reflects DB + migrations, not a hardcoded True."""
     db_status = "unknown"
