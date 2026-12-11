@@ -434,6 +434,11 @@ async def security_headers(request: Request, call_next):
             "base-uri 'self'; "
             "frame-ancestors 'none';"
         )
+    # Authenticated dashboard HTML (and its errors/redirects) must never be
+    # heuristically cached: a 404 served during a deploy swap otherwise sticks
+    # in mobile browsers long after the new container is up.
+    if request.url.path.startswith("/dashboard"):
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 
