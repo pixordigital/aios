@@ -188,6 +188,53 @@ async def _inbound_seat_identity(db, org_id, channel_type, msg, extra, agent_or_
     return user_id, model
 
 
+async def _run_with_typing(coro, conn, agent_or_team, db, chat_id):
+    """Await an agent run while refreshing the Telegram 'typing...' action.
+
+    The channel is built from a COPY of the connection: manager.build
+    decrypts config in-place, and this session commits mid-run — building
+    from the ORM row would persist the decrypted bot token in cleartext.
+    """
+    task = None
+    if chat_id and getattr(conn, "channel_type", "") == "telegram":
+        try:
+            from types import SimpleNamespace
+
+            from aios.channels.manager import manager as _cmgr
+
+            _copy = SimpleNamespace(
+                id=getattr(conn, "id", ""),
+                channel_type=getattr(conn, "channel_type", ""),
+                org_id=getattr(conn, "org_id", ""),
+                label=getattr(conn, "label", ""),
+                config=dict(getattr(conn, "config", None) or {}),
+                agent_id=getattr(conn, "agent_id", None),
+                team_id=getattr(conn, "team_id", None),
+            )
+            _tch = _cmgr.build(_copy, agent_or_team, db)
+            if hasattr(_tch, "send_chat_action"):
+
+                async def _refresh():
+                    try:
+                        while True:
+                            try:
+                                await _tch.send_chat_action(chat_id)
+                            except Exception:
+                                pass
+                            await asyncio.sleep(4)
+                    except asyncio.CancelledError:
+                        pass
+
+                task = asyncio.create_task(_refresh())
+        except Exception:
+            task = None
+    try:
+        return await coro
+    finally:
+        if task is not None:
+            task.cancel()
+
+
 async def _process_inbound_once(
     ctx,
     channel_type: str,
@@ -407,13 +454,13 @@ async def _process_inbound_once(
             # channel never recorded the agent's own replies — the next inbound
             # message reloaded history containing only the customer's turns and
             # the agent answered as if it had never spoken.
-            reply_text = await orch.handle_message(conv.id, text, db)
+            reply_text = await _run_with_typing(orch.handle_message(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
             # if team failed, try each agent individually
             if not reply_text and len(available) > 1:
                 for agent in available:
                     try:
                         runtime = AgentRuntime(agent, actor_user_id=seat_user_id or "")
-                        reply_text = await runtime.run(conv.id, text, db)
+                        reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                         if reply_text:
                             break
                     except Exception:
@@ -426,7 +473,7 @@ async def _process_inbound_once(
                 auto = AutonomousAgent(agent_or_team)
                 if seat_user_id:
                     auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
-                reply_text = await auto.run(conv.id, text, db)
+                reply_text = await _run_with_typing(auto.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                 # Se HITL, reply_text já contém ⏸️ [HITL] — não tenta team failover
                 if reply_text and "⏸️ [HITL]" in reply_text:
                     # Salva como pending e notifica canal mas não deliver como resposta normal
@@ -444,7 +491,7 @@ async def _process_inbound_once(
             else:
                 from aios.core.agent import AgentRuntime
                 runtime = AgentRuntime(agent_or_team, actor_user_id=seat_user_id or "")
-                reply_text = await runtime.run(conv.id, text, db)
+                reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
 
         if reply_text:
             await _ensure_reply_row(db, conv.id, conn.org_id, reply_text, agent_or_team, msg)

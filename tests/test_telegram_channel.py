@@ -556,3 +556,15 @@ def test_plain_chat_text_dedupes_repeated_lines():
     assert out.count("Perfeito, vou te apresentar") == 1
     assert "Perfeito, te ajudo" not in out
     assert out.endswith("qual é a principal dor que você quer resolver hoje?")
+
+
+@pytest.mark.asyncio
+async def test_telegram_send_chat_action_posts_typing():
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    cm, post, _ = _http({"ok": True, "result": True})
+    with patch("httpx.AsyncClient", return_value=cm):
+        await ch.send_chat_action("777")
+    url = post.await_args[0][0]
+    body = post.await_args[1]["json"]
+    assert url.endswith("/sendChatAction")
+    assert body == {"chat_id": "777", "action": "typing"}
