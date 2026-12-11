@@ -180,7 +180,11 @@ async def _cached_context_is_fresh(db, conversation_id: str, cached) -> bool:
 
     from sqlalchemy import func, select
 
-    since = datetime.fromtimestamp(cached.saved_at or 0.0, tz=timezone.utc)
+    # Naive UTC: messages.created_at is TIMESTAMP WITHOUT TIME ZONE, and
+    # asyncpg rejects tz-aware params against it (prod DataError killed
+    # runs whose conversations had cached context — 2026-12-11 options
+    # 2/3/4 returned empty streams and escalated to HITL).
+    since = datetime.fromtimestamp(cached.saved_at or 0.0, tz=timezone.utc).replace(tzinfo=None)
     newer = (
         await db.execute(
             select(func.count(Message.id)).where(

@@ -203,3 +203,30 @@ async def test_telemetry_summary_reads_persisted_rows(
     assert body["active_agents"] == 1
     # weighted by samples: (100*2 + 300*2) / 4
     assert body["avg_response_ms"] == 200
+
+
+@pytest.mark.asyncio
+async def test_cached_context_freshness_binds_naive_utc():
+    """messages.created_at is TIMESTAMP WITHOUT TIME ZONE; asyncpg rejects
+    tz-aware params (prod DataError emptied options 2/3/4 runs, 2026-12-11).
+    The bind param must be naive UTC."""
+    import time
+    from types import SimpleNamespace
+
+    from aios.core.agent import _cached_context_is_fresh
+
+    seen = {}
+
+    class _Res:
+        def scalar(self):
+            return 0
+
+    class _DB:
+        async def execute(self, stmt):
+            seen["params"] = stmt.compile().params
+            return _Res()
+
+    cached = SimpleNamespace(saved_at=time.time() - 60)
+    assert await _cached_context_is_fresh(_DB(), "conv-1", cached) is True
+    dts = [v for v in seen["params"].values() if hasattr(v, "tzinfo")]
+    assert dts and all(v.tzinfo is None for v in dts)

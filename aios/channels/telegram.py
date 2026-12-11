@@ -469,6 +469,7 @@ class TelegramChannel(Channel):
                 "msg_id": f"telegram-cb:{cq.get('id', '')}",
                 "chat_type": chat.get("type"),
                 "username": (cq.get("from") or {}).get("username"),
+                "from_name": (cq.get("from") or {}).get("first_name") or (cq.get("from") or {}).get("username") or "",
             },
         )
 
@@ -505,8 +506,13 @@ class TelegramChannel(Channel):
                 pool = await get_redis_pool()
             except Exception:
                 logger.warning(
-                    "Telegram poll lock unavailable; polling without it", exc_info=True
+                    "Telegram poll lock unavailable; waiting (never poll unleased)", exc_info=True
                 )
+            if pool is None:
+                # Polling without the lease guarantees 409 wars when another
+                # process polls the same bot (local dev uvicorn vs prod).
+                await asyncio.sleep(10)
+                continue
             if pool is not None:
                 if not owner:
                     owner = uuid.uuid4().hex[:8]
@@ -576,6 +582,7 @@ class TelegramChannel(Channel):
                             "msg_id": f"telegram:{chat['id']}:{msg.get('message_id')}",
                             "chat_type": chat.get("type"),
                             "username": msg.get("from", {}).get("username"),
+                            "from_name": msg.get("from", {}).get("first_name") or msg.get("from", {}).get("username") or "",
                         },
                     )
             except asyncio.CancelledError:
