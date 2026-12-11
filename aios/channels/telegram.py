@@ -251,6 +251,17 @@ class TelegramChannel(Channel):
             raise RuntimeError(f"telegram sendMessage failed: {data.get('description')}")
         return str(data.get("result", {}).get("message_id", ""))
 
+    async def send_chat_action(self, chat_id: str) -> None:
+        """Show the 'typing...' indicator (expires ~5s; caller refreshes)."""
+        token = self._ensure_token()
+        if not token or not chat_id:
+            return
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(
+                f"{_API}/bot{token}/sendChatAction",
+                json={"chat_id": chat_id, "action": "typing"},
+            )
+
     async def test(self) -> dict:
         token = self._ensure_token()
         if not token:

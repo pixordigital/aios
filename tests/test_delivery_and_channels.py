@@ -309,3 +309,44 @@ async def test_inbound_email_refuses_to_guess_between_two_mailboxes(
     out = await _process_inbound_email({"from": "buyer@example.com"}, "sendgrid")
 
     assert out.get("ok") is False, out
+
+
+@pytest.mark.asyncio
+async def test_run_with_typing_refreshes_and_cancels(monkeypatch):
+    """Telegram typing indicator runs during the agent run and stops after."""
+    import asyncio as _asyncio
+    from types import SimpleNamespace
+
+    from aios.channels.manager import manager as _cmgr
+    from aios.tasks.jobs import _run_with_typing
+
+    calls = []
+
+    class _FakeCh:
+        async def send_chat_action(self, chat_id):
+            calls.append(chat_id)
+
+    builds = []
+
+    def _fake_build(conn, agent_or_team=None, db=None):
+        builds.append(conn)
+        return _FakeCh()
+
+    monkeypatch.setattr(_cmgr, "build", _fake_build)
+
+    async def _run():
+        await _asyncio.sleep(0.05)
+        return "ok"
+
+    conn = SimpleNamespace(channel_type="telegram", config={}, id="c1", org_id="o1", label="t", agent_id=None, team_id=None)
+    result = await _run_with_typing(_run(), conn, None, None, "777")
+    assert result == "ok"
+    assert calls == ["777"]
+    await _asyncio.sleep(0.1)
+    assert calls == ["777"]  # refresher cancelled, no leak
+
+    # Non-telegram channels never build/refresh.
+    conn_slack = SimpleNamespace(channel_type="slack", config={}, id="c2", org_id="o1", label="s", agent_id=None, team_id=None)
+    builds.clear()
+    result = await _run_with_typing(_run(), conn_slack, None, None, "777")
+    assert result == "ok" and builds == []
