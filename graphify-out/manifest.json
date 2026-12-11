@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "aios/config.py": {
-    "mtime": 1796947434.3779655,
-    "seen": 1797017471.5809147,
-    "ast_hash": "fd5f3a634b9e56177451ec790aca9e3d",
+    "mtime": 1797018611.727953,
+    "seen": 1797019401.8390338,
+    "ast_hash": "107c7825227aa633e3903ae23918ff08",
     "semantic_hash": ""
   },
   "aios/core/agent.py": {
@@ -918,8 +918,8 @@
     "semantic_hash": ""
   },
   "aios/templates/__init__.py": {
-    "mtime": 1797016785.5140038,
-    "seen": 1797017471.5819228,
+    "mtime": 1797017517.9998424,
+    "seen": 1797019401.8478284,
     "ast_hash": "3714f7a9812d6c23300c691b0f056458",
     "semantic_hash": ""
   },
@@ -2538,9 +2538,9 @@
     "semantic_hash": ""
   },
   "tests/test_team_collaboration.py": {
-    "mtime": 1796987176.9862158,
-    "seen": 1797017471.5832758,
-    "ast_hash": "9c94917d516c589a1400913ba82fce76",
+    "mtime": 1797018650.620593,
+    "seen": 1797019401.8671825,
+    "ast_hash": "bebd6e7e5c5094f884baad48f73dc496",
     "semantic_hash": ""
   },
   "tests/test_team_managers.py": {
@@ -2916,8 +2916,8 @@
     "semantic_hash": ""
   },
   "aios/tools/cal_booking.py": {
-    "mtime": 1797015351.61657,
-    "seen": 1797017471.5820103,
+    "mtime": 1797017528.6482906,
+    "seen": 1797019401.8492846,
     "ast_hash": "4a99cf5dcc038ec97dd88ef1c5af465c",
     "semantic_hash": ""
   },
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1797016195.8551593,
-    "seen": 1797017471.5868244,
-    "ast_hash": "9f6d6f2294462989eb04169ad62b88fb",
+    "mtime": 1797017957.4963639,
+    "seen": 1797019401.8771415,
+    "ast_hash": "de9fb63148eaae79a4c71ff4c3f5f83a",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -3078,8 +3078,8 @@
     "semantic_hash": ""
   },
   "docker-compose.calcom.yml": {
-    "mtime": 1797015351.61857,
-    "seen": 1797017471.5824,
+    "mtime": 1797017528.6482906,
+    "seen": 1797019401.855578,
     "ast_hash": "02082743646ec24be44065af27561fd1",
     "semantic_hash": ""
   },
@@ -6180,9 +6180,9 @@
     "semantic_hash": ""
   },
   "aios/core/team_presets.py": {
-    "mtime": 1797016798.064532,
-    "seen": 1797017471.5812027,
-    "ast_hash": "868e7a8638cbd60ad13b499f9ae164ef",
+    "mtime": 1797019185.7791507,
+    "seen": 1797019401.842992,
+    "ast_hash": "b3159ed322f8b79c31b253513bca6779",
     "semantic_hash": ""
   },
   "alembic/versions/a9b8c7d6e5f4_drop_agent_packs.py": {
@@ -6192,9 +6192,9 @@
     "semantic_hash": ""
   },
   "tests/test_team_presets.py": {
-    "mtime": 1797016801.6116815,
-    "seen": 1797017471.5832806,
-    "ast_hash": "3d66a62c687d0781cb27c0681516c0df",
+    "mtime": 1797019193.9094934,
+    "seen": 1797019401.8672216,
+    "ast_hash": "d9bccd070622e46477e4c52c314575b4",
     "semantic_hash": ""
   },
   "alembic/versions/c7d8e9f0a1b2_agent_name_unique.py": {
@@ -6264,8 +6264,8 @@
     "semantic_hash": ""
   },
   "aios/templates/product.py": {
-    "mtime": 1797016752.8587997,
-    "seen": 1797017471.581989,
+    "mtime": 1797017517.9998424,
+    "seen": 1797019401.8490102,
     "ast_hash": "7b5982ecf97284c7871ad04567c3ff90",
     "semantic_hash": ""
   }

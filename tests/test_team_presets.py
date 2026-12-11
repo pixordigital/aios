@@ -214,6 +214,93 @@ async def test_install_produto_and_dados_creates_managed_teams(test_db_session, 
         assert team.orchestrator_agent_id in {a.id for a in members}
 
 
+async def _seed_archived(db, org_id, name, agent_type, template_key):
+    """Legacy archived agent as found in prod: real template prompt stored
+    raw (no runtime scaffold), no extra_data.role marker, status archived."""
+    from aios.templates import TEMPLATES
+
+    agent = Agent(
+        org_id=org_id, name=name, agent_type=agent_type,
+        llm_config={"model": "test/model"},
+        system_prompt=TEMPLATES[template_key]["system_prompt"],
+        tools=[], status="archived",
+    )
+    db.add(agent)
+    await db.commit()
+    await db.refresh(agent)
+    return agent
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_dados_reuses_and_revives_archived_agents(test_db_session, test_org):
+    await _seed_archived(test_db_session, test_org.id, "Data Analyst", "data_analyst", "data_analyst")
+    await _seed_archived(test_db_session, test_org.id, "Data Scientist", "data_scientist", "data_scientist")
+    mgr = await _seed_archived(test_db_session, test_org.id, "data-manager", "manager", "manager_data")
+
+    result = await install_team_preset(test_org.id, "dados", {})
+
+    assert result["created_agents"] == []
+    assert result["revived_agents"] == ["Data Analyst", "Data Scientist", "data-manager"]
+    assert set(result["reused_agents"]) == {"Data Analyst", "Data Scientist", "data-manager"}
+    agents = {
+        a.name: a for a in (
+            await test_db_session.execute(select(Agent).where(Agent.org_id == test_org.id))
+        ).scalars().all()
+    }
+    assert all(a.status == "active" for a in agents.values())
+    assert (agents["data-manager"].extra_data or {}).get("role") == "manager_data"
+    team = (
+        await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))
+    ).scalars().one()
+    assert team.manager_agent_id == mgr.id
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_produto_reuses_archived_product_agents(test_db_session, test_org):
+    await _seed_archived(test_db_session, test_org.id, "product-manager", "manager", "manager_product")
+    await _seed_archived(test_db_session, test_org.id, "product-analyst", "custom", "product_analyst")
+    await _seed_archived(test_db_session, test_org.id, "product-designer", "custom", "product_designer")
+    await _seed_archived(test_db_session, test_org.id, "user-researcher", "custom", "user_researcher")
+    await _seed_archived(test_db_session, test_org.id, "technical-product-manager", "custom", "technical_product_manager")
+
+    result = await install_team_preset(test_org.id, "produto", {})
+
+    assert result["created_agents"] == []
+    assert len(result["revived_agents"]) == 5
+    agents = (
+        await test_db_session.execute(select(Agent).where(Agent.org_id == test_org.id))
+    ).scalars().all()
+    assert all(a.status == "active" for a in agents)
+    by_role = {(a.extra_data or {}).get("role") for a in agents}
+    assert by_role == {
+        "manager_product", "technical_product_manager", "product_analyst",
+        "product_designer", "user_researcher",
+    }
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_install_prefers_active_over_archived(test_db_session, test_org):
+    archived = await _seed_archived(
+        test_db_session, test_org.id, "Old Analyst", "data_analyst", "data_analyst"
+    )
+    live = Agent(
+        org_id=test_org.id, name="Live Analyst", agent_type="data_analyst",
+        llm_config={"model": "test/model"}, system_prompt="live", tools=[], status="active",
+    )
+    test_db_session.add(live)
+    await test_db_session.commit()
+    await test_db_session.refresh(live)
+
+    result = await install_team_preset(
+        test_org.id, "dados", {"data_analyst": 1, "data_scientist": 0, "manager_data": 1}
+    )
+
+    assert "Live Analyst" in result["reused_agents"]
+    assert result["revived_agents"] == []
+    await test_db_session.refresh(archived)
+    assert archived.status == "archived"
+
+
 def test_tool_conflicts_same_type_duplicate_is_allowed():
     tools = [["crm_create_deal"], ["crm_create_deal"]]
     assert _tool_conflicts(tools, ["sdr", "sdr"]) == []

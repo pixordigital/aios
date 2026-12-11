@@ -156,6 +156,24 @@ def get_preset(preset_id) -> dict | None:
     return _PRESETS_BY_ID.get(preset_id)
 
 
+def _pick_reuse(candidates: list, claimed: set) :
+    """First unclaimed candidate, live (non-archived) before archived.
+
+    Candidates arrive in created_at order, so within a tier the oldest
+    roster agent is claimed first."""
+    free = [a for a in candidates if a.id not in claimed]
+    live = [a for a in free if (a.status or "") != "archived"]
+    picked = (live or free or [None])[0]
+    return picked
+
+
+def _prompt_matches(agent_prompt, tpl_prompt) -> bool:
+    """Stored prompt is the template prompt, with or without runtime scaffold."""
+    a = (agent_prompt or "").strip()
+    t = (tpl_prompt or "").strip()
+    return len(a) >= 200 and len(t) >= 200 and (a == t or t.startswith(a) or a.startswith(t))
+
+
 def _clamped_count(role: dict, counts: dict, *, force_min_one: bool = False) -> int:
     raw = (counts or {}).get(role["template"], role["default"])
     try:
@@ -228,8 +246,9 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
         generic_types = {"custom", "manager", "orchestrator"}
         reusable: dict[str, list] = {}
         for a in org_agents:
-            if (a.status or "") == "archived":
-                continue
+            # Archived agents stay in the pool: an install claiming one
+            # revives it (status -> active). Live agents are still picked
+            # first (_pick_reuse); archived are the fallback roster.
             marker_role = (a.extra_data or {}).get("role")
             key = marker_role or (
                 f"unmarked:{a.agent_type}" if a.agent_type in generic_types else a.agent_type
@@ -245,7 +264,20 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
             want_key = role["template"] if want_type in generic_types else want_type
             n = _clamped_count(role, counts, force_min_one=(role["template"] == preset["manager_role"]))
             for _ in range(n):
-                candidate = next((a for a in reusable.get(want_key, []) if a.id not in claimed), None)
+                candidate = _pick_reuse(reusable.get(want_key, []), claimed)
+                if candidate is None and want_type in generic_types:
+                    # Legacy generic agents (custom/manager) carry no role
+                    # marker, so the pool key can never match them (e.g. the
+                    # archived data-manager/product-manager). Their stored
+                    # prompt is the template prompt (with or without the
+                    # runtime scaffold) — that is their identity.
+                    prompt_cands = [
+                        a for a in org_agents
+                        if a.agent_type in generic_types and a.id not in claimed
+                        and not (a.extra_data or {}).get("role")
+                        and _prompt_matches(a.system_prompt, tpl.get("system_prompt"))
+                    ]
+                    candidate = _pick_reuse(prompt_cands, claimed)
                 if candidate is not None:
                     claimed.add(candidate.id)
                     plan.append((role, candidate, tpl))
@@ -260,12 +292,18 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
         members: list[tuple[str, object]] = []  # (role template, agent) in priority order
         created_names: list[str] = []
         reused_names: list[str] = []
+        revived_names: list[str] = []
         # Per-locale call names already present in THIS team (reused members);
         # created agents must not collide in any locale.
         taken_calls: dict[str, set[str]] = {"pt": set(), "en": set(), "es": set()}
         for role, agent, tpl in plan:
             if agent is not None:
                 reused_names.append(agent.name)
+                if (agent.status or "") == "archived":
+                    agent.status = "active"
+                    revived_names.append(agent.name)
+                if (agent.extra_data or {}).get("role") != role["template"]:
+                    agent.extra_data = {**(agent.extra_data or {}), "role": role["template"]}
                 for _loc in ("pt", "en", "es"):
                     taken_calls[_loc].add(normalize_name_key(names_for(agent, _loc)["call"]))
                 members.append((role["template"], agent))
@@ -327,6 +365,7 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
         "members": len(members),
         "created_agents": created_names,
         "reused_agents": reused_names,
+        "revived_agents": revived_names,
     }
 
 
