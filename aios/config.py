@@ -109,10 +109,11 @@ class Settings(BaseSettings):
     stripe_price_starter: str = ""
     stripe_price_pro: str = ""
     app_url: str = "http://localhost:8777"
-    # Public base for links posted into Slack (report buttons). Bound to the
-    # pages.dev proxy fronting this deployment; set AIOS_SLACK_PUBLIC_BASE_URL
-    # (empty falls back to app_url) on other installs.
-    slack_public_base_url: str = "https://abos-e8i.pages.dev"
+    # Public base for links posted into Slack (report buttons). Empty falls
+    # back to app_url. Deployments fronted by a public proxy (e.g. pages.dev
+    # in front of a bare-IP origin) set AIOS_SLACK_PUBLIC_BASE_URL explicitly
+    # — no deployment-specific host is baked into the default.
+    slack_public_base_url: str = ""
     admin_master_key: str = ""  # set in production — used for fleet management auth
     evolution_webhook_secret: str = ""  # Evolution webhook HMAC secret
     voice_webhook_secret: str = ""  # Voice webhook HMAC secret
