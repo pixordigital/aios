@@ -2483,9 +2483,13 @@ async def _night_shift_security_scan(db, org_id: str, since, now):
         "unknown": [],
     }
     try:
+        # Naive bound for the naive TIMESTAMP column (same pattern as
+        # memory_consolidation_report): tz-aware `since` makes asyncpg
+        # reject the bind on Postgres.
         sec_events = (await db.execute(
             select(SecurityEvent.event_type, func.count(SecurityEvent.id))
-            .where(SecurityEvent.org_id == org_id, SecurityEvent.created_at >= since)
+            .where(SecurityEvent.org_id == org_id,
+                   SecurityEvent.created_at >= since.replace(tzinfo=None))
             .group_by(SecurityEvent.event_type)
         )).all()
         summary["counts"]["security_events"] = {str(k): int(v) for k, v in sec_events}
