@@ -505,3 +505,53 @@ async def test_greeting_on_slack_skips_menu_fastpath(monkeypatch):
 
     assert result == "Claro, posso ajudar com isso agora mesmo, me conta mais."
     assert len(runtime.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_menu_choice_loads_role_skill(monkeypatch):
+    """Menu choice loads the role skill body into the turn (orchestrator
+    stays single-agent; the specialist playbook arrives as a skill)."""
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.core.skills import skill_store
+    from aios.db import backend as db_backend
+
+    menu = (
+        "Olá! 👋 Como posso te ajudar hoje?\n\n"
+        "1️⃣ Quero conhecer a solução\n"
+        "2️⃣ Já sou cliente e preciso de ajuda (suporte)\n"
+        "3️⃣ Quero preços e uma proposta\n"
+        "4️⃣ Renovação ou minha conta (pós-venda)\n\n"
+        "Responda com o número ou me conte o que você precisa."
+    )
+    conv = _Conv()
+    fake_db = _FallbackDB(conv, menu)
+
+    @asynccontextmanager
+    async def _session():
+        yield fake_db
+
+    monkeypatch.setattr(db_backend, "db_session", _session)
+    usage = []
+
+    async def _fake_list(agent_id="", org_id="", limit=50, **kw):
+        return [SimpleNamespace(id="sk1", name="role:support", content="SKILL-BODY-SUPPORT bob")]
+
+    async def _fake_inc(skill_id, org_id=""):
+        usage.append(skill_id)
+
+    monkeypatch.setattr(skill_store, "list", _fake_list)
+    monkeypatch.setattr(skill_store, "increment_usage", _fake_inc)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Claro, posso ajudar com isso agora mesmo, me conta mais.")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "2", fake_db)
+
+    sent = runtime.calls[0][1]
+    assert "[SKILL: support]" in sent and "SKILL-BODY-SUPPORT" in sent
+    assert usage == ["sk1"]
+    assert result.startswith("Claro")
