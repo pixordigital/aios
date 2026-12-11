@@ -219,9 +219,246 @@ class TeamOrchestrator:
 
     def __init__(self, team, agents: list, db_session_factory=None):
         self.team = team
-        self.agents = agents
+        # Archived members never receive turns (name resolution, routing,
+        # front-desk). Agents without status attr default to active.
+        self.agents = [
+            a for a in (agents or [])
+            if (getattr(a, "status", "active") or "active") != "archived"
+        ]
         self.strategy = team.routing_strategy
         self._db = db_session_factory
+
+    # ── Name addressing (Slack/dashboard): "Roberto, dá [task] para Ana" ──
+    def _agent_name_variants(self, agent) -> list[tuple[str, str]]:
+        """(surface form, locale) for every addressable name of an agent."""
+        out: list[tuple[str, str]] = []
+        seen: set[str] = set()
+
+        def _add(form: str, loc: str):
+            form = (form or "").strip()
+            key = _normalize_chat_text(form)
+            if form and key and key not in seen:
+                seen.add(key)
+                out.append((form, loc))
+
+        canonical = getattr(agent, "name", "") or ""
+        _add(canonical, "pt")
+        _add(canonical.split(" — ")[0], "pt")
+        stored = ((getattr(agent, "extra_data", None) or {}).get("names") or {})
+        for loc in ("en", "es", "pt"):
+            entry = stored.get(loc) or {}
+            _add(entry.get("full") or "", loc)
+            _add(entry.get("call") or "", loc)
+        return out
+
+    def _resolve_name_token(self, token: str, agents=None):
+        """Resolve a name token to (agent, locale, ambiguous_agents)."""
+        agents = self.agents if agents is None else agents
+        key = _normalize_chat_text(token or "")
+        if not key:
+            return None, "pt", []
+        matches: list[tuple[object, str]] = []
+        for a in agents:
+            for form, loc in self._agent_name_variants(a):
+                if _normalize_chat_text(form) == key:
+                    matches.append((a, loc))
+                    break
+        uniq: dict[str, tuple[object, str]] = {}
+        for a, loc in matches:
+            uniq.setdefault(str(getattr(a, "id", "")), (a, loc))
+        if len(uniq) == 1:
+            agent, loc = next(iter(uniq.values()))
+            return agent, loc, []
+        return None, "pt", [a for a, _loc in uniq.values()]
+
+    _DELEGATE_VERB_RE = re.compile(
+        r"(give|assign|delegate|pass|dá|da|atribui|atribua|delega|delega|passe|passa|entrega|entregue)\b[\s,:;-]*",
+        re.IGNORECASE,
+    )
+    _CLARIFY = {
+        "pt": "Não encontrei {name} nesta equipe. Quem você quis dizer? Membros: {names}",
+        "en": "I couldn't find {name} in this team. Who did you mean? Members: {names}",
+        "es": "No encontré a {name} en este equipo. ¿A quién quieres decir? Miembros: {names}",
+    }
+
+    def _parse_name_address(self, message: str):
+        """Deterministic name addressing. Returns None (fall through to normal
+        routing), {"kind": "delegate"|"manager"|"clarify", ...}."""
+        raw = (message or "").strip()
+        if not raw:
+            return None
+        # Longest surface forms first so "João Pedro" beats "João".
+        surfaces: list[tuple[str, object, str]] = []
+        for a in self.agents:
+            for form, loc in self._agent_name_variants(a):
+                surfaces.append((form, a, loc))
+        surfaces.sort(key=lambda t: len(t[0]), reverse=True)
+        manager_id = str(getattr(self.team, "manager_agent_id", "") or "")
+        for form, agent, loc in surfaces:
+            m = re.match(rf"^\s*@?{re.escape(form)}\b[\s,:;-]*", raw, re.IGNORECASE)
+            if not m:
+                continue
+            rest = raw[m.end():].strip()
+            vm = self._DELEGATE_VERB_RE.match(rest)
+            if vm:
+                after = rest[vm.end():].strip()
+                seps = list(re.finditer(r"\s+(?:to|para|pra)\s+", after, re.IGNORECASE))
+                if not seps:
+                    continue
+                last = seps[-1]
+                task = after[:last.start()].strip(" .,;:")
+                worker_token = after[last.end():].strip().strip(" .,;:")
+                if not task or not worker_token:
+                    continue
+                worker, wloc, ambiguous = self._resolve_name_token(worker_token)
+                names_list = ", ".join(
+                    (getattr(a, "name", "") or "?").split(" — ")[0] for a in self.agents
+                )
+                if ambiguous or worker is None:
+                    shown = ", ".join(
+                        (getattr(a, "name", "") or "?").split(" — ")[0] for a in ambiguous
+                    ) or worker_token
+                    return {
+                        "kind": "clarify",
+                        "text": self._CLARIFY.get(loc, self._CLARIFY["pt"]).format(
+                            name=shown, names=names_list),
+                    }
+                if str(getattr(worker, "id", "")) == str(getattr(agent, "id", "")):
+                    return {
+                        "kind": "clarify",
+                        "text": self._CLARIFY.get(loc, self._CLARIFY["pt"]).format(
+                            name=worker_token, names=names_list),
+                    }
+                return {
+                    "kind": "delegate", "manager": agent, "manager_locale": loc,
+                    "worker": worker, "worker_locale": wloc, "task": task,
+                }
+            # Generic address only hijacks when the named agent is the manager.
+            if manager_id and str(getattr(agent, "id", "")) == manager_id and rest:
+                return {"kind": "manager", "manager": agent, "manager_locale": loc, "text": rest}
+            return None
+        return None
+
+    async def _claim_conversation_owner(self, conv_id: str, agent, db, *, force: bool = False):
+        """Atomically pin conversation to agent. CAS on current owner value:
+        first claim wins; explicit delegation (force) reassigns from current."""
+        if db is None or not conv_id or agent is None:
+            return agent
+        try:
+            from sqlalchemy import select, update
+
+            from aios.db.models import Conversation
+
+            conv = (await db.execute(
+                select(Conversation).where(Conversation.id == conv_id)
+                .execution_options(populate_existing=True)
+            )).scalar_one_or_none()
+            if conv is None:
+                return agent
+            member_ids = {str(a.id) for a in self.agents}
+            current = conv.agent_id
+            if current and str(current) in member_ids and not force:
+                return next((a for a in self.agents if str(a.id) == str(current)), agent)
+            cond = (
+                Conversation.agent_id.is_(None) if current is None
+                else Conversation.agent_id == current
+            )
+            res = await db.execute(
+                update(Conversation).where(Conversation.id == conv_id, cond)
+                .values(agent_id=str(agent.id))
+            )
+            await db.commit()
+            if int(getattr(res, "rowcount", 0) or 0) == 1:
+                return agent
+            conv2 = (await db.execute(
+                select(Conversation).where(Conversation.id == conv_id)
+                .execution_options(populate_existing=True)
+            )).scalar_one_or_none()
+            owner = next(
+                (a for a in self.agents if conv2 is not None and str(a.id) == str(conv2.agent_id)),
+                None,
+            )
+            return owner or agent
+        except Exception:
+            logger.debug("conversation owner claim failed", exc_info=True)
+            return agent
+
+    async def _pinned_agent(self, conv_id: str, db):
+        if db is None or not conv_id:
+            return None
+        try:
+            from sqlalchemy import select
+
+            from aios.db.models import Conversation
+
+            conv = (await db.execute(
+                select(Conversation).where(Conversation.id == conv_id)
+                .execution_options(populate_existing=True)
+            )).scalar_one_or_none()
+            if conv is not None and conv.agent_id:
+                return next(
+                    (a for a in self.agents if str(a.id) == str(conv.agent_id)), None,
+                )
+        except Exception:
+            pass
+        return None
+
+    async def _least_loaded(self, candidates: list):
+        """Least msgs in last 2h (AgentMetric); no metrics -> first candidate."""
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        try:
+            from datetime import datetime, timedelta, timezone
+
+            from sqlalchemy import func, select
+
+            from aios.db.engine import async_session
+            from aios.db.models import AgentMetric
+
+            cutoff = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%d-%H")
+            ids = [str(a.id) for a in candidates]
+            async with async_session() as sess:
+                rows = (await sess.execute(
+                    select(AgentMetric.agent_id, func.coalesce(func.sum(AgentMetric.messages), 0))
+                    .where(AgentMetric.agent_id.in_(ids), AgentMetric.hour >= cutoff)
+                    .group_by(AgentMetric.agent_id)
+                )).all()
+            counts = {str(aid): int(n or 0) for aid, n in rows}
+            return min(candidates, key=lambda a: counts.get(str(a.id), 0))
+        except Exception:
+            return candidates[0]
+
+    async def _named_turn(self, parsed: dict, conversation_id: str, message: str, db):
+        """Execute a parsed name-addressed turn. Returns reply text."""
+        kind = parsed["kind"]
+        if kind == "clarify":
+            return parsed["text"]
+        if kind == "manager":
+            manager = parsed["manager"]
+            shared = await self._shared_context_for(conversation_id) if conversation_id else ""
+            prompt = parsed["text"] + (f"\n\nContexto da conversa:\n{shared}" if shared else "")
+            return await _get_runtime(manager, self._db).run(conversation_id, prompt, db)
+        # delegate
+        worker = await self._claim_conversation_owner(
+            conversation_id, parsed["worker"], db, force=True,
+        )
+        manager_name = (getattr(parsed["manager"], "name", "") or "?").split(" — ")[0]
+        await self.update_blackboard(
+            conversation_id, f"delegated_{worker.id}",
+            f"{manager_name} delegou: {parsed['task'][:200]}",
+        )
+        shared = await self._shared_context_for(conversation_id) if conversation_id else ""
+        prompt = (
+            f"[Tarefa delegada por {manager_name} a pedido do usuário: {parsed['task']}]"
+            + (f"\n\nContexto da conversa:\n{shared}" if shared else "")
+        )
+        result = await _get_runtime(worker, self._db).run(conversation_id, prompt, db)
+        worker_call = (getattr(worker, "name", "") or "?").split(" — ")[0]
+        if result and not result.startswith(worker_call):
+            return f"{worker_call}: {result}"
+        return result
 
     def _frontdesk_options(self) -> list:
         """(menu label, agent) pairs in fixed order, from members present."""
@@ -311,7 +548,15 @@ class TeamOrchestrator:
         agent = self._menu_choice_agent(message, options)
         if agent is None:
             return None
-        label = next((l for l, a in options if a is agent), "")
+        # Same-type pool (2+ SDRs): least-loaded wins, not always the first.
+        if "customer success" in (getattr(agent, "name", "") or "").lower():
+            _cands = [a for a in self.agents if "customer success" in (getattr(a, "name", "") or "").lower()]
+        else:
+            _cands = [a for a in self.agents if (getattr(a, "agent_type", "") or "") == (getattr(agent, "agent_type", "") or "")]
+        _label_agent = agent
+        agent = await self._least_loaded(_cands) or agent
+        await self._claim_conversation_owner(conversation_id, agent, db)
+        label = next((lbl for lbl, a in options if a is _label_agent), "")
         runtime = _get_runtime(agent, self._db)
         return await runtime.run(
             conversation_id,
@@ -330,20 +575,29 @@ class TeamOrchestrator:
                 agent_name=a.name,
                 org_id=getattr(a, "org_id", ""),
             )
-        match self.strategy:
-            case "supervisor":
-                handled = await self._frontdesk_turn(conversation_id, message, db)
-                result = handled if handled is not None else await self._supervisor_route(conversation_id, message, db)
-            case "round_robin":
-                result = await self._round_robin(conversation_id, message, db)
-            case "broadcast":
-                result = await self._broadcast(conversation_id, message, db)
-            case "semantic":
-                result = await self._semantic_route(conversation_id, message, db)
-            case "hierarchical":
-                result = await self._hierarchical_route(conversation_id, message, db)
-            case _:
-                result = await self._round_robin(conversation_id, message, db)
+        result = None
+        parsed = self._parse_name_address(message)
+        if parsed is not None:
+            result = await self._named_turn(parsed, conversation_id, message, db)
+        elif self.strategy != "hierarchical":
+            pinned = await self._pinned_agent(conversation_id, db)
+            if pinned is not None:
+                result = await _get_runtime(pinned, self._db).run(conversation_id, message, db)
+        if result is None:
+            match self.strategy:
+                case "supervisor":
+                    handled = await self._frontdesk_turn(conversation_id, message, db)
+                    result = handled if handled is not None else await self._supervisor_route(conversation_id, message, db)
+                case "round_robin":
+                    result = await self._round_robin(conversation_id, message, db)
+                case "broadcast":
+                    result = await self._broadcast(conversation_id, message, db)
+                case "semantic":
+                    result = await self._semantic_route(conversation_id, message, db)
+                case "hierarchical":
+                    result = await self._hierarchical_route(conversation_id, message, db)
+                case _:
+                    result = await self._round_robin(conversation_id, message, db)
         # Ruflo: fire-and-forget reflection (best-effort)
         try:
             import asyncio as _asyncio
@@ -356,6 +610,20 @@ class TeamOrchestrator:
         self, conversation_id: str, message: str, db: DatabaseBackend | None = None
     ) -> AsyncGenerator[dict, None]:
         """Streaming variant — delegates to the same strategy methods."""
+        parsed = self._parse_name_address(message)
+        if parsed is not None:
+            out = await self._named_turn(parsed, conversation_id, message, db)
+            yield {"type": STREAM_TOKEN, "content": out or ""}
+            yield {"type": STREAM_DONE}
+            return
+        if self.strategy != "hierarchical":
+            pinned = await self._pinned_agent(conversation_id, db)
+            if pinned is not None:
+                async for ev in _get_runtime(pinned, self._db).run_stream(
+                    conversation_id, message, db
+                ):
+                    yield ev
+                return
         match self.strategy:
             case "supervisor":
                 async for ev in self._supervisor_route_stream(
@@ -509,12 +777,16 @@ Respond with JSON:
                     assignments = decision.get("assignments", [])
 
                     results = []
+                    _seen_assignments: set = set()
                     for assignment in assignments:
                         agent_id = assignment.get("agent_id")
+                        if not agent_id or agent_id in _seen_assignments:
+                            continue
+                        _seen_assignments.add(agent_id)
                         task = assignment.get("task", "")
 
                         agent = next((a for a in self.agents if a.id == agent_id), None)
-                        if agent and agent.id != self.team.orchestrator_agent_id and agent.id != self.team.manager_agent_id:
+                        if agent and agent.id != self.team.orchestrator_agent_id and agent.id != self.team.manager_agent_id and (getattr(agent, "status", "active") or "active") != "archived":
                             rt = _get_runtime(agent, self._db)
                             result = await rt.run(conv_id, task, db)
                             results.append(f"[{agent.name}]: {result}")
@@ -608,6 +880,11 @@ Respond with JSON:
         try:
             routed = await self._llm_route(msg, conv_id, candidates=agents)
             idx = min(max(0, routed["agent_index"]), len(agents) - 1)
+            if routed.get("reason") == "fallback":
+                picked = await self._least_loaded(agents)
+                if picked is not None:
+                    idx = agents.index(picked)
+            await self._claim_conversation_owner(conv_id, agents[idx], db)
             agent = _get_runtime(agents[idx], self._db)
             out = await agent.run(conv_id, routed.get("handoff_message", msg), db)
             # Reflection: if routed agent failed (not HITL), try next best
@@ -675,6 +952,11 @@ Respond with JSON:
         # from the end of the list and raised IndexError on any team with fewer
         # than 5 agents. The non-stream sibling below already did this.
         idx = max(0, min(routed["agent_index"], len(self.agents) - 1))
+        if routed.get("reason") == "fallback":
+            picked = await self._least_loaded(self.agents)
+            if picked is not None:
+                idx = self.agents.index(picked)
+        await self._claim_conversation_owner(conv_id, self.agents[idx], db)
         yield {
             "type": STREAM_TOKEN,
             "content": f"[Routing to {self.agents[idx].name}: {routed.get('reason', '')}]\n\n",
@@ -685,20 +967,53 @@ Respond with JSON:
         ):
             yield ev
 
+    async def _next_rr_index(self, db) -> int:
+        """Round-robin index under a short team-row lock (PG FOR UPDATE;
+        SQLite/plain fallback). Commit happens before any LLM call."""
+        n = len(self.agents)
+        if db is not None:
+            try:
+                from sqlalchemy import select
+
+                from aios.db.engine import async_session
+
+                async with async_session() as sess:
+                    bind = sess.get_bind()
+                    stmt = select(Team).where(Team.id == self.team.id)
+                    if bind is None or bind.dialect.name != "sqlite":
+                        stmt = stmt.with_for_update()
+                    team = (await sess.execute(stmt)).scalars().first()
+                    if team is not None:
+                        extra = dict(team.extra_data or {})
+                        idx = int(extra.get("_rr_idx", 0) or 0) % n
+                        extra["_rr_idx"] = (idx + 1) % n
+                        team.extra_data = extra
+                        self.team.extra_data = dict(extra)
+                        await sess.commit()
+                        return idx
+            except Exception:
+                pass
+        extra = dict(self.team.extra_data or {})
+        idx = int(extra.get("_rr_idx", 0) or 0) % n
+        extra["_rr_idx"] = (idx + 1) % n
+        self.team.extra_data = extra
+        if db:
+            try:
+                await db.execute(
+                    update(Team).where(Team.id == self.team.id).values(extra_data=extra)
+                )
+                await db.commit()
+            except Exception:
+                pass
+        return idx
+
     async def _round_robin(
         self, conv_id: str, msg: str, db: DatabaseBackend | None = None
     ) -> str:
         if not self.agents:
             return "No agents in team"
-        extra = dict(self.team.extra_data or {})
-        idx = extra.get("_rr_idx", 0)
-        extra["_rr_idx"] = (idx + 1) % len(self.agents)
-        self.team.extra_data = extra
-        if db:
-            await db.execute(
-                update(Team).where(Team.id == self.team.id).values(extra_data=extra)
-            )
-            await db.commit()
+        idx = await self._next_rr_index(db)
+        await self._claim_conversation_owner(conv_id, self.agents[idx], db)
         agent = _get_runtime(self.agents[idx], self._db)
         return await agent.run(conv_id, msg, db)
 
@@ -709,15 +1024,8 @@ Respond with JSON:
             yield {"type": STREAM_TOKEN, "content": "No agents in team"}
             yield {"type": STREAM_DONE}
             return
-        extra = dict(self.team.extra_data or {})
-        idx = extra.get("_rr_idx", 0)
-        extra["_rr_idx"] = (idx + 1) % len(self.agents)
-        self.team.extra_data = extra
-        if db:
-            await db.execute(
-                update(Team).where(Team.id == self.team.id).values(extra_data=extra)
-            )
-            await db.commit()
+        idx = await self._next_rr_index(db)
+        await self._claim_conversation_owner(conv_id, self.agents[idx], db)
         agent = _get_runtime(self.agents[idx], self._db)
         async for ev in agent.run_stream(conv_id, msg, db):
             yield ev
@@ -809,6 +1117,7 @@ Respond with JSON:
                     best_score = dot
                     best = a
             if best:
+                await self._claim_conversation_owner(conv_id, best, db)
                 return await _get_runtime(best, self._db).run(conv_id, msg, db)
         except Exception:
             pass
@@ -830,6 +1139,7 @@ Respond with JSON:
                     best_score = dot
                     best = a
             if best:
+                await self._claim_conversation_owner(conv_id, best, db)
                 async for ev in _get_runtime(best, self._db).run_stream(
                     conv_id, msg, db
                 ):
@@ -914,13 +1224,17 @@ Respond with JSON:
                         raise ValueError("no JSON object in manager reply")
                     assignments = decision.get("assignments", [])
 
+                    _seen_assignments = set()
                     for assignment in assignments:
                         agent_id = assignment.get("agent_id")
+                        if not agent_id or agent_id in _seen_assignments:
+                            continue
+                        _seen_assignments.add(agent_id)
                         task = assignment.get("task", "")
                         reason = assignment.get("reason", "")
                         
                         agent = next((a for a in self.agents if a.id == agent_id), None)
-                        if agent and agent.id != self.team.orchestrator_agent_id and agent.id != self.team.manager_agent_id:
+                        if agent and agent.id != self.team.orchestrator_agent_id and agent.id != self.team.manager_agent_id and (getattr(agent, "status", "active") or "active") != "archived":
                             yield {
                                 "type": STREAM_TOKEN,
                                 "content": f"[Handoff: Manager {manager.name} → {agent.name}] {reason}\n\n",

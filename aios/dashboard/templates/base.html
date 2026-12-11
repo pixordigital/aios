@@ -440,7 +440,7 @@
 (function(){
   var dict=Object.create(null);
   var stored=localStorage.getItem('aios_lang')||'pt';
-  if(stored!=='es'&&stored!=='pt') stored='pt';
+  if(stored!=='es'&&stored!=='pt'&&stored!=='en') stored='pt';
   var currentLang=stored;
   var seen=new WeakSet();
   var skip={SCRIPT:1,STYLE:1,NOSCRIPT:1};
@@ -536,6 +536,25 @@
     lang:function(){ return currentLang; },
     t:function(s){ var hit=tr(s); return hit===null?s:hit; }
   };
+})();
+// Localized agent display names (data-name-pt/en/es) + first-visit locale seed.
+(function(){
+  function applyAgentNames(){
+    var lang=localStorage.getItem('aios_lang')||'pt';
+    document.querySelectorAll('[data-name-pt]').forEach(function(el){
+      var v=el.getAttribute('data-name-'+lang)||el.getAttribute('data-name-pt');
+      if(v) el.textContent=v;
+    });
+  }
+  document.addEventListener('DOMContentLoaded',function(){
+    applyAgentNames();
+    if(!localStorage.getItem('aios_lang') && !sessionStorage.getItem('aios_lang_seed')){
+      sessionStorage.setItem('aios_lang_seed','1');
+      fetch('/dashboard/settings/language').then(function(r){return r.json();}).then(function(d){
+        if(d && d.locale && d.locale!=='pt'){ localStorage.setItem('aios_lang',d.locale); location.reload(); }
+      }).catch(function(){});
+    }
+  });
 })();
 window.aiosI18n.register({
   'Plataforma de Agentes':'Plataforma de Agentes',

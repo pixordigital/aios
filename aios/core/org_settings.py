@@ -93,6 +93,90 @@ def get_org_secret(org_extra: dict | None, key: str) -> str | None:
     return all_org_secrets(org_extra).get(key) or None
 
 
+SUPPORTED_LOCALES = ("pt", "en", "es")
+DEFAULT_LOCALE = "pt"
+
+
+def normalize_locale(value: str | None) -> str:
+    v = (value or "").strip().lower().replace("_", "-")
+    if v.startswith("pt"):
+        return "pt"
+    if v in SUPPORTED_LOCALES:
+        return v
+    return DEFAULT_LOCALE
+
+
+def get_org_locale(org_extra: dict | None) -> str:
+    if isinstance(org_extra, dict):
+        raw = org_extra.get("default_locale")
+        if raw and str(raw).strip().lower().replace("_", "-") in SUPPORTED_LOCALES:
+            return normalize_locale(str(raw))
+        if raw and str(raw).strip().lower().startswith("pt"):
+            return "pt"
+    return DEFAULT_LOCALE
+
+
+async def get_org_locale_async(org_id: str) -> str:
+    try:
+        from aios.db.backend import db_session
+        from aios.db.models import Organization
+
+        async with db_session() as db:
+            org = await db.get(Organization, org_id)
+            return get_org_locale(org.extra_data if org else None)
+    except Exception:
+        return DEFAULT_LOCALE
+
+
+async def resolve_locale(
+    org_id: str,
+    user_id: str | None = None,
+    db=None,
+) -> str:
+    """Server locale chain: membership (per-user) -> org default -> pt.
+
+    Caller-passed db is used read-only when given; otherwise a short-lived
+    session (same pattern as get_org_secret_async)."""
+    if user_id:
+        try:
+            from sqlalchemy import select
+
+            from aios.db.models import OrganizationMembership
+
+            if db is not None:
+                row = (await db.execute(
+                    select(OrganizationMembership.locale).where(
+                        OrganizationMembership.user_id == user_id,
+                        OrganizationMembership.org_id == org_id,
+                    )
+                )).scalar_one_or_none()
+                if row:
+                    return normalize_locale(row)
+            else:
+                from aios.db.backend import db_session
+
+                async with db_session() as own:
+                    row = (await own.execute(
+                        select(OrganizationMembership.locale).where(
+                            OrganizationMembership.user_id == user_id,
+                            OrganizationMembership.org_id == org_id,
+                        )
+                    )).scalar_one_or_none()
+                    if row:
+                        return normalize_locale(row)
+        except Exception:
+            pass
+    if db is not None:
+        try:
+            from aios.db.models import Organization
+
+            org = await db.get(Organization, org_id)
+            return get_org_locale(org.extra_data if org else None)
+        except Exception:
+            return DEFAULT_LOCALE
+    return await get_org_locale_async(org_id)
+
+
 async def get_org_secret_async(org_id: str, key: str) -> str | None:
     try:
         from aios.db.backend import db_session

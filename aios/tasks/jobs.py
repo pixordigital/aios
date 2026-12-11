@@ -2195,9 +2195,12 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 prev_ytd_m = await org_window_metrics(
                     db, org.id, _dt(since.year - 1, 1, 1),
                     until.replace(year=since.year - 1))
+            from aios.core.org_settings import resolve_locale as _resolve_locale
+
+            _report_locale = await _resolve_locale(org.id, None, db)
             text = founder_report_text(
                 kind, org.name, window_label, cur_m, prev_m, entries, org_goal,
-                ytd=ytd_m, prev_ytd=prev_ytd_m)
+                ytd=ytd_m, prev_ytd=prev_ytd_m, locale=_report_locale)
             targets = founder_targets(conns)
             founder_owned = bool(targets)
             if not targets:
@@ -2223,7 +2226,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
             if stargets:
                 stext = founder_report_text(
                     kind, org.name, window_label, cur_m, prev_m, entries, org_goal,
-                    ytd=ytd_m, prev_ytd=prev_ytd_m, detail=False)
+                    ytd=ytd_m, prev_ytd=prev_ytd_m, detail=False, locale=_report_locale)
                 sblocks = founder_report_blocks(stext, slack_base, [])
                 for t in stargets:
                     if await _aio.to_thread(post_to_slack, t["token"], t["channel"], stext, sblocks):
