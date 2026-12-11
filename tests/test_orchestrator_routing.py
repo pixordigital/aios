@@ -457,3 +457,70 @@ async def test_handle_message_multi_intent_routes_without_llm(monkeypatch):
 
     assert result == "CLOSER-RESPONDEU"
     assert seen["agent"] == "b2"  # closer, archived but routable in multi
+
+
+@pytest.mark.asyncio
+async def test_handle_message_multi_ambiguous_routes_least_loaded_without_llm(monkeypatch):
+    """No intent signal (greeting on a non-frontdesk team): deterministic
+    least-loaded specialist in multi, supervisor LLM not consulted."""
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    team, pool = _sales_pool()
+    orch = TeamOrchestrator(team, pool, include_archived=True)
+    seen = {}
+
+    class _RT:
+        async def run(self, conv_id, msg, db=None):
+            return "SDR-RESPONDEU"
+
+    def _fake_runtime(agent, db=None):
+        seen["agent"] = agent.id
+        return _RT()
+
+    async def _no_llm(*a, **k):
+        raise AssertionError("LLM router consulted despite deterministic fallback")
+
+    monkeypatch.setattr(O, "_get_runtime", _fake_runtime)
+    monkeypatch.setattr(TeamOrchestrator, "_llm_route", _no_llm)
+
+    result = await orch.handle_message("conv-1", "olá, tudo bem?", _MenuDB())
+
+    assert result == "SDR-RESPONDEU"
+    assert seen["agent"] == "b1"  # sales-sdr: first least-loaded specialist
+
+
+@pytest.mark.asyncio
+async def test_handle_message_multi_hierarchical_ambiguous_skips_llm_chain(monkeypatch):
+    """Hierarchical in multi with no intent signal: least-loaded specialist
+    directly, orch/manager LLM chain not consulted."""
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    mgr = _B(0, "manager", name="data-manager", extra_data={"role": "manager_data"})
+    analyst = _B(1, "data_analyst", name="Data Analyst")
+    scientist = _B(2, "data_scientist", name="Data Scientist")
+    team = _Team()
+    team.routing_strategy = "hierarchical"
+    team.manager_agent_id = mgr.id
+    orch = TeamOrchestrator(team, [mgr, analyst, scientist], include_archived=True)
+    seen = {}
+
+    class _RT:
+        async def run(self, conv_id, msg, db=None):
+            return "ANALYST-RESPONDEU"
+
+    def _fake_runtime(agent, db=None):
+        seen["agent"] = agent.id
+        return _RT()
+
+    async def _no_chain(*a, **k):
+        raise AssertionError("hierarchical LLM chain consulted despite fallback")
+
+    monkeypatch.setattr(O, "_get_runtime", _fake_runtime)
+    monkeypatch.setattr(TeamOrchestrator, "_hierarchical_route", _no_chain)
+
+    result = await orch.handle_message("conv-1", "preciso de ajuda com isso", _MenuDB())
+
+    assert result == "ANALYST-RESPONDEU"
+    assert seen["agent"] == "b1"
