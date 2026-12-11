@@ -81,6 +81,12 @@ def test_native_behaviour_wiring():
     assert 'request.mode === "navigate"' in sw
 
     base = (ROOT / "aios" / "dashboard" / "templates" / "base.html").read_text()
+    login = (ROOT / "aios" / "dashboard" / "templates" / "login.html").read_text()
+    # Registration query version must match CACHE_NAME (aios-pwa-v2):
+    # pages.dev CDN caches /sw.js and serves stale script otherwise.
+    assert "aios-pwa-v2" in sw
+    assert "register('/sw.js?v=2')" in base
+    assert "register('/sw.js?v=2')" in login
     assert 'content="#08090b"' in base  # dark native status bar, not brand green
     assert "beforeinstallprompt" in base
     assert "pwa-install" in base
@@ -121,4 +127,4 @@ def test_pages_proxy_wiring():
         text = (FUNCTIONS / rel).read_text()
         assert f'from "{imp}"' in text, rel
         assert "proxy(context" in text, rel
-    assert "no-cache" in (FUNCTIONS / "sw.js.js").read_text()
+    assert "no-store" in (FUNCTIONS / "sw.js.js").read_text()

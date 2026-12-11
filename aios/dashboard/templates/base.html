@@ -975,7 +975,10 @@ window.aiosI18n.register({
     <script>
     // Register service worker for PWA installability (Chrome criteria).
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        // Versioned URL busts the pages.dev CDN cache, which otherwise
+        // serves a stale SW script (cf-cache-status HIT). Keep ?v=N in
+        // sync with CACHE_NAME in static/sw.js (guarded by tests).
+        navigator.serviceWorker.register('/sw.js?v=2').catch(() => {});
     }
     </script>
     <div class="pwa-install" id="pwa-install" role="dialog" aria-label="Instalar aplicativo AIOS">
