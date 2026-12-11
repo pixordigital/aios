@@ -152,7 +152,20 @@ async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> 
     }
 
 
-def build_owner_digest(inbox: dict, *, max_items: int = 5) -> dict:
+_DIGEST_LABELS = {
+    "en": ("APPROVAL", "BLOCKED", "NOTIFY", "DECISION", "FAILED"),
+    "pt": ("APROVAÇÃO", "BLOQUEADO", "AVISO", "DECISÃO", "FALHA"),
+    "es": ("APROBACIÓN", "BLOQUEADO", "AVISO", "DECISIÓN", "FALLO"),
+}
+_DIGEST_SUMMARY = {
+    "en": "{a} approvals pending, {b} blocked, {n} notifications, {d} decisions, {f} failed",
+    "pt": "{a} aprovações pendentes, {b} bloqueadas, {n} notificações, {d} decisões, {f} falhas",
+    "es": "{a} aprobaciones pendientes, {b} bloqueadas, {n} notificaciones, {d} decisiones, {f} fallos",
+}
+_DIGEST_HEADERS = {"en": "aios owner digest", "pt": "aios resumo do dono", "es": "aios resumen del dueño"}
+
+
+def build_owner_digest(inbox: dict, *, max_items: int = 5, locale: str = "en") -> dict:
     """One exception-oriented digest instead of per-event pings. Pure; no writes.
 
     Human attention focuses on what needs a decision: pending approvals,
@@ -172,30 +185,32 @@ def build_owner_digest(inbox: dict, *, max_items: int = 5) -> dict:
         "decisions": len(decisions),
     }
 
+    loc = locale if locale in _DIGEST_LABELS else "en"
+    lbl_approval, lbl_blocked, lbl_notify, lbl_decision, lbl_failed = _DIGEST_LABELS[loc]
     highlights: list[str] = []
     for p in pending[:max_items]:
         risk = p.get("risk") or "unrated"
         summary = (p.get("context_summary") or "").replace("\n", " ")[:120]
-        highlights.append(f"APPROVAL [{risk}] {p.get('tool_name','?')}: {summary}")
+        highlights.append(f"{lbl_approval} [{risk}] {p.get('tool_name','?')}: {summary}")
     for b in blocked[:max_items]:
-        highlights.append(f"BLOCKED {b.get('title','?')}")
+        highlights.append(f"{lbl_blocked} {b.get('title','?')}")
     for n in notifications[:max_items]:
-        highlights.append(f"NOTIFY [{n.get('urgency','?')}] {(n.get('body') or '')[:120]}")
+        highlights.append(f"{lbl_notify} [{n.get('urgency','?')}] {(n.get('body') or '')[:120]}")
     for d in decisions[:max_items]:
-        highlights.append(f"DECISION {d.get('title','?')} ({d.get('status','?')})")
+        highlights.append(f"{lbl_decision} {d.get('title','?')} ({d.get('status','?')})")
     for x in dead[:max_items]:
-        highlights.append(f"FAILED {x.get('job_name','?')}")
+        highlights.append(f"{lbl_failed} {x.get('job_name','?')}")
 
-    summary = (
-        f"{counts['pending_actions']} approvals pending, {counts['blocked_tasks']} blocked, "
-        f"{counts['owner_notifications']} notifications, {counts['decisions']} decisions, "
-        f"{counts['dead_letters']} failed"
+    summary = _DIGEST_SUMMARY[loc].format(
+        a=counts['pending_actions'], b=counts['blocked_tasks'], n=counts['owner_notifications'],
+        d=counts['decisions'], f=counts['dead_letters'],
     )
-    return {"summary": summary, "counts": counts, "highlights": highlights}
+    return {"summary": summary, "counts": counts, "highlights": highlights, "locale": loc}
 
 
 def render_digest_text(digest: dict) -> str:
-    lines = ["aios owner digest", digest.get("summary", "")]
+    header = _DIGEST_HEADERS.get(digest.get("locale") or "en", _DIGEST_HEADERS["en"])
+    lines = [header, digest.get("summary", "")]
     lines += [f"- {h}" for h in (digest.get("highlights") or [])]
     return "\n".join(line for line in lines if line)
 
@@ -225,7 +240,9 @@ async def send_owner_digest(org_id: str, *, limit: int = 20, urgency: str = "inf
         if org is not None and not _digest_due(org.extra_data, today):
             return {"sent": False, "reason": "digest already sent today"}
         inbox = await build_operator_inbox(db, org_id, limit)
-        digest = build_owner_digest(inbox)
+        from aios.core.org_settings import resolve_locale
+
+        digest = build_owner_digest(inbox, locale=await resolve_locale(org_id, None, db))
         if not any(digest["counts"].values()):
             return {"sent": False, "reason": "nothing pending", "digest": digest}
         if org is not None:

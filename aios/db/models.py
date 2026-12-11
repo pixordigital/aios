@@ -107,6 +107,8 @@ class OrganizationMembership(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(50), default="admin")
     # Per-seat model allowlist. Empty/NULL -> org plan governs.
     allowed_models: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
+    # Per-user server locale (pt/en/es). NULL -> org default_locale -> pt.
+    locale: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
 
     user = relationship("User", back_populates="memberships")
     organization = relationship("Organization")

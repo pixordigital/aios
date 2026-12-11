@@ -326,6 +326,18 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
     return True, ""
 
 
+_QUOTA_EMAIL = {
+    "pt": ("AIOS uso {pct}% do limite ({plan})", "Seu uso atingiu {pct}% dos tokens do plano {plan}. Projeção pode estourar. Considere upgrade em /dashboard/billing"),
+    "en": ("AIOS usage at {pct}% of the limit ({plan})", "Your usage reached {pct}% of plan {plan} tokens. Projected to exceed. Consider upgrading at /dashboard/billing"),
+    "es": ("AIOS uso al {pct}% del límite ({plan})", "Tu uso llegó al {pct}% de tokens del plan {plan}. Proyección desuperación. Considera mejorar en /dashboard/billing"),
+}
+_BUDGET_EMAIL = {
+    "pt": ("AIOS orçamento '{name}' em {pct}%", "O orçamento '{name}' atingiu {pct}% (R${spent:.2f} de R${amount:.0f})."),
+    "en": ("AIOS budget '{name}' at {pct}%", "Budget '{name}' reached {pct}% (R${spent:.2f} of R${amount:.0f})."),
+    "es": ("AIOS presupuesto '{name}' al {pct}%", "El presupuesto '{name}' llegó al {pct}% (R${spent:.2f} de R${amount:.0f})."),
+}
+
+
 async def _send_quota_alert(org_id: str, pct: float, plan: str):
     try:
         from aios.db.backend import db_session
@@ -360,7 +372,11 @@ async def _send_quota_alert(org_id: str, pct: float, plan: str):
 
                     owner = (await db.execute(_sel(User).where(User.org_id == org_id).order_by(User.created_at))).scalars().first()
                     if owner and owner.email:
-                        await tool.run(to=owner.email, subject=f"AIOS uso {pct}% do limite ({plan})", body=f"Seu uso atingiu {pct}% dos tokens do plano {plan}. Projeção pode estourar. Considere upgrade em /dashboard/billing")
+                        from aios.core.org_settings import resolve_locale
+
+                        _loc = await resolve_locale(org_id, str(owner.id), db)
+                        _subj, _body = _QUOTA_EMAIL.get(_loc, _QUOTA_EMAIL["pt"])
+                        await tool.run(to=owner.email, subject=_subj.format(pct=pct, plan=plan), body=_body.format(pct=pct, plan=plan))
                 except Exception:
                     pass
     except Exception:
@@ -403,11 +419,15 @@ async def _send_budget_alert(org_id: str, budget_id: str, pct: float, spent_brl:
 
                     owner = (await db.execute(_sel(User).where(User.org_id == org_id).order_by(User.created_at))).scalars().first()
                     if owner and owner.email:
+                        from aios.core.org_settings import resolve_locale
+
+                        _loc = await resolve_locale(org_id, str(owner.id), db)
+                        _subj, _body = _BUDGET_EMAIL.get(_loc, _BUDGET_EMAIL["pt"])
                         tool = SendEmailTool()
                         await tool.run(
                             to=owner.email,
-                            subject=f"AIOS orçamento '{budget.name}' em {pct}%",
-                            body=f"O orçamento '{budget.name}' atingiu {pct}% (R${spent_brl:.2f} de R${budget.amount_brl:.0f}).",
+                            subject=_subj.format(name=budget.name, pct=pct),
+                            body=_body.format(name=budget.name, pct=pct, spent=spent_brl, amount=budget.amount_brl or 0),
                         )
                 except Exception:
                     pass
