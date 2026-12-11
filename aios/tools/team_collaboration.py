@@ -179,7 +179,7 @@ async def _collab_thread(sess, *, org_id: str, to_team, from_team, manager):
 
 
 class AskTeamManagerInput(BaseModel):
-    to_team: str = Field(description="Nome ou id do time que voce precisa acionar")
+    to_team: str = Field(default="", description="OBRIGATÓRIO: nome ou id do time alvo (ex.: 'sales', 'dev')")
     question: str = Field(description="O que precisa desse time, em uma frase")
     context: str = Field(default="", description="Contexto extra: o que ja foi tentado, prazo")
     from_team: str = Field(
@@ -200,8 +200,8 @@ class AskTeamManagerTool(BaseTool):
 
     async def run(
         self,
-        to_team: str,
-        question: str,
+        to_team: str = "",
+        question: str = "",
         context: str = "",
         from_team: str = "",
     ) -> dict[str, Any]:
@@ -209,6 +209,8 @@ class AskTeamManagerTool(BaseTool):
         from aios.db.models import Agent, Message
 
         org_id = _require_org(self._org_id)
+        if not (to_team or "").strip():
+            return {"ok": False, "error": "to_team é obrigatório: informe o nome/id do time alvo (ex.: 'sales', 'dev')"}
         if not (question or "").strip():
             return {"ok": False, "error": "question is required"}
 
