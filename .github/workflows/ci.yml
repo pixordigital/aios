@@ -43,6 +43,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   test:
     runs-on: ubuntu-latest
+    # Disposable Postgres for the gated migration test (AIOS_TEST_PG_DSN):
+    # test_crm_fk_migration_on_postgres exercises CASCADE/SET NULL FKs for
+    # real. The database name must contain "test" (the test refuses to run
+    # against anything else, e.g. a prod-shaped DSN pasted by mistake).
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: aios_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aios_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      AIOS_TEST_PG_DSN: postgresql+psycopg://postgres:test@localhost:5432/aios_test
     strategy:
       matrix:
         python-version: ["3.14"]
