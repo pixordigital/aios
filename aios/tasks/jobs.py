@@ -558,8 +558,10 @@ async def _process_inbound_once(
             from aios.core.orchestrator import TeamOrchestrator
             from aios.core.agent_health import health_tracker
             agents = list(agent_or_team.agents)
-            # filter to available agents
-            available = [a for a in agents if health_tracker.is_available(a.id)]
+            # filter to available agents; archived members are paper roster
+            # only (restored teams) — status never gated routing before, so
+            # an archived agent silently executed when its team was routed to
+            available = [a for a in agents if health_tracker.is_available(a.id) and getattr(a, "status", None) != "archived"]
             if not available:
                 # Every agent is `stopped` in the health tracker. Nothing can
                 # answer; record it rather than returning quietly.
@@ -987,7 +989,7 @@ async def conversation_turn_job(ctx, payload: dict):
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
                 if team and team.agents:
-                    available = [a for a in team.agents if health_tracker.is_available(a.id)]
+                    available = [a for a in team.agents if health_tracker.is_available(a.id) and getattr(a, "status", None) != "archived"]
                     if available:
                         orch = TeamOrchestrator(team, available)
                         reply_text = await orch.handle_message(conversation_id, text, db)
