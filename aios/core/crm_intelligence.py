@@ -335,3 +335,26 @@ async def record_interaction_event(
     db.add(ev)
     await db.flush()
     return ev
+
+
+async def purge_deal_children(db, deal_id: str) -> None:
+    """Clear the FK children that block deleting a CrmDeal row.
+
+    crm_deal_versions.deal_id and crm_interactions.deal_id are NO ACTION
+    FKs, so a bare delete raises IntegrityError on Postgres (the dashboard
+    delete endpoint 500'd) while SQLite, which does not enforce FKs here,
+    never noticed. Versions are the deal's own audit trail and go with it
+    (same choice as the crm_delete_deal tool); interactions are the
+    append-only timeline and survive, unlinked. finance_contracts.deal_id
+    already has ON DELETE SET NULL.
+    """
+    from sqlalchemy import delete, update
+
+    from aios.db.models import CrmDealVersion
+
+    await db.execute(delete(CrmDealVersion).where(CrmDealVersion.deal_id == deal_id))
+    await db.execute(
+        update(InteractionEvent)
+        .where(InteractionEvent.deal_id == deal_id)
+        .values(deal_id=None)
+    )

@@ -565,7 +565,9 @@ class CRMMergeTool(BaseTool):
                         s.add(ver)
                     except Exception:
                         pass
-                    # Delete merged deal
+                    # Delete merged deal (its versions/interactions FK-block a bare delete)
+                    from aios.core.crm_intelligence import purge_deal_children
+                    await purge_deal_children(s, d.id)
                     await s.delete(d)
                     merged_count += 1
                 
@@ -785,7 +787,7 @@ class CRMDeleteDealTool(BaseTool):
             return {"ok": False, "error": "remoção exige confirm=true"}
         try:
             from aios.db.engine import async_session
-            from aios.db.models import CrmDeal, CrmDealVersion
+            from aios.db.models import CrmDeal
             from sqlalchemy import select as _sel
 
             async with async_session() as s:
@@ -795,11 +797,9 @@ class CRMDeleteDealTool(BaseTool):
                 if not deal:
                     return {"ok": False, "error": "deal não encontrado"}
                 label = "%s / %s" % (deal.lead_name, deal.stage)
-                # versions first: they carry a FK to the deal
-                for v in (await s.execute(
-                    _sel(CrmDealVersion).where(CrmDealVersion.deal_id == deal.id)
-                )).scalars().all():
-                    await s.delete(v)
+                # versions + interactions carry FKs to the deal
+                from aios.core.crm_intelligence import purge_deal_children
+                await purge_deal_children(s, deal.id)
                 await s.delete(deal)
                 await s.commit()
                 return {"ok": True, "deleted": deal_id, "was": label}

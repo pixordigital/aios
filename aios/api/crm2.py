@@ -11,6 +11,7 @@ from aios.core.crm_intelligence import (
     deal_360_payload,
     find_account_for_deal_with_meta,
     find_contact_for_deal_with_meta,
+    purge_deal_children,
     record_interaction_event,
     relationship_health,
     sales_priority,
@@ -249,6 +250,7 @@ async def get_deal(deal_id: str, db: DatabaseBackend = Depends(get_db_backend), 
 async def delete_deal(deal_id: str, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
     deal = await db.get(CrmDeal, deal_id)
     await verify_org_access_async(org_id, deal, db=db, source="api.crm2.delete_deal")
+    await purge_deal_children(db, deal.id)
     await db.delete(deal)
     await db.commit()
     return {"ok": True}
