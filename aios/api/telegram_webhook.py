@@ -119,7 +119,9 @@ async def telegram_webhook(connection_id: str, request: Request):
 
     msg = body.get("message") or {}
     chat = msg.get("chat") or {}
-    text = msg.get("text") or ""
+    from aios.channels.telegram import _inbound_text
+
+    text = _inbound_text(msg)
     if not text or not chat.get("id"):
         return {"ok": True}
 

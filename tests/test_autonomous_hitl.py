@@ -715,3 +715,29 @@ async def test_hola_returns_canonical_spanish_menu():
     assert [bool(line) for line in es_lines] == [bool(line) for line in pt_lines]
     for i in range(1, 5):
         assert f"{i}\ufe0f\u20e3" in es_lines[1 + i]
+
+
+@pytest.mark.asyncio
+async def test_first_message_any_text_captures_intent():
+    """No /start prerequisite: a non-greeting first message (no menu shown
+    yet, no prior assistant turn) goes straight to intent handling; a
+    greeting+task message does the same instead of bouncing off the menu."""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    conv = _Conv()
+    conv.channel = "telegram"
+    fake_db = _FallbackDB(conv, "")
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Consigo te passar os preços — qual é sua principal dor hoje?")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "Quero preços e uma proposta", fake_db)
+    assert result.startswith("Consigo te passar os preços")
+    assert runtime.calls, "intent run never reached the runtime"
+    assert "Quero preços e uma proposta" in runtime.calls[0][1]
+
+    runtime2 = _HitlRuntime("Consigo te passar os preços — qual é sua principal dor hoje?")
+    auto.runtime = runtime2
+    result2 = await auto.run("conv-1", "oi, quero preços", fake_db)
+    assert result2.startswith("Consigo te passar os preços")
+    assert runtime2.calls, "greeting+task first message must capture intent, not menu"

@@ -126,6 +126,19 @@ _MENU_MARKERS = (
 _MENU_MARKER = _MENU_MARKERS[0][0]
 
 
+def _inbound_text(msg: dict) -> str:
+    """Any first message starts the chat — no /start needed: text, media
+    caption, or a placeholder naming the media kind (photo/sticker/voice…)
+    so the agent captures intent instead of silence on non-text contact."""
+    text = (msg.get("text") or msg.get("caption") or "").strip()
+    if text:
+        return text
+    for kind in ("photo", "sticker", "voice", "video_note", "video", "document", "animation", "audio", "location", "contact", "poll"):
+        if msg.get(kind):
+            return f"[{kind} sent by customer]"
+    return ""
+
+
 def _menu_lang_for_text(text: str) -> str:
     low = (text or "").lower()
     for marker, lang in _MENU_MARKERS:
@@ -560,7 +573,7 @@ class TelegramChannel(Channel):
 
                     msg = update.get("message") or {}
                     chat = msg.get("chat") or {}
-                    text = msg.get("text") or ""
+                    text = _inbound_text(msg)
                     if not text or not chat.get("id"):
                         continue
 

@@ -613,3 +613,53 @@ async def test_telegram_poll_never_polls_without_lease(monkeypatch):
         except asyncio.CancelledError:
             pass
     assert get.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_telegram_poll_any_first_message_starts_chat():
+    """No /start needed: caption-only and photo messages dispatch too
+    (previously dropped silently), so the agent can capture intent from
+    the very first contact of any kind."""
+    ch = TelegramChannel(connection=_Conn(bot_token="123:ABC"))
+    batch = {
+        "ok": True,
+        "result": [
+            {
+                "update_id": 20,
+                "message": {
+                    "message_id": 5,
+                    "chat": {"id": 777, "type": "private"},
+                    "from": {"id": 42, "username": "ana"},
+                    "caption": "olha esse erro aqui",
+                    "photo": [{"file_id": "x"}],
+                },
+            },
+            {
+                "update_id": 21,
+                "message": {
+                    "message_id": 6,
+                    "chat": {"id": 777, "type": "private"},
+                    "from": {"id": 42, "username": "ana"},
+                    "photo": [{"file_id": "y"}],
+                },
+            },
+        ],
+    }
+    dispatched = []
+
+    async def _fake_dispatch(**kw):
+        dispatched.append(kw)
+
+    cm = _poll_client([batch], on_call=lambda: setattr(ch, "_running", False))
+    pool = MagicMock()
+    pool.set = AsyncMock(return_value=True)
+    pool.delete = AsyncMock()
+    pool.eval = AsyncMock(return_value=1)
+    with patch("httpx.AsyncClient", return_value=cm), patch(
+        "aios.core.dispatch.dispatch_inbound", _fake_dispatch
+    ), patch("aios.tasks.queue.get_redis_pool", AsyncMock(return_value=pool)):
+        ch._running = True
+        await asyncio.wait_for(ch._poll_loop("123:ABC"), timeout=5)
+
+    texts = [d["text"] for d in dispatched]
+    assert texts == ["olha esse erro aqui", "[photo sent by customer]"]
