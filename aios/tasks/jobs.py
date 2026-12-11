@@ -2016,7 +2016,8 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 targets = report_targets(conns, next(iter(teams)))
             # Dashboard buttons only on the founder/owner target; team-room
             # fallback stays plain text.
-            blocks = (founder_report_blocks(text, settings.app_url, cur_m["pending"])
+            slack_base = settings.slack_public_base_url or settings.app_url
+            blocks = (founder_report_blocks(text, slack_base, cur_m["pending"])
                       if founder_owned else None)
             for t in targets:
                 # post_to_slack is sync urllib: keep it off the event loop.
@@ -2032,7 +2033,7 @@ async def _post_team_reports(kind: str, year_month: str | None = None,
                 stext = founder_report_text(
                     kind, org.name, window_label, cur_m, prev_m, entries, org_goal,
                     ytd=ytd_m, prev_ytd=prev_ytd_m, detail=False)
-                sblocks = founder_report_blocks(stext, settings.app_url, [])
+                sblocks = founder_report_blocks(stext, slack_base, [])
                 for t in stargets:
                     if await _aio.to_thread(post_to_slack, t["token"], t["channel"], stext, sblocks):
                         summary_posted += 1

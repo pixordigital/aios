@@ -803,6 +803,10 @@ async def test_post_team_reports_also_posts_summary_to_company_performance(test_
     values = [e.get("value") for b in (summary_blocks or []) if b.get("type") == "actions"
               for e in b.get("elements", [])]
     assert all(v is None for v in values)
+    # Slack links bound to the pages.dev public base, not raw app_url
+    urls = [e["url"] for _, _, bl in posted for b in (bl or []) if b.get("type") == "actions"
+            for e in b.get("elements", []) if e.get("url")]
+    assert urls and all(u.startswith("https://abos-e8i.pages.dev/") for u in urls)
 
 
 async def test_post_team_reports_counts_team_without_manager(test_session, monkeypatch):
