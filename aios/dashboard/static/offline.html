@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#08090b">
+<title>AIOS — Offline</title>
+<style>
+  body { margin:0; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1rem; background:#08090b; color:#eef1f5; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; text-align:center; padding:1.5rem; }
+  h1 { font-size:1.25rem; margin:0; }
+  p { margin:0; color:#a3abb6; max-width:22rem; }
+  button { background:#00e5a0; color:#08090b; border:0; border-radius:.75rem; padding:.7rem 1.4rem; font-size:1rem; font-weight:700; cursor:pointer; }
+</style>
+</head>
+<body>
+  <h1>Sem conexão</h1>
+  <p>O AIOS precisa de internet para carregar seus dados. Verifique sua conexão e tente novamente.</p>
+  <button type="button" onclick="location.reload()">Tentar de novo</button>
+  <script>
+    addEventListener('online', function () { location.reload(); });
+  </script>
+</body>
+</html>

@@ -6,7 +6,8 @@
     <title>AIOS — {{ title }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="manifest" href="/static/manifest.webmanifest">
-    <meta name="theme-color" content="#00e5a0">
+    <meta name="theme-color" content="#08090b">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="/static/pwa-192.png">
@@ -49,7 +50,7 @@
             --sidebar-w-collapsed: 68px;
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        html { scroll-behavior: smooth; }
+        html { scroll-behavior: smooth; overscroll-behavior-y: none; }
         body {
             margin: 0;
             background:
@@ -64,8 +65,17 @@
             line-height: 1.55;
             -webkit-font-smoothing: antialiased;
             text-rendering: optimizeLegibility;
+            touch-action: manipulation;
             padding-bottom: 76px;
         }
+        /* PWA install banner: sits above the mobile bottom-nav */
+        .pwa-install { position: fixed; left: .75rem; right: .75rem; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: none; align-items: center; gap: .6rem; background: var(--bg-elevated); border: 1px solid var(--border-accent); border-radius: var(--radius); padding: .7rem .9rem; box-shadow: var(--shadow-md); font-size: .85rem; }
+        .pwa-install.show { display: flex; }
+        .pwa-install .pwa-txt { flex: 1; min-width: 0; }
+        .pwa-install button { border: 0; border-radius: var(--radius-xs); padding: .5rem .8rem; font-weight: 700; cursor: pointer; font-size: .85rem; }
+        .pwa-install .pwa-go { background: var(--accent); color: #08090b; }
+        .pwa-install .pwa-x { background: transparent; color: var(--text-secondary); padding: .5rem; }
+        @media (min-width: 768px) { .pwa-install { left: auto; right: 1rem; bottom: 1rem; max-width: 22rem; } }
         ::selection { background: var(--accent-subtle); color: var(--text); }
         ::-webkit-scrollbar { width: 10px; height: 10px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -967,6 +977,51 @@ window.aiosI18n.register({
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
+    </script>
+    <div class="pwa-install" id="pwa-install" role="dialog" aria-label="Instalar aplicativo AIOS">
+        <span class="pwa-txt" id="pwa-txt"></span>
+        <button type="button" class="pwa-go" id="pwa-go">Instalar</button>
+        <button type="button" class="pwa-x" id="pwa-x" aria-label="Fechar">✕</button>
+    </div>
+    <script>
+    // PWA install prompt: Android fires beforeinstallprompt; iOS Safari
+    // has no such event, so show manual Add-to-Home-Screen instructions.
+    (function () {
+        var el = document.getElementById('pwa-install');
+        var txt = document.getElementById('pwa-txt');
+        var go = document.getElementById('pwa-go');
+        var x = document.getElementById('pwa-x');
+        if (!el || !txt || !go || !x) return;
+        var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (standalone) return;
+        var dismissed = false;
+        try { dismissed = localStorage.getItem('aios-pwa-install-dismissed') === '1'; } catch (e) {}
+        if (dismissed) return;
+        function dismiss() {
+            el.classList.remove('show');
+            try { localStorage.setItem('aios-pwa-install-dismissed', '1'); } catch (e) {}
+        }
+        x.addEventListener('click', dismiss);
+        var deferred = null;
+        window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            deferred = e;
+            txt.textContent = 'Instale o AIOS para usar como aplicativo, com tela cheia e ícone próprio.';
+            go.style.display = '';
+            el.classList.add('show');
+        });
+        go.addEventListener('click', function () {
+            if (!deferred) return;
+            deferred.prompt();
+            deferred.userChoice.then(dismiss, dismiss);
+        });
+        var isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+        if (isIOS && !deferred) {
+            txt.textContent = 'Toque em Compartilhar e depois em “Adicionar à Tela de Início” para instalar o AIOS como aplicativo.';
+            go.style.display = 'none';
+            el.classList.add('show');
+        }
+    })();
     </script>
 </body>
 </html>

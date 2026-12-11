@@ -55,6 +55,39 @@ async def test_manifest_served(async_client: AsyncClient):
     assert r.headers["content-type"].startswith("application/manifest+json")
 
 
+def test_manifest_shortcuts_and_native_metadata():
+    manifest = json.loads((STATIC / "manifest.webmanifest").read_text())
+    assert manifest["id"] == "/dashboard"
+    assert manifest["theme_color"] == "#08090b"
+    urls = {s["url"] for s in manifest.get("shortcuts", [])}
+    assert urls == {"/dashboard/agents", "/dashboard/conversations", "/dashboard/approvals"}
+    purposes = {(i["sizes"], i.get("purpose")) for i in manifest["icons"]}
+    assert ("512x512", "maskable") in purposes
+    assert ("192x192", "maskable") in purposes
+
+
+@pytest.mark.asyncio
+async def test_offline_page_served(async_client: AsyncClient):
+    r = await async_client.get("/static/offline.html")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert "Sem conexão" in r.text
+
+
+def test_native_behaviour_wiring():
+    sw = (STATIC / "sw.js").read_text()
+    assert "aios-pwa-v2" in sw
+    assert "/static/offline.html" in sw
+    assert 'request.mode === "navigate"' in sw
+
+    base = (ROOT / "aios" / "dashboard" / "templates" / "base.html").read_text()
+    assert 'content="#08090b"' in base  # dark native status bar, not brand green
+    assert "beforeinstallprompt" in base
+    assert "pwa-install" in base
+    assert "display-mode: standalone" in base
+    assert "overscroll-behavior-y: none" in base
+
+
 def test_deploy_traps_guarded():
     # Trap 1: deploy from repo root uploads static only ("No Functions")
     # and project name is `abos`, not the `abos-e8i` subdomain. The
