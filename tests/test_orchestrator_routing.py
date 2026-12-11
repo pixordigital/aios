@@ -283,8 +283,6 @@ async def test_menu_choice_number_routes_directly(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_menu_choice_keyword_routes_by_intent(monkeypatch):
-    import aios.core.orchestrator as O
-
     _patch_side_effects(monkeypatch)
     orch = TeamOrchestrator(_FDTeam(), _frontdesk())
     opts = orch._frontdesk_options()
@@ -354,3 +352,108 @@ async def test_stream_menu_choice_yields_specialist_reply(monkeypatch):
     assert seen["agent"] == "sup-1"
     assert tokens == "SUPORTE-RESPONDEU"
     assert events[-1]["type"] == "done"
+
+
+class _B:
+    def __init__(self, i, agent_type, status="archived", name=None, extra_data=None):
+        self.id = f"b{i}"
+        self.name = name or f"Agent{i}"
+        self.agent_type = agent_type
+        self.status = status
+        self.extra_data = extra_data or {}
+        self.system_prompt = "prompt"
+        self.org_id = "o"
+        self.governance_config = {}
+
+
+def _sales_pool():
+    mgr = _B(0, "manager_sales", name="sales-manager")
+    sdr = _B(1, "sdr", name="sales-sdr")
+    closer = _B(2, "closer", name="sales-closer")
+    team = _Team()
+    team.manager_agent_id = mgr.id
+    return team, [mgr, sdr, closer]
+
+
+def test_constructor_strips_archived_unless_multi_opt_in():
+    team, pool = _sales_pool()
+    live = _B(9, "sdr", status="active", name="Live SDR")
+    default = TeamOrchestrator(team, pool + [live])
+    assert [a.id for a in default.agents] == [live.id]
+    multi = TeamOrchestrator(team, pool + [live], include_archived=True)
+    assert {a.id for a in multi.agents} == {a.id for a in pool + [live]}
+
+
+@pytest.mark.asyncio
+async def test_intent_pick_deterministic_specialist():
+    team, pool = _sales_pool()
+    orch = TeamOrchestrator(team, pool, include_archived=True)
+
+    picked = await orch._intent_pick("Quero fechar o contrato, me passa a proposta com desconto")
+    assert picked is not None and picked.name == "sales-closer"
+
+    picked = await orch._intent_pick("Quero conhecer a solução, me manda uma demo")
+    assert picked is not None and picked.name == "sales-sdr"
+
+    # No intent signal / tie -> fall through to strategy routing.
+    assert await orch._intent_pick("olá, tudo bem?") is None
+    assert await orch._intent_pick("quero conhecer o preco") is None
+
+
+@pytest.mark.asyncio
+async def test_intent_pick_data_roles():
+    mgr = _B(0, "manager", name="data-manager", extra_data={"role": "manager_data"})
+    analyst = _B(1, "data_analyst", name="Data Analyst")
+    scientist = _B(2, "data_scientist", name="Data Scientist")
+    team = _Team()
+    team.manager_agent_id = mgr.id
+    orch = TeamOrchestrator(team, [mgr, analyst, scientist], include_archived=True)
+
+    picked = await orch._intent_pick("quantos deals abriram ontem?")
+    assert picked is not None and picked.name == "Data Analyst"
+
+    picked = await orch._intent_pick("por que a win rate caiu no segmento enterprise?")
+    assert picked is not None and picked.name == "Data Scientist"
+
+    # Equal descriptive + investigative signal: ambiguous, no deterministic pick.
+    assert await orch._intent_pick("quantos deals abriram e por que caíram?") is None
+
+
+@pytest.mark.asyncio
+async def test_intent_pick_disabled_without_multi_opt_in():
+    team, pool = _sales_pool()
+    for a in pool:
+        a.status = "active"
+    orch = TeamOrchestrator(team, pool)  # single-mode construction
+    assert await orch._intent_pick("quero fechar o contrato") is None
+
+
+@pytest.mark.asyncio
+async def test_handle_message_multi_intent_routes_without_llm(monkeypatch):
+    import aios.core.orchestrator as O
+
+    _patch_side_effects(monkeypatch)
+    team, pool = _sales_pool()
+    orch = TeamOrchestrator(team, pool, include_archived=True)
+    seen = {}
+
+    class _RT:
+        async def run(self, conv_id, msg, db=None):
+            return "CLOSER-RESPONDEU"
+
+    def _fake_runtime(agent, db=None):
+        seen["agent"] = agent.id
+        return _RT()
+
+    async def _no_llm(*a, **k):
+        raise AssertionError("supervisor LLM consulted despite deterministic intent")
+
+    monkeypatch.setattr(O, "_get_runtime", _fake_runtime)
+    monkeypatch.setattr(TeamOrchestrator, "_llm_route", _no_llm)
+
+    result = await orch.handle_message(
+        "conv-1", "Quero fechar o contrato, me passa a proposta", _MenuDB()
+    )
+
+    assert result == "CLOSER-RESPONDEU"
+    assert seen["agent"] == "b2"  # closer, archived but routable in multi

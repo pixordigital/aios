@@ -214,19 +214,143 @@ def _menu_choice_role(text: str, roles_in_order: list[str]) -> str | None:
     return None
 
 
+# Deterministic intent stems per role (pt/en/es, normalized). Pool-scoped:
+# only roles present in the team compete, strict unique max wins, anything
+# ambiguous falls through to the team's LLM strategy. Mirrors the keyword
+# groups _menu_choice_role already uses for closer/support/cs/sdr.
+_INTENT_STEMS: dict[str, tuple[str, ...]] = {
+    "sdr": ("conhecer", "saber mais", "demo", "apresentacao",
+            "primeiro contato", "prospect", "lead novo", "learn about", "know more",
+            "quiero conocer", "saber mas"),
+    "closer": ("fechar", "fechamento", "contrato", "proposta", "desconto", "pagamento",
+               "assinar", "orcamento", "preco", "precio", "price", "proposal", "discount",
+               "payment", "contract", "sign", "cerrar", "descuento", "pago", "propuesta",
+               "presupuesto", "quiero comprar"),
+    "support": ("problema", "nao funciona", "nao consigo", "erro", "bug", "suporte",
+                "travou", "defeito", "falha", "soporte", "no funciona", "no puedo",
+                "error", "support", "problem", "not working", "broken"),
+    "customer_success": ("renovar", "renovacao", "assinatura", "pos venda", "churn",
+                         "minha conta", "mi cuenta", "renew", "renewal", "subscription",
+                         "cancelar", "upsell", "sumiu"),
+    "data_analyst": ("quantos", "quantas", "relatorio", "numero de", "metricas",
+                     "dashboard", "query", "sql", "how many", "report", "cuantos",
+                     "informe", "totais", "total de"),
+    "data_scientist": ("por que", "porque", "causa", "raiz", "segmento", "segment",
+                       "coorte", "cohort", "win rate", "root cause", "why", "churn",
+                       "conversao caiu", "taxa caiu"),
+    "frontend": ("tela", "botao", "layout", "css", "interface", "componente",
+                 "frontend", "pagina", "ui", "ux", "button", "screen", "pantalla",
+                 "boton", "diseno"),
+    "backend": ("api", "endpoint", "banco de dados", "database", "servidor",
+                "backend", "autenticacao", "migracao", "migration", "server", "banco"),
+    "red": ("vulnerab", "ataque", "exploit", "invasao", "pentest", "ssrf", "xss",
+            "injecao", "attack", "brecha de seguranca"),
+    "blue": ("corrigir", "correcao", "patch", "hardening", "remediar", "mitigar",
+             "fechar a brecha", "fixar"),
+    "marketing": ("campanha", "anuncio", "seo", "campaign", "campana", "ads"),
+    "revops": ("forecast", "pipeline", "ticket medio", "previsao de receita",
+               "meta do mes", "revenue", "pronostico", "receita prevista"),
+    "product_analyst": ("metricas do produto", "adocao", "retencao", "instrumentacao",
+                        "funil de adocao", "product metrics", "retention", "adoption"),
+    "product_designer": ("prototipo", "jornada do usuario", "fluxo de telas",
+                         "design do produto", "prototype", "user journey",
+                         "flujo de pantallas"),
+    "user_researcher": ("entrevista com usuario", "pesquisa com usuario", "persona",
+                        "usabilidade", "jtbd", "user research", "interview", "usabilidad"),
+    "technical_product_manager": ("requisito tecnico", "viabilidade tecnica",
+                                  "criterio de aceite", "contrato de api",
+                                  "technical requirement", "feasibility", "acceptance criteria"),
+    "content_strategist": ("estrategia de conteudo", "calendario editorial",
+                           "pauta editorial", "briefing", "content strategy",
+                           "editorial calendar"),
+    "content_producer": ("escrever", "rascunho", "redigir", "artigo", "texto do post",
+                         "draft", "write a post", "redactar"),
+    "market_intelligence": ("concorrente", "competidor", "pesquisa de mercado",
+                            "analise de mercado", "competitor", "market research"),
+}
+
+
+def _role_key(agent) -> str:
+    """Intent-map role for an agent: role marker > typed agent_type >
+    legacy name tokens (dev-frontend, red-agent, Customer Success...)."""
+    role = ((getattr(agent, "extra_data", None) or {}).get("role") or "")
+    if role:
+        return role
+    atype = getattr(agent, "agent_type", "") or ""
+    if atype in _INTENT_STEMS:
+        return atype
+    name = _normalize_chat_text(getattr(agent, "name", "") or "")
+    if "customer success" in name:
+        return "customer_success"
+    if "frontend" in name:
+        return "frontend"
+    if "backend" in name:
+        return "backend"
+    if name.startswith("red "):
+        return "red"
+    if name.startswith("blue "):
+        return "blue"
+    if name == "marketing":
+        return "marketing"
+    if name == "revops":
+        return "revops"
+    return atype
+
+
 class TeamOrchestrator:
     """Route incoming messages to the right agent based on strategy."""
 
-    def __init__(self, team, agents: list, db_session_factory=None):
+    def __init__(self, team, agents: list, db_session_factory=None, *, include_archived: bool = False):
         self.team = team
-        # Archived members never receive turns (name resolution, routing,
-        # front-desk). Agents without status attr default to active.
+        # Archived members never receive turns by default (name resolution,
+        # routing, front-desk). Multi-mode dispatch opts in explicitly:
+        # archived roster is routable there (status stays archived).
+        # Agents without status attr default to active.
+        self._include_archived = include_archived
         self.agents = [
             a for a in (agents or [])
-            if (getattr(a, "status", "active") or "active") != "archived"
+            if include_archived or (getattr(a, "status", "active") or "active") != "archived"
         ]
         self.strategy = team.routing_strategy
         self._db = db_session_factory
+
+    async def _intent_pick(self, message: str):
+        """Deterministic specialist pick for multi mode: strict unique-max
+        keyword score per role present in the pool (manager excluded).
+        Ambiguous/no-signal returns None -> strategy routing as before."""
+        if not self._include_archived or len(self.agents) < 2:
+            return None
+        text = _normalize_chat_text(message)
+        if not text:
+            return None
+        mgr_id = str(getattr(self.team, "manager_agent_id", "") or "")
+        by_role: dict[str, list] = {}
+        for a in self.agents:
+            if mgr_id and str(getattr(a, "id", "")) == mgr_id:
+                continue
+            role = _role_key(a)
+            if role in _INTENT_STEMS and not role.startswith("manager"):
+                by_role.setdefault(role, []).append(a)
+        if len(by_role) < 2:
+            return None
+        scores: dict[str, int] = {}
+        for role, stems in _INTENT_STEMS.items():
+            if role not in by_role:
+                continue
+            score = sum(
+                len(re.findall(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])", text))
+                for s in stems
+            )
+            if score:
+                scores[role] = score
+        if not scores:
+            return None
+        top = max(scores.values())
+        winners = [r for r, s in scores.items() if s == top]
+        if len(winners) != 1:
+            return None
+        cands = by_role[winners[0]]
+        return await self._least_loaded(cands) or cands[0]
 
     # ── Name addressing (Slack/dashboard): "Roberto, dá [task] para Ana" ──
     def _agent_name_variants(self, agent) -> list[tuple[str, str]]:
@@ -583,6 +707,11 @@ class TeamOrchestrator:
             pinned = await self._pinned_agent(conversation_id, db)
             if pinned is not None:
                 result = await _get_runtime(pinned, self._db).run(conversation_id, message, db)
+        if result is None and self._include_archived:
+            intent = await self._intent_pick(message)
+            if intent is not None:
+                await self._claim_conversation_owner(conversation_id, intent, db)
+                result = await _get_runtime(intent, self._db).run(conversation_id, message, db)
         if result is None:
             match self.strategy:
                 case "supervisor":
@@ -620,6 +749,15 @@ class TeamOrchestrator:
             pinned = await self._pinned_agent(conversation_id, db)
             if pinned is not None:
                 async for ev in _get_runtime(pinned, self._db).run_stream(
+                    conversation_id, message, db
+                ):
+                    yield ev
+                return
+        if self._include_archived:
+            intent = await self._intent_pick(message)
+            if intent is not None:
+                await self._claim_conversation_owner(conversation_id, intent, db)
+                async for ev in _get_runtime(intent, self._db).run_stream(
                     conversation_id, message, db
                 ):
                     yield ev
