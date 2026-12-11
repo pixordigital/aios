@@ -504,11 +504,11 @@ async def _process_inbound_once(
         # 'multi' prefers the team, 'single'/default prefers the agent)
         agent_or_team = None
         _agent_id = conn.agent_id
-        if _agent_id and conn.team_id:
-            from aios.core.dispatch import org_agent_mode
+        from aios.core.dispatch import org_agent_mode
 
-            if await org_agent_mode(db, conn.org_id) == "multi":
-                _agent_id = None
+        _org_multi = await org_agent_mode(db, conn.org_id) == "multi"
+        if _agent_id and conn.team_id and _org_multi:
+            _agent_id = None
         if _agent_id:
             agent_or_team = await db.get(Agent, conn.agent_id)
         elif conn.team_id:
@@ -559,9 +559,11 @@ async def _process_inbound_once(
             from aios.core.agent_health import health_tracker
             agents = list(agent_or_team.agents)
             # filter to available agents; archived members are paper roster
-            # only (restored teams) — status never gated routing before, so
-            # an archived agent silently executed when its team was routed to
-            available = [a for a in agents if health_tracker.is_available(a.id) and getattr(a, "status", None) != "archived"]
+            # in single mode (team-only fallthrough must not wake them), but
+            # multi mode is the opt-in to teams: archived roster is routable
+            # there even though status stays archived (autonomous selectors
+            # key on active, team routing keys on mode)
+            available = [a for a in agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
             if not available:
                 # Every agent is `stopped` in the health tracker. Nothing can
                 # answer; record it rather than returning quietly.
@@ -956,11 +958,11 @@ async def conversation_turn_job(ctx, payload: dict):
             from aios.core.agent_health import health_tracker
 
             _conv_agent_id = conv.agent_id
-            if _conv_agent_id and conv.team_id:
-                from aios.core.dispatch import org_agent_mode
+            from aios.core.dispatch import org_agent_mode
 
-                if await org_agent_mode(db, org_id) == "multi":
-                    _conv_agent_id = None
+            _org_multi = await org_agent_mode(db, org_id) == "multi"
+            if _conv_agent_id and conv.team_id and _org_multi:
+                _conv_agent_id = None
             if _conv_agent_id:
                 # Direct agent wins in single mode (default), mirroring
                 # _process_inbound_once (the webhook/channel path): a
@@ -989,7 +991,7 @@ async def conversation_turn_job(ctx, payload: dict):
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
                 if team and team.agents:
-                    available = [a for a in team.agents if health_tracker.is_available(a.id) and getattr(a, "status", None) != "archived"]
+                    available = [a for a in team.agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
                     if available:
                         orch = TeamOrchestrator(team, available)
                         reply_text = await orch.handle_message(conversation_id, text, db)

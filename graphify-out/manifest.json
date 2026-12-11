@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "aios/api/conversations.py": {
-    "mtime": 1797015308.8967679,
-    "seen": 1797017471.5807483,
-    "ast_hash": "79f15b17741a79d6160108353376f077",
+    "mtime": 1797021486.3781042,
+    "seen": 1797021617.1111462,
+    "ast_hash": "c69220098340ab65a59a9ffe0645a118",
     "semantic_hash": ""
   },
   "aios/api/crm2.py": {
@@ -840,9 +840,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "aios/main.py": {
-    "mtime": 1796984177.8517346,
-    "seen": 1797017471.581872,
-    "ast_hash": "4ee913d1cbb94925ab5bd0be1ae04439",
+    "mtime": 1797020957.312813,
+    "seen": 1797021617.134339,
+    "ast_hash": "876a0d585a44f42a64a31e7b21e53350",
     "semantic_hash": ""
   },
   "aios/qa/__init__.py": {
@@ -894,9 +894,9 @@
     "semantic_hash": "176aa26e24eb2b8b27ba4513354d3352"
   },
   "aios/tasks/jobs.py": {
-    "mtime": 1797015308.897768,
-    "seen": 1797017471.5819132,
-    "ast_hash": "c8e618de85270c2d7c213766b74e114d",
+    "mtime": 1797021486.377104,
+    "seen": 1797021617.1350658,
+    "ast_hash": "96824311e2b2318f59513d84485a6239",
     "semantic_hash": ""
   },
   "aios/tasks/learning_worker.py": {
@@ -1524,10 +1524,10 @@
     "semantic_hash": ""
   },
   "tests/test_health_rag.py": {
-    "mtime": 1788876458.1690898,
-    "seen": 1797017471.5829077,
-    "ast_hash": "7ebf2f47030fed860ba7a3a6d68fd43e",
-    "semantic_hash": "7ebf2f47030fed860ba7a3a6d68fd43e"
+    "mtime": 1797020962.4090278,
+    "seen": 1797021617.1687036,
+    "ast_hash": "34cb184788fa4d465f45a4236791b957",
+    "semantic_hash": ""
   },
   "tests/test_kokoro_voices.py": {
     "mtime": 1790858275.9575179,
@@ -3036,9 +3036,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1797017957.4963639,
-    "seen": 1797019401.8771415,
-    "ast_hash": "de9fb63148eaae79a4c71ff4c3f5f83a",
+    "mtime": 1797021185.1474123,
+    "seen": 1797021617.1928716,
+    "ast_hash": "576f32ae458059e27d28a5821fe5ce46",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -3240,9 +3240,9 @@
     "semantic_hash": ""
   },
   "tests/test_conversation_turn_job.py": {
-    "mtime": 1797015309.275784,
-    "seen": 1797017471.5827653,
-    "ast_hash": "d1d69c78eaab3eb74c7e18848fab9590",
+    "mtime": 1797021490.594282,
+    "seen": 1797021617.1648555,
+    "ast_hash": "2611045c16010c0ad9b38c94730513f5",
     "semantic_hash": ""
   },
   "tests/test_cron_worker.py": {
@@ -6144,15 +6144,15 @@
     "semantic_hash": ""
   },
   "website/functions/api/[[path]].js": {
-    "mtime": 1796915502.653648,
-    "seen": 1797017471.583425,
-    "ast_hash": "0586f06eeab9c5b4bab036d58bf74150",
+    "mtime": 1797020954.8637097,
+    "seen": 1797021617.1809776,
+    "ast_hash": "df93ad8e56f69236cd07bac5307a5281",
     "semantic_hash": ""
   },
   "website/functions/dashboard/[[path]].js": {
-    "mtime": 1796915502.6566482,
-    "seen": 1797017471.583428,
-    "ast_hash": "0586f06eeab9c5b4bab036d58bf74150",
+    "mtime": 1797020954.8597097,
+    "seen": 1797021617.180983,
+    "ast_hash": "df93ad8e56f69236cd07bac5307a5281",
     "semantic_hash": ""
   },
   "tests/test_harness_contract.py": {
@@ -6267,6 +6267,30 @@
     "mtime": 1797017517.9998424,
     "seen": 1797019401.8490102,
     "ast_hash": "7b5982ecf97284c7871ad04567c3ff90",
+    "semantic_hash": ""
+  },
+  "tests/test_pwa_pages_proxy.py": {
+    "mtime": 1797020962.4000273,
+    "seen": 1797021617.1738782,
+    "ast_hash": "6154847435a3673abbfe131bf1582817",
+    "semantic_hash": ""
+  },
+  "website/functions/_shared/proxy.js": {
+    "mtime": 1797020954.841709,
+    "seen": 1797021617.180971,
+    "ast_hash": "1c3569faf08df26cb35042256f7ca1f4",
+    "semantic_hash": ""
+  },
+  "website/functions/static/[[path]].js": {
+    "mtime": 1797020954.8513722,
+    "seen": 1797021617.1809874,
+    "ast_hash": "df93ad8e56f69236cd07bac5307a5281",
+    "semantic_hash": ""
+  },
+  "website/functions/sw.js": {
+    "mtime": 1797020954.8513722,
+    "seen": 1797021617.1809926,
+    "ast_hash": "7e31082198fb5cbc549df1ed448752f9",
     "semantic_hash": ""
   }
 }
