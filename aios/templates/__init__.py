@@ -31,6 +31,7 @@ from aios.templates.team_managers import (
     DEV_MANAGER_TEMPLATE,
     RED_MANAGER_TEMPLATE,
     BLUE_MANAGER_TEMPLATE,
+    SUPPORT_MANAGER_TEMPLATE,
 )
 
 from aios.templates.manager_data import DATA_MANAGER_TEMPLATE
@@ -104,6 +105,7 @@ TEMPLATES = {
     "manager": MANAGER_TEMPLATE,
     "manager_sales": SALES_MANAGER_TEMPLATE,
     "manager_dev": DEV_MANAGER_TEMPLATE,
+    "manager_support": SUPPORT_MANAGER_TEMPLATE,
     "manager_red": RED_MANAGER_TEMPLATE,
     "manager_blue": BLUE_MANAGER_TEMPLATE,
     "manager_data": DATA_MANAGER_TEMPLATE,
