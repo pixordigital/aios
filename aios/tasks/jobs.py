@@ -252,25 +252,25 @@ def _public_wa_text(first_text: str, locale: str = "pt", gid=None) -> str:
     lang = locale if locale in ("pt", "en", "es") else "pt"
     if lang == "en":
         text = (
-            "Hi! This is Pixor's virtual assistant. "
-            f'You reached out on our site about "{excerpt}" '
-            "— tell me more right here, how can I help?"
+            "Hi there! This is Pixor's virtual assistant. "
+            f'I saw your message on our site about "{excerpt}" and I\'m continuing here. '
+            "Tell me more — what's hardest to handle on your end right now?"
         )
         if gid:
             text += f"\nIf you close this window, pick up where we left off: https://abos-e8i.pages.dev/?g={gid}"
     elif lang == "es":
         text = (
             "¡Hola! Soy el asistente virtual de Pixor. "
-            f'Nos escribiste desde el sitio sobre "{excerpt}" '
-            "— cuéntame más por aquí mismo, ¿cómo puedo ayudarte?"
+            f'Vi tu mensaje en el sitio sobre "{excerpt}" y sigo por aquí. '
+            "Cuéntame más — ¿qué es lo más difícil de resolver hoy para ti?"
         )
         if gid:
             text += f"\nSi cierras esta ventana, sigue por aquí: https://abos-e8i.pages.dev/?g={gid}"
     else:
         text = (
-            "Oi! Aqui é o assistente virtual da Pixor. "
-            f'Você falou com a gente pelo site sobre "{excerpt}" '
-            "— me conta mais por aqui mesmo, como posso ajudar?"
+            "Oi, tudo bem? Aqui é o assistente virtual da Pixor. "
+            f'Vi sua mensagem no site sobre "{excerpt}" e vim continuar por aqui. '
+            "Me conta mais — o que tá mais difícil aí hoje?"
         )
         if gid:
             text += f"\nSe fechar esta janela, volte por aqui: https://abos-e8i.pages.dev/?g={gid}"
