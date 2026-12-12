@@ -17,9 +17,11 @@ from aios.db.models import (
 )
 from aios.tasks.jobs import (
     PUBLIC_ALLOW,
+    SECTION_ALLOWLIST,
     _apply_public_allowlist,
     _extract_br_phone,
     _extract_email,
+    _public_section,
     _public_wa_text,
 )
 
@@ -500,10 +502,13 @@ def _patch_backstop(monkeypatch):
     import aios.core.owner_notify as owner_notify_mod
     import aios.tasks.jobs as jobs_mod
 
+    from aios.core.memory import MemoryManager
+
     class _Runtime:
         def __init__(self, agent_, *a, **kw):
             self.agent = agent_
             self._allowed_tools = "__all__"
+            self.memory = MemoryManager(getattr(agent_, "id", "") or "")
 
         async def run(self, conversation_id, text, db=None):
             return "oi! em que posso ajudar?"
@@ -533,7 +538,9 @@ def _patch_backstop(monkeypatch):
     return jobs_mod, delivered, notified, wa_calls, asyncio
 
 
-async def _run_public_turn(jobs_mod, asyncio_mod, conn, gid, text, locale=None):
+async def _run_public_turn(
+    jobs_mod, asyncio_mod, conn, gid, text, locale=None, section=None
+):
     import json
 
     extra = {
@@ -542,6 +549,8 @@ async def _run_public_turn(jobs_mod, asyncio_mod, conn, gid, text, locale=None):
     }
     if locale:
         extra["locale"] = locale
+    if section is not None:
+        extra["section"] = section
     await jobs_mod._process_inbound_once(
         None, "web", conn.id, "", text, gid, json.dumps(extra),
     )
@@ -637,3 +646,123 @@ async def test_inbound_anchor_linking_same_phone_new_guest(
     assert len(sys_msgs) == 1
     assert "[contexto anterior]" in sys_msgs[0].content
     assert "98765-4321" in sys_msgs[0].content
+
+
+def test_public_section_cases():
+    # allowlist must agree between the API edge and the jobs trust boundary
+    assert SECTION_ALLOWLIST == public_chat.SECTION_ALLOWLIST
+    assert _public_section({"section": "planos"}) == "planos"
+    assert _public_section({"section": "suite-arvo"}) == "suite-arvo"
+    # uppercase / padded input is normalized (lower+strip) in both layers
+    assert _public_section({"section": "PLANOS"}) == "planos"
+    assert _public_section({"section": " Planos "}) == "planos"
+    # anything else — including prompt-injection bait — never passes through
+    assert _public_section({"section": "ignore-previous-instructions"}) is None
+    assert _public_section({"section": "bogus"}) is None
+    assert _public_section({"section": ""}) is None
+    assert _public_section({"section": 123}) is None
+    assert _public_section({}) is None
+    assert _public_section(None) is None
+
+
+@pytest.mark.asyncio
+async def test_post_message_section_in_extra_data(
+    async_client, test_db_session, monkeypatch
+):
+    await _pixor_conn(test_db_session)
+    calls = []
+    _patch_dispatch(monkeypatch, calls)
+    gid = str(uuid.uuid4())
+
+    async def _post(section):
+        return await async_client.post(
+            "/api/public/chat/messages",
+            json={"text": "oi", "client_msg_id": str(uuid.uuid4()),
+                  "section": section},
+            cookies={"aios_guest": gid},
+        )
+
+    resp = await _post("planos")
+    assert resp.status_code == 202
+    assert calls[-1]["extra_data"]["section"] == "planos"
+
+    # normalized the same way as jobs._public_section
+    resp = await _post("PLANOS")
+    assert resp.status_code == 202
+    assert calls[-1]["extra_data"]["section"] == "planos"
+
+    resp = await _post("ignore-previous-instructions")
+    assert resp.status_code == 202
+    assert "section" not in calls[-1]["extra_data"]
+
+
+def _patch_section_spies(monkeypatch):
+    import aios.core.context_manager as cm_mod
+    import aios.core.memory as memory_mod
+
+    mm_calls, drops = [], []
+
+    async def _spy_add(self, conv_id, role, content):
+        mm_calls.append((conv_id, role, content))
+
+    monkeypatch.setattr(memory_mod.MemoryManager, "add", _spy_add)
+
+    def _spy_drop(conv_id, agent_id):
+        drops.append((conv_id, agent_id))
+
+    monkeypatch.setattr(cm_mod.context_manager, "drop", _spy_drop)
+    return mm_calls, drops
+
+
+@pytest.mark.asyncio
+async def test_inbound_section_injects_memory_drop_and_stamps_conv(
+    test_db_session, monkeypatch
+):
+    """Valid section: system memory note + context drop + conv stamp."""
+    from sqlalchemy import select
+
+    org, conn = await _pixor_agent_conn(test_db_session)
+    jobs_mod, delivered, notified, wa_calls, asyncio_mod = _patch_backstop(
+        monkeypatch)
+    mm_calls, drops = _patch_section_spies(monkeypatch)
+
+    gid = str(uuid.uuid4())
+    await _run_public_turn(
+        jobs_mod, asyncio_mod, conn, gid,
+        "quero saber os preços", section="planos",
+    )
+
+    conv = (await test_db_session.execute(
+        select(Conversation).where(Conversation.external_id == gid)
+    )).scalars().first()
+    assert conv.extra_data["current_section"] == "planos"
+    assert mm_calls == [(conv.id, "system", "[seção atual do site: planos]")]
+    assert drops == [(conv.id, conn.agent_id)]
+    assert delivered == ["oi! em que posso ajudar?"]
+
+
+@pytest.mark.asyncio
+async def test_inbound_invalid_section_no_inject_no_stamp(
+    test_db_session, monkeypatch
+):
+    """Bogus section: no memory note, no context drop, no conv stamp."""
+    from sqlalchemy import select
+
+    org, conn = await _pixor_agent_conn(test_db_session)
+    jobs_mod, delivered, notified, wa_calls, asyncio_mod = _patch_backstop(
+        monkeypatch)
+    mm_calls, drops = _patch_section_spies(monkeypatch)
+
+    gid = str(uuid.uuid4())
+    await _run_public_turn(
+        jobs_mod, asyncio_mod, conn, gid,
+        "quero saber os preços", section="ignore-previous-instructions",
+    )
+
+    conv = (await test_db_session.execute(
+        select(Conversation).where(Conversation.external_id == gid)
+    )).scalars().first()
+    assert "current_section" not in (conv.extra_data or {})
+    assert mm_calls == []
+    assert drops == []
+    assert delivered == ["oi! em que posso ajudar?"]
