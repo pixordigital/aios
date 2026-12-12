@@ -439,7 +439,7 @@ async def security_headers(request: Request, call_next):
     # Authenticated dashboard HTML (and its errors/redirects) must never be
     # heuristically cached: a 404 served during a deploy swap otherwise sticks
     # in mobile browsers long after the new container is up.
-    if request.url.path.startswith("/dashboard") or request.url.path in {"/", "/static/cost-calculator.js"}:
+    if request.url.path.startswith("/dashboard"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -773,15 +773,19 @@ async def landing_page():
 
 @app.get("/api/cost-models")
 async def public_cost_models():
-    """Public model price list for the landing-page calculator (read-only)."""
+    """Public model price list for the landing-page calculator (read-only).
+
+    Live OpenRouter catalog (6h cached); static table only on outage.
+    """
     from fastapi.responses import JSONResponse
 
-    from aios.config import MODEL_COST_IN_OUT
+    from aios.core.model_select import live_price_map
 
+    prices = await live_price_map()
     return JSONResponse({
         "models": [
             {"id": mid, "input_per_million": v[0], "output_per_million": v[1]}
-            for mid, v in sorted(MODEL_COST_IN_OUT.items())
+            for mid, v in sorted(prices.items())
         ]
     })
 
@@ -792,9 +796,11 @@ async def public_cost_estimate(request: Request):
     from fastapi.responses import JSONResponse
 
     from aios.core.cost_estimator import estimate_from_query
+    from aios.core.model_select import live_price_map
 
     try:
-        return JSONResponse(estimate_from_query(request.query_params))
+        return JSONResponse(
+            estimate_from_query(request.query_params, prices=await live_price_map()))
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 

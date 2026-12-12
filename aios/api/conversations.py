@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 
 from aios.core.agent import AgentRuntime
 from aios.core.limits import check_org_limits, track_usage
-from aios.core.orchestrator import TeamOrchestrator
+from aios.core.orchestrator import TeamOrchestrator, _agent_has_model
 from aios.db.backend import get_db_backend, DatabaseBackend
 from aios.db.models import Agent, Conversation, Message, Team
 from aios.schemas import ConversationCreate, ConversationOut, MessageOut, MessageSend, SendMessageResponse, PageResponse
@@ -402,7 +402,7 @@ async def send_message_stream(
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id)
                 if team and team.agents:
-                    pool = [a for a in team.agents if _org_multi or getattr(a, "status", None) != "archived"]
+                    pool = [a for a in team.agents if (_org_multi or getattr(a, "status", None) != "archived") and _agent_has_model(a)]
                     if _org_multi:
                         specialists = [a for a in pool if (a.extra_data or {}).get("business_setup") != "business_orchestrator"]
                         if specialists:

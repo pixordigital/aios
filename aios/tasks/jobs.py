@@ -994,7 +994,7 @@ async def _process_inbound_once(
         reply_text = None
         streamed_id = None
         if hasattr(agent_or_team, "agents"):  # Team
-            from aios.core.orchestrator import TeamOrchestrator
+            from aios.core.orchestrator import TeamOrchestrator, _agent_has_model
             from aios.core.agent_health import health_tracker
             agents = list(agent_or_team.agents)
             # filter to available agents; archived members are paper roster
@@ -1002,7 +1002,7 @@ async def _process_inbound_once(
             # multi mode is the opt-in to teams: archived roster is routable
             # there even though status stays archived (autonomous selectors
             # key on active, team routing keys on mode)
-            available = [a for a in agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
+            available = [a for a in agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived") and _agent_has_model(a)]
             if _org_multi:
                 # Coordinator does it all in single; in multi the pool must
                 # be specialists only, or the supervisor can still pick the
@@ -1453,7 +1453,7 @@ async def conversation_turn_job(ctx, payload: dict):
     """
     from aios.core.agent import AgentRuntime
     from aios.core.limits import track_usage
-    from aios.core.orchestrator import TeamOrchestrator
+    from aios.core.orchestrator import TeamOrchestrator, _agent_has_model
     from aios.db.backend import db_session
     from aios.db.models import Agent, Conversation, Message, Team
     from sqlalchemy.orm import selectinload
@@ -1511,7 +1511,7 @@ async def conversation_turn_job(ctx, payload: dict):
             elif conv.team_id:
                 team = await db.get(Team, conv.team_id, options=[selectinload(Team.agents)])
                 if team and team.agents:
-                    available = [a for a in team.agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived")]
+                    available = [a for a in team.agents if health_tracker.is_available(a.id) and (_org_multi or getattr(a, "status", None) != "archived") and _agent_has_model(a)]
                     if _org_multi:
                         specialists = [a for a in available if (a.extra_data or {}).get("business_setup") != "business_orchestrator"]
                         if specialists:

@@ -16,9 +16,6 @@ echo
 echo "=== evolution ==="
 curl -s http://localhost:8080/ | head -10
 echo
-echo "=== litellm ==="
-curl -s http://localhost:4000/health/liveliness | head -5
-echo
 echo "=== kokoro health (internal) ==="
 if [ -n "$APP_CONTAINER" ]; then
   docker exec "$APP_CONTAINER" curl -s "$KOKORO_INTERNAL/health" || echo "kokoro health via app failed"

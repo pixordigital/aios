@@ -31,8 +31,11 @@ async def _cookie(client, user):
         client.cookies.clear()
 
 
-async def _add_agent(test_db_session, test_org, name, agent_type):
-    agent = Agent(org_id=test_org.id, name=name, agent_type=agent_type)
+async def _add_agent(test_db_session, test_org, name, agent_type, llm_config=None):
+    agent = Agent(
+        org_id=test_org.id, name=name, agent_type=agent_type,
+        llm_config=llm_config if llm_config is not None else {"model": "openai/gpt-4o", "temperature": 0.7},
+    )
     test_db_session.add(agent)
     await test_db_session.flush()
     await test_db_session.commit()
@@ -61,3 +64,24 @@ async def test_custom_agent_keeps_name(
         page = await auth_client.get("/dashboard/agents")
         assert page.status_code == 200
         assert ">Meu Agente</a>" in page.text
+
+
+async def test_dashboard_delete_soft_archives_and_strips_model(
+    auth_client, test_db_session, test_org, test_user
+):
+    """Botão Arquivar: soft-archive (row preservada p/ seção de arquivados),
+    modelo removido, demais chaves do llm_config intactas."""
+    agent = await _add_agent(test_db_session, test_org, "Agente Excluível", "sdr")
+    async with _cookie(auth_client, test_user):
+        r = await auth_client.get(
+            f"/dashboard/agents/{agent.id}/delete", follow_redirects=False,
+            headers={"referer": "http://test/dashboard/agents"})
+        assert r.status_code == 303
+    await test_db_session.refresh(agent)
+    assert agent.status == "archived"
+    assert not (agent.llm_config or {}).get("model")
+    assert agent.llm_config.get("temperature") == 0.7
+    async with _cookie(auth_client, test_user):
+        page = await auth_client.get("/dashboard/agents")
+        assert page.status_code == 200
+        assert "Agentes arquivados" in page.text

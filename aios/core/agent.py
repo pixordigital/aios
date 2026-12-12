@@ -63,8 +63,8 @@ def is_failed_run(text: str) -> bool:
 _CTX_MAP = {
     "openai/gpt-4o": 128_000,
     "openai/gpt-4": 128_000,
-    "openai/o3": 200_000,
-    "openai/o1": 200_000,
+    "openai/gpt-6-luna": 1_050_000,
+    "openai/gpt-6-sol": 1_050_000,
     "anthropic": 200_000,
     "anthropic-direct": 200_000,
     "google/gemini": 1_000_000,

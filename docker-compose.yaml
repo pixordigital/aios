@@ -76,64 +76,6 @@ services:
         env_file:
             - .env
 
-    litellm:
-        image: 'ghcr.io/berriai/litellm:main-latest'
-        command:
-            - '--config'
-            - /app/litellm.yaml
-            - '--port'
-            - '4000'
-            - '--num_workers'
-            - '1'
-        volumes:
-            - '/data/coolify/applications/38908ddf-a875-4105-a93f-a4570513911f/deploy/litellm.yaml:/app/litellm.yaml:ro'
-        environment:
-            OPENAI_API_KEY: ''
-            ANTHROPIC_API_KEY: ''
-            GOOGLE_API_KEY: ''
-            MUSE_API_KEY: ''
-            DEEPSEEK_API_KEY: ''
-            QWEN_API_KEY: ''
-            COOLIFY_BRANCH: '"main"'
-            COOLIFY_RESOURCE_UUID: 38908ddf-a875-4105-a93f-a4570513911f
-            COOLIFY_CONTAINER_NAME: litellm-38908ddf-a875-4105-a93f-a4570513911f-222816191603
-            SERVICE_NAME_LITELLM: litellm
-        ports:
-            - '127.0.0.1:4000:4000'
-        healthcheck:
-            test:
-                - CMD-SHELL
-                - 'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:4000/health/liveliness'', timeout=5).read()"'
-            interval: 15s
-            timeout: 10s
-            start_period: 30s
-            retries: 5
-        restart: unless-stopped
-        deploy:
-            resources:
-                limits:
-                    cpus: '1'
-                    memory: 1G
-                reservations:
-                    cpus: '0.5'
-                    memory: 512M
-        container_name: litellm-38908ddf-a875-4105-a93f-a4570513911f-222816191603
-        labels:
-            - coolify.managed=true
-            - coolify.version=4.1.2
-            - coolify.applicationId=4
-            - coolify.type=application
-            - coolify.name=litellm-38908ddf-a875-4105-a93f-a4570513911f-222816191603
-            - coolify.resourceName=pixor-aios
-            - coolify.projectName=pixor
-            - coolify.serviceName=pixor-aios
-            - coolify.environmentName=production
-            - coolify.pullRequestId=0
-        networks:
-            - pixor-aios
-        env_file:
-            - .env
-
     evolution:
         image: 'evoapicloud/evolution-api:v2.3.7'
         environment:
@@ -220,9 +162,6 @@ services:
             AIOS_REDIS_URL: 'redis://:${REDIS_PASSWORD:?set a strong REDIS_PASSWORD}@redis:6379/0'
             AIOS_JWT_SECRET: '${AIOS_JWT_SECRET}'
             AIOS_ADMIN_MASTER_KEY: '${AIOS_ADMIN_MASTER_KEY}'
-            AIOS_LLM_PROVIDER: openrouter
-            AIOS_LITELLM_BASE_URL: 'http://litellm:4000'
-            AIOS_LITELLM_API_KEY: sk-litellm
             # AIOS_ prefix is required: Settings uses env_prefix="AIOS_".
             # Unprefixed, these were never read and evolution_api_key stayed "".
             AIOS_EVOLUTION_API_KEY: '${EVOLUTION_API_KEY:?set a strong EVOLUTION_API_KEY}'
@@ -319,9 +258,6 @@ services:
             REDIS_PORT: '6379'
             REDIS_PASSWORD: '${REDIS_PASSWORD:?set a strong REDIS_PASSWORD}'
             AIOS_DEBUG: 'false'
-            AIOS_LLM_PROVIDER: openrouter
-            AIOS_LITELLM_BASE_URL: 'http://litellm:4000'
-            AIOS_LITELLM_API_KEY: sk-litellm
             AIOS_DATABASE_URL: '${AIOS_DATABASE_URL}'
             AIOS_REDIS_URL: 'redis://:${REDIS_PASSWORD:?set a strong REDIS_PASSWORD}@redis:6379/0'
             AIOS_JWT_SECRET: '${AIOS_JWT_SECRET}'

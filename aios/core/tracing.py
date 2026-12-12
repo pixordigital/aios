@@ -210,17 +210,33 @@ _COST_PER_1K = {
 _COST_DEFAULT_PER_1K = MODEL_COST_UNKNOWN_PER_1K
 
 
-def estimate_cost(model: str, tokens: int, input_tokens: int | None = None, output_tokens: int | None = None) -> float:
-    if input_tokens is not None and output_tokens is not None and model in _COST_IN_OUT:
-        inp_rate, out_rate = _COST_IN_OUT[model]
+def _rates(model: str, costs: dict | None = None) -> tuple[float, float] | None:
+    """(in, out) per 1M: explicit map > live OpenRouter cache > static table."""
+    if costs and model in costs:
+        return costs[model]
+    from aios.core.model_select import cached_price_map
+
+    live = cached_price_map()
+    if model in live:
+        return live[model]
+    return _COST_IN_OUT.get(model)
+
+
+def estimate_cost(model: str, tokens: int, input_tokens: int | None = None, output_tokens: int | None = None,
+                  costs: dict | None = None) -> float:
+    rates = _rates(model, costs)
+    if input_tokens is not None and output_tokens is not None and rates:
+        inp_rate, out_rate = rates
         return round(input_tokens * inp_rate / 1_000_000 + output_tokens * out_rate / 1_000_000, 6)
-    rate = _COST_PER_1K.get(model, _COST_DEFAULT_PER_1K)
+    rate = round((rates[0] + rates[1]) / 2_000, 6) if rates else _COST_PER_1K.get(model, _COST_DEFAULT_PER_1K)
     return round(tokens / 1000 * rate, 6)
 
 
-def estimate_cost_detailed(model: str, input_tokens: int, output_tokens: int) -> float:
-    if model in _COST_IN_OUT:
-        inp, out = _COST_IN_OUT[model]
+def estimate_cost_detailed(model: str, input_tokens: int, output_tokens: int,
+                           costs: dict | None = None) -> float:
+    rates = _rates(model, costs)
+    if rates:
+        inp, out = rates
         return round(input_tokens * inp / 1_000_000 + output_tokens * out / 1_000_000, 6)
     rate = _COST_PER_1K.get(model, _COST_DEFAULT_PER_1K)
     return round((input_tokens + output_tokens) / 1000 * rate, 6)

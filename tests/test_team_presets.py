@@ -214,14 +214,14 @@ async def test_install_produto_and_dados_creates_managed_teams(test_db_session, 
         assert team.orchestrator_agent_id in {a.id for a in members}
 
 
-async def _seed_archived(db, org_id, name, agent_type, template_key):
+async def _seed_archived(db, org_id, name, agent_type, template_key, model="test/model"):
     """Legacy archived agent as found in prod: real template prompt stored
     raw (no runtime scaffold), no extra_data.role marker, status archived."""
     from aios.templates import TEMPLATES
 
     agent = Agent(
         org_id=org_id, name=name, agent_type=agent_type,
-        llm_config={"model": "test/model"},
+        llm_config={"model": model} if model else {},
         system_prompt=TEMPLATES[template_key]["system_prompt"],
         tools=[], status="archived",
     )
@@ -233,7 +233,8 @@ async def _seed_archived(db, org_id, name, agent_type, template_key):
 
 @pytest.mark.asyncio(loop_scope="function")
 async def test_install_dados_reuses_and_revives_archived_agents(test_db_session, test_org):
-    await _seed_archived(test_db_session, test_org.id, "Data Analyst", "data_analyst", "data_analyst")
+    # Archived = no model assigned (current prod rule): seed modelless for one role.
+    await _seed_archived(test_db_session, test_org.id, "Data Analyst", "data_analyst", "data_analyst", model="")
     await _seed_archived(test_db_session, test_org.id, "Data Scientist", "data_scientist", "data_scientist")
     mgr = await _seed_archived(test_db_session, test_org.id, "data-manager", "manager", "manager_data")
 
@@ -248,6 +249,10 @@ async def test_install_dados_reuses_and_revives_archived_agents(test_db_session,
         ).scalars().all()
     }
     assert all(a.status == "active" for a in agents.values())
+    # Revived modelless agent gets the role template's model; seeded model kept as-is.
+    from aios.templates import TEMPLATES as _TPL
+    assert agents["Data Analyst"].llm_config["model"] == _TPL["data_analyst"]["llm_config"]["model"]
+    assert agents["Data Scientist"].llm_config["model"] == "test/model"
     assert (agents["data-manager"].extra_data or {}).get("role") == "manager_data"
     team = (
         await test_db_session.execute(select(Team).where(Team.org_id == test_org.id))

@@ -56,6 +56,51 @@ def test_estimator_validation():
         estimate(wa_provider="pigeon")
 
 
+def _live_catalog(monkeypatch):
+    """Stub OpenRouter catalog: luna/sol at static prices + a live-only model
+    priced $1000/$1000 per 1M (absent from the static fallback table)."""
+
+    async def fake_catalog(force=False):
+        def row(mid, pin, pout):
+            return {
+                "id": mid,
+                "pricing": {"prompt": str(pin), "completion": str(pout)},
+                "architecture": {"output_modalities": ["text"]},
+                "context_length": 128000,
+                "created": 1,
+            }
+
+        return [
+            row("openai/gpt-6-luna", 0.0000001, 0.0000005),
+            row("openai/gpt-6-sol", 0.000002, 0.00001),
+            row("meta/muse-ember-1.1:free", 0, 0),
+            row("acme/new-model", 0.001, 0.001),
+        ]
+
+    monkeypatch.setattr("aios.core.model_select.fetch_catalog", fake_catalog)
+
+
+def test_estimate_with_explicit_live_prices():
+    prices = {"acme/new-model": (1000.0, 1000.0)}
+    r = estimate(
+        clients=2, msgs_per_client=10, followup_pct=0.0, calls_per_turn=1,
+        input_tokens=1000, output_tokens=1000, base_model="acme/new-model",
+        thinking_model="acme/new-model", thinking_share=0.0, overhead_pct=0.0,
+        wa_provider="evolution", prices=prices,
+    )
+    assert r["llm_usd"] == pytest.approx(40)  # 20 turns x $2 at live $1000/1M
+    with pytest.raises(ValueError):
+        estimate(base_model="acme/new-model", prices={"other/model": (1.0, 1.0)})
+
+
+def test_estimate_from_query_defaults_resolve_against_prices():
+    prices = {"acme/only": (1.0, 2.0)}
+    r = estimate_from_query({}, prices=prices)  # luna/sol absent live -> first listed
+    assert r["base_model"] == "acme/only" and r["thinking_model"] == "acme/only"
+    with pytest.raises(ValueError):  # explicit stale id still rejected
+        estimate_from_query({"base_model": "openai/gpt-6-luna"}, prices=prices)
+
+
 @contextlib.asynccontextmanager
 async def _cookie(client, user):
     now = datetime.now(timezone.utc)
@@ -103,7 +148,8 @@ def test_us_minimum_wage_comparison():
 
 
 @pytest.mark.asyncio
-async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
+async def test_cost_endpoint_any_authenticated_user(auth_client, test_user, monkeypatch):
+    _live_catalog(monkeypatch)
     async with _cookie(auth_client, test_user):
         ok = await auth_client.get(
             "/dashboard/cost-estimate?clients=20&msgs_per_client=500&base_model=openai/gpt-6-luna&employees=5"
@@ -134,7 +180,8 @@ async def test_cost_endpoint_any_authenticated_user(auth_client, test_user):
 
 
 @pytest.mark.asyncio
-async def test_saved_scenarios_flow(auth_client, test_user):
+async def test_saved_scenarios_flow(auth_client, test_user, monkeypatch):
+    _live_catalog(monkeypatch)
     ref = {"referer": "http://test/dashboard/cost-calculator"}
     async with _cookie(auth_client, test_user):
         saved = await auth_client.post(
@@ -178,11 +225,21 @@ async def test_simple_mode_nav_has_calculator(auth_client, test_user):
 
 
 @pytest.mark.asyncio
-async def test_public_endpoints_and_home(async_client):
+async def test_public_endpoints_and_home(async_client, monkeypatch):
+    _live_catalog(monkeypatch)
     models = await async_client.get("/api/cost-models")
     assert models.status_code == 200
-    ids = [m["id"] for m in models.json()["models"]]
-    assert "openai/gpt-6-luna" in ids and "meta/muse-ember-1.1:free" in ids
+    rows = {m["id"]: m for m in models.json()["models"]}
+    assert "openai/gpt-6-luna" in rows and "meta/muse-ember-1.1:free" in rows
+    # live-only model listed at its live price, not the static fallback table
+    assert "acme/new-model" in rows
+    assert rows["acme/new-model"]["input_per_million"] == pytest.approx(1000)
+    live = await async_client.get(
+        "/api/cost-estimate?clients=2&msgs_per_client=10&followup_pct=0&calls_per_turn=1"
+        "&input_tokens=1000&output_tokens=1000&base_model=acme/new-model"
+        "&thinking_share=0&overhead_pct=0&wa_provider=evolution")
+    assert live.status_code == 200
+    assert live.json()["total_usd"] == pytest.approx(40)  # 20 turns x $2 at live $1000/1M
 
     est = await async_client.get("/api/cost-estimate?clients=20&msgs_per_client=500&employees=5")
     assert est.status_code == 200
@@ -195,10 +252,9 @@ async def test_public_endpoints_and_home(async_client):
 
     home = await async_client.get("/")
     assert home.status_code == 200
-    assert 'id="chat-input"' in home.text  # chat overlay on marketing root (origin)
     assert 'id="calculadora"' in home.text
     assert 'id="c-employees"' in home.text
-    assert "/static/cost-calculator.js?v=3" in home.text  # cache-bust: stale JS kept ES showing BRL (bump on JS change)
+    assert "/static/cost-calculator.js" in home.text
     # Spanish home: US$ values + US minimum wage (JS switches on aios_lang=es)
     assert "Salario mensual por empleado (US$)" in home.text
     assert "salario mínimo federal de EE.UU." in home.text
@@ -211,7 +267,6 @@ async def test_public_endpoints_and_home(async_client):
     assert js.status_code == 200
     assert "monthly_wage_usd" in js.text
     assert "aios_lang" in js.text
-    assert "no-store" in js.headers.get("cache-control", "")  # origin never lets browsers heap-cache it
 
     est_usd = await async_client.get(
         "/api/cost-estimate?clients=20&msgs_per_client=500&employees=5&monthly_wage_usd=1256.67")

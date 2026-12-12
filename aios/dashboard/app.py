@@ -2196,7 +2196,7 @@ async def agent_save(
     name: str = Form(...),
     agent_type: str = Form("custom"),
     system_prompt: str = Form(""),
-    model: str = Form("openai/gpt-4o"),
+    model: str = Form(""),  # empty/absent = no assignment (archived/draft may be modelless)
     temperature: float = Form(0.7),
     max_tokens: int = Form(4096),
     min_tier: str = Form(""),
@@ -2307,6 +2307,8 @@ async def agent_save(
             if _bad:
                 return HTMLResponse(f"<h2>tools inválidas: {_bad}</h2>", status_code=422)
         llm_config = {"model": model, "temperature": temperature, "max_tokens": max_tokens}
+        if not (model or "").strip():
+            llm_config.pop("model", None)  # no picker pick = no model assigned (archived stays modelless)
         # Routing tiers: only persist ladder values; blank/invalid omitted (= Automático).
         from aios.config import MODEL_TIERS as _MODEL_TIERS
         for _tier_key, _tier_val in (("min_tier", min_tier), ("max_tier", max_tier)):
@@ -2334,6 +2336,8 @@ async def agent_save(
         if agent_id:
             agent = await db.get(Agent, agent_id)
             if agent and agent.org_id == org_id:
+                if (agent.status or "") == "active" and not (model or "").strip():
+                    return HTMLResponse("<h2>Agente ativo precisa de modelo atribuído</h2><p>Escolha um modelo no seletor antes de salvar.</p><a href='/dashboard/agents'>Voltar</a>", status_code=422)
                 from sqlalchemy import select as _select, func as _func
                 from aios.db.models import AgentVersion
                 max_v = (await db.execute(_select(_func.max(AgentVersion.version)).where(AgentVersion.agent_id == agent.id))).scalar() or 0
@@ -2643,11 +2647,17 @@ async def voice_create(request: Request, name: str = Form(...), agent_type: str 
 
 @router.get("/agents/{aid}/delete")
 async def agent_delete(request: Request, aid: str):
+    # Soft-archive, same as API DELETE: hard delete breaks FK references
+    # (versions/teams/skills/conversations) and destroys the record the
+    # archived section exists to preserve. Archived = no model assigned.
     org_id = await _org_filter(request)
     async with db_session() as db:
         agent = await db.get(Agent, aid)
         if agent and agent.org_id == org_id:
-            await db.delete(agent)
+            agent.status = "archived"
+            _llm = dict(agent.llm_config or {})
+            _llm.pop("model", None)
+            agent.llm_config = _llm
             await db.commit()
     return RedirectResponse("/dashboard/agents", status_code=303)
 
@@ -3945,11 +3955,13 @@ async def admin_cost_calculator(request: Request):
 
     if not await get_dashboard_user(request):
         return HTMLResponse("<h2>Acesso negado</h2><p>Login necessário.</p><a href='/dashboard/login'>Voltar</a>", status_code=403)
+    from aios.core.model_select import live_price_map
+
     return await _render(
         "admin/cost_calculator.html",
         request,
         title="Calculadora de custos",
-        models=sorted(MODEL_PRICING.keys()),
+        models=sorted((await live_price_map()).keys()),
     )
 
 
@@ -3961,9 +3973,10 @@ async def admin_cost_estimate(request: Request):
     if not await get_dashboard_user(request):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     from aios.core.cost_estimator import estimate_from_query
+    from aios.core.model_select import live_price_map
 
     try:
-        result = estimate_from_query(request.query_params)
+        result = estimate_from_query(request.query_params, prices=await live_price_map())
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse(result)
@@ -4036,9 +4049,11 @@ async def cost_scenarios_save(request: Request):
         if k in _SCENARIO_PARAM_KEYS
     }
     from aios.core.cost_estimator import estimate_from_query
+    from aios.core.model_select import live_price_map
 
     try:
-        estimate_from_query(params)  # validate scenario actually estimates
+        # validate scenario actually estimates (against the live price map)
+        estimate_from_query(params, prices=await live_price_map())
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     org, scenarios = await _org_scenarios(await _org_filter(request))

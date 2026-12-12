@@ -103,7 +103,7 @@ cat .env | sed 's/\(PASSWORD\|SECRET\|KEY\)=.*/\1=****/'
 PROFILES=""
 $WITH_VOICE && PROFILES="--profile voice"
 $WITH_STT && PROFILES="--profile voice --profile voice-stt"
-echo "[4/6] Subindo stack (postgres+redis+litellm+evolution+app+worker${WITH_VOICE:+ +voz}${WITH_STT:+ +stt})..."
+echo "[4/6] Subindo stack (postgres+redis+evolution+app+worker${WITH_VOICE:+ +voz}${WITH_STT:+ +stt})..."
 docker compose -f "$COMPOSE_FILE" $PROFILES pull -q 2>&1 | tail -5 || true
 docker compose -f "$COMPOSE_FILE" $PROFILES up -d 2>&1 | tail -20
 

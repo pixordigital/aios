@@ -19,7 +19,7 @@
 
 | Área | Estado | Nota |
 |---|---|---|
-| **Stack** | `FastAPI + SQLAlchemy async + Alembic + pgvector + Redis + LiteLLM` | 9/10 — moderno, async, tipado |
+| **Stack** | `FastAPI + SQLAlchemy async + Alembic + pgvector + Redis + OpenRouter (direct)` (LiteLLM removido 2026-12-12) | 9/10 — moderno, async, tipado |
 | **Estrutura** | `aios/{api,core,db,tools,dashboard}` separado, `TOOL_REGISTRY` allow-list | 8/10 |
 | **Migrations** | `Alembic` versionado (`a1b2c3d4...` + `h4b5c6... blacklist`) | 8/10 |
 | **Observabilidade** | `OTEL` + `Grafana` + `tracing.py` + `audit log` | 8/10 |

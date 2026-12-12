@@ -258,6 +258,12 @@ async def update_agent(
         merged_extra.update(update_data["extra_data"])
         agent.extra_data = merged_extra
         update_data.pop("extra_data")
+    # Invariant: active requires a model (archived/draft may be modelless;
+    # owner assigns on unarchive). Deploy probes this; PUT status is the
+    # unprobed activation path, so guard the resulting state pre-commit.
+    _resulting_status = update_data.get("status", agent.status)
+    if (_resulting_status or "") == "active" and not str((agent.llm_config or {}).get("model") or "").strip():
+        raise HTTPException(422, detail="active agent requires llm_config.model (assign a model before activating)")
     for key, val in update_data.items():
         setattr(agent, key, val)
     try:
@@ -287,7 +293,11 @@ async def delete_agent(
     # Soft-archive instead of hard delete: hard delete breaks FK references
     # (teams/routines/skills/conversations/events...), it 500s. Archived agents
     # are hidden from list_agents; nothing is destroyed; reversible via PUT status.
+    # Archived = no model assigned (owner assigns on unarchive, before deploy).
     agent.status = "archived"
+    _llm = dict(agent.llm_config or {})
+    _llm.pop("model", None)
+    agent.llm_config = _llm
     await db.commit()
     return {"ok": True, "status": "archived"}
 
