@@ -101,15 +101,27 @@ async def board_for_agent(agent, db, limit: int = DEFAULT_BOARD_SIZE) -> dict:
     from aios.db.models import CrmDeal
     from aios.governance.ocp import DepartmentMember, SharedTask
 
+    from aios.core.crm_service import STAGE_ALIASES, canonical_stage
+
     rows = (
         await db.execute(
             select(CrmDeal).where(
                 CrmDeal.org_id == agent.org_id,
                 CrmDeal.agent_id == agent.id,
-                CrmDeal.stage.in_(OPEN_STAGES),
+                CrmDeal.stage.in_(tuple(OPEN_STAGES) + tuple(STAGE_ALIASES)),
             )
         )
     ).scalars().all()
+    # Legacy-stage deals rank under their canonical stage (display only;
+    # the row itself is not mutated/persisted here).
+    rows = [
+        SimpleNamespace(
+            id=d.id, stage=canonical_stage(d.stage), source=d.source,
+            value=d.value, updated_at=d.updated_at, extra_data=d.extra_data or {},
+            _deal=d,
+        )
+        for d in rows
+    ]
 
     # OCP has no team-owned task field: a task reaches a team through the
     # responsible department, with membership held in department_members.
@@ -172,7 +184,7 @@ async def board_for_agent(agent, db, limit: int = DEFAULT_BOARD_SIZE) -> dict:
                 }
             )
             continue
-        deal = row
+        deal = getattr(row, "_deal", row)
         ex = deal.extra_data or {}
         items.append(
             {
@@ -185,7 +197,7 @@ async def board_for_agent(agent, db, limit: int = DEFAULT_BOARD_SIZE) -> dict:
                 "why": r["reasons"],
                 "hours_since_touch": r["hours_since_touch"],
                 "next_follow_up": ex.get("next_follow_up", ""),
-                "follow_up_note": ex.get("next_follow_up_note", ""),
+                "follow_up_note": ex.get("follow_up_note") or ex.get("next_follow_up_note", ""),
                 "due_overdue": _overdue(deal, now),
                 "summary": ex.get("last_summary", ""),
             }

@@ -322,9 +322,12 @@ async def test_recorded_conversation_is_readable_by_the_next_agent(test_session)
         versions = (await sess.execute(
             select(CrmDealVersion).where(CrmDealVersion.deal_id == deal_id)
         )).scalars().all()
-        assert len(versions) == 1
-        assert versions[0].changed_by == rep
-        assert "plano Pro" in versions[0].new_value
+        # ensure_deal_for_contact (via crm_service) writes a "create" version;
+        # the conversation itself is the sdr_conversation row by the rep.
+        convo = [v for v in versions if v.field == "sdr_conversation"]
+        assert len(convo) == 1
+        assert convo[0].changed_by == rep
+        assert "plano Pro" in convo[0].new_value
 
 
 async def test_history_keeps_the_tail_not_the_head(test_session):

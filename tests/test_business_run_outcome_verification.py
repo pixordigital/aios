@@ -104,7 +104,7 @@ async def _approved_business_run(test_session, env) -> dict:
 
 @pytest.mark.asyncio
 async def test_business_run_completion_blocks_when_outcome_verification_fails(
-    test_session, run_env, monkeypatch
+    test_session, run_env, monkeypatch, stub_crm_adapter
 ):
     monkeypatch.setattr(settings, "execution_approved_adapters", "crm_internal")
     monkeypatch.setattr(svc_mod, "_IDEMPOTENCY_STORE", None)
@@ -167,7 +167,7 @@ def test_plan_hash_backwards_compatible_without_success_criteria():
 
 
 @pytest.mark.asyncio
-async def test_run_level_success_criteria_passed_to_verification(test_session, run_env, monkeypatch):
+async def test_run_level_success_criteria_passed_to_verification(test_session, run_env, monkeypatch, stub_crm_adapter):
     monkeypatch.setattr(settings, "execution_approved_adapters", "crm_internal")
     monkeypatch.setattr(svc_mod, "_IDEMPOTENCY_STORE", None)
     monkeypatch.setattr(svc_mod, "_IDEMPOTENCY_STORE_KIND", "unknown")

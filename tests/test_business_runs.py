@@ -131,7 +131,7 @@ async def test_approved_plan_dispatches_agent_step(test_session, plan_env, monke
 
 
 @pytest.mark.asyncio
-async def test_business_step_executes_once_with_durable_receipt(test_session, plan_env, monkeypatch):
+async def test_business_step_executes_once_with_durable_receipt(test_session, plan_env, monkeypatch, stub_crm_adapter):
     import aios.core.business_execution_service as svc_mod
 
     monkeypatch.setattr(settings, "execution_approved_adapters", "crm_internal")
@@ -457,7 +457,7 @@ async def test_auto_advance_ignores_unapproved_run(test_session, plan_env):
 
 
 @pytest.mark.asyncio
-async def test_completed_run_fails_closed_when_business_step_receipt_missing(test_session, plan_env, monkeypatch):
+async def test_completed_run_fails_closed_when_business_step_receipt_missing(test_session, plan_env, monkeypatch, stub_crm_adapter):
     import aios.core.business_execution_service as svc_mod
 
     monkeypatch.setattr(settings, "execution_approved_adapters", "crm_internal")

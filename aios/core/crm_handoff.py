@@ -42,52 +42,19 @@ async def ensure_deal_for_contact(
     phone: str | None = None,
     name: str | None = None,
     source: str = "whatsapp",
+    agent_id: str | None = None,
+    team_id: str | None = None,
 ) -> str | None:
     """Return the id of the contact's deal, creating one if this is a new contact.
 
-    Matched on phone digits so the same lead does not accumulate a new deal per
-    message. A contact with no phone at all cannot be matched, and creating a
-    fresh deal on every message would be worse than not recording it -- so a
-    phone is required.
+    Delegates to crm_service (single write path): phone-digits match, owner
+    filled only when the deal has none. Flush-only — caller commits.
     """
-    if not org_id:
-        return None
-    want = _digits(phone)
-    if not want:
-        return None
+    from aios.core import crm_service
 
-    from sqlalchemy import select
-
-    from aios.db.models import CrmDeal
-
-    rows = (
-        await db.execute(
-            select(CrmDeal).where(
-                CrmDeal.org_id == org_id,
-                CrmDeal.stage.notin_(("closed_won", "closed_lost")),
-            )
-        )
-    ).scalars().all()
-
-    for d in rows:
-        if _digits(d.lead_phone) == want:
-            # A first message carrying a name is better than an empty one.
-            if name and not d.lead_name:
-                d.lead_name = name
-            await db.flush()
-            return d.id
-
-    deal = CrmDeal(
-        org_id=org_id,
-        lead_name=name or "",
-        lead_phone=phone or "",
-        stage="prospection",
-        source=source,
-        extra_data={"sdr_touched": True},
-    )
-    db.add(deal)
-    await db.flush()
-    return deal.id
+    return await crm_service.ensure_deal_for_contact(
+        db, org_id, phone=phone, name=name, source=source,
+        agent_id=agent_id, team_id=team_id)
 
 
 async def record_interaction(

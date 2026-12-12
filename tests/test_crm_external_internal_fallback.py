@@ -48,7 +48,7 @@ async def test_hubspot_search_without_token_uses_internal_crm(monkeypatch):
 async def test_pipedrive_create_deal_without_token_uses_internal_crm(monkeypatch):
     calls = []
 
-    async def _create(org_id, name="", email="", value=0, stage="prospection", source=""):
+    async def _create(org_id, name="", email="", value=0, stage="prospection", source="", agent_id=None, **_kw):
         calls.append((org_id, name, email, value, source))
         return {"ok": True, "id": "d1", "stage": stage}
 
@@ -62,7 +62,7 @@ async def test_pipedrive_create_deal_without_token_uses_internal_crm(monkeypatch
 async def test_rdstation_update_lead_without_token_uses_internal_crm(monkeypatch):
     calls = []
 
-    async def _update(org_id, email, name="", stage=""):
+    async def _update(org_id, email, name="", stage="", agent_id=None, **_kw):
         calls.append((org_id, email, name, stage))
         return {"ok": True, "id": "d2", "stage": stage or "prospection"}
 
@@ -114,7 +114,7 @@ async def test_cal_booking_without_calcom_records_internal(monkeypatch):
     monkeypatch.setattr(settings, "calcom_api_key", "")
     calls = []
 
-    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id="", agent_id=None, **_kw):
         calls.append((org_id, when_iso, title, email, name))
         return {"ok": True, "id": "ev1", "deal_id": "d9", "next_follow_up": when_iso}
 
@@ -145,7 +145,7 @@ async def test_calendar_create_without_google_records_internal(monkeypatch):
     monkeypatch.setattr(cal, "_resolve_google", _no_google)
     calls = []
 
-    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id="", agent_id=None, **_kw):
         calls.append((org_id, when_iso, title, email))
         return {"ok": True, "id": "ev9", "deal_id": "d9", "next_follow_up": when_iso}
 
@@ -184,7 +184,7 @@ async def test_cal_booking_external_failure_falls_back_internal(monkeypatch):
     monkeypatch.setattr(cb, "_post", _post)
     calls = []
 
-    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id="", agent_id=None, **_kw):
         calls.append((org_id, when_iso, email))
         return {"ok": True, "id": "ev1", "deal_id": "d9", "next_follow_up": when_iso}
 
@@ -216,7 +216,7 @@ async def test_calendar_google_failure_falls_back_internal(monkeypatch):
     monkeypatch.setattr(cal, "_service", lambda creds: _Boom())
     calls = []
 
-    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id=""):
+    async def _sched(org_id, when_iso="", title="", email="", name="", deal_id="", agent_id=None, **_kw):
         calls.append((org_id, when_iso, title, email))
         return {"ok": True, "id": "ev9", "deal_id": "d9", "next_follow_up": when_iso}
 

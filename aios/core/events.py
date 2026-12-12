@@ -367,6 +367,11 @@ async def dispatch_event(ev: EventEnvelope) -> list[str]:
     dispatched: list[str] = []
     failed: list[str] = []
     for agent in agents:
+        # An agent never reacts to its own CRM stage move (move -> task ->
+        # move loop). Other subscribers still receive the event.
+        if ev.event_type.startswith("crm.stage_changed.") and ev.actor_id and ev.actor_id == agent.id:
+            logger.debug("actor %s skipped own %s", agent.id, ev.event_type)
+            continue
         key = f"{ev.idempotency_key}:{agent.id}" if ev.idempotency_key else ""
         if key and not await _claim(key):
             logger.info(
@@ -404,7 +409,13 @@ async def dispatch_event(ev: EventEnvelope) -> list[str]:
 
 
 async def _tenant_rules_gate(ev: EventEnvelope) -> bool:
-    """Batch 5.2 tenant-scoped event rules gate. Deny on rules-lookup failure."""
+    """Batch 5.2 tenant-scoped event rules gate.
+
+    Rules-lookup failure PROPAGATES: nothing dispatches now (fail-closed),
+    and the consumer leaves the entry unacked so XAUTOCLAIM retries it when
+    the DB is back. Suppress-and-ack here permanently lost events during
+    historical DB/schema transients.
+    """
     from sqlalchemy import select
 
     from aios.db.engine import async_session
@@ -413,14 +424,9 @@ async def _tenant_rules_gate(ev: EventEnvelope) -> bool:
     from aios.governance.event_rules import active_rules, should_dispatch
 
     async with async_session() as sess:
-        try:
-            rows = (
-                await sess.execute(select(DbEventRule).where(DbEventRule.org_id == ev.org_id))
-            ).scalars().all()
-        except Exception:
-            # Docstring contract: deny on rules-lookup failure.
-            logger.exception("event rules lookup failed org=%s event=%s", ev.org_id, ev.event_type)
-            return False
+        rows = (
+            await sess.execute(select(DbEventRule).where(DbEventRule.org_id == ev.org_id))
+        ).scalars().all()
     rules = active_rules(org_id=str(ev.org_id), event_type=str(ev.event_type), rows=rows)
     ok = should_dispatch(event=ev, rules=rules)
     return ok

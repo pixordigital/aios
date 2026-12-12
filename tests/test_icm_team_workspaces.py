@@ -52,6 +52,7 @@ EVENT_SOURCES = (
     "aios/core/cron_scheduler.py",
     "aios/core/deployment.py",
     "aios/api/crm2.py",
+    "aios/core/crm_service.py",
 )
 EVENT_PUBLISH = re.compile(
     r"""\b(?:publish|publish_event|publish_many)\(\s*f?["']([a-z][a-z0-9_.{}]*)["']"""

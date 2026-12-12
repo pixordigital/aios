@@ -113,7 +113,7 @@
     data and empty stages stay valid drop targets. Cards drag between columns;
     the drop POSTs to the existing /crm/{id}/move endpoint (same trust level
     as the Avançar forms: same-origin + dashboard session). -#}
-{% set canonical = ["prospection","qualification","mql","sql","proposal","negotiation","opportunity","closed_won","closed_lost"] %}
+{% set canonical = ["prospection","mql","sql","opportunity","closed_won","closed_lost"] %}
 {% set present = stats.by_stage.keys()|list %}
 {% set extras = present|reject("in", canonical)|list %}
 {% set ordered = canonical + extras %}

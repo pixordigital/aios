@@ -11,7 +11,6 @@ from aios.core.crm_intelligence import (
     deal_360_payload,
     find_account_for_deal_with_meta,
     find_contact_for_deal_with_meta,
-    purge_deal_children,
     record_interaction_event,
     relationship_health,
     sales_priority,
@@ -113,8 +112,8 @@ async def create_deal(body: dict, db: DatabaseBackend = Depends(get_db_backend),
     org = await db.get(Organization, org_id)
     if not _crm_enabled(org):
         raise HTTPException(402, "CRM IA upsell")
-    stage = body.get("stage","prospection")
-    if stage not in STAGES: stage="prospection"
+    from aios.core import crm_service
+    stage = crm_service.normalize_stage(body.get("stage")) or "prospection"
     raw_extra = body.get("extra_data") if isinstance(body.get("extra_data"), dict) else {}
     # extra_data legacy adapter: allow only known keys, block ad-hoc growth.
     allowed_extra = {}
@@ -127,14 +126,22 @@ async def create_deal(body: dict, db: DatabaseBackend = Depends(get_db_backend),
             blocked.append(k)
     if blocked:
         logger.warning("crm2.create_deal blocked ad-hoc extra_data keys: %s", blocked)
-    d = CrmDeal(org_id=org_id, lead_name=body.get("lead_name","") or body.get("name",""), lead_email=body.get("lead_email","") or body.get("email",""), lead_phone=body.get("lead_phone","") or body.get("phone",""), stage=stage, value=float(body.get("value",0)), score=int(body.get("score",0)), agent_id=body.get("agent_id"), team_id=body.get("team_id"), source=body.get("source","whatsapp"), extra_data=allowed_extra)
+    d, _created = await crm_service.create_deal(
+        db, org_id,
+        lead_name=body.get("lead_name","") or body.get("name",""),
+        lead_email=body.get("lead_email","") or body.get("email",""),
+        lead_phone=body.get("lead_phone","") or body.get("phone",""),
+        stage=stage, value=float(body.get("value",0)), score=int(body.get("score",0) or 0),
+        agent_id=body.get("agent_id"), team_id=body.get("team_id"),
+        source=body.get("source","whatsapp"), extra_data=allowed_extra,
+        changed_by=getattr(user, "id", None), changed_by_type="human",
+        discount_pct=body.get("discount") or body.get("discount_pct"))
     # custo estimado
     try:
         from aios.core.tracing import estimate_cost
         d.cost_usd = estimate_cost(body.get("model","openai/gpt-4o-mini"), 800)
     except Exception:
         pass
-    db.add(d)
     await db.commit()
     await db.refresh(d)
     return d
@@ -143,61 +150,38 @@ async def create_deal(body: dict, db: DatabaseBackend = Depends(get_db_backend),
 async def update_deal(deal_id: str, body: dict, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id), user=Depends(get_current_user)):
     deal = await db.get(CrmDeal, deal_id)
     await verify_org_access_async(org_id, deal, db=db, actor_id=user.id, source="api.crm2.update_deal")
-    # Deal Desk Governado — wedge (PLANS + HITL alert)
-    try:
-        from aios.governance.deal_desk import audit_deal_change, check_human_deviation
-        from aios.db.models import Organization as _Org
-        _org = await db.get(_Org, org_id)
-        if body.get("value"):
-            allowed, pa, exposure = await audit_deal_change(deal, float(body["value"]), body.get("extra_data"), _org, db, changed_by=user.id if hasattr(user, "id") else "human", agent_id=deal.agent_id)
-            if not allowed and pa:
-                await db.commit()
-                return {"pending_approval": True, "discount": pa.tool_args.get("discount"), "exposure": exposure, "pending_id": pa.id, "message": f"Desconto {pa.tool_args.get('discount'):.1f}% > política {pa.tool_args.get('max_discount')}% — aguardando aprovação (Evidence: CrmDealVersion + AuditLog)"}
-        # desvio humano
-        if body.get("stage"):
-            pa2 = await check_human_deviation(deal, body, _org, db, user.id if hasattr(user, "id") else "human")
-            if pa2:
-                await db.commit()
-                # não bloqueia, só alerta — retorna deal + alerta
-                pass
-    except Exception:
-        pass
+    # Single write path: crm_service validates stage, versions every field,
+    # flags (never blocks)discount above plan ceiling, publishes stage event.
+    # Human moves are direct-audited — no PendingAction for humans.
+    from aios.core import crm_service
+    from aios.core.crm_intelligence import _KNOWN_EXTRA_KEYS as _KNOWN
+
     old_stage = deal.stage
-    for k in ["stage","value","score","lead_name","lead_email","lead_phone","agent_id","team_id","extra_data"]:
-        if k in body:
-            setattr(deal, k, body[k])
+    raw_extra = body.get("extra_data") if isinstance(body.get("extra_data"), dict) else {}
+    allowed_extra = {k: v for k, v in raw_extra.items() if k in _KNOWN}
+    try:
+        deal, _changed = await crm_service.update_deal(
+            db, org_id, deal_id,
+            stage=body.get("stage") or None,
+            value=float(body["value"]) if body.get("value") is not None else None,
+            score=int(body["score"]) if body.get("score") is not None else None,
+            lead_name=body.get("lead_name"), lead_email=body.get("lead_email"),
+            lead_phone=body.get("lead_phone"), agent_id=body.get("agent_id"),
+            team_id=body.get("team_id"),
+            discount_pct=body.get("discount") or body.get("discount_pct") or allowed_extra.get("discount_pct"),
+            extra_data=allowed_extra or None,
+            changed_by=getattr(user, "id", None), changed_by_type="human",
+            actor_id=getattr(user, "id", "") or "")
+    except LookupError:
+        raise HTTPException(404, "deal não encontrado")
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     await db.commit()
     await db.refresh(deal)
-
-    # Stage movement is the signal proactive agents care about (follow up on
-    # won/lost, rescue stalled deals). Published only on a real transition —
-    # re-saving a deal without changing stage is not news. Idempotency key is
-    # deal+old->new so a retried request cannot notify twice.
-    new_stage = body.get("stage")
-    if new_stage and new_stage != old_stage:
-        try:
-            from aios.core.events import publish as publish_event
-
-            await publish_event(
-                f"crm.stage_changed.{new_stage}",
-                org_id,
-                {
-                    "deal_id": deal.id,
-                    "lead_name": deal.lead_name,
-                    "lead_email": deal.lead_email,
-                    "old_stage": old_stage,
-                    "new_stage": new_stage,
-                    "value": float(deal.value or 0),
-                    "pipeline": deal.pipeline,
-                    "owner_agent_id": deal.agent_id or "",
-                },
-                idempotency_key=f"crm-stage:{deal.id}:{old_stage}->{new_stage}",
-            )
-        except Exception:
-            logger.exception("crm.stage_changed publish failed deal=%s", deal.id)
+    new_stage = deal.stage
 
     # Memory Layer — insight pós closed_won/lost
-    if body.get("stage") in ("closed_won", "closed_lost") and old_stage != body.get("stage"):
+    if new_stage in ("closed_won", "closed_lost") and old_stage != new_stage:
         try:
             from aios.core.insights import capture_deal_insight
             await capture_deal_insight(org_id, deal_id, body["stage"], conversation=[])
@@ -250,8 +234,9 @@ async def get_deal(deal_id: str, db: DatabaseBackend = Depends(get_db_backend), 
 async def delete_deal(deal_id: str, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
     deal = await db.get(CrmDeal, deal_id)
     await verify_org_access_async(org_id, deal, db=db, source="api.crm2.delete_deal")
-    await purge_deal_children(db, deal.id)
-    await db.delete(deal)
+    from aios.core import crm_service
+
+    await crm_service.delete_deal(db, org_id, deal_id)
     await db.commit()
     return {"ok": True}
 

@@ -665,6 +665,8 @@ async def _process_inbound_once(
                         phone=contact or user_id,
                         name=(extra.get("from_name") or extra.get("pushName") or ""),
                         source=channel_type or "whatsapp",
+                        agent_id=agent_or_team.id,
+                        team_id=getattr(agent_or_team, "team_id", None),
                     )
                     if deal_id:
                         await record_interaction(
@@ -1173,6 +1175,10 @@ async def proactive_event_job(ctx, payload: dict):
     org_id = payload.get("org_id", "")
     routine_meta = payload.get("routine") if isinstance(payload.get("routine"), dict) else {}
     ev = EventEnvelope.from_dict(event)
+    # Defense-in-depth for the dispatch actor filter: never run an agent
+    # on its own CRM stage-change event (stale/redelivered payloads).
+    if ev.event_type.startswith("crm.stage_changed.") and ev.actor_id and ev.actor_id == agent_id:
+        return {"skipped": "actor", "agent_id": agent_id}
 
     try:
         async with _sess() as sess:

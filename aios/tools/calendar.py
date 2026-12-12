@@ -150,6 +150,7 @@ class CalendarTool(BaseTool):
                 when_iso=start_dt.isoformat(),
                 title=title.strip(),
                 email=attendee_email,
+                agent_id=getattr(self, "_agent_id", "") or None,
             )
             if r.get("ok"):
                 return {
@@ -206,6 +207,7 @@ class CalendarTool(BaseTool):
                     when_iso=start_dt.isoformat(),
                     title=title.strip(),
                     email=attendee_email,
+                    agent_id=getattr(self, "_agent_id", "") or None,
                 )
                 if r.get("ok"):
                     return {

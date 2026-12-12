@@ -5485,7 +5485,7 @@ async def lojista_create(request: Request, phone: str = Form(...), solution: str
 
 _DEFAULT_STAGES = ["prospection", "qualification", "proposal", "negotiation", "closed_won"]
 # Every stage the kanban board can render or receive a drop into.
-_CRM_BOARD_STAGES = ["prospection", "qualification", "mql", "sql", "proposal", "negotiation", "opportunity", "closed_won", "closed_lost"]
+_CRM_BOARD_STAGES = ["prospection", "mql", "sql", "opportunity", "closed_won", "closed_lost"]
 _SALES_STAGES_KEY = "stages"
 
 
@@ -6052,6 +6052,13 @@ async def crm_page(request: Request, q: str = "", agent_id: str = "", pipeline: 
         # operating it are. _load_pipeline_stats below is shared by both.
         _query = select(CrmDeal).where(CrmDeal.org_id == org_id)
         deals = (await db.execute(_query.limit(200))).scalars().all()
+        # Display-only normalization: legacy board stages fold into canonical
+        # six for columns/stats. Read session never commits, so rows persist
+        # unchanged until the stage migration script runs.
+        from aios.core.crm_service import canonical_stage as _canon_stage
+
+        for _d in deals:
+            _d.stage = _canon_stage(_d.stage)
         stats["truncated"] = len(deals) >= 200
         for _d in deals:
             by_stage[_d.stage] = by_stage.get(_d.stage, 0) + 1
@@ -6200,9 +6207,13 @@ async def crm_create(request: Request, lead_name: str = Form(...), lead_email: s
             key = field_def.get("key")
             if key and form.get(key):
                 extra[key] = form.get(key)
-        d = CrmDeal(org_id=org_id, lead_name=lead_name, lead_email=lead_email, lead_phone=lead_phone, value=value, stage="prospection", agent_id=agent_id or None, pipeline=pipeline or "default", score=score, extra_data=extra)
-        db.add(d)
-        await db.flush()
+        from aios.core import crm_service
+
+        d, _created = await crm_service.create_deal(
+            db, org_id, lead_name=lead_name, lead_email=lead_email, lead_phone=lead_phone,
+            stage="prospection", value=value, agent_id=agent_id or None,
+            pipeline=pipeline or "default", score=score, extra_data=extra,
+            source="dashboard", changed_by_type="human")
         # Bridge to ARVO: new deal -> detection/audit peer. Enqueue shares the
         # domain transaction so commit publishes both or neither.
         try:
@@ -6227,22 +6238,33 @@ async def crm_create(request: Request, lead_name: str = Form(...), lead_email: s
 @router.post("/crm/{deal_id}/move")
 async def crm_move(request: Request, deal_id: str, stage: str = Form(...)):
     org_id = await _org_filter(request)
+    from aios.core import crm_service
     from aios.db.models import CrmDeal
     async with db_session() as db:
         d = await db.get(CrmDeal, deal_id)
-        # Same nine rungs the kanban board renders: restricting moves to six
-        # stages while showing nine columns made drops into qualification,
-        # proposal and negotiation redirect with no change and no error.
-        if d and d.org_id==org_id and stage in _CRM_BOARD_STAGES:
+        # Canonical six stages (aliases fold in service). Human moves are
+        # direct-audited via service — version + stage event, no approval.
+        canon = crm_service.normalize_stage(stage)
+        if d and d.org_id==org_id and canon:
             old_stage = d.stage
-            d.stage = stage
+            actor_id = ""
+            try:
+                from aios.api.deps import get_dashboard_user
+
+                _u = await get_dashboard_user(request)
+                actor_id = str(getattr(_u, "id", "") or "")
+            except Exception:
+                actor_id = ""
+            d, _changed = await crm_service.update_deal(
+                db, org_id, deal_id, stage=canon, changed_by=actor_id or None,
+                changed_by_type="human", actor_id=actor_id)
             try:
                 from aios.integrations.arvo.publisher import enqueue_outbox
                 await enqueue_outbox(
                     "deal.stage_changed",
                     {"org_id": org_id, "deal_id": d.id, "old_stage": old_stage,
-                     "new_stage": stage, "value": d.value},
-                    business_trace_id=d.id, idempotency_key=f"deal.stage:{d.id}:{stage}",
+                     "new_stage": canon, "value": d.value},
+                    business_trace_id=d.id, idempotency_key=f"deal.stage:{d.id}:{canon}",
                     session=db,
                 )
             except Exception as e:
@@ -6257,14 +6279,13 @@ async def crm_move(request: Request, deal_id: str, stage: str = Form(...)):
 @router.post("/crm/{deal_id}/delete")
 async def crm_delete(request: Request, deal_id: str):
     org_id = await _org_filter(request)
-    from aios.core.crm_intelligence import purge_deal_children
+    from aios.core import crm_service
     from aios.db.models import CrmDeal
     async with db_session() as db:
         d = await db.get(CrmDeal, deal_id)
         if d and d.org_id==org_id:
             # versions/interactions FK-block a bare delete on Postgres.
-            await purge_deal_children(db, d.id)
-            await db.delete(d)
+            await crm_service.delete_deal(db, org_id, deal_id)
             await db.commit()
     return RedirectResponse("/dashboard/crm", status_code=303)
 
@@ -6514,34 +6535,9 @@ async def crm_merge(request: Request):
     if not lead_email:
         return RedirectResponse("/dashboard/crm", status_code=303)
     async with db_session() as db:
-        from aios.core.crm_intelligence import purge_deal_children
-        from aios.db.models import CrmDeal
-        from sqlalchemy import select as _sel
-        deals = (await db.execute(_sel(CrmDeal).where(
-            CrmDeal.org_id == org_id,
-            CrmDeal.lead_email == lead_email
-        ).order_by(CrmDeal.created_at))).scalars().all()
-        if len(deals) <= 1:
-            return RedirectResponse("/dashboard/crm", status_code=303)
-        if keep_strategy == "highest_value":
-            keep_deal = max(deals, key=lambda d: d.value or 0)
-        elif keep_strategy == "newest":
-            keep_deal = max(deals, key=lambda d: d.created_at)
-        else:
-            keep_deal = min(deals, key=lambda d: d.created_at)
-        other_deals = [d for d in deals if d.id != keep_deal.id]
-        combined_notes = []
-        total_value = keep_deal.value or 0
-        for d in other_deals:
-            if d.extra_data and d.extra_data.get("notes"):
-                combined_notes.append(f"[merged from {d.id[:8]}] {d.extra_data['notes']}")
-            total_value = max(total_value, d.value or 0)
-            await purge_deal_children(db, d.id)
-            await db.delete(d)
-        if combined_notes:
-            existing = keep_deal.extra_data.get("notes", "") if keep_deal.extra_data else ""
-            keep_deal.extra_data = {**(keep_deal.extra_data or {}), "notes": (existing + "\n" if existing else "") + "\n".join(combined_notes)}
-        keep_deal.value = total_value
+        from aios.core import crm_service
+
+        await crm_service.merge_deals(db, org_id, lead_email, keep_strategy=str(keep_strategy or "oldest"))
         await db.commit()
     return RedirectResponse("/dashboard/crm", status_code=303)
 

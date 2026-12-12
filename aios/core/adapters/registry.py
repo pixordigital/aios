@@ -9,7 +9,6 @@ from aios.core.adapters.billing_stripe import StripeBillingAdapter
 from aios.core.adapters.calendar_calcom import CalComAdapter
 from aios.core.adapters.calendar_google import GoogleCalendarAdapter
 from aios.core.adapters.contract_esign import ContractEsignAdapter
-from aios.core.adapters.crm_internal import CrmInternalAdapter
 from aios.core.adapters.email_resend import ResendEmailAdapter
 from aios.core.adapters.fiscal_provider import FiscalProviderAdapter
 from aios.core.adapters.fulfillment_service import ServiceFulfillmentAdapter
@@ -93,7 +92,7 @@ def build_business_execution_registry(
 ) -> ExecutionRegistry:
     """Build fail-closed registry for live-safe business execution slice.
 
-    Adapters registered: crm_internal, whatsapp_evolution, email_resend,
+    Adapters registered: whatsapp_evolution, email_resend,
     calendar_calcom (primary), calendar_google (optional), fulfillment_service,
     billing_stripe (sandbox stub), accounting_erp (sandbox stub),
     fiscal_provider (sandbox stub).
@@ -114,20 +113,10 @@ def build_business_execution_registry(
     def _mark_missing(name: str, *fields: str) -> None:
         registry.missing_config[name] = [f for f in fields if f]
 
-    # CRM internal - uses internal DB, no external creds; config = db present.
-    crm_name = "crm_internal"
-    crm_requested = _is_approved(crm_name, approved=approved, settings=settings)
-    crm_configured = db is not None
-    if crm_requested and not crm_configured:
-        _mark_missing(crm_name, "db")
-    crm_approved = crm_requested and crm_configured
-    registry.register(
-        CrmInternalAdapter(
-            db=db,
-            approved=crm_approved,
-            audit_callback=audit_callback,
-        )
-    )
+    # crm_internal retired: CRM writes go through crm_service via the CRM
+    # tools/API, never through the business-execution registry. The adapter
+    # class remains importable for tests/legacy callers but is unregistered,
+    # so `adapter="crm_internal"` fails closed as unknown.
 
     # WhatsApp Evolution - sandbox sender injectable; config = url+key.
     wa_name = "whatsapp_evolution"

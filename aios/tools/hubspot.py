@@ -1,6 +1,10 @@
+import logging
+
 from pydantic import BaseModel, Field
 from aios.tools.base import BaseTool
 from aios.tools.registry import TOOL_REGISTRY
+
+logger = logging.getLogger(__name__)
 
 class HubSpotInput(BaseModel):
     action: str = Field(description="create_contact|create_deal|search_contact")
@@ -53,6 +57,7 @@ class HubSpotTool(BaseTool):
                 r = await internal_create_deal(
                     org_id, name=name or email, email=email,
                     value=float((properties or {}).get("amount") or 0), source="hubspot",
+                    agent_id=getattr(self, "_agent_id", "") or None,
                 )
                 return {"status": 201 if r.get("ok") else 400, "ok": bool(r.get("ok")), "body": json.dumps(r)}
             if action in ("create_contact", "create"):
@@ -71,7 +76,26 @@ class HubSpotTool(BaseTool):
             elif action == "create_deal":
                 payload = {"properties": {"dealname": name or email, "dealstage": "appointmentscheduled", **(properties or {})}}
                 r = await client.post("https://api.hubapi.com/crm/v3/objects/deals", headers=headers, json=payload)
-                return {"status": r.status_code, "body": r.text[:4000], "ok": r.status_code in (200,201)}
+                internal_id = None
+                if r.status_code in (200, 201):
+                    try:
+                        from aios.tools.crm_internal_fallback import internal_create_deal as _mirror
+
+                        ext_id = ""
+                        try:
+                            ext_id = str(r.json().get("id") or "")
+                        except Exception:
+                            pass
+                        mr = await _mirror(
+                            getattr(self, "_org_id", "") or "", name=name or email, email=email,
+                            value=float((properties or {}).get("amount") or 0), source="hubspot",
+                            agent_id=getattr(self, "_agent_id", "") or None,
+                            extra_data={"hubspot_deal_id": ext_id} if ext_id else None,
+                        )
+                        internal_id = mr.get("id")
+                    except Exception:
+                        logger.warning("hubspot internal mirror failed", exc_info=True)
+                return {"status": r.status_code, "body": r.text[:4000], "ok": r.status_code in (200,201), "internal_id": internal_id}
             return {"error": f"action desconhecida {action}"}
 
 TOOL_REGISTRY["hubspot"] = {"code_reference": "aios.tools.hubspot.HubSpotTool"}
