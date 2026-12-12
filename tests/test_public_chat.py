@@ -15,7 +15,12 @@ from aios.db.models import (
     Message,
     Organization,
 )
-from aios.tasks.jobs import PUBLIC_ALLOW, _apply_public_allowlist, _extract_br_phone
+from aios.tasks.jobs import (
+    PUBLIC_ALLOW,
+    _apply_public_allowlist,
+    _extract_br_phone,
+    _public_wa_text,
+)
 
 
 async def _pixor_conn(session, *, public=True, with_conn=True):
@@ -327,3 +332,19 @@ async def test_inbound_backstop_creates_deal_and_allowlists(
     # owner notified about the new lead; reply still delivered
     assert notified and "5511987654321" in notified[0][1]
     assert delivered == ["oi! em que posso ajudar?"]
+
+
+def test_public_wa_text_shape():
+    txt = _public_wa_text("Oi, quero saber sobre agentes de IA para vendas")
+    assert "site" in txt and "agentes de IA" in txt
+    assert len(txt) < 1000 and "http" not in txt
+    # all-caps visitor text must not trip the anti-ban caps guard
+    loud = _public_wa_text("QUERO SABER SOBRE AGENTES")
+    assert loud == loud.lower() or loud.upper() != loud
+
+
+def test_public_allow_excludes_send_whatsapp():
+    # Immediate WhatsApp continuation is server-sent by the backstop;
+    # as a tool it would HITL-block, so guests must never reach it.
+    assert "send_whatsapp" not in PUBLIC_ALLOW
+    assert "crm_create_deal" in PUBLIC_ALLOW

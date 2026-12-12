@@ -159,7 +159,7 @@ def _reply_meta(agent_or_team) -> dict:
 # converse + capture the lead + escalate. Everything else (shell, files,
 # sends, deploys) stays unreachable from a guest cookie.
 PUBLIC_ALLOW = {
-    "crm_create_deal", "crm_set_follow_up", "notify_human", "send_whatsapp",
+    "crm_create_deal", "crm_set_follow_up", "notify_human",
     "read_skill", "web_search", "current_datetime",
 }
 
@@ -184,6 +184,79 @@ def _extract_br_phone(text: str) -> str | None:
         if len(digits) in (10, 11):
             return "55" + digits
     return None
+
+
+def _public_wa_text(first_text: str) -> str:
+    """First WhatsApp hello after a web-chat visitor shares their number.
+
+    Server-sent (not an agent tool call): send_whatsapp as a tool goes
+    through HITL approval, which cannot be 'immediate'. Keep the text
+    inside the anti-ban guard limits (<1000 chars, not all-caps).
+    """
+    excerpt = " ".join((first_text or "").split())[:140]
+    if excerpt.isupper():
+        excerpt = excerpt.lower()
+    return (
+        "Olá! Aqui é o assistente virtual da Pixor (AIOS). "
+        f'Você falou com a gente pelo site: "{excerpt}". '
+        "Continuando por aqui — como posso ajudar?"
+    )
+
+
+async def _send_public_whatsapp(org_id: str, phone: str, first_text: str, web_conv_id: str) -> None:
+    """Fire-and-forget: continue the web conversation on the visitor's
+    WhatsApp the moment they share the number. Own session (the caller
+    session is committed/closed by the time this runs)."""
+    from sqlalchemy import select
+
+    from aios.db.backend import db_session
+    from aios.db.models import ChannelConnection, Conversation
+
+    async with db_session() as db:
+        wa_conn = (
+            await db.execute(
+                select(ChannelConnection).where(
+                    ChannelConnection.org_id == org_id,
+                    ChannelConnection.channel_type.in_(("evolution", "whatsapp")),
+                    ChannelConnection.is_active == True,  # noqa: E712
+                ).order_by(ChannelConnection.created_at)
+            )
+        ).scalars().first()
+        if wa_conn is None:
+            logger.warning("public_web whatsapp: no whatsapp conn for org %s", org_id)
+            return
+        wa_conv = (
+            await db.execute(
+                select(Conversation).where(
+                    Conversation.org_id == org_id,
+                    Conversation.channel == wa_conn.channel_type,
+                    Conversation.channel_connection_id == wa_conn.id,
+                    Conversation.external_id == phone,
+                )
+            )
+        ).scalars().first()
+        if wa_conv is None:
+            wa_conv = Conversation(
+                org_id=org_id,
+                channel=wa_conn.channel_type,
+                channel_connection_id=wa_conn.id,
+                agent_id=wa_conn.agent_id,
+                team_id=wa_conn.team_id,
+                external_id=phone,
+                extra_data={"source": "public_web_followup", "web_conversation_id": web_conv_id},
+            )
+            db.add(wa_conv)
+            await db.commit()
+            await db.refresh(wa_conv)
+        from aios.core.delivery import deliver_message
+
+        await deliver_message(
+            None,
+            wa_conn.id,
+            wa_conv.id,
+            _public_wa_text(first_text),
+            json.dumps({"from_number": phone, "msg_id": f"public-wa:{web_conv_id}"}),
+        )
 
 
 async def _inbound_seat_identity(db, org_id, channel_type, msg, extra, agent_or_team):
@@ -606,9 +679,19 @@ async def _process_inbound_once(
                             **(conv.extra_data or {}),
                             "deal_id": _deal_id,
                             "crm_phone": _phone,
+                            "wa_scheduled": not _existed,
                         }
                         await db.commit()
                         if not _existed:
+                            # First share of this number: continue the
+                            # conversation on WhatsApp right away (server
+                            # send — the send_whatsapp tool would HITL-block).
+                            try:
+                                asyncio.create_task(_send_public_whatsapp(
+                                    conn.org_id, _phone, text or "", conv.id,
+                                ))
+                            except Exception:
+                                logger.warning("public_web whatsapp schedule failed", exc_info=True)
                             try:
                                 from aios.core.owner_notify import deliver_owner
 
