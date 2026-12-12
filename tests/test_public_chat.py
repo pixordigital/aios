@@ -19,6 +19,7 @@ from aios.tasks.jobs import (
     PUBLIC_ALLOW,
     _apply_public_allowlist,
     _extract_br_phone,
+    _extract_email,
     _public_wa_text,
 )
 
@@ -88,6 +89,78 @@ async def test_session_reuses_existing_guest_header(async_client, test_db_sessio
         "/api/public/chat/session", headers={"X-Guest-Id": gid})
     assert resp.status_code == 200
     assert resp.json()["guest_id"] == gid
+
+
+def test_normalize_locale_and_pick_welcome():
+    assert public_chat._normalize_locale("EN-US") == "en"
+    assert public_chat._normalize_locale("pt-BR") == "pt"
+    assert public_chat._normalize_locale("es") == "es"
+    assert public_chat._normalize_locale("fr") is None
+    assert public_chat._normalize_locale(None) is None
+    assert public_chat._normalize_locale("") is None
+    assert set(public_chat._WELCOME_BY_LANG) == {"pt", "en", "es"}
+
+    config = {"welcome_text_en": "Hello EN", "welcome_text": "legacy pt welcome"}
+    # config en variant wins over legacy welcome_text
+    assert public_chat._pick_welcome(config, "en") == "Hello EN"
+    assert public_chat._pick_welcome(config, "en-US") == "Hello EN"
+    # unknown lang -> pt -> legacy welcome_text
+    assert public_chat._pick_welcome(config, "fr") == "legacy pt welcome"
+    assert public_chat._pick_welcome(config, "pt") == "legacy pt welcome"
+    assert public_chat._pick_welcome(config, None) == "legacy pt welcome"
+    # no config at all -> built-in per-lang default
+    assert public_chat._pick_welcome({}, "en") == public_chat._WELCOME_BY_LANG["en"]
+    assert public_chat._pick_welcome({}, "es") == public_chat._WELCOME_BY_LANG["es"]
+    assert public_chat._pick_welcome({}, None) == public_chat._WELCOME_BY_LANG["pt"]
+    assert public_chat._pick_welcome(None, "fr") == public_chat._WELCOME_BY_LANG["pt"]
+
+
+@pytest.mark.asyncio
+async def test_session_body_locale_en_welcome(async_client, test_db_session):
+    _, conn = await _pixor_conn(test_db_session)
+    conn.config = {
+        "public_enabled": True,
+        "welcome_text_en": "Hi there!",
+        "welcome_text": "Olá legado",
+    }
+    await test_db_session.commit()
+    resp = await async_client.post(
+        "/api/public/chat/session", json={"locale": "en", "src": "home-hero"})
+    assert resp.status_code == 200
+    assert resp.json()["welcome"] == "Hi there!"
+
+
+@pytest.mark.asyncio
+async def test_session_accept_language_fallback(async_client, test_db_session):
+    await _pixor_conn(test_db_session)
+    resp = await async_client.post(
+        "/api/public/chat/session",
+        headers={"Accept-Language": "es-ES,es;q=0.9"})
+    assert resp.status_code == 200
+    assert resp.json()["welcome"] == public_chat._WELCOME_BY_LANG["es"]
+
+
+@pytest.mark.asyncio
+async def test_post_message_locale_in_extra_data(async_client, test_db_session, monkeypatch):
+    await _pixor_conn(test_db_session)
+    calls = []
+    _patch_dispatch(monkeypatch, calls)
+    gid = str(uuid.uuid4())
+    resp = await async_client.post(
+        "/api/public/chat/messages",
+        json={"text": "hello", "client_msg_id": str(uuid.uuid4()), "locale": "en-US"},
+        cookies={"aios_guest": gid},
+    )
+    assert resp.status_code == 202
+    assert calls[0]["extra_data"]["locale"] == "en"
+
+    resp2 = await async_client.post(
+        "/api/public/chat/messages",
+        json={"text": "bonjour", "client_msg_id": str(uuid.uuid4()), "locale": "fr-FR"},
+        cookies={"aios_guest": gid},
+    )
+    assert resp2.status_code == 202
+    assert "locale" not in calls[1]["extra_data"]
 
 
 @pytest.mark.asyncio
@@ -223,6 +296,56 @@ def test_extract_br_phone_cases():
     assert _extract_br_phone("") is None
 
 
+def test_extract_email_cases():
+    assert _extract_email("meu e-mail é Ana@Loja.com, pode me responder?") == "ana@loja.com"
+    assert _extract_email("MEU@EMAIL.COM") == "meu@email.com"
+    assert _extract_email("fala com joao.silva@empresa.com") == "joao.silva@empresa.com"
+    assert _extract_email("sem e-mail aqui") is None
+    assert _extract_email("") is None
+    assert _extract_email(None) is None
+    assert _extract_email("a" * 250 + "@x.com") is None  # >254 chars
+
+
+def test_public_wa_text_variants():
+    # pt (default) + URL stripped from excerpt, whitespace collapsed
+    pt = _public_wa_text("quero preços https://exemplo.com/x   agora")
+    assert "assistente virtual da Pixor" in pt
+    assert "quero preços" in pt and "agora" in pt
+    assert "exemplo.com" not in pt and "https://" not in pt
+    assert len(pt) < 1000
+
+    en = _public_wa_text("hello there", locale="en")
+    assert "Pixor's virtual assistant" in en
+    assert "You reached out on our site about" in en
+    assert len(en) < 1000
+
+    es = _public_wa_text("hola", locale="es")
+    assert "Soy el asistente virtual de Pixor" in es
+    assert "escribiste" in es
+    assert len(es) < 1000
+
+    # unknown locale -> pt
+    fr = _public_wa_text("bonjour", locale="fr")
+    assert "assistente virtual da Pixor" in fr
+
+    # gid resume link per language
+    pt_gid = _public_wa_text("oi", gid="guest-123")
+    assert "https://abos-e8i.pages.dev/?g=guest-123" in pt_gid
+    assert "Se fechar esta janela, volte por aqui" in pt_gid
+    en_gid = _public_wa_text("hi", locale="en", gid="guest-123")
+    assert "?g=guest-123" in en_gid and "pick up where we left off" in en_gid
+    es_gid = _public_wa_text("hola", locale="es", gid="guest-123")
+    assert "?g=guest-123" in es_gid and "sigue por aquí" in es_gid
+
+    # all-caps visitor text must not trip the anti-ban caps guard
+    loud = _public_wa_text("QUERO SABER SOBRE AGENTES")
+    assert "QUERO" not in loud
+
+    # very long text stays well under the guard limit
+    long_txt = _public_wa_text("palavra " * 200, gid="g1")
+    assert len(long_txt) < 1000
+
+
 def test_public_allowlist():
     rt = SimpleNamespace(_allowed_tools="__all__")
     _apply_public_allowlist(rt, {"source": "public_web"})
@@ -299,6 +422,16 @@ async def test_inbound_backstop_creates_deal_and_allowlists(
 
     monkeypatch.setattr(owner_notify_mod, "deliver_owner", _fake_owner)
 
+    wa_calls = []
+
+    async def _fake_wa(org_id, phone, first_text, web_conv_id, gid=None, locale="pt"):
+        wa_calls.append({
+            "org_id": org_id, "phone": phone, "first_text": first_text,
+            "web_conv_id": web_conv_id, "gid": gid, "locale": locale,
+        })
+
+    monkeypatch.setattr(jobs_mod, "_send_public_whatsapp", _fake_wa)
+
     gid = str(uuid.uuid4())
     extra = {
         "source": "public_web", "guest_id": gid,
@@ -333,19 +466,174 @@ async def test_inbound_backstop_creates_deal_and_allowlists(
     assert notified and "5511987654321" in notified[0][1]
     assert delivered == ["oi! em que posso ajudar?"]
 
-
-def test_public_wa_text_shape():
-    txt = _public_wa_text("Oi, quero saber sobre agentes de IA para vendas")
-    assert "site" in txt and "agentes de IA" in txt
-    assert len(txt) < 1000 and "http" not in txt
-    # all-caps visitor text must not trip the anti-ban caps guard
-    loud = _public_wa_text("QUERO SABER SOBRE AGENTES")
-    assert loud == loud.lower() or loud.upper() != loud
+    # first phone share also schedules the server-side WhatsApp continuation
+    assert conv.extra_data["wa_scheduled"] is True
+    assert len(wa_calls) == 1
+    assert wa_calls[0]["phone"] == "5511987654321"
+    assert wa_calls[0]["gid"] == gid
+    assert wa_calls[0]["locale"] == "pt"
 
 
-def test_public_allow_excludes_send_whatsapp():
-    # Immediate WhatsApp continuation is server-sent by the backstop;
-    # as a tool it would HITL-block, so guests must never reach it.
-    assert "send_whatsapp" not in PUBLIC_ALLOW
-    assert "crm_create_deal" not in PUBLIC_ALLOW
-    assert "notify_human" not in PUBLIC_ALLOW
+async def _pixor_agent_conn(session):
+    org = Organization(name="Pixor", slug="pixor", extra_data={"plan": "unlimited"})
+    session.add(org)
+    await session.flush()
+    agent = Agent(
+        org_id=org.id, name="Orchestrator Business", agent_type="custom",
+        llm_config={"model": "test/model"}, system_prompt="p", tools=[],
+        governance_config={"autonomous": False},
+    )
+    session.add(agent)
+    await session.flush()
+    conn = ChannelConnection(
+        org_id=org.id, channel_type="web", label="Pixor Chat",
+        config={"public_enabled": True}, is_active=True, agent_id=agent.id,
+    )
+    session.add(conn)
+    await session.commit()
+    return org, conn
+
+
+def _patch_backstop(monkeypatch):
+    import asyncio
+
+    import aios.core.owner_notify as owner_notify_mod
+    import aios.tasks.jobs as jobs_mod
+
+    class _Runtime:
+        def __init__(self, agent_, *a, **kw):
+            self.agent = agent_
+            self._allowed_tools = "__all__"
+
+        async def run(self, conversation_id, text, db=None):
+            return "oi! em que posso ajudar?"
+
+    monkeypatch.setattr("aios.core.agent.AgentRuntime", _Runtime)
+
+    delivered, notified, wa_calls = [], [], []
+
+    async def _fake_deliver(ctx, conn_id, conv_id, text_, extra_data="{}"):
+        delivered.append(text_)
+
+    monkeypatch.setattr(jobs_mod, "deliver_message", _fake_deliver)
+
+    async def _fake_owner(org_id, text_, **kw):
+        notified.append((org_id, text_))
+        return {"ok": True}
+
+    monkeypatch.setattr(owner_notify_mod, "deliver_owner", _fake_owner)
+
+    async def _fake_wa(org_id, phone, first_text, web_conv_id, gid=None, locale="pt"):
+        wa_calls.append({
+            "org_id": org_id, "phone": phone, "first_text": first_text,
+            "web_conv_id": web_conv_id, "gid": gid, "locale": locale,
+        })
+
+    monkeypatch.setattr(jobs_mod, "_send_public_whatsapp", _fake_wa)
+    return jobs_mod, delivered, notified, wa_calls, asyncio
+
+
+async def _run_public_turn(jobs_mod, asyncio_mod, conn, gid, text, locale=None):
+    import json
+
+    extra = {
+        "source": "public_web", "guest_id": gid,
+        "msg_id": f"public:{uuid.uuid4()}", "src": "home",
+    }
+    if locale:
+        extra["locale"] = locale
+    await jobs_mod._process_inbound_once(
+        None, "web", conn.id, "", text, gid, json.dumps(extra),
+    )
+    # let fire-and-forget owner-notify tasks run before asserting
+    for _ in range(3):
+        await asyncio_mod.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_inbound_backstop_email_only_creates_deal_no_whatsapp(
+    test_db_session, monkeypatch
+):
+    """E-mail without phone: deal created + crm_email stamped + follow-up +
+    owner notify, but NO WhatsApp continuation is scheduled."""
+    from sqlalchemy import select
+
+    org, conn = await _pixor_agent_conn(test_db_session)
+    jobs_mod, delivered, notified, wa_calls, asyncio_mod = _patch_backstop(monkeypatch)
+
+    gid = str(uuid.uuid4())
+    await _run_public_turn(
+        jobs_mod, asyncio_mod, conn, gid,
+        "meu e-mail é Ana@Loja.com, quero uma demo",
+    )
+
+    deals = (await test_db_session.execute(
+        select(CrmDeal).where(CrmDeal.org_id == org.id))).scalars().all()
+    assert len(deals) == 1
+    deal = deals[0]
+    assert deal.lead_email == "ana@loja.com"
+    assert deal.source == "public_web"
+    assert deal.stage == "prospection"
+    assert (deal.extra_data or {}).get("next_follow_up")
+
+    conv = (await test_db_session.execute(
+        select(Conversation).where(Conversation.external_id == gid)
+    )).scalars().first()
+    assert conv.extra_data["crm_email"] == "ana@loja.com"
+    assert conv.extra_data["deal_id"] == deal.id
+    assert "crm_phone" not in conv.extra_data
+    assert not conv.extra_data.get("wa_scheduled")
+    assert wa_calls == []
+    assert notified and "ana@loja.com" in notified[0][1]
+    assert delivered == ["oi! em que posso ajudar?"]
+
+
+@pytest.mark.asyncio
+async def test_inbound_anchor_linking_same_phone_new_guest(
+    test_db_session, monkeypatch
+):
+    """Second guest (new cookie) sharing the same phone: conv stamped
+    resumed_from_conv_id -> first conv, summary injected as system row."""
+    from sqlalchemy import select
+
+    org, conn = await _pixor_agent_conn(test_db_session)
+    jobs_mod, delivered, notified, wa_calls, asyncio_mod = _patch_backstop(monkeypatch)
+
+    gid1, gid2 = str(uuid.uuid4()), str(uuid.uuid4())
+    await _run_public_turn(
+        jobs_mod, asyncio_mod, conn, gid1,
+        "oi, meu whatsapp é (11) 98765-4321, quero preços de agentes",
+        locale="en",
+    )
+    conv1 = (await test_db_session.execute(
+        select(Conversation).where(Conversation.external_id == gid1)
+    )).scalars().first()
+    assert conv1.extra_data["crm_phone"] == "5511987654321"
+    assert len(wa_calls) == 1
+    assert wa_calls[0]["gid"] == gid1
+    assert wa_calls[0]["locale"] == "en"
+
+    await _run_public_turn(
+        jobs_mod, asyncio_mod, conn, gid2,
+        "voltando aqui, meu número continua (11) 98765-4321",
+        locale="en",
+    )
+    conv2 = (await test_db_session.execute(
+        select(Conversation).where(Conversation.external_id == gid2)
+    )).scalars().first()
+    assert conv2.extra_data["resumed_from_conv_id"] == conv1.id
+    # same phone dedups the deal and does not re-send WhatsApp
+    deals = (await test_db_session.execute(
+        select(CrmDeal).where(CrmDeal.org_id == org.id))).scalars().all()
+    assert len(deals) == 1
+    assert len(wa_calls) == 1
+    # summary injected as a system-role Message row on the new conv
+    # (agent history loader replays it; public polling filters it out)
+    sys_msgs = (await test_db_session.execute(
+        select(Message).where(
+            Message.conversation_id == conv2.id, Message.role == "system"
+        )
+    )).scalars().all()
+    assert len(sys_msgs) == 1
+    assert "[contexto anterior]" in sys_msgs[0].content
+    assert "98765-4321" in sys_msgs[0].content

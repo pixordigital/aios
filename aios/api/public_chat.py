@@ -31,11 +31,29 @@ router = APIRouter(prefix="/api/public/chat", tags=["public-chat"])
 PUBLIC_CHAT_DAILY_CAP = 500
 _GUEST_COOKIE = "aios_guest"
 _GUEST_COOKIE_MAX_AGE = 180 * 24 * 3600
-_DEFAULT_WELCOME = (
-    "Oi! Sou o assistente virtual da Pixor. "
-    "Me conta o que você procura — e deixa seu WhatsApp aqui que a gente continua por lá."
-)
+_SUPPORTED = {"pt", "en", "es"}
+_WELCOME_BY_LANG = {
+    "pt": "Oi! Sou o assistente virtual da Pixor. Me conta o que você procura.",
+    "en": "Hi! I'm Pixor's virtual assistant. Tell me what you're looking for.",
+    "es": "¡Hola! Soy el asistente virtual de Pixor. Cuéntame qué buscas.",
+}
+_DEFAULT_WELCOME = _WELCOME_BY_LANG["pt"]
 _DAILY_TTL_SEC = 36 * 3600
+
+
+def _normalize_locale(value) -> str | None:
+    lang = str(value or "").strip().lower().split("-")[0].strip()
+    return lang if lang in _SUPPORTED else None
+
+
+def _pick_welcome(config, locale) -> str:
+    config = config or {}
+    lang = _normalize_locale(locale) or "pt"
+    return (
+        config.get(f"welcome_text_{lang}")
+        or config.get("welcome_text")
+        or _WELCOME_BY_LANG[lang]
+    )
 
 
 def _is_uuid(value) -> bool:
@@ -111,13 +129,22 @@ async def create_session(request: Request, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404, "chat indisponível")
     gid = _guest_id(request) or str(uuid.uuid4())
     config = conn.config or {}
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        body = {}
+    locale = _normalize_locale(body.get("locale")) or _normalize_locale(
+        (request.headers.get("accept-language") or "").split(",")[0]
+    )
     secure = (
         request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
     )
     response = JSONResponse({
         "ok": True,
         "guest_id": gid,
-        "welcome": config.get("welcome_text") or _DEFAULT_WELCOME,
+        "welcome": _pick_welcome(config, locale),
         "name": conn.label or "AIOS",
     })
     response.set_cookie(
@@ -150,6 +177,7 @@ async def post_message(request: Request, db: AsyncSession = Depends(get_db)):
     if not _is_uuid(client_msg_id):
         raise HTTPException(422, "client_msg_id inválido")
     src = str(body.get("src") or "")[:64]
+    locale = _normalize_locale(str(body.get("locale") or "")[:16])
 
     count = await _daily_count(conn.id)
     if count is not None and count > PUBLIC_CHAT_DAILY_CAP:
@@ -158,18 +186,21 @@ async def post_message(request: Request, db: AsyncSession = Depends(get_db)):
             "No momento não consigo receber novas mensagens. "
             "Tente mais tarde ou fale direto pelo WhatsApp.",
         )
+    extra_data = {
+        "source": "public_web",
+        "guest_id": gid,
+        "msg_id": f"public:{client_msg_id}",
+        "src": src,
+    }
+    if locale:
+        extra_data["locale"] = locale
     await dispatch_inbound(
         channel_type="web",
         channel_connection_id=conn.id,
         conversation_id="",
         text=text,
         user_id=gid,
-        extra_data={
-            "source": "public_web",
-            "guest_id": gid,
-            "msg_id": f"public:{client_msg_id}",
-            "src": src,
-        },
+        extra_data=extra_data,
     )
     return JSONResponse({"ok": True}, status_code=202)
 
@@ -212,7 +243,11 @@ async def get_messages(
     )).scalars().first()
     if conv is None:
         return []
-    query = select(Message).where(Message.conversation_id == conv.id)
+    # system rows are internal context (e.g. anchor-link summaries) —
+    # the agent sees them, the guest's polling view never does
+    query = select(Message).where(
+        Message.conversation_id == conv.id, Message.role != "system"
+    )
     ts = _parse_ts(after_ts)
     if ts is not None:
         if after_id:

@@ -189,24 +189,60 @@ def _extract_br_phone(text: str) -> str | None:
     return None
 
 
-def _public_wa_text(first_text: str) -> str:
+def _extract_email(text: str) -> str | None:
+    """First e-mail in free text, lowercased; None when absent/too long."""
+    import re
+
+    match = re.search(r"[\w\.\-]+@[\w\-]+\.[\w]{2,}", text or "")
+    if not match:
+        return None
+    email = match.group(0).lower()
+    return email if len(email) <= 254 else None
+
+
+def _public_wa_text(first_text: str, locale: str = "pt", gid=None) -> str:
     """First WhatsApp hello after a web-chat visitor shares their number.
 
     Server-sent (not an agent tool call): send_whatsapp as a tool goes
     through HITL approval, which cannot be 'immediate'. Keep the text
     inside the anti-ban guard limits (<1000 chars, not all-caps).
     """
-    excerpt = " ".join((first_text or "").split())[:140]
+    import re
+
+    excerpt = re.sub(r"https?://\S+", " ", first_text or "")
+    excerpt = " ".join(excerpt.split())[:120 if gid else 140]
     if excerpt.isupper():
         excerpt = excerpt.lower()
-    return (
-        "Oi! Aqui é o assistente virtual da Pixor. "
-        f'Você falou com a gente pelo site sobre "{excerpt}" '
-        "— me conta mais por aqui mesmo, como posso ajudar?"
-    )
+    lang = locale if locale in ("pt", "en", "es") else "pt"
+    if lang == "en":
+        text = (
+            "Hi! This is Pixor's virtual assistant. "
+            f'You reached out on our site about "{excerpt}" '
+            "— tell me more right here, how can I help?"
+        )
+        if gid:
+            text += f"\nIf you close this window, pick up where we left off: https://abos-e8i.pages.dev/?g={gid}"
+    elif lang == "es":
+        text = (
+            "¡Hola! Soy el asistente virtual de Pixor. "
+            f'Nos escribiste desde el sitio sobre "{excerpt}" '
+            "— cuéntame más por aquí mismo, ¿cómo puedo ayudarte?"
+        )
+        if gid:
+            text += f"\nSi cierras esta ventana, sigue por aquí: https://abos-e8i.pages.dev/?g={gid}"
+    else:
+        text = (
+            "Oi! Aqui é o assistente virtual da Pixor. "
+            f'Você falou com a gente pelo site sobre "{excerpt}" '
+            "— me conta mais por aqui mesmo, como posso ajudar?"
+        )
+        if gid:
+            text += f"\nSe fechar esta janela, volte por aqui: https://abos-e8i.pages.dev/?g={gid}"
+    return text
 
 
-async def _send_public_whatsapp(org_id: str, phone: str, first_text: str, web_conv_id: str) -> None:
+async def _send_public_whatsapp(org_id: str, phone: str, first_text: str, web_conv_id: str,
+                                gid=None, locale: str = "pt") -> None:
     """Fire-and-forget: continue the web conversation on the visitor's
     WhatsApp the moment they share the number. Own session (the caller
     session is committed/closed by the time this runs)."""
@@ -251,13 +287,11 @@ async def _send_public_whatsapp(org_id: str, phone: str, first_text: str, web_co
             db.add(wa_conv)
             await db.commit()
             await db.refresh(wa_conv)
-        from aios.core.delivery import deliver_message
-
         await deliver_message(
             None,
             wa_conn.id,
             wa_conv.id,
-            _public_wa_text(first_text),
+            _public_wa_text(first_text, locale=locale, gid=gid),
             json.dumps({"from_number": phone, "msg_id": f"public-wa:{web_conv_id}"}),
         )
 
@@ -660,6 +694,15 @@ async def _process_inbound_once(
         if (extra or {}).get("source") == "public_web":
             try:
                 _phone = _extract_br_phone(text or "")
+                _email = _extract_email(text or "")
+                # Deterministic follow-up (next business day 09:00 BRT-ish
+                # UTC) — computed once, reused by phone and e-mail paths.
+                from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+                _when = _dt.now(_tz.utc).date() + _td(days=1)
+                while _when.weekday() >= 5:
+                    _when += _td(days=1)
+                _follow_up_when = f"{_when.isoformat()}T12:00:00+00:00"
                 if _phone:
                     from aios.core.crm_service import (
                         ensure_deal_for_contact as _ensure_deal,
@@ -707,22 +750,16 @@ async def _process_inbound_once(
                             try:
                                 asyncio.create_task(_send_public_whatsapp(
                                     conn.org_id, _phone, text or "", conv.id,
+                                    gid=conv.external_id,
+                                    locale=extra.get("locale") or "pt",
                                 ))
                             except Exception:
                                 logger.warning("public_web whatsapp schedule failed", exc_info=True)
-                            # Deterministic follow-up (next business day 09:00
-                            # BRT-ish UTC) — agent tools are not involved.
                             try:
-                                from datetime import datetime as _dt, timedelta as _td, timezone as _tz
-
                                 from aios.core.crm_service import set_follow_up as _set_fu
 
-                                _when = _dt.now(_tz.utc).date() + _td(days=1)
-                                while _when.weekday() >= 5:
-                                    _when += _td(days=1)
                                 await _set_fu(
-                                    db, conn.org_id, _deal_id,
-                                    f"{_when.isoformat()}T12:00:00+00:00",
+                                    db, conn.org_id, _deal_id, _follow_up_when,
                                     note="Retorno do chat do site (WhatsApp ao visitante)",
                                 )
                                 await db.commit()
@@ -737,6 +774,108 @@ async def _process_inbound_once(
                                 ))
                             except Exception:
                                 logger.warning("public_web owner notify failed", exc_info=True)
+                elif _email:
+                    from aios.core.crm_service import create_deal as _create_deal_svc
+
+                    _deal_obj, _created = await _create_deal_svc(
+                        db, conn.org_id, lead_name="", lead_email=_email,
+                        stage="prospection", source="public_web",
+                        agent_id=conn.agent_id or None,
+                        notes=f"[webchat] {(text or '')[:300]}",
+                        changed_by=conn.agent_id or None,
+                    )
+                    conv.extra_data = {
+                        **(conv.extra_data or {}),
+                        "crm_email": _email,
+                        "deal_id": _deal_obj.id,
+                    }
+                    await db.commit()
+                    if _created:
+                        try:
+                            from aios.core.crm_service import set_follow_up as _set_fu
+
+                            await _set_fu(
+                                db, conn.org_id, _deal_obj.id, _follow_up_when,
+                                note="Retorno do chat do site (e-mail ao visitante)",
+                            )
+                            await db.commit()
+                        except Exception:
+                            logger.warning("public_web follow-up schedule failed", exc_info=True)
+                        try:
+                            from aios.core.owner_notify import deliver_owner
+
+                            asyncio.create_task(deliver_owner(
+                                conn.org_id,
+                                f"Novo lead pelo chat do site (e-mail: {_email})",
+                            ))
+                        except Exception:
+                            logger.warning("public_web owner notify failed", exc_info=True)
+                if _phone or _email:
+                    try:
+                        _priors = (await db.execute(
+                            select(Conversation).where(
+                                Conversation.org_id == conn.org_id,
+                                Conversation.channel == "web",
+                                Conversation.id != conv.id,
+                            ).order_by(Conversation.created_at.desc()).limit(20)
+                        )).scalars().all()
+                        _prior = next(
+                            (
+                                p for p in _priors
+                                if (_phone and (p.extra_data or {}).get("crm_phone") == _phone)
+                                or (_email and (p.extra_data or {}).get("crm_email") == _email)
+                            ),
+                            None,
+                        )
+                        if _prior is not None:
+                            _user_msgs = (await db.execute(
+                                select(Message).where(
+                                    Message.conversation_id == _prior.id,
+                                    Message.role == "user",
+                                ).order_by(Message.created_at.asc(), Message.id.asc())
+                            )).scalars().all()
+                            if _user_msgs:
+                                _first = (_user_msgs[0].content or "")[:140]
+                                _last = (_user_msgs[-1].content or "")[:140]
+                                _prior_date = (
+                                    _prior.created_at.date().isoformat()
+                                    if _prior.created_at else "data desconhecida"
+                                )
+                                _summary = (
+                                    f'[contexto anterior] Conversa anterior de {_prior_date} '
+                                    f'neste chat. O visitante escreveu: "{_first}". '
+                                    f'Último ponto: "{_last}". Continue de onde parou, '
+                                    "sem repetir perguntas já respondidas."
+                                )
+                                try:
+                                    # System-role Message row: _load_from_db
+                                    # replays every role except "tool" into
+                                    # agent context; public GET filters it
+                                    # out so the visitor never sees the note.
+                                    db.add(Message(
+                                        conversation_id=conv.id,
+                                        org_id=conn.org_id,
+                                        role="system",
+                                        content=_summary,
+                                    ))
+                                except Exception:
+                                    logger.warning(
+                                        "public_web anchor summary insert failed", exc_info=True
+                                    )
+                                conv.extra_data = {
+                                    **(conv.extra_data or {}),
+                                    "resumed_from_conv_id": _prior.id,
+                                }
+                                await db.commit()
+                    except Exception:
+                        try:
+                            await db.rollback()
+                        except Exception:
+                            pass
+                        logger.warning(
+                            "public_web anchor linking failed conv=%s",
+                            getattr(conv, "id", "?"), exc_info=True,
+                        )
             except Exception:
                 try:
                     await db.rollback()
