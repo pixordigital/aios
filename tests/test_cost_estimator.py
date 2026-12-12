@@ -198,7 +198,7 @@ async def test_public_endpoints_and_home(async_client):
     assert 'id="chat-input"' in home.text  # chat overlay on marketing root (origin)
     assert 'id="calculadora"' in home.text
     assert 'id="c-employees"' in home.text
-    assert "/static/cost-calculator.js?v=2" in home.text  # cache-bust: stale JS kept ES showing BRL
+    assert "/static/cost-calculator.js?v=3" in home.text  # cache-bust: stale JS kept ES showing BRL (bump on JS change)
     # Spanish home: US$ values + US minimum wage (JS switches on aios_lang=es)
     assert "Salario mensual por empleado (US$)" in home.text
     assert "salario mínimo federal de EE.UU." in home.text
@@ -211,6 +211,7 @@ async def test_public_endpoints_and_home(async_client):
     assert js.status_code == 200
     assert "monthly_wage_usd" in js.text
     assert "aios_lang" in js.text
+    assert "no-store" in js.headers.get("cache-control", "")  # origin never lets browsers heap-cache it
 
     est_usd = await async_client.get(
         "/api/cost-estimate?clients=20&msgs_per_client=500&employees=5&monthly_wage_usd=1256.67")
