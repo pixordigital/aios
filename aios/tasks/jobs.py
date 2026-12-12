@@ -382,6 +382,9 @@ async def _stream_telegram_reply(auto, conv_id, text, db, conn, agent_or_team, e
     finally:
         typing_task.cancel()
     final_text = final_result if final_result is not None else buffer
+    # Final-state correction: interim streamed chunks already shown can't be
+    # unsaid, but the settled message is edited to the guarded text below.
+    final_text = _guard_reply(final_text)
     if is_failed_run(final_text) or "⏸️ [HITL]" in final_text:
         await _retract()
         return final_text, None, tch
@@ -428,6 +431,34 @@ async def _process_inbound_once(
         # Background jobs: pass org_id for RLS-enabled mode.
         if hasattr(db, "bind_org"):
             await db.bind_org(conn.org_id)
+
+        # Input guardrail: customer prose is untrusted. Scrubbed text is what
+        # gets stored below (a stored injection replays into future contexts);
+        # an injection pattern dead-letters instead of running the agent.
+        from aios.core.content_scan import guard_input_text
+
+        _raw_text = text
+        text, _in_hits = guard_input_text(text, source=f"inbound:{channel_type}")
+        if text is None:
+            logger.warning(
+                "input guardrail blocked inbound channel=%s hits=%s", channel_type, _in_hits
+            )
+            from aios.core.dead_letter import write_dlq
+
+            await write_dlq(
+                direction="inbound",
+                channel_type=channel_type,
+                job_name="aios.tasks.jobs.process_inbound",
+                payload={
+                    "args": [channel_type, channel_connection_id, conversation_id, _raw_text, user_id, extra_data],
+                    "kwargs": {},
+                },
+                error="input guardrail: injection pattern",
+                org_id=conn.org_id,
+                channel_connection_id=channel_connection_id,
+                conversation_id=conversation_id or None,
+            )
+            return
 
         # Find or create the conversation for THIS contact.
         #
@@ -726,6 +757,7 @@ async def _process_inbound_once(
                     reply_text = await _run_with_typing(auto.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                 # Se HITL, reply_text já contém ⏸️ [HITL] — não tenta team failover
                 if reply_text and "⏸️ [HITL]" in reply_text:
+                    reply_text = _guard_reply(reply_text)
                     # Salva como pending e notifica canal mas não deliver como resposta normal
                     db.add(Message(
                         conversation_id=conv.id,
@@ -745,6 +777,10 @@ async def _process_inbound_once(
                 reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
 
         if reply_text:
+            # Output guardrail on the final text: AutonomousAgent/orchestrator
+            # synthesis outside AgentRuntime's persist point lands here too.
+            # Idempotent — already-guarded runtime replies pass unchanged.
+            reply_text = _guard_reply(reply_text)
             await _ensure_reply_row(db, conv.id, conn.org_id, reply_text, agent_or_team, msg)
             await track_usage(conn.org_id, db, messages=1, tokens=len(reply_text))
 
@@ -906,6 +942,16 @@ async def _process_inbound_once(
                 await db.commit()
         except Exception:
             logger.warning("process_inbound: could not mark %s completed", getattr(msg, "id", "?"))
+
+
+def _guard_reply(text: str) -> str:
+    """Output-guard one final reply text (see core/content_scan.py)."""
+    from aios.core.content_scan import guard_output_text
+
+    cleaned, hits = guard_output_text(text or "")
+    if hits:
+        logger.warning("output guardrail hits=%s", hits)
+    return cleaned
 
 
 async def _ensure_reply_row(
@@ -1138,6 +1184,7 @@ async def conversation_turn_job(ctx, payload: dict):
             raise
 
         if reply_text and agent_or_team is not None:
+            reply_text = _guard_reply(reply_text)
             await _ensure_reply_row(db, conversation_id, org_id, reply_text, agent_or_team, msg)
             await track_usage(org_id, db, messages=1, tokens=len(reply_text), llm_calls=1)
 
