@@ -318,12 +318,12 @@ def test_public_wa_text_variants():
 
     en = _public_wa_text("hello there", locale="en")
     assert "Pixor's virtual assistant" in en
-    assert "You reached out on our site about" in en
+    assert "I saw your message on our site about" in en
     assert len(en) < 1000
 
     es = _public_wa_text("hola", locale="es")
     assert "Soy el asistente virtual de Pixor" in es
-    assert "escribiste" in es
+    assert "Vi tu mensaje en el sitio" in es
     assert len(es) < 1000
 
     # unknown locale -> pt
