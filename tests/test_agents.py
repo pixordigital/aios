@@ -181,7 +181,8 @@ class TestAgentArchiveReduction:
 
     async def test_delete_archives_and_reduces_count(self, auth_client: AsyncClient):
         created = await auth_client.post(
-            "/api/agents", json={"name": "Scratch Safe", "agent_type": "custom", "system_prompt": "x"}
+            "/api/agents", json={"name": "Scratch Safe", "agent_type": "custom", "system_prompt": "x",
+                                 "llm_config": {"model": "openai/gpt-4o-mini", "temperature": 0.7}}
         )
         agent_id = created.json()["id"]
         before = (await auth_client.get("/api/agents")).json()["total"]
@@ -194,10 +195,41 @@ class TestAgentArchiveReduction:
         assert after["total"] == before - 1
         assert agent_id not in {i["id"] for i in after["items"]}
 
-        # Reversible + still present when include_archived=true
+        # Reversible + still present when include_archived=true; archived = no model assigned
         with_archived = (await auth_client.get("/api/agents?include_archived=true")).json()
         assert with_archived["total"] == before
         assert agent_id in {i["id"] for i in with_archived["items"]}
+        archived_item = next(i for i in with_archived["items"] if i["id"] == agent_id)
+        assert not (archived_item.get("llm_config") or {}).get("model")
+
+    async def test_put_activation_requires_model(self, auth_client: AsyncClient):
+        """PUT status->active is the unprobed activation path: modelless
+        activation (or clearing the model of an active agent) is 422;
+        assign+activate in one PUT works (owner unarchive flow)."""
+        created = await auth_client.post(
+            "/api/agents", json={"name": "Modelless Safe", "agent_type": "custom", "system_prompt": "x",
+                                 "llm_config": {"temperature": 0.7}}
+        )
+        agent_id = created.json()["id"]
+
+        blocked = await auth_client.put(f"/api/agents/{agent_id}", json={"status": "active"})
+        assert blocked.status_code == 422
+        item = next(i for i in (await auth_client.get("/api/agents?include_archived=true")).json()["items"]
+                    if i["id"] == agent_id)
+        assert item["status"] != "active"
+
+        ok = await auth_client.put(
+            f"/api/agents/{agent_id}",
+            json={"status": "active", "llm_config": {"model": "openai/gpt-4o-mini"}},
+        )
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["status"] == "active"
+        assert ok.json()["llm_config"]["model"] == "openai/gpt-4o-mini"
+        assert ok.json()["llm_config"]["temperature"] == 0.7  # merge kept prior keys
+
+        cleared = await auth_client.put(
+            f"/api/agents/{agent_id}", json={"llm_config": {"model": ""}})
+        assert cleared.status_code == 422
 
     async def test_create_agent_duplicate_name_conflicts(self, auth_client: AsyncClient):
         payload = {

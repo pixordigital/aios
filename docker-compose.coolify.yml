@@ -65,11 +65,6 @@ services:
         limits: { cpus: "0.5", memory: 128M }
     logging: *default-logging
 
-  # litellm removed: active provider is openrouter (direct, see
-  # aios/core/providers.py) and the proxy never started — no master key,
-  # 90+ crash-loop restarts burning a full core plus 512M reserved, for
-  # nothing. Config kept at deploy/litellm.yaml if ever needed again.
-
   evolution:
     image: evoapicloud/evolution-api:v2.3.7
     # C10 hardening: rotate EVOLUTION_API_KEY mensal (openssl rand -hex 32) + IPAllowList via Coolify Traefik (ver labels)
@@ -126,10 +121,6 @@ services:
       - "8777:8777"
     networks:
       - coolify
-      # default: app must resolve postgres/redis/litellm service names;
-      # coolify-only left DNS to Coolify's injection (and name collisions
-      # with other stacks sharing the external coolify network).
-      - default
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.aios-ip.entryPoints=http"
@@ -157,9 +148,6 @@ services:
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}
       AIOS_ADMIN_MASTER_KEY: ${AIOS_ADMIN_MASTER_KEY:-}
-      AIOS_LLM_PROVIDER: ${AIOS_LLM_PROVIDER:-openrouter}
-      AIOS_LITELLM_BASE_URL: ${AIOS_LITELLM_BASE_URL:-http://litellm:4000}
-      AIOS_LITELLM_API_KEY: ${AIOS_LITELLM_API_KEY:-sk-litellm}
       # AIOS_ prefix is required: Settings uses env_prefix="AIOS_". Without it
       # these were read as unrelated vars and settings.evolution_api_key stayed
       # "" in the container — every Evolution call went out with an empty key.
@@ -241,9 +229,6 @@ services:
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}
       AIOS_DEBUG: "false"
-      AIOS_LLM_PROVIDER: ${AIOS_LLM_PROVIDER:-openrouter}
-      AIOS_LITELLM_BASE_URL: ${AIOS_LITELLM_BASE_URL:-http://litellm:4000}
-      AIOS_LITELLM_API_KEY: ${AIOS_LITELLM_API_KEY:-sk-litellm}
       # Same Supabase DSN as app; worker must never fall back to standalone postgres.
       AIOS_DATABASE_URL: ${AIOS_SUPABASE_DATABASE_URL:?Set AIOS_SUPABASE_DATABASE_URL in Coolify (Supabase DSN)}
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"

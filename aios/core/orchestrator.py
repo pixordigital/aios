@@ -297,6 +297,16 @@ def _role_key(agent) -> str:
     return atype
 
 
+def _agent_has_model(a) -> bool:
+    """Routable = has a model assigned. Archived agents carry none by rule
+    (owner assigns on unarchive); a modelless pool member would only fail
+    its turn at the provider. Non-dict/missing llm_config (test doubles
+    without the attr) stays eligible — real Agent rows always carry a dict.
+    """
+    cfg = getattr(a, "llm_config", None)
+    return not isinstance(cfg, dict) or bool(cfg.get("model"))
+
+
 class TeamOrchestrator:
     """Route incoming messages to the right agent based on strategy."""
 
@@ -304,12 +314,15 @@ class TeamOrchestrator:
         self.team = team
         # Archived members never receive turns by default (name resolution,
         # routing, front-desk). Multi-mode dispatch opts in explicitly:
-        # archived roster is routable there (status stays archived).
+        # archived roster WITH a model is routable there (status stays
+        # archived); modelless agents are never routable (archived carry no
+        # model by rule — owner assigns on unarchive).
         # Agents without status attr default to active.
         self._include_archived = include_archived
         self.agents = [
             a for a in (agents or [])
-            if include_archived or (getattr(a, "status", "active") or "active") != "archived"
+            if (include_archived or (getattr(a, "status", "active") or "active") != "archived")
+            and _agent_has_model(a)
         ]
         self.strategy = team.routing_strategy
         self._db = db_session_factory

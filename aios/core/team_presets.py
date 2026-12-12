@@ -303,6 +303,12 @@ async def install_team_preset(org_id: str, preset_id: str, counts: dict[str, int
                 if (agent.status or "") == "archived":
                     agent.status = "active"
                     revived_names.append(agent.name)
+                    # Revival into an active team needs a model (archived = none
+                    # by rule); fill from the role template only when missing.
+                    if not (agent.llm_config or {}).get("model"):
+                        _tpl_model = (tpl.get("llm_config") or {}).get("model")
+                        if _tpl_model:
+                            agent.llm_config = {**(agent.llm_config or {}), "model": _tpl_model}
                 if (agent.extra_data or {}).get("role") != role["template"]:
                     agent.extra_data = {**(agent.extra_data or {}), "role": role["template"]}
                 for _loc in ("pt", "en", "es"):

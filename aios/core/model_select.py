@@ -129,7 +129,7 @@ TYPE_PROFILE: dict[str, str] = {
     "custom": "custom",
 }
 
-_cache: dict = {"at": 0.0, "models": None}
+_cache: dict = {"at": 0.0, "models": None, "prices": None}
 
 
 @dataclass
@@ -154,6 +154,51 @@ def _price(model: dict) -> tuple[float, float] | None:
         return float(p["prompt"]) * 1e6, float(p["completion"]) * 1e6
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def price_map(catalog: list[dict]) -> dict[str, tuple[float, float]]:
+    """id -> (input, output) USD per 1M from a raw OpenRouter catalog.
+
+    Pure counterpart of fetch_catalog: chat/text models with a price,
+    ``:batch`` dropped (different execution mode), ``:free`` kept at $0.
+    """
+    out: dict[str, tuple[float, float]] = {}
+    for model in catalog or []:
+        mid = model.get("id") or ""
+        if not mid or mid.endswith(":batch"):
+            continue
+        outputs = (model.get("architecture") or {}).get("output_modalities") or []
+        if outputs and "text" not in outputs:
+            continue
+        price = _price(model)
+        if price is None:
+            continue
+        out[mid] = (round(price[0], 4), round(price[1], 4))
+    return out
+
+
+def cached_price_map() -> dict[str, tuple[float, float]]:
+    """Price map from the in-process catalog cache, {} when cold/stale.
+
+    Sync callers (cost tracking) get live prices once any surface has
+    fetched the catalog; {} means "fall back to the static table".
+    """
+    if _cache.get("models") and time.time() - _cache["at"] < CATALOG_TTL_SECONDS:
+        return _cache.get("prices") or {}
+    return {}
+
+
+async def live_price_map(force: bool = False) -> dict[str, tuple[float, float]]:
+    """Live OpenRouter price map (6h cached), static table only on outage."""
+    try:
+        live = price_map(await fetch_catalog(force=force))
+    except Exception:
+        live = {}
+    if live:
+        return live
+    from aios.config import MODEL_COST_IN_OUT
+
+    return dict(MODEL_COST_IN_OUT)
 
 
 def _aa(model: dict) -> dict:
@@ -261,7 +306,7 @@ async def fetch_catalog(force: bool = False) -> list[dict]:
         resp = await client.get(f"{settings.openrouter_base_url}/models")
         resp.raise_for_status()
         models = resp.json()["data"]
-    _cache.update(at=now, models=models)
+    _cache.update(at=now, models=models, prices=price_map(models))
     return models
 
 

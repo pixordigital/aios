@@ -384,6 +384,33 @@ def test_constructor_strips_archived_unless_multi_opt_in():
     assert {a.id for a in multi.agents} == {a.id for a in pool + [live]}
 
 
+def test_constructor_excludes_modelless_even_in_multi():
+    """Archived = no model assigned (prod rule): modelless members are never
+    routable, even when multi opts archived in. Doubles without llm_config
+    attr (other tests here) stay eligible by design."""
+    team, pool = _sales_pool()
+    for a in pool:
+        a.llm_config = {"model": "x/y"}
+    pool[1].llm_config = {}                      # sdr: archived, no model
+    pool[2].llm_config = {"temperature": 0.7}    # closer: config but no model
+    multi = TeamOrchestrator(team, pool, include_archived=True)
+    assert [a.id for a in multi.agents] == [pool[0].id]
+
+
+@pytest.mark.asyncio
+async def test_intent_pick_skips_modelless_specialist():
+    team, pool = _sales_pool()
+    support = _B(3, "support", name="support-agent")
+    team.manager_agent_id = pool[0].id
+    for a in pool + [support]:
+        a.llm_config = {"model": "x/y"}
+    pool[1].llm_config = {}  # sdr modelless -> out of the pool, not pickable
+    orch = TeamOrchestrator(team, pool + [support], include_archived=True)
+    assert await orch._intent_pick("Quero conhecer a solução, me manda uma demo") is None
+    picked = await orch._intent_pick("Quero fechar o contrato, me passa a proposta com desconto")
+    assert picked is not None and picked.name == "sales-closer"
+
+
 @pytest.mark.asyncio
 async def test_intent_pick_deterministic_specialist():
     team, pool = _sales_pool()

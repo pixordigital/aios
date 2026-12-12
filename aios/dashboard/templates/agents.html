@@ -201,7 +201,7 @@
                     <form method="post" action="/dashboard/agents/{{ a.id }}/deploy" style="display:inline"><button type="submit" class="btn btn-primary btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" onclick="this.textContent='Verificando…';this.style.pointerEvents='none'">Implantar e verificar</button></form>
                     {% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/clone" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Duplicar">Duplicar</a>
-                    <a href="/dashboard/agents/{{ a.id }}/delete" class="btn btn-danger btn-sm">Excluir</a>
+                    <a href="/dashboard/agents/{{ a.id }}/delete" class="btn btn-danger btn-sm">Arquivar</a>
                 </div></td>
             </tr>
             {% else %}
@@ -362,7 +362,7 @@ window.aiosI18n.register({
   "Desativar": "Desactivar",
   "? O agente para de responder imediatamente.": "? El agente deja de responder inmediatamente.",
   "Implantar e verificar": "Desplegar y verificar",
-  "Excluir": "Eliminar",
+  "Arquivar": "Archivar",
   "Sem agentes": "Sin agentes",
   "Crie seu primeiro agente — SDR, Closer, Suporte, Analista de Dados ou personalizado.": "Cree su primer agente — SDR, Closer, Soporte, Analista de Datos o personalizado.",
   "Criar agente": "Crear agente",

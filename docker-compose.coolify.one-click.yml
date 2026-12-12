@@ -101,9 +101,6 @@ services:
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}
       AIOS_ADMIN_MASTER_KEY: ${AIOS_ADMIN_MASTER_KEY:-}
-      AIOS_LLM_PROVIDER: ${AIOS_LLM_PROVIDER:-openrouter}
-      AIOS_LITELLM_BASE_URL: ${AIOS_LITELLM_BASE_URL:-http://litellm:4000}
-      AIOS_LITELLM_API_KEY: ${AIOS_LITELLM_API_KEY:-sk-litellm}
       # AIOS_ prefix is required: Settings uses env_prefix="AIOS_". Without it
       # settings.evolution_api_key stayed "" and the webhook header was sent
       # empty, so every inbound message returned "unknown_instance".
@@ -169,8 +166,6 @@ services:
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}
       AIOS_DEBUG: "false"
-      AIOS_LLM_PROVIDER: ${AIOS_LLM_PROVIDER:-openrouter}
-      AIOS_LITELLM_BASE_URL: ${AIOS_LITELLM_BASE_URL:-http://litellm:4000}
       AIOS_DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:-aios}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Coolify}@postgres:5432/${POSTGRES_DB:-aios}"
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}

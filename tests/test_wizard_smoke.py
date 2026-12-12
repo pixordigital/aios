@@ -427,6 +427,51 @@ async def test_dashboard_responses_are_never_cached(async_client: AsyncClient, t
 
 
 @pytest.mark.asyncio(loop_scope="function")
+async def test_save_active_agent_without_model_422(async_client: AsyncClient, test_session, test_org, test_user):
+    """Invariant: active requires a model. Editing an active agent with an
+    empty picker pick is 422 and leaves the stored model untouched
+    (archived/draft may stay modelless; owner assigns on unarchive)."""
+    from aios.db.models import Agent
+    agent = Agent(org_id=test_org.id, name="Active Guard", agent_type="custom",
+                  system_prompt="x", llm_config={"model": "openai/gpt-4o"},
+                  status="active")
+    test_session.add(agent)
+    await test_session.commit()
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.post("/dashboard/agents/save", headers=REF, data={
+        "agent_id": agent.id, "name": "Active Guard", "agent_type": "custom",
+        "system_prompt": "x", "model": "", "temperature": "0.7",
+        "max_tokens": "4096", "tools": "",
+    }, follow_redirects=False)
+    await test_session.refresh(agent)
+    assert r.status_code == 422, f"text={r.text[:300]} llm={agent.llm_config} status={agent.status}"
+    assert agent.llm_config["model"] == "openai/gpt-4o"
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_save_archived_agent_without_model_stays_modelless(async_client: AsyncClient, test_session, test_org, test_user):
+    """Archived edit with empty pick: saves fine, still archived, still no
+    model key (no silent gpt-4o assignment from form defaults)."""
+    from aios.db.models import Agent
+    agent = Agent(org_id=test_org.id, name="Archived Guard", agent_type="custom",
+                  system_prompt="old prompt", llm_config={"temperature": 0.7},
+                  status="archived")
+    test_session.add(agent)
+    await test_session.commit()
+    async_client.cookies.set("aios_token", _cookie_for(test_user))
+    r = await async_client.post("/dashboard/agents/save", headers=REF, data={
+        "agent_id": agent.id, "name": "Archived Guard", "agent_type": "custom",
+        "system_prompt": "new prompt", "model": "", "temperature": "0.7",
+        "max_tokens": "4096", "tools": "",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    await test_session.refresh(agent)
+    assert agent.status == "archived"
+    assert not (agent.llm_config or {}).get("model")
+    assert agent.system_prompt == "new prompt"
+
+
+@pytest.mark.asyncio(loop_scope="function")
 async def test_wizard_create_duplicate_name_friendly_error(async_client: AsyncClient, test_session, test_org, test_user):
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"phone": "5511999999999", "vertical": "support"}

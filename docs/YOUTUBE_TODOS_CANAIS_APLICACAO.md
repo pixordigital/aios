@@ -124,7 +124,7 @@
 **Insight:** `Agents SDK` + `Responses API` (web search, file search, computer use) → agentes que planejam viagens, gerenciam finanças em 1 call. **Codex** agora trabalha 30min sozinho gerando PR.
 
 **Aplicação AIOS:**
-- Nosso `LiteLLM` + `OpenAI Swarm` já é `Responses API` — usar `Agents SDK` pattern: `orchestrator` + `subagents` com `handoff`
+- Nosso `OpenRouterProvider` (direct, `aios/core/providers.py`) + orquestração multi-agente já é `Responses API` — usar `Agents SDK` pattern: `orchestrator` + `subagents` com `handoff`
 - Codex valida `autonomous: true` com `max_iterations 10` — nosso `MAX_TRIALS 3` é conservador, pode ir para 5
 
 ---
@@ -199,7 +199,7 @@
 | **Voice Agents** (Brendan) | `Kokoro` + `Retell` self-hosted |
 | **Agentic OS self-improves** (Jack Roberts) | `AgentVersion` + `Health Tracker` → OS |
 | **Workflows vs Agents** (Anthropic) | `Workflow DAG` para previsível, `Autonomous` para imprevisível |
-| **Agents SDK** (OpenAI) | `LiteLLM` + `Swarm` → `handoff` |
+| **Agents SDK** (OpenAI) | `OpenRouterProvider` + orquestração → `handoff` |
 | **4X Business** (Liam Evans) | `SDR+Closer` + `crm` → follow-up autônomo |
 | **AAA** (Liam Ottley) | `white-label` + `Muse Spark` |
 | **Lead Gen 24/7** (Leadgenman) | `http_request` + `Apify` |

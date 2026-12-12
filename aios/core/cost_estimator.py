@@ -1,8 +1,10 @@
 """Scenario cost estimator (LLM + WhatsApp) — pure math, no DB, no LLM calls.
 
-Single source of truth: model prices from `MODEL_COST_IN_OUT`
-(aios/data/model_prices.json via aios.config), WhatsApp rates from
-`aios/core/whatsapp_pricing.py`, plan caps from `PLANS`. The dashboard
+Single source of truth: model prices from the live OpenRouter catalog
+(`model_select.live_price_map`, passed in as `prices` by the HTTP
+endpoints); `MODEL_COST_IN_OUT` (aios/data/model_prices.json via
+aios.config) is the offline fallback for direct/library calls. WhatsApp
+rates from `aios/core/whatsapp_pricing.py`, plan caps from `PLANS`. The dashboard
 calculator is a thin UI over `estimate()`; estimates must be labelled as
 such in the UI — token-per-turn assumptions are the user's scenario, not
 a measurement.
@@ -93,6 +95,7 @@ def estimate(
     monthly_wage_usd: float | None = None,
     wage_multiplier: float = 1.0,
     fx: float | None = None,
+    prices: dict | None = None,
 ) -> dict:
     """Estimate monthly LLM + WhatsApp cost for a usage scenario."""
     for name, value in {
@@ -112,8 +115,9 @@ def estimate(
         _check(name, value, *BOUNDS[name])
     if monthly_wage_usd is not None:
         _check("monthly_wage_usd", monthly_wage_usd, *BOUNDS["monthly_wage_usd"])
+    prices = MODEL_COST_IN_OUT if prices is None else prices
     for name, model in (("base_model", base_model), ("thinking_model", thinking_model)):
-        if model not in MODEL_COST_IN_OUT:
+        if model not in prices:
             raise ValueError(f"{name} not in price table: {model}")
     if wa_provider not in _PROVIDERS:
         raise ValueError(f"wa_provider must be one of {_PROVIDERS}")
@@ -123,8 +127,8 @@ def estimate(
     followups = int(round(turns * followup_pct))
     total_turns = turns + followups
 
-    base_turn = calls_per_turn * estimate_cost_detailed(base_model, input_tokens, output_tokens)
-    think_turn = calls_per_turn * estimate_cost_detailed(thinking_model, input_tokens, output_tokens)
+    base_turn = calls_per_turn * estimate_cost_detailed(base_model, input_tokens, output_tokens, costs=prices)
+    think_turn = calls_per_turn * estimate_cost_detailed(thinking_model, input_tokens, output_tokens, costs=prices)
     blended_turn = (1 - thinking_share) * base_turn + thinking_share * think_turn
     llm_usd = total_turns * blended_turn * (1 + overhead_pct)
     tokens = total_turns * calls_per_turn * (input_tokens + output_tokens) * (1 + overhead_pct)
@@ -206,12 +210,23 @@ def estimate(
     }
 
 
-def estimate_from_query(q) -> dict:
+def estimate_from_query(q, prices: dict | None = None) -> dict:
     """Parse calculator query params (Mapping[str, str]) and estimate.
 
     Shared by the dashboard endpoint and the public home-page endpoint so
     both surfaces compute identically. Raises ValueError on bad input.
+    Default models resolve against `prices` (live map): preferred ids when
+    still listed, else the base pick / first listed id — a renamed default
+    must not break the calculator.
     """
+    price_map = MODEL_COST_IN_OUT if prices is None else prices
+    base_model = q.get("base_model") or (
+        "openai/gpt-6-luna" if "openai/gpt-6-luna" in price_map
+        else sorted(price_map)[0] if price_map else "openai/gpt-6-luna"
+    )
+    thinking_model = q.get("thinking_model") or (
+        "openai/gpt-6-sol" if "openai/gpt-6-sol" in price_map else base_model
+    )
 
     def _num(name, default, cast):
         raw = q.get(name)
@@ -239,4 +254,5 @@ def estimate_from_query(q) -> dict:
         monthly_wage_brl=_num("monthly_wage_brl", BR_MINIMUM_WAGE_2026_BRL, float),
         monthly_wage_usd=_num("monthly_wage_usd", None, float),
         wage_multiplier=_num("wage_multiplier", 1.0, float),
+        prices=price_map,
     )

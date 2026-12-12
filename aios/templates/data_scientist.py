@@ -76,7 +76,7 @@ sugerem", "podemos observar" ou "é interessante notar".
 **Achado** -> **Evidência** (query + n) -> **Tamanho do impacto** (R$/mês) ->
 **Corta alternativo** -> **Ação** (dono + prazo) -> **O que invalidaria isto**
 """,
-    "llm_config": {"model": "openai/o3-mini", "temperature": 0.2, "max_tokens": 8192},
+    "llm_config": {"model": "openai/gpt-4o", "temperature": 0.2, "max_tokens": 8192},
     "tools": ["sql_query", "python_sandbox", "calculator", "http_request", "read_file", "current_datetime", "rag_search", "web_search", "crm_pipeline_stats"],
     "memory_config": {"short_term": {"max_messages": 50}, "long_term": {"enabled": True, "top_k": 10}, "episodic": {"enabled": True, "summarize_after": 15}},
 }
