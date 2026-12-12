@@ -37,9 +37,9 @@ SECTION_ALLOWLIST = {
     "channels", "governanca", "calculadora", "planos", "final",
 }
 _WELCOME_BY_LANG = {
-    "pt": "Oi! Que bom ter você aqui. Sou o assistente virtual da Pixor. Me conta o que você procura — ou o que tá mais difícil de resolver hoje?",
-    "en": "Hi! Good to have you here. I'm Pixor's virtual assistant. Tell me what you're looking for — or what's hardest to handle right now?",
-    "es": "¡Hola! Qué bueno tenerte por aquí. Soy el asistente virtual de Pixor. Cuéntame qué buscas — o qué es lo más difícil de resolver hoy?",
+    "pt": "Oi! Que bom ter você aqui. Sou o assistente virtual da Pixor. Me conta um pouco sobre o seu negócio — o que você procura ou onde sua empresa mais precisa de ajuda hoje?",
+    "en": "Hi! Good to have you here. I'm Pixor's virtual assistant. Tell me a little about your business — what are you looking for, or where does your company need the most help today?",
+    "es": "¡Hola! Qué bueno tenerte por aquí. Soy el asistente virtual de Pixor. Cuéntame un poco sobre tu negocio — ¿qué buscas o en qué necesita más ayuda tu empresa hoy?",
 }
 _DEFAULT_WELCOME = _WELCOME_BY_LANG["pt"]
 _DAILY_TTL_SEC = 36 * 3600

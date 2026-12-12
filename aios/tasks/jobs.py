@@ -254,7 +254,7 @@ def _public_wa_text(first_text: str, locale: str = "pt", gid=None) -> str:
         text = (
             "Hi there! This is Pixor's virtual assistant. "
             f'I saw your message on our site about "{excerpt}" and I\'m continuing here. '
-            "Tell me more — what's hardest to handle on your end right now?"
+            "Tell me more about your business — how can I help you today?"
         )
         if gid:
             text += f"\nIf you close this window, pick up where we left off: https://abos-e8i.pages.dev/?g={gid}"
@@ -262,7 +262,7 @@ def _public_wa_text(first_text: str, locale: str = "pt", gid=None) -> str:
         text = (
             "¡Hola! Soy el asistente virtual de Pixor. "
             f'Vi tu mensaje en el sitio sobre "{excerpt}" y sigo por aquí. '
-            "Cuéntame más — ¿qué es lo más difícil de resolver hoy para ti?"
+            "Cuéntame más sobre tu negocio — ¿cómo puedo ayudarte hoy?"
         )
         if gid:
             text += f"\nSi cierras esta ventana, sigue por aquí: https://abos-e8i.pages.dev/?g={gid}"
@@ -270,7 +270,7 @@ def _public_wa_text(first_text: str, locale: str = "pt", gid=None) -> str:
         text = (
             "Oi, tudo bem? Aqui é o assistente virtual da Pixor. "
             f'Vi sua mensagem no site sobre "{excerpt}" e vim continuar por aqui. '
-            "Me conta mais — o que tá mais difícil aí hoje?"
+            "Me conta mais sobre o seu negócio — como posso ajudar você hoje?"
         )
         if gid:
             text += f"\nSe fechar esta janela, volte por aqui: https://abos-e8i.pages.dev/?g={gid}"
