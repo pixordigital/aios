@@ -11,6 +11,13 @@
   var scenariosBase = form.dataset.scenarios || '';
   var timer = null;
 
+  // Public home in Spanish (aios_lang=es): values in US$, wage compared to
+  // the US minimum wage. Dashboard (endpoint not /api/...) stays PT/BRL.
+  // 1257 mirrors cost_estimator.US_MINIMUM_WAGE_MONTHLY_USD (1256.67) rounded.
+  var esUsd = false;
+  try { esUsd = endpoint.indexOf('/api/') === 0 && localStorage.getItem('aios_lang') === 'es'; } catch (e) { /* no storage */ }
+  if (esUsd) { var w = $('c-wage'); if (w) w.value = '1257'; }
+
   async function fillModels() {
     if (!modelsEndpoint) return;
     var base = $('c-base'), think = $('c-thinking');
@@ -20,7 +27,7 @@
       var d = await r.json();
       (d.models || []).forEach(function (m) {
         var id = typeof m === 'string' ? m : m.id;
-        var label = id + (id.endsWith(':free') ? ' ($0 hoje — free tier)' : '');
+        var label = id + (id.endsWith(':free') ? (esUsd ? ' ($0 hoy — free tier)' : ' ($0 hoje — free tier)') : '');
         var ob = new Option(label, id);
         var ot = new Option(label, id);
         if (id === 'openai/gpt-6-luna') ob.selected = true;
@@ -53,7 +60,7 @@
     Object.keys(FIELDS).forEach(function (k) {
       var f = FIELDS[k], el = $(f[0]);
       if (!el) return;
-      o[k] = f[1] === 1 ? el.value : (parseFloat(el.value) || 0) * f[1];
+      o[esUsd && k === 'monthly_wage_brl' ? 'monthly_wage_usd' : k] = f[1] === 1 ? el.value : (parseFloat(el.value) || 0) * f[1];
     });
     return o;
   }
@@ -70,7 +77,7 @@
     });
   }
 
-  function fmt(n) { return Number(n).toLocaleString('pt-BR'); }
+  function fmt(n) { return Number(n).toLocaleString(esUsd ? 'es-US' : 'pt-BR'); }
 
   async function recalc() {
     var err = $('r-error'); if (err) err.textContent = '';
@@ -78,22 +85,32 @@
       var r = await fetch(endpoint + '?' + params().toString());
       var d = await r.json();
       if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
-      if ($('r-total')) $('r-total').textContent = '$' + fmt(d.total_usd);
-      if ($('r-total-brl')) $('r-total-brl').textContent = 'R$ ' + fmt(d.total_brl);
-      if ($('r-per-client')) $('r-per-client').textContent = '$' + fmt(d.total_usd_per_client) + ' (R$ ' + fmt(d.total_brl_per_client) + ')';
+      if ($('r-total')) $('r-total').textContent = esUsd ? 'US$ ' + fmt(d.total_usd) : '$' + fmt(d.total_usd);
+      if ($('r-total-brl')) {
+        if (esUsd) { var row = $('r-total-brl').parentElement; if (row) row.style.display = 'none'; }
+        else $('r-total-brl').textContent = 'R$ ' + fmt(d.total_brl);
+      }
+      if ($('r-per-client')) $('r-per-client').textContent = '$' + fmt(d.total_usd_per_client) + (esUsd ? '' : ' (R$ ' + fmt(d.total_brl_per_client) + ')');
       if ($('r-tokens')) $('r-tokens').textContent = fmt(d.tokens_per_client);
       if ($('r-llm')) $('r-llm').textContent = '$' + fmt(d.llm_usd);
-      if ($('r-wa')) $('r-wa').textContent = '$' + fmt(d.wa.cost_usd) + ' (R$ ' + fmt(d.wa.cost_brl) + ')';
-      if ($('r-wa-detail')) $('r-wa-detail').textContent = 'Envios: ' + fmt(d.wa.sends) +
+      if ($('r-wa')) $('r-wa').textContent = '$' + fmt(d.wa.cost_usd) + (esUsd ? '' : ' (R$ ' + fmt(d.wa.cost_brl) + ')');
+      if ($('r-wa-detail')) $('r-wa-detail').textContent = (esUsd ? 'Envíos: ' : 'Envios: ') + fmt(d.wa.sends) +
         ' · service ' + fmt(d.wa.service_msgs) + ' · utility ' + fmt(d.wa.utility_msgs) +
         ' · marketing ' + fmt(d.wa.marketing_msgs) + ' · provider ' + d.wa.provider;
       if ($('r-plan')) $('r-plan').textContent = d.fitting_plan
-        ? ('Plano AIOS que cobre o uso/cliente: ' + d.fitting_plan)
-        : 'Nenhum plano cobre o uso/cliente — BYOK do cliente ou plano sob medida.';
-      if ($('r-turns')) $('r-turns').textContent = 'Turnos/mês: ' + fmt(d.total_turns) +
-        ' (inbound ' + fmt(d.turns) + ' + follow-ups ' + fmt(d.followup_turns) + ')';
+        ? ((esUsd ? 'Plan AIOS que cubre el uso/cliente: ' : 'Plano AIOS que cobre o uso/cliente: ') + d.fitting_plan)
+        : (esUsd ? 'Ningún plan cubre el uso/cliente — BYOK del cliente o plan a medida.'
+                 : 'Nenhum plano cobre o uso/cliente — BYOK do cliente ou plano sob medida.');
+      if ($('r-turns')) $('r-turns').textContent = (esUsd ? 'Turnos/mes: ' : 'Turnos/mês: ') + fmt(d.total_turns) +
+        ' (inbound ' + fmt(d.turns) + (esUsd ? ' + seguimientos ' : ' + follow-ups ') + fmt(d.followup_turns) + ')';
       if ($('r-team') && $('r-team-pct') && $('r-team-equiv')) {
-        if (d.team) {
+        if (d.team && esUsd && d.team.monthly_cost_usd != null) {
+          $('r-team').textContent = 'US$ ' + fmt(d.team.monthly_cost_usd) + '/mes (' + d.team.employees +
+            ' × US$ ' + fmt(d.team.monthly_wage_usd) + (d.team.wage_multiplier !== 1 ? ' × ' + d.team.wage_multiplier : '') + ')';
+          $('r-team-pct').textContent = d.team.pct_of_team_usd == null ? '—' : d.team.pct_of_team_usd + '% del costo del equipo';
+          $('r-team-equiv').textContent = d.team.equivalent_employees_usd == null ? '—'
+            : '≈ ' + d.team.equivalent_employees_usd + ' empleado(s) equivale(n) al costo del agente — diferencia anual vs equipo: US$ ' + fmt(d.team.annual_diff_usd);
+        } else if (d.team) {
           $('r-team').textContent = 'R$ ' + fmt(d.team.monthly_cost_brl) + '/mês (' + d.team.employees +
             ' × R$ ' + fmt(d.team.monthly_wage_brl) + (d.team.wage_multiplier !== 1 ? ' × ' + d.team.wage_multiplier : '') + ')';
           $('r-team-pct').textContent = d.team.pct_of_team + '% do custo da equipe';

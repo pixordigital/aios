@@ -31,11 +31,18 @@ BOUNDS = {
     "overhead_pct": (0.0, 2.0),
     "employees": (0, 10_000),
     "monthly_wage_brl": (0.0, 1_000_000.0),
+    "monthly_wage_usd": (0.0, 1_000_000.0),
     "wage_multiplier": (0.1, 5.0),
 }
 
 # Salário mínimo nacional BR 2026 (Decreto nº 12.797/2025, desde 01/01/2026).
 BR_MINIMUM_WAGE_2026_BRL = 1621.0
+
+# US federal minimum wage: US$7.25/h (unchanged since 2009).
+# Monthly equivalent for full-time work: 7.25 * 2080 h/year / 12 ≈ US$1,256.67
+# (*estimativa* — states may set higher minima; UI must label it as such).
+US_MINIMUM_WAGE_HOURLY_USD = 7.25
+US_MINIMUM_WAGE_MONTHLY_USD = round(US_MINIMUM_WAGE_HOURLY_USD * 2080 / 12, 2)
 
 
 def _check(name: str, value, lo, hi):
@@ -83,6 +90,7 @@ def estimate(
     overhead_pct: float = 0.20,
     employees: int = 0,
     monthly_wage_brl: float = BR_MINIMUM_WAGE_2026_BRL,
+    monthly_wage_usd: float | None = None,
     wage_multiplier: float = 1.0,
     fx: float | None = None,
 ) -> dict:
@@ -102,6 +110,8 @@ def estimate(
         "wage_multiplier": wage_multiplier,
     }.items():
         _check(name, value, *BOUNDS[name])
+    if monthly_wage_usd is not None:
+        _check("monthly_wage_usd", monthly_wage_usd, *BOUNDS["monthly_wage_usd"])
     for name, model in (("base_model", base_model), ("thinking_model", thinking_model)):
         if model not in MODEL_COST_IN_OUT:
             raise ValueError(f"{name} not in price table: {model}")
@@ -150,6 +160,16 @@ def estimate(
             "equivalent_employees": round(total_brl / per_employee, 2) if per_employee else None,
             "annual_diff_brl": round((team_monthly_brl - total_brl) * 12, 2),
         }
+        if monthly_wage_usd is not None:
+            per_employee_usd = float(monthly_wage_usd) * float(wage_multiplier)
+            team_monthly_usd = per_employee_usd * int(employees)
+            team.update({
+                "monthly_wage_usd": round(float(monthly_wage_usd), 2),
+                "monthly_cost_usd": round(team_monthly_usd, 2),
+                "pct_of_team_usd": round(total_usd / team_monthly_usd * 100, 1) if team_monthly_usd else None,
+                "equivalent_employees_usd": round(total_usd / per_employee_usd, 2) if per_employee_usd else None,
+                "annual_diff_usd": round((team_monthly_usd - total_usd) * 12, 2),
+            })
 
     return {
         "clients": int(clients),
@@ -175,6 +195,10 @@ def estimate(
         "total_brl_per_client": round(total_brl / clients, 2) if clients else 0.0,
         "fitting_plan": _fitting_plan(tokens_per_client, total_brl / clients if clients else 0.0),
         "team": team,
+        "us_minimum_wage": {
+            "hourly_usd": US_MINIMUM_WAGE_HOURLY_USD,
+            "monthly_usd": US_MINIMUM_WAGE_MONTHLY_USD,
+        },
         "fx": fx,
         "base_model": base_model,
         "thinking_model": thinking_model,
@@ -213,5 +237,6 @@ def estimate_from_query(q) -> dict:
         overhead_pct=_num("overhead_pct", 0.20, float),
         employees=_num("employees", 0, int),
         monthly_wage_brl=_num("monthly_wage_brl", BR_MINIMUM_WAGE_2026_BRL, float),
+        monthly_wage_usd=_num("monthly_wage_usd", None, float),
         wage_multiplier=_num("wage_multiplier", 1.0, float),
     )
