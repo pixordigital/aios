@@ -759,6 +759,25 @@ class AgentRuntime:
         ))
 
         try:
+            # Input guardrail (support agents): customer prose is untrusted
+            # and a stored injection replays into every later context. Other
+            # agent types keep prompt-level handling — org-member authored
+            # turns (dashboard/API) would false-positive on quoting attacks.
+            if getattr(self.agent, "agent_type", None) == "support":
+                from aios.core.content_scan import guard_input_text
+
+                _clean_in, _in_hits = guard_input_text(
+                    user_message, source=f"inbound:{self.agent.id}"
+                )
+                if _clean_in is None:
+                    logger.warning(
+                        "input guardrail blocked support turn agent=%s hits=%s",
+                        self.agent.id, _in_hits,
+                    )
+                    yield {"type": STREAM_ERROR, "error": "message blocked by input guardrail"}
+                    return
+                user_message = _clean_in
+
             context = await self._build_context(conversation_id, user_message, db)
             from aios.icm.enforcement import BudgetExceeded
 
@@ -1175,6 +1194,19 @@ class AgentRuntime:
                 # No tool calls — final response
                 if response_content:
                     from aios.core.tokenizer import count_tokens as _ct
+
+                    # Output guardrail before anything persists: memory, the
+                    # Message row and the response cache all re-feed future
+                    # turns. Live stream tokens already yielded are not
+                    # retractable here — buffered/channel paths re-guard the
+                    # final text before delivery (aios/tasks/jobs.py).
+                    from aios.core.content_scan import guard_output_text
+
+                    response_content, _out_hits = guard_output_text(response_content)
+                    if _out_hits:
+                        logger.warning(
+                            "output guardrail agent=%s hits=%s", self.agent.id, _out_hits
+                        )
 
                     total_tokens += _ct(response_content)
                     await self.memory.add(conversation_id, "assistant", response_content)
@@ -1724,6 +1756,32 @@ class AgentRuntime:
                 ctx.append({"role": "system", "content": "Relevant skills:\n" + "\n".join(all_skill_lines)})
         except Exception:
             pass  # skill injection is best-effort
+
+        # Auto-RAG: support agents get knowledge hits injected up front
+        # instead of depending on the model choosing the rag_search tool.
+        # llm_config["auto_rag"] overrides the support default either way.
+        try:
+            _rag_cfg = self.agent.llm_config or {}
+            _auto_rag = _rag_cfg.get("auto_rag")
+            if _auto_rag is None:
+                _auto_rag = getattr(self.agent, "agent_type", None) == "support"
+            if _auto_rag and getattr(self.agent, "org_id", ""):
+                from aios.core.rag import search_knowledge_records
+
+                _hits = await search_knowledge_records(
+                    self.agent.org_id, user_message, top_k=3
+                )
+                if _hits:
+                    _lines = [
+                        f"- [{(h.get('title') or 'untitled')[:120]}] {(h.get('content') or '')[:600]}"
+                        for h in _hits
+                    ]
+                    ctx.append({"role": "system", "content": (
+                        "Knowledge base hits (cite the source title when you use one):\n"
+                        + "\n".join(_lines)
+                    )})
+        except Exception:
+            logger.debug("auto-RAG injection failed", exc_info=True)
 
         ctx.append({"role": "user", "content": user_message})
 

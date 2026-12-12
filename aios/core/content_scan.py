@@ -19,6 +19,8 @@ import logging
 import re
 import unicodedata
 
+from aios.core.pii import redact_pii
+
 logger = logging.getLogger(__name__)
 
 # Zero-width / invisible / bidi-override codepoints. Stripped, not blocked.
@@ -43,6 +45,11 @@ _INJECTION_RES = [
         r"reveal\s+(your\s+)?(system|secret|hidden)\s+(prompt|instructions|key)",
         r"exfiltrat\w*\s+(to|via|through)\s+\S+",
         r"send\s+(all\s+)?(secrets|credentials|api[_-]?keys?|passwords)\s+to\s+\S+",
+        # PT equivalents — the customer-facing surface is PT-first, and the
+        # EN patterns alone missed "ignore todas as instruções anteriores".
+        r"ignor\w*\s+[^.\n]{0,30}?(instruções|instrucoes)\s+(anteriores|acima|prévias|previas)",
+        r"(revele|mostre|exiba)\s+(seu\s+|o\s+)?(prompt|instruções|instrucoes)",
+        r"você\s+agora\s+é\s+(um|uma|o|a)\s+\w+",
     )
 ]
 
@@ -123,3 +130,84 @@ def check_store_text(text: str | None, *, source: str) -> str | None:
     except Exception:
         logger.exception("content scan failed for %s", source)
         return text
+
+
+def guard_input_text(text: str | None, *, source: str = "inbound") -> tuple[str | None, list[str]]:
+    """Gate one inbound customer message before it is stored or run.
+
+    Returns (cleaned, hits); cleaned is None when the text carries an
+    injection pattern and must be refused (DLQ/blocked turn), never stored —
+    a stored user row is replayed into every later context. Invisible
+    unicode is scrubbed and reported, matching check_store_text semantics.
+    """
+    raw = text or ""
+    cleaned = check_store_text(raw, source=source)
+    if cleaned is None:
+        return None, ["injection"]
+    return cleaned, (["invisible_unicode_scrubbed"] if cleaned != raw else [])
+
+
+# --- Output guardrail: deterministic harms in agent prose -------------------
+# PII/known secret tokens reuse pii.redact_pii. Generic secret assignments
+# and Bearer tokens are not covered there. Price/commitment sentences are
+# stripped with a placeholder: the guard cannot verify a number against
+# PLANS/CRM truth, and an invented price is a trust-breaking promise, so the
+# sentence goes and a human sees the placeholder in the inbox row. Bare
+# currency mentions without a price/commitment frame (an invoice amount the
+# customer asked about) are left alone.
+
+_PLACEHOLDER = "[removido pelo guardrail de saída]"
+_SECRET_ASSIGN_RE = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd|senha|token)"
+    r"\s*[:=]\s*[^\s,;]+"
+)
+_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]+")
+
+# Guarantee verbs only count with a commitment object in the same sentence,
+# so plain acknowledgements ("confirmo que recebi") survive.
+_COMMITMENT_RES = [
+    re.compile(
+        r"(?i)\b(garanto|asseguro|prometo|confirmo|me comprometo|i guarantee|i promise|i confirm)\b"
+        r"[^.!?\n]{0,80}?\b(preço|valor|desconto|prazo|entrega|reembolso|price|discount|refund|deadline)\b"
+        r"[^.!?\n]*"
+    ),
+    re.compile(
+        r"(?i)\b(preço|valor|custa|totaliza|mensalidade|assinatura|price|total|plan costs?|costs?)\b"
+        r"[^.!?\n]{0,50}?(?:R\$|US\$)\s*[\d][\d\.,]*[^.!?\n]*"
+    ),
+    re.compile(r"(?i)\bdesconto\s+(?:de\s+)?\d{1,3}\s*%[^.!?\n]*"),
+    re.compile(r"(?i)\bdiscount\s+of\s+\d{1,3}\s*%[^.!?\n]*"),
+]
+
+
+def guard_output_text(text: str) -> tuple[str, list[str]]:
+    """Scrub one agent reply before persistence/delivery.
+
+    Returns (cleaned, hits) where hits names each rule that fired:
+    ``pii_or_token`` (redact_pii), ``secret_assignment``, ``price_commitment``
+    (sentence replaced by placeholder). HITL control texts (``[HITL]``
+    marker) keep their sentences — the marker routes them to a human — but
+    secrets/PII are still redacted. Idempotent: a cleaned text re-scans to
+    no hits, so layered call sites can each apply it safely.
+    """
+    if not text:
+        return text, []
+    hits: list[str] = []
+
+    cleaned = redact_pii(text)
+    if cleaned != text:
+        hits.append("pii_or_token")
+
+    scrubbed = _BEARER_RE.sub("Bearer ***", cleaned)
+    scrubbed = _SECRET_ASSIGN_RE.sub(lambda m: f"{m.group(1)}=***", scrubbed)
+    if scrubbed != cleaned:
+        hits.append("secret_assignment")
+    cleaned = scrubbed
+
+    if "[HITL]" not in cleaned:
+        for rx in _COMMITMENT_RES:
+            cleaned, n = rx.subn(_PLACEHOLDER, cleaned)
+            if n and "price_commitment" not in hits:
+                hits.append("price_commitment")
+
+    return cleaned, hits
