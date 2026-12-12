@@ -421,6 +421,19 @@ async def _stream_telegram_reply(auto, conv_id, text, db, conn, agent_or_team, e
                     continue
             except Exception:
                 pass
+            # Interim price/commitment sentences get the same retract-and-stop
+            # treatment as HITL-gated drafts: a streamed "custa R$ 300" must
+            # not sit visible while the final edit is still pending.
+            try:
+                from aios.core.content_scan import guard_output_text
+
+                _plain_clean, _plain_hits = guard_output_text(plain)
+                if "price_commitment" in _plain_hits:
+                    gated = True
+                    await _retract()
+                    continue
+            except Exception:
+                pass
             if is_failed_run(plain):
                 continue
             if msg_id is None:
@@ -457,7 +470,9 @@ async def _stream_telegram_reply(auto, conv_id, text, db, conn, agent_or_team, e
     final_text = final_result if final_result is not None else buffer
     # Final-state correction: interim streamed chunks already shown can't be
     # unsaid, but the settled message is edited to the guarded text below.
-    final_text = _guard_reply(final_text)
+    final_text = await _grounded_reply(
+        db, conv_id, getattr(conn, "org_id", "") or "", final_text, text
+    )
     if is_failed_run(final_text) or "⏸️ [HITL]" in final_text:
         await _retract()
         return final_text, None, tch
@@ -840,7 +855,7 @@ async def _process_inbound_once(
                     reply_text = await _run_with_typing(auto.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                 # Se HITL, reply_text já contém ⏸️ [HITL] — não tenta team failover
                 if reply_text and "⏸️ [HITL]" in reply_text:
-                    reply_text = _guard_reply(reply_text)
+                    reply_text = await _grounded_reply(db, conv.id, conn.org_id, reply_text, text)
                     # Salva como pending e notifica canal mas não deliver como resposta normal
                     db.add(Message(
                         conversation_id=conv.id,
@@ -862,8 +877,9 @@ async def _process_inbound_once(
         if reply_text:
             # Output guardrail on the final text: AutonomousAgent/orchestrator
             # synthesis outside AgentRuntime's persist point lands here too.
-            # Idempotent — already-guarded runtime replies pass unchanged.
-            reply_text = _guard_reply(reply_text)
+            # Idempotent — already-guarded runtime replies pass unchanged
+            # (corpus rebuilt only when a commitment span would strip).
+            reply_text = await _grounded_reply(db, conv.id, conn.org_id, reply_text, text)
             await _ensure_reply_row(db, conv.id, conn.org_id, reply_text, agent_or_team, msg)
             await track_usage(conn.org_id, db, messages=1, tokens=len(reply_text))
 
@@ -1027,14 +1043,57 @@ async def _process_inbound_once(
             logger.warning("process_inbound: could not mark %s completed", getattr(msg, "id", "?"))
 
 
-def _guard_reply(text: str) -> str:
-    """Output-guard one final reply text (see core/content_scan.py)."""
+async def _grounded_reply(
+    db, conversation_id: str, org_id: str, reply_text: str, user_text: str = ""
+) -> str:
+    """Output-guard one final reply (see core/content_scan.py).
+
+    On a price/commitment hit only, rebuild the grounding corpus — recent
+    conversation rows (tool results persist there) plus RAG hits for the
+    user's question — and re-guard: verified numbers survive, invented
+    ones stay stripped. Clean replies never pay for the corpus.
+    """
     from aios.core.content_scan import guard_output_text
 
-    cleaned, hits = guard_output_text(text or "")
-    if hits:
-        logger.warning("output guardrail hits=%s", hits)
-    return cleaned
+    cleaned, hits = guard_output_text(reply_text or "")
+    if "price_commitment" not in hits:
+        if hits:
+            logger.warning("output guardrail hits=%s", hits)
+        return cleaned
+
+    from aios.core.content_scan import grounding_corpus
+
+    parts: list[tuple[str, str]] = []
+    try:
+        from sqlalchemy import select
+
+        from aios.db.models import Message
+
+        rows = (
+            await db.execute(
+                select(Message.role, Message.content)
+                .where(Message.conversation_id == conversation_id)
+                .order_by(Message.created_at.desc())
+                .limit(20)
+            )
+        ).all()
+        parts.extend((str(r or ""), str(c or "")) for r, c in rows)
+    except Exception:
+        logger.debug("grounding corpus: recent messages unavailable", exc_info=True)
+    if org_id and (user_text or "").strip():
+        try:
+            from aios.core.rag import search_knowledge_records
+
+            for h in await search_knowledge_records(org_id, user_text, top_k=3):
+                parts.append(("system", f"{h.get('title') or ''} {h.get('content') or ''}"))
+        except Exception:
+            logger.debug("grounding corpus: rag unavailable", exc_info=True)
+
+    cleaned2, hits2 = guard_output_text(
+        reply_text or "", grounded=grounding_corpus(parts)
+    )
+    logger.warning("output guardrail hits=%s grounded_hits=%s", hits, hits2)
+    return cleaned2
 
 
 async def _ensure_reply_row(
@@ -1267,7 +1326,7 @@ async def conversation_turn_job(ctx, payload: dict):
             raise
 
         if reply_text and agent_or_team is not None:
-            reply_text = _guard_reply(reply_text)
+            reply_text = await _grounded_reply(db, conversation_id, org_id, reply_text, text)
             await _ensure_reply_row(db, conversation_id, org_id, reply_text, agent_or_team, msg)
             await track_usage(org_id, db, messages=1, tokens=len(reply_text), llm_calls=1)
 

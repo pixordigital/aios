@@ -196,6 +196,19 @@ async def _cached_context_is_fresh(db, conversation_id: str, cached) -> bool:
     return newer <= 1
 
 
+# Auto-RAG negative cache: an org with zero KnowledgeRecords skips the
+# org scan for a short window instead of paying it on every support turn
+# (existence probe is indexed LIMIT 1; any record existing always runs the
+# real search). Knowledge write paths call invalidate_auto_rag_miss.
+_AUTO_RAG_MISS_TTL_S = 120.0
+_auto_rag_miss_until: dict[str, float] = {}
+
+
+def invalidate_auto_rag_miss(org_id: str) -> None:
+    """Drop the negative existence cache for an org (knowledge was written)."""
+    _auto_rag_miss_until.pop(str(org_id or ""), None)
+
+
 class AgentRuntime:
     """One agent loop per deployed agent.
 
@@ -1202,7 +1215,17 @@ class AgentRuntime:
                     # final text before delivery (aios/tasks/jobs.py).
                     from aios.core.content_scan import guard_output_text
 
-                    response_content, _out_hits = guard_output_text(response_content)
+                    # Grounding corpus: trusted segments only (tool results,
+                    # system/RAG text) — user/assistant echo never grounds.
+                    from aios.core.content_scan import grounding_corpus
+
+                    _corpus = grounding_corpus(
+                        (str(m.get("role") or ""), str(m.get("content") or ""))
+                        for m in context if isinstance(m, dict)
+                    )
+                    response_content, _out_hits = guard_output_text(
+                        response_content, grounded=_corpus
+                    )
                     if _out_hits:
                         logger.warning(
                             "output guardrail agent=%s hits=%s", self.agent.id, _out_hits
@@ -1766,11 +1789,41 @@ class AgentRuntime:
             if _auto_rag is None:
                 _auto_rag = getattr(self.agent, "agent_type", None) == "support"
             if _auto_rag and getattr(self.agent, "org_id", ""):
+                import time as _time
+
+                from aios.core.orchestrator import _is_greeting_only
                 from aios.core.rag import search_knowledge_records
 
-                _hits = await search_knowledge_records(
-                    self.agent.org_id, user_message, top_k=3
+                _org_id = self.agent.org_id
+                _hits = []
+                _skip_rag = (
+                    len((user_message or "").strip()) < 3
+                    or _is_greeting_only(user_message)
+                    or _time.monotonic() < _auto_rag_miss_until.get(_org_id, 0.0)
                 )
+                if not _skip_rag:
+                    # Existence probe: zero records in the org means the
+                    # term scan cannot hit — cache that negative briefly.
+                    # (Caching empty *results* instead would be query-blind:
+                    # one unmatched question would mute different ones.)
+                    from sqlalchemy import select as _sel
+
+                    from aios.db.engine import async_session as _sess
+                    from aios.governance.knowledge import KnowledgeRecord as _KR
+
+                    async with _sess() as _s:
+                        _any = (await _s.execute(
+                            _sel(_KR.id).where(_KR.org_id == _org_id).limit(1)
+                        )).first()
+                    if _any is None:
+                        _auto_rag_miss_until[_org_id] = (
+                            _time.monotonic() + _AUTO_RAG_MISS_TTL_S
+                        )
+                        _skip_rag = True
+                if not _skip_rag:
+                    _hits = await search_knowledge_records(
+                        _org_id, user_message, top_k=3
+                    )
                 if _hits:
                     _lines = [
                         f"- [{(h.get('title') or 'untitled')[:120]}] {(h.get('content') or '')[:600]}"

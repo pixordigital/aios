@@ -7038,6 +7038,9 @@ async def knowledge_ingest(request: Request):
             db.add(record)
             records.append(record)
         await db.commit()
+        from aios.core.agent import invalidate_auto_rag_miss
+
+        invalidate_auto_rag_miss(user.org_id)
         for record in records:
             await db.refresh(record)
         try:
