@@ -8,34 +8,26 @@ class TestVoice:
         r = await async_client.get("/api/voice/providers")
         assert r.status_code == 401
 
-    async def test_providers(self, auth_client: AsyncClient):
+    async def test_providers_blocked_for_non_pixor_org(self, auth_client: AsyncClient):
+        # Voice is pixor-org only (test-org fixture is not pixor).
         r = await auth_client.get("/api/voice/providers")
-        assert r.status_code == 200
-        j = r.json()
-        assert "elevenlabs" in j["providers"]
-        assert "selfhosted" in j["providers"]
-        assert "vapi" in j["providers"]
-        assert "retell" in j["providers"]
+        assert r.status_code == 403
 
     async def test_say_validation(self, auth_client: AsyncClient):
         r = await auth_client.post("/api/voice/say", json={"text": ""})
         assert r.status_code == 422
 
-    async def test_say_no_provider(self, auth_client: AsyncClient):
+    async def test_say_blocked_for_non_pixor_org(self, auth_client: AsyncClient):
         r = await auth_client.post("/api/voice/say", json={"text": "Olá, teste"})
-        assert r.status_code in (200, 502)
+        assert r.status_code == 403
 
     async def test_call_rejects_bad_agent(self, auth_client: AsyncClient):
         r = await auth_client.post("/api/voice/call", json={"to": "+5511999999999", "script": "Oi", "agent_id": "nope"})
         assert r.status_code == 400
 
-    async def test_call_queued_without_bridge(self, auth_client: AsyncClient):
+    async def test_call_blocked_for_non_pixor_org(self, auth_client: AsyncClient):
         r = await auth_client.post("/api/voice/call", json={"to": "+5511999999999", "script": "Olá, aqui é o SDR. Pode falar?"})
-        assert r.status_code == 200
-        j = r.json()
-        assert j["ok"] is True
-        assert j["status"] in ("queued", "dialing", "bridge_error")
-        assert "conversation_id" in j
+        assert r.status_code == 403
 
     async def test_call_rejects_custom_agent(self, auth_client: AsyncClient, test_session, test_org):
         from aios.db.models import Agent
@@ -55,10 +47,9 @@ class TestVoice:
         r = await async_client.post("/api/voice/webhook?secret=test-voice-secret", json={"from": "+5511999999999"})
         assert r.status_code == 400
 
-    async def test_channel_test_voice(self, auth_client: AsyncClient):
+    async def test_channel_test_voice_blocked_for_non_pixor_org(self, auth_client: AsyncClient):
         r = await auth_client.post("/api/channels/test", json={"channel_type": "voice", "config": {"provider": "selfhosted"}})
-        assert r.status_code == 200
-        assert "ok" in r.json()
+        assert r.status_code == 403
 
     async def test_vapi_no_creds_falls_back(self):
         from aios.core.voice import place_call

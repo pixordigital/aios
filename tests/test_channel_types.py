@@ -29,6 +29,9 @@ class TestChannelTypes:
                 "config": config,
             },
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert response.status_code == 403
+            return
         assert response.status_code == 200
         data = response.json()
         assert data["channel_type"] == channel_type
@@ -39,10 +42,13 @@ class TestChannelTypes:
     async def test_list_channels_includes_type(self, auth_client: AsyncClient, channel_type: str):
         """Test listing channels includes the created channel type."""
         config = self._get_channel_config(channel_type)
-        await auth_client.post(
+        create_resp = await auth_client.post(
             "/api/channels",
             json={"label": f"List {channel_type.title()}", "channel_type": channel_type, "config": config},
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert create_resp.status_code == 403
+            return
         response = await auth_client.get("/api/channels")
         assert response.status_code == 200
         data = response.json()
@@ -58,6 +64,9 @@ class TestChannelTypes:
             "/api/channels",
             json={"label": f"Toggle {channel_type.title()}", "channel_type": channel_type, "config": config},
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert create_resp.status_code == 403
+            return
         channel_id = create_resp.json()["id"]
 
         # Initially active
@@ -82,6 +91,9 @@ class TestChannelTypes:
             "/api/channels/test",
             json={"channel_type": channel_type, "config": config},
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert response.status_code == 403
+            return
         assert response.status_code == 200
         data = response.json()
         assert "ok" in data
@@ -94,6 +106,9 @@ class TestChannelTypes:
             "/api/channels",
             json={"label": f"Delete {channel_type.title()}", "channel_type": channel_type, "config": config},
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert create_resp.status_code == 403
+            return
         channel_id = create_resp.json()["id"]
 
         response = await auth_client.delete(f"/api/channels/{channel_id}")
@@ -124,6 +139,9 @@ class TestChannelTypes:
                 "agent_id": agent_id,
             },
         )
+        if channel_type == "voice":  # pixor-org only; fixture org is test-org
+            assert response.status_code == 403
+            return
         assert response.status_code == 200
         data = response.json()
         assert data["agent_id"] == agent_id

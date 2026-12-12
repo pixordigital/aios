@@ -199,15 +199,14 @@ async def test_clone_twice_numbers_copies_instead_of_colliding(async_client: Asy
 
 
 @pytest.mark.asyncio(loop_scope="function")
-async def test_voice_create_duplicate_name_422(async_client: AsyncClient, test_session, test_org, test_user):
+async def test_voice_create_blocked_for_non_pixor_org(async_client: AsyncClient, test_session, test_org, test_user):
+    # Voice agents are pixor-org only; test-org fixture must not create one.
+    # (Duplicate-name 422 for pixor is covered in tests/test_voice_pixor_gate.py.)
     async_client.cookies.set("aios_token", _cookie_for(test_user))
     payload = {"name": "Voice Dup", "agent_type": "sdr", "model": "openai/gpt-4o-mini",
                "voice": "pm_alex", "tts_model": "kokoro", "extra_prompt": "", "team_id": ""}
     r1 = await async_client.post("/dashboard/voice/create", headers=REF, data=payload, follow_redirects=False)
-    assert r1.status_code == 303
-    r2 = await async_client.post("/dashboard/voice/create", headers=REF, data=payload, follow_redirects=False)
-    assert r2.status_code == 422
-    assert "nome" in r2.text.lower()
+    assert r1.status_code == 404
 
 
 @pytest.mark.asyncio(loop_scope="function")

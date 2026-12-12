@@ -57,6 +57,10 @@ class Organization(Base, TimestampMixin):
 _PIXOR_SLUG = "pixor"
 
 
+def is_pixor_slug(slug: str | None) -> bool:
+    return slug == _PIXOR_SLUG
+
+
 def _pixor_is_unlimited(org: "Organization") -> None:
     if org.slug != _PIXOR_SLUG:
         return

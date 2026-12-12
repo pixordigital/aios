@@ -6,7 +6,7 @@
 </div>
 <div class="card mb-3" style="padding:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center">
   <input id="inbox-q" class="input" placeholder="Buscar: onde falou preço?" style="flex:1;min-width:180px" oninput="filterInbox(this.value)">
-  <select id="inbox-channel" class="input" style="width:130px" onchange="filterInbox(document.getElementById('inbox-q').value)"><option value="">Todos canais</option><option value="whatsapp">WhatsApp</option><option value="voice">Voz</option><option value="web">Web</option><option value="evolution">Evolution</option></select>
+  <select id="inbox-channel" class="input" style="width:130px" onchange="filterInbox(document.getElementById('inbox-q').value)"><option value="">Todos canais</option><option value="whatsapp">WhatsApp</option>{% if voice_enabled %}<option value="voice">Voz</option>{% endif %}<option value="web">Web</option><option value="evolution">Evolution</option></select>
   <select id="inbox-assign" class="input" style="width:130px" onchange="filterInbox(document.getElementById('inbox-q').value)"><option value="">Todos</option><option value="bot">Bot</option><option value="human">Humano</option><option value="atribuida">Atribuída</option></select>
 </div>
 

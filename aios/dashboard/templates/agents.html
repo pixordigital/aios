@@ -115,7 +115,7 @@
            onmouseout="this.style.borderColor='var(--border)'">
             <span class="text-xs text-secondary">{{ agent_type_label(key) }}</span>
             <code style="font-size:0.7rem;color:var(--accent)">{{ key }}</code>
-            {% if tpl.get('voice') or 'voice' in (tpl.get('tools') or []) %}
+            {% if voice_enabled and (tpl.get('voice') or 'voice' in (tpl.get('tools') or [])) %}
             <span class="badge" style="font-size:0.55rem;background:var(--purple-dim, rgba(167,139,250,.15));color:var(--purple, #a78bfa);align-self:flex-start">voz</span>
             {% endif %}
         </a>
@@ -123,7 +123,8 @@
     </div>
 </details>
 
-<!-- Voice agents -->
+<!-- Voice agents (pixor org only) -->
+{% if voice_enabled %}
 <div class="card mb-4" style="border:1px solid rgba(167,139,250,0.25);padding:1.25rem">
     <h2 style="font-size:1.05rem;font-weight:700;display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
         Agentes de voz
@@ -136,6 +137,7 @@
         <a href="/dashboard/agents/new?type=support" class="btn btn-ghost btn-sm">+ Agente de voz (Suporte)</a>
     </div>
 </div>
+{% endif %}
 
 <div class="table-wrap">
     <table>

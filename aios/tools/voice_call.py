@@ -36,6 +36,14 @@ class VoiceCallTool(BaseTool):
                             cfg["_org_id"] = ch.org_id
             except Exception:
                 pass
+        _eff_org = (cfg or {}).get("_org_id") or getattr(self, "_org_id", "") or ""
+        if _eff_org:
+            from aios.db.backend import db_session as _ds
+            from aios.db.models import Organization, is_pixor_slug
+            async with _ds() as _db:
+                _org = await _db.get(Organization, str(_eff_org))
+            if not _org or not is_pixor_slug(_org.slug):
+                return {"error": "voice_call indisponível para esta organização (apenas pixor)"}
         res = await place_call(to, script, cfg, {"via": "tool"})
         try:
             # place_call returns {"status": "queued"} and only flips to

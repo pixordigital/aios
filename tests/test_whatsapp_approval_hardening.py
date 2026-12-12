@@ -190,7 +190,9 @@ async def test_whatsapp_send_args_mismatch_denied(auth_client, test_db_session, 
 
 
 @pytest.mark.asyncio
-async def test_whatsapp_call_requires_verified_approval(auth_client, test_db_session, test_org, monkeypatch):
+async def test_whatsapp_call_blocked_for_non_pixor_org(auth_client, test_db_session, test_org, monkeypatch):
+    # Voice calls are pixor-org only: gate fires after instance ownership,
+    # before approval is consumed.
     test_db_session.add(_mk_conn(test_org.id))
     await test_db_session.commit()
     calls = {"call": 0}
@@ -201,12 +203,12 @@ async def test_whatsapp_call_requires_verified_approval(auth_client, test_db_ses
 
     monkeypatch.setattr("aios.core.whatsapp.voice.call_router.start_outbound", _start)
 
-    # no approval evidence
+    # no approval evidence (pixor gate fires first for test-org)
     r1 = await auth_client.post(
         "/api/whatsapp/call",
         json={"instance": "wa-1", "to": "5511999999999", "script": "hi", "approved": True},
     )
-    assert r1.status_code == 409
+    assert r1.status_code == 403
     assert calls["call"] == 0
 
     action = await _mk_action(
@@ -219,14 +221,11 @@ async def test_whatsapp_call_requires_verified_approval(auth_client, test_db_ses
         "/api/whatsapp/call",
         json={"instance": "wa-1", "to": "5511999999999", "script": "hi", "approval_action_id": action.id},
     )
-    assert r2.status_code == 200
-    assert calls["call"] == 1
-    action_id = action.id
-    test_db_session.expire(action)
-    refreshed = (await test_db_session.execute(
-        select(PendingAction).where(PendingAction.id == action_id)
-    )).scalar_one()
-    assert refreshed.status == "consumed"
+    assert r2.status_code == 403
+    assert calls["call"] == 0
+    # approval untouched: gate fires before consumption
+    refreshed = await test_db_session.get(PendingAction, action.id)
+    assert refreshed.status == "approved"
 
 
 @pytest.mark.asyncio
