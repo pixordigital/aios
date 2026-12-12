@@ -7,7 +7,12 @@ import jwt
 import pytest
 
 from aios.api.deps import COOKIE_NAME
-from aios.core.cost_estimator import estimate
+from aios.core.cost_estimator import (
+    US_MINIMUM_WAGE_HOURLY_USD,
+    US_MINIMUM_WAGE_MONTHLY_USD,
+    estimate,
+    estimate_from_query,
+)
 from aios.core.whatsapp_pricing import whatsapp_cost_for_messages
 
 
@@ -76,6 +81,25 @@ def test_employee_comparison_minimum_wage():
     assert r["team"]["equivalent_employees"] == pytest.approx(r["total_brl"] / 1621.0, abs=0.01)
     assert r["team"]["pct_of_team"] == pytest.approx(r["total_brl"] / (5 * 1621.0) * 100, abs=0.1)
     assert estimate()["team"] is None  # comparison off by default
+
+
+def test_us_minimum_wage_comparison():
+    assert US_MINIMUM_WAGE_HOURLY_USD == 7.25
+    assert US_MINIMUM_WAGE_MONTHLY_USD == pytest.approx(7.25 * 2080 / 12, abs=0.01)
+    r = estimate(employees=5, monthly_wage_usd=US_MINIMUM_WAGE_MONTHLY_USD)
+    assert r["us_minimum_wage"]["monthly_usd"] == US_MINIMUM_WAGE_MONTHLY_USD
+    assert r["team"]["monthly_cost_usd"] == pytest.approx(5 * US_MINIMUM_WAGE_MONTHLY_USD, abs=0.01)
+    assert r["team"]["equivalent_employees_usd"] == pytest.approx(
+        r["total_usd"] / US_MINIMUM_WAGE_MONTHLY_USD, abs=0.01)
+    assert r["team"]["pct_of_team_usd"] == pytest.approx(
+        r["total_usd"] / (5 * US_MINIMUM_WAGE_MONTHLY_USD) * 100, abs=0.1)
+    assert r["team"]["annual_diff_usd"] == pytest.approx(
+        (5 * US_MINIMUM_WAGE_MONTHLY_USD - r["total_usd"]) * 12, abs=0.1)
+    assert "monthly_cost_usd" not in estimate(employees=5)["team"]  # USD only when sent (ES home)
+    q = estimate_from_query({"employees": "2", "monthly_wage_usd": "1256.67"})
+    assert q["team"]["monthly_cost_usd"] == pytest.approx(2 * 1256.67, abs=0.01)
+    with pytest.raises(ValueError):
+        estimate(employees=1, monthly_wage_usd=-1)
 
 
 @pytest.mark.asyncio
@@ -171,6 +195,25 @@ async def test_public_endpoints_and_home(async_client):
 
     home = await async_client.get("/")
     assert home.status_code == 200
-    # Chat-first home at root (P0 redesign); the old marketing home with
-    # #calculadora now lives in website/home.html, unrouted.
-    assert 'id="chat-input"' in home.text
+    assert 'id="chat-input"' in home.text  # chat overlay on marketing root (origin)
+    assert 'id="calculadora"' in home.text
+    assert 'id="c-employees"' in home.text
+    assert "/static/cost-calculator.js" in home.text
+    # Spanish home: US$ values + US minimum wage (JS switches on aios_lang=es)
+    assert "Salario mensual por empleado (US$)" in home.text
+    assert "salario mínimo federal de EE.UU." in home.text
+    # Brief hint under every calculator field title (PT source + ES dictionary)
+    assert home.text.count('class="calc-hint"') == 15
+    assert "Quantos clientes únicos são atendidos por mês." in home.text
+    assert "Cuántos clientes únicos se atienden por mes." in home.text
+    assert "Salário de cada pessoa usado na comparação mensal." in home.text
+    js = await async_client.get("/static/cost-calculator.js")
+    assert js.status_code == 200
+    assert "monthly_wage_usd" in js.text
+    assert "aios_lang" in js.text
+
+    est_usd = await async_client.get(
+        "/api/cost-estimate?clients=20&msgs_per_client=500&employees=5&monthly_wage_usd=1256.67")
+    assert est_usd.status_code == 200
+    assert est_usd.json()["team"]["monthly_cost_usd"] == pytest.approx(5 * 1256.67, abs=0.01)
+    assert est_usd.json()["us_minimum_wage"]["hourly_usd"] == 7.25
