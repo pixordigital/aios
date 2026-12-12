@@ -200,9 +200,9 @@ def _public_wa_text(first_text: str) -> str:
     if excerpt.isupper():
         excerpt = excerpt.lower()
     return (
-        "Olá! Aqui é o assistente virtual da Pixor (AIOS). "
-        f'Você falou com a gente pelo site: "{excerpt}". '
-        "Continuando por aqui — como posso ajudar?"
+        "Oi! Aqui é o assistente virtual da Pixor. "
+        f'Você falou com a gente pelo site sobre "{excerpt}" '
+        "— me conta mais por aqui mesmo, como posso ajudar?"
     )
 
 
