@@ -159,7 +159,7 @@ def _reply_meta(agent_or_team) -> dict:
 # converse + capture the lead + escalate. Everything else (shell, files,
 # sends, deploys) stays unreachable from a guest cookie.
 PUBLIC_ALLOW = {
-    "crm_create_deal", "crm_set_follow_up", "notify_human",
+    "crm_create_deal", "crm_set_follow_up", "notify_human", "send_whatsapp",
     "read_skill", "web_search", "current_datetime",
 }
 
