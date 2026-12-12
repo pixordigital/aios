@@ -33,7 +33,7 @@ _GUEST_COOKIE = "aios_guest"
 _GUEST_COOKIE_MAX_AGE = 180 * 24 * 3600
 _DEFAULT_WELCOME = (
     "Olá! Sou o assistente virtual da Pixor (AIOS). Como posso ajudar? "
-    "Conte-me o que você procura — se preferir, podemos continuar pelo seu WhatsApp."
+    "Conte-me o que você procura — quer deixar seu WhatsApp para continuarmos a conversa por lá?"
 )
 _DAILY_TTL_SEC = 36 * 3600
 
