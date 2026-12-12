@@ -198,7 +198,7 @@ async def test_public_endpoints_and_home(async_client):
     assert 'id="chat-input"' in home.text  # chat overlay on marketing root (origin)
     assert 'id="calculadora"' in home.text
     assert 'id="c-employees"' in home.text
-    assert "/static/cost-calculator.js" in home.text
+    assert "/static/cost-calculator.js?v=2" in home.text  # cache-bust: stale JS kept ES showing BRL
     # Spanish home: US$ values + US minimum wage (JS switches on aios_lang=es)
     assert "Salario mensual por empleado (US$)" in home.text
     assert "salario mínimo federal de EE.UU." in home.text
