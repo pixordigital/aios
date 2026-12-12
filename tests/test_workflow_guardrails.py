@@ -67,7 +67,8 @@ async def test_active_in_org_agent_can_run(monkeypatch):
 
     assert result.ok(), result.errors
     assert result.outputs["n1"] == "done"
-    assert called == ["hello"]
+    # Agent nodes append the quiet-run instruction to the task input.
+    assert len(called) == 1 and called[0].startswith("hello")
 
 
 @pytest.mark.parametrize("status", ["draft", "archived", "paused", ""])
