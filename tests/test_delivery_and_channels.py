@@ -498,3 +498,26 @@ async def test_stream_telegram_hitl_gated_draft_retracted(monkeypatch):
     )
     assert final.startswith("⏸️ [HITL]") and msg_id is None
     assert ch.deletes == ["m1"]  # gated draft retracted, never left visible
+
+
+@pytest.mark.asyncio
+async def test_stream_telegram_price_draft_retracted(monkeypatch):
+    import aios.tasks.jobs as jobs_mod
+
+    ch = _StreamFakeCh()
+    monkeypatch.setattr(jobs_mod, "_telegram_channel_for", lambda conn, a, db: ch)
+    full = "Perfeito, vou verificar sua solicitação agora. O plano custa R$ 300 por mês."
+    auto = _StreamFakeAuto([
+        {"type": "trial_start", "trial": 1},
+        {"type": "token", "content": "Perfeito, vou verificar sua solicitação agora."},
+        {"type": "token", "content": " O plano custa R$ 300 por mês."},
+        {"type": "autonomous_done", "result": full},
+    ])
+    final, msg_id, _ = await jobs_mod._stream_telegram_reply(
+        auto, "conv1", "oi", None, _stream_conn(), None, {"chat_id": 777}
+    )
+    # Interim price sentence retracted like a HITL-gated draft; caller gets
+    # the guarded final text to deliver buffered (placeholder, no amount).
+    assert ch.deletes == ["m1"] and msg_id is None
+    assert "300" not in final
+    assert "guardrail de saída" in final

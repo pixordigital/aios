@@ -190,6 +190,9 @@ async def create_record(
         raise HTTPException(400, f"provenance invalid: {', '.join(problems)}")
     db.add(record)
     await db.commit()
+    from aios.core.agent import invalidate_auto_rag_miss
+
+    invalidate_auto_rag_miss(org_id)
     await db.refresh(record)
     return {"id": record.id, "kind": record.kind, "classification": record.classification}
 
@@ -265,6 +268,9 @@ async def ingest_document(
         db.add(record)
         records.append(record)
     await db.commit()
+    from aios.core.agent import invalidate_auto_rag_miss
+
+    invalidate_auto_rag_miss(user.org_id)
     for record in records:
         await db.refresh(record)
     from aios.core.rag import RAG_STATUS, store_knowledge_vectors
