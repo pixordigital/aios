@@ -232,9 +232,9 @@ def test_public_allowlist():
     _apply_public_allowlist(rt2, {"source": "whatsapp"})
     assert rt2._allowed_tools == "__all__"
 
-    rt3 = SimpleNamespace(_allowed_tools={"crm_create_deal", "shell_exec"})
+    rt3 = SimpleNamespace(_allowed_tools={"web_search", "shell_exec"})
     _apply_public_allowlist(rt3, {"source": "public_web"})
-    assert rt3._allowed_tools == {"crm_create_deal"}
+    assert rt3._allowed_tools == {"web_search"}
 
     rt4 = SimpleNamespace(_allowed_tools="__all__")
     _apply_public_allowlist(rt4, None)
@@ -347,4 +347,5 @@ def test_public_allow_excludes_send_whatsapp():
     # Immediate WhatsApp continuation is server-sent by the backstop;
     # as a tool it would HITL-block, so guests must never reach it.
     assert "send_whatsapp" not in PUBLIC_ALLOW
-    assert "crm_create_deal" in PUBLIC_ALLOW
+    assert "crm_create_deal" not in PUBLIC_ALLOW
+    assert "notify_human" not in PUBLIC_ALLOW
