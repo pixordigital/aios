@@ -17,7 +17,6 @@
 - **Redis 7 Cache And Broker** (4 connections) — `docker-compose.coolify.yml`
 - **Voice Channel Provider Options (selfhosted/elevenlabs/vapi/retell/livekit)** (3 connections) — `aios/dashboard/templates/channels.html`
 - **Evolution IP Allowlist Hardening (C10)** (3 connections) — `docker-compose.coolify.yml`
-- **LiteLLM Proxy Service (Removed)** (3 connections) — `docker-compose.coolify.yml`
 - **Voice Channel (Kokoro TTS + Whisper STT)** (3 connections) — `website/index.html`
 - **Compose Profiles (voice, voice-stt)** (2 connections) — `docker-compose.coolify.yml`
 

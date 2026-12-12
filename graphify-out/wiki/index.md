@@ -245,7 +245,6 @@
 - [RAG Knowledge Base (chunk 800 chars + embeddin +2](RAG_Knowledge_Base_chunk_800_chars_+_embeddin_+2.md) — 3 nodes
 - [Voice Agent (Kokoro TTS, SDR/Closer/Suporte 4- +2](Voice_Agent_Kokoro_TTS,_SDR-Closer-Suporte_4-_+2.md) — 3 nodes
 - [Members List Template (team members table) +2](Members_List_Template_team_members_table_+2.md) — 3 nodes
-- [litellm.yaml +2](litellm.yaml_+2.md) — 3 nodes
 - [github-and-merge.md +2](github-and-merge.md_+2.md) — 3 nodes
 - [transcribe.md +2](transcribe.md_+2.md) — 3 nodes
 - [Product Discovery Simulation — AIOS Voice Agen +2](Product_Discovery_Simulation_—_AIOS_Voice_Agen_+2.md) — 3 nodes
