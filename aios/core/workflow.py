@@ -649,6 +649,11 @@ class WorkflowEngine:
                 msg = _rv(msg, ctx) if isinstance(msg, str) and "{{" in msg else msg
             except Exception:
                 pass
+            # Quiet opt-out: a node with nothing to report may answer with
+            # the exact token; workflow_run_job strips it from outputs.
+            from aios.core.routine_quiet import QUIET_INSTRUCTION
+
+            msg = f"{msg}\n\n{QUIET_INSTRUCTION}"
             # Retry with reflection if configured
             _retries = getattr(node, "retry_count", 0) or 0
             output = None

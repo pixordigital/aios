@@ -42,6 +42,41 @@
 </div>
 {% endif %}
 
+{% if needs_you %}
+<section class="card mb-4" aria-labelledby="needsyou-title" style="border-left:3px solid var(--amber)">
+    <div class="flex-between" style="margin-bottom:0.25rem">
+        <h2 id="needsyou-title" style="font-size:1rem;margin:0">Precisa de você{% if needs_you.approval_count %} <span class="badge" style="background:var(--amber-subtle);color:var(--amber);border-color:var(--amber);font-size:0.7rem">{{ needs_you.approval_count }}</span>{% endif %}</h2>
+        <a href="/dashboard/approvals" class="btn btn-ghost btn-sm">Fila de aprovações</a>
+    </div>
+    {% if needs_you.approvals %}
+        {% for a in needs_you.approvals %}
+        <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+            <div style="flex:1;min-width:220px">
+                <div style="font-weight:600;font-size:0.875rem">{{ a.tool_name }} <span class="text-xs text-tertiary">· {{ a.agent_name }}</span></div>
+                {% if a.summary %}<div class="text-xs text-secondary">{{ a.summary }}</div>{% endif %}
+            </div>
+            <div class="flex-center gap-2">
+                <form method="POST" action="/dashboard/approvals/{{ a.id }}/reject" style="margin:0"><button class="btn btn-ghost btn-sm" type="submit">Rejeitar</button></form>
+                <form method="POST" action="/dashboard/approvals/{{ a.id }}/approve" style="margin:0"><button class="btn btn-primary btn-sm" type="submit">Aprovar</button></form>
+            </div>
+        </div>
+        {% endfor %}
+        {% if needs_you.approval_count > needs_you.approvals|length %}
+        <div class="text-xs text-tertiary" style="margin-top:0.5rem">+ {{ needs_you.approval_count - needs_you.approvals|length }} na fila</div>
+        {% endif %}
+    {% else %}
+        <p class="text-sm text-secondary" style="margin:0.25rem 0">Nada esperando sua aprovação.</p>
+    {% endif %}
+    {% if needs_you.handover_count or needs_you.unanswered_count %}
+    <div class="text-xs text-secondary" style="margin-top:0.5rem">
+        {% if needs_you.handover_count %}<a href="/dashboard/conversations">{{ needs_you.handover_count }} conversa(s) com humano assumindo</a>{% endif %}
+        {% if needs_you.handover_count and needs_you.unanswered_count %} · {% endif %}
+        {% if needs_you.unanswered_count %}{{ needs_you.unanswered_count }} pergunta(s) sem resposta{% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
 <!-- KPIs principais -->
 <div class="grid-4 mb-4">
     <div class="stat-card" data-nav="/dashboard/crm">

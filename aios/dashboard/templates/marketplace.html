@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex-between mb-4" style="flex-wrap:wrap;gap:0.75rem;align-items:flex-start">
+  <div>
+    <h1>Marketplace</h1>
+    <p class="text-sm text-secondary mt-1" style="max-width:52rem;line-height:1.6">Times prontos, habilidades e conexões — tudo que já existe no AIOS, num lugar só. Instalar um time respeita a cota do seu plano e nunca duplica agente existente.</p>
+  </div>
+</div>
+
+<h2 style="font-size:1.125rem;margin:1.25rem 0 0.75rem">Times de agentes <span class="text-xs text-tertiary">({{ presets|length }})</span></h2>
+<div class="grid-2 mb-4" style="gap:1rem">
+  {% for p in presets %}
+  <div class="card" style="padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between">
+    <div>
+      <div style="font-weight:600;font-size:1rem">{{ p.name }}</div>
+      <div class="text-sm text-secondary" style="margin:0.35rem 0;line-height:1.5">
+        {% for r in p.roles %}{{ r.label }}{% if not loop.last %} · {% endif %}{% endfor %}
+      </div>
+      <span class="badge" style="font-size:0.6875rem">{{ p.strategy }}</span>
+    </div>
+    <form method="POST" action="/dashboard/agents/teams/preset-install" style="margin:1rem 0 0">
+      <input type="hidden" name="preset_id" value="{{ p.id }}">
+      {% for r in p.roles %}<input type="hidden" name="count__{{ r.template }}" value="{{ r.default }}">{% endfor %}
+      <button type="submit" class="btn btn-primary btn-sm">Montar este time</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+
+<h2 style="font-size:1.125rem;margin:1.25rem 0 0.75rem">Habilidades <span class="text-xs text-tertiary">({{ skills|length }})</span></h2>
+{% if skills %}
+<div class="grid-2 mb-4" style="gap:1rem">
+  {% for s in skills %}
+  <div class="card" style="padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between">
+    <div>
+      <div style="font-weight:600;font-size:0.9375rem">{{ s.name }}</div>
+      <p class="text-sm text-secondary" style="margin:0.35rem 0;line-height:1.5">{{ (s.description or '')[:160] }}</p>
+      <div class="flex gap-2" style="flex-wrap:wrap;margin-top:0.5rem">
+        <span class="badge" style="font-size:0.6875rem">usada {{ s.usage_count }}×</span>
+        {% for t in (s.tags or [])[:4] %}<span class="badge" style="font-size:0.6875rem">{{ t }}</span>{% endfor %}
+      </div>
+    </div>
+    <div style="margin-top:1rem">
+      {% if s.agent_id %}
+      <a class="btn btn-ghost btn-sm" href="/dashboard/agents/{{ s.agent_id }}/skill">Ver habilidade</a>
+      {% else %}
+      <a class="btn btn-ghost btn-sm" href="/dashboard/skills">Ver na biblioteca</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card mb-4" style="padding:1.25rem">
+  <p class="text-sm text-secondary" style="margin:0">Nenhuma habilidade ainda. Quando um agente aprender um padrão reutilizável, ele aparece aqui automaticamente.</p>
+</div>
+{% endif %}
+
+<h2 style="font-size:1.125rem;margin:1.25rem 0 0.75rem">Aplicativos e conexões <span class="text-xs text-tertiary">({{ connectors|length }})</span></h2>
+<div class="grid-2 mb-4" style="gap:1rem">
+  {% for c in connectors %}
+  <div class="card" style="padding:1.25rem;display:flex;flex-direction:column;justify-content:space-between">
+    <div>
+      <div style="font-weight:600;font-size:0.9375rem">{{ c.name }}</div>
+      <p class="text-sm text-secondary" style="margin:0.35rem 0;line-height:1.5">{{ c.desc }}</p>
+    </div>
+    <div style="margin-top:1rem"><a class="btn btn-ghost btn-sm" href="{{ c.url }}">{{ c.cta }}</a></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

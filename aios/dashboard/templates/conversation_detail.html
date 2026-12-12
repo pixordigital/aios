@@ -45,6 +45,18 @@
                 <div style="background:{% if m.role == 'user' %}var(--accent-subtle){% else %}var(--bg-hover){% endif %};border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.5rem 0.75rem;font-size:0.8125rem;line-height:1.5;white-space:pre-wrap">
                     {{- m.content -}}
                 </div>
+                {% if m.tool_calls %}
+                <details style="margin-top:0.25rem;font-size:0.7rem;color:var(--text-tertiary);{% if m.role == 'assistant' %}text-align:right{% endif %}">
+                    <summary style="cursor:pointer">{{ m.tool_calls|length }} passo(s) do agente — ferramentas usadas</summary>
+                    <pre style="white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;margin:0.375rem 0;text-align:left">{{ m.tool_calls|string|truncate(500, true) }}</pre>
+                </details>
+                {% endif %}
+                {% if m.tool_results %}
+                <details style="margin-top:0.25rem;font-size:0.7rem;color:var(--text-tertiary);{% if m.role == 'assistant' %}text-align:right{% endif %}">
+                    <summary style="cursor:pointer">Resultados das ferramentas</summary>
+                    <pre style="white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;margin:0.375rem 0;text-align:left">{{ m.tool_results|string|truncate(500, true) }}</pre>
+                </details>
+                {% endif %}
                 <div style="font-size:0.6rem;color:var(--text-tertiary);margin-top:0.25rem;{% if m.role == 'assistant' %}text-align:right{% endif %}">
                     {{ m.created_at.strftime('%H:%M') if m.created_at else '' }}
                     {% if m.role == 'tool' %}<span class="badge" style="font-size:0.55rem;padding:0.075rem 0.25rem">tool</span>{% endif %}
