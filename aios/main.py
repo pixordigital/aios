@@ -342,6 +342,8 @@ from aios.api.inbox import router as inbox_router  # noqa: E402
 app.include_router(inbox_router)
 from aios.api.telegram_webhook import router as telegram_router  # noqa: E402
 app.include_router(telegram_router)
+from aios.api.public_chat import router as public_chat_router  # noqa: E402
+app.include_router(public_chat_router)
 
 # Prometheus route can expose runtime counters without authentication. Keep the
 # instrumentation hooks in all environments, but publish /metrics only in dev;

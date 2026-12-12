@@ -155,6 +155,37 @@ def _reply_meta(agent_or_team) -> dict:
     return {"agent_id": agent_or_team.id, "extra_data": {}}
 
 
+# Public web chat (unauthenticated homepage widget): the agent may only
+# converse + capture the lead + escalate. Everything else (shell, files,
+# sends, deploys) stays unreachable from a guest cookie.
+PUBLIC_ALLOW = {
+    "crm_create_deal", "crm_set_follow_up", "notify_human",
+    "read_skill", "web_search", "current_datetime",
+}
+
+
+def _apply_public_allowlist(runtime, extra) -> None:
+    if (extra or {}).get("source") != "public_web":
+        return
+    cur = getattr(runtime, "_allowed_tools", "__all__")
+    runtime._allowed_tools = (
+        set(PUBLIC_ALLOW) if cur == "__all__" else (set(cur) & PUBLIC_ALLOW)
+    )
+
+
+def _extract_br_phone(text: str) -> str | None:
+    """First BR phone in free text, normalized to digits with 55 prefix."""
+    import re
+
+    for match in re.finditer(r"\+?\d[\d\s\-()]{9,17}\d", text or ""):
+        digits = re.sub(r"\D", "", match.group(0))
+        if len(digits) in (12, 13) and digits.startswith("55"):
+            return digits
+        if len(digits) in (10, 11):
+            return "55" + digits
+    return None
+
+
 async def _inbound_seat_identity(db, org_id, channel_type, msg, extra, agent_or_team):
     """Seat identity only for authenticated websocket turns; never for webhooks.
 
@@ -500,6 +531,72 @@ async def _process_inbound_once(
                 return
             raise
 
+        # Public web chat backstop: a guest who drops a phone in the first
+        # message must land in the CRM even if the agent never calls a CRM
+        # tool. Runs before the agent (so a same-turn crm_create_deal dedups
+        # against it) and fails soft — the reply is the priority.
+        if (extra or {}).get("source") == "public_web":
+            try:
+                _phone = _extract_br_phone(text or "")
+                if _phone:
+                    from aios.core.crm_service import (
+                        ensure_deal_for_contact as _ensure_deal,
+                        update_deal as _update_deal,
+                    )
+                    from aios.db.models import CrmDeal
+
+                    _existing = (await db.execute(
+                        select(CrmDeal).where(CrmDeal.org_id == conn.org_id)
+                    )).scalars().all()
+                    _existed = any(
+                        d.stage not in ("closed_won", "closed_lost")
+                        and "".join(c for c in (d.lead_phone or "") if c.isdigit()) == _phone
+                        for d in _existing
+                    )
+                    # ensure_deal_for_contact returns the deal id (str), not
+                    # a (deal, created) tuple — `created` is the pre-check.
+                    _deal_id = await _ensure_deal(
+                        db, conn.org_id, phone=_phone, source="public_web",
+                        agent_id=conn.agent_id or None,
+                    )
+                    if _deal_id:
+                        _deal = await db.get(CrmDeal, _deal_id)
+                        _ex = (_deal.extra_data or {}) if _deal else {}
+                        _notes = _ex.get("notes") or _ex.get("last_ai_notes") or ""
+                        _combined = (
+                            ((_notes + "\n") if _notes else "")
+                            + f"[webchat] {(text or '')[:300]}"
+                        )[:4000]
+                        await _update_deal(
+                            db, conn.org_id, _deal_id,
+                            notes=_combined, extra_data={"notes": _combined},
+                        )
+                        conv.extra_data = {
+                            **(conv.extra_data or {}),
+                            "deal_id": _deal_id,
+                            "crm_phone": _phone,
+                        }
+                        await db.commit()
+                        if not _existed:
+                            try:
+                                from aios.core.owner_notify import deliver_owner
+
+                                asyncio.create_task(deliver_owner(
+                                    conn.org_id,
+                                    f"Novo lead pelo chat do site (WhatsApp: {_phone})",
+                                ))
+                            except Exception:
+                                logger.warning("public_web owner notify failed", exc_info=True)
+            except Exception:
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
+                logger.warning(
+                    "public_web crm backstop failed conv=%s",
+                    getattr(conv, "id", "?"), exc_info=True,
+                )
+
         # resolve agent or team (both-bound: org's active setup decides —
         # 'multi' prefers the team, 'single'/default prefers the agent)
         agent_or_team = None
@@ -603,6 +700,7 @@ async def _process_inbound_once(
                 for agent in available:
                     try:
                         runtime = AgentRuntime(agent, actor_user_id=seat_user_id or "")
+                        _apply_public_allowlist(runtime, extra)
                         reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                         if reply_text:
                             break
@@ -614,6 +712,7 @@ async def _process_inbound_once(
             if is_autonomous:
                 from aios.core.autonomous_agent import AutonomousAgent
                 auto = AutonomousAgent(agent_or_team)
+                _apply_public_allowlist(auto.runtime, extra)
                 if seat_user_id:
                     auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
                 # Telegram: stream tokens into a live-edited message so the
@@ -642,6 +741,7 @@ async def _process_inbound_once(
             else:
                 from aios.core.agent import AgentRuntime
                 runtime = AgentRuntime(agent_or_team, actor_user_id=seat_user_id or "")
+                _apply_public_allowlist(runtime, extra)
                 reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
 
         if reply_text:
@@ -659,10 +759,17 @@ async def _process_inbound_once(
                 if getattr(agent_or_team, "agent_type", None) is not None:
                     from aios.core.crm_handoff import ensure_deal_for_contact, record_interaction
 
+                    # Public web: user_id is a guest uuid, not a phone — key
+                    # the handoff on the number the backstop stamped (or
+                    # skip the deal entirely), never on the guest id.
+                    if (extra or {}).get("source") == "public_web":
+                        _handoff_phone = (conv.extra_data or {}).get("crm_phone") or ""
+                    else:
+                        _handoff_phone = contact or user_id
                     deal_id = await ensure_deal_for_contact(
                         db,
                         org_id=conn.org_id,
-                        phone=contact or user_id,
+                        phone=_handoff_phone,
                         name=(extra.get("from_name") or extra.get("pushName") or ""),
                         source=channel_type or "whatsapp",
                         agent_id=agent_or_team.id,
