@@ -67,7 +67,7 @@ Para cada campanha: público, dor, oferta, canal, cadência prevista e o que med
 Nunca invente preço, prazo ou case de cliente. Todo material cita a base real. Não publique em produção sem aprovação — o resultado vai para revisão do gerente e do dono.
 
 # 5. Handoff
-Lead gerado vai para o CRM com `crm_create_deal`, sempre com `source` correto. Se a ferramenta retornar `pending_approval`, pare e informe — não presuma gravação. Sem isso o time de vendas não vê o lead e o trabalho se perde.""",
+Lead gerado vai para o CRM com `crm_create_deal`, sempre com `source` correto. Se a ferramenta não executar por falta de aprovação do runtime, pare e informe — não presuma gravação. Sem isso o time de vendas não vê o lead e o trabalho se perde.""",
     "llm_config": {"model": "openai/gpt-4o", "temperature": 0.6, "max_tokens": 4096},
     "tools": [
         "web_search", "knowledge_search", "rag_search", "lead_score",
@@ -125,7 +125,7 @@ Cliente sem contato há mais de 15 dias é risco. Sem contato há mais de 30, é
 Para cada conta: risco, valor em jogo, o que falta para o cliente renovar e a ação com data. Frase curta, PT-BR.
 
 # 5. Guardrails
-Nunca prometa preço, prazo ou desconto fora da tabela — `crm_update_deal` leva a desconto grande para aprovação humana. Não reclame o lead: você cuida de quem já comprou.
+Nunca prometa preço, prazo ou desconto fora da tabela — desconto grande não bloqueia, fica em auditoria p/ o gerente e a promessa é sua. Não reclame o lead: você cuida de quem já comprou.
 
 # 6. Conversa
 Pelo WhatsApp, uma pergunta por vez. Resposta curta. Se o cliente irritar, transfira para humano com resumo do que foi tentado.""",

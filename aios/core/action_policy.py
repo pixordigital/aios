@@ -227,21 +227,22 @@ def classify_tool_action(tool_name: str, fn_args: Any = None, *, context: dict[s
             v = args.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and value_threshold and v >= value_threshold:
                 return ActionDecision(name, ActionClass.MONEY, True, f"{k}={v} at or above HITL ceiling {value_threshold}")
-        discount_threshold = float(ctx.get("hitl_discount_threshold", 10) or 0)
-        for k in ("discount", "desconto"):
-            v = args.get(k)
-            if isinstance(v, (int, float)) and not isinstance(v, bool) and discount_threshold and v >= discount_threshold:
-                return ActionDecision(name, ActionClass.MONEY, True, f"{k}={v}% at or above HITL ceiling {discount_threshold}%")
-        # regular update is reversible/internal, but keep compatible with existing behavior? existing only gated close/value/discount.
+        # Discount never blocks here: crm_service records an audit flag
+        # (plan ceiling) and the deal still executes.
         return ActionDecision(name, ActionClass.REVERSIBLE_INTERNAL, False, "")
 
     if name == "crm_create_deal":
+        stage = str(args.get("stage") or args.get("deal_stage") or "").lower()
+        if stage in {"closed_won", "closed_lost"}:
+            return ActionDecision(name, ActionClass.MONEY, True, f"creating deal at {stage} requires approval")
         value_threshold = float(ctx.get("hitl_value_threshold", 5000) or 0)
         for k in ("value", "amount", "valor"):
             v = args.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool) and value_threshold and v >= value_threshold:
                 return ActionDecision(name, ActionClass.MONEY, True, f"{k}={v} at or above HITL ceiling {value_threshold}")
-        return ActionDecision(name, ActionClass.EXTERNAL_COMMITMENT, True, "crm deal creation may trigger external side effects; approval required")
+        # Internal create is reversible (external syncs are best-effort
+        # mirrors in the service), so below-ceiling creates run free.
+        return ActionDecision(name, ActionClass.REVERSIBLE_INTERNAL, False, "")
 
     if name in {"sql_query", "python_sandbox", "code"}:
         if _has_destructive_payload(args):

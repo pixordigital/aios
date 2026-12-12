@@ -186,6 +186,52 @@ async def test_user(test_session: AsyncSession, test_org: Organization) -> User:
     return user
 
 
+@pytest.fixture
+def stub_crm_adapter(monkeypatch):
+    """Register a test-only crm_internal stand-in in the business registry.
+
+    The real crm_internal adapter is retired from the registry (CRM writes
+    go through crm_service); business-run tests only need an example
+    business adapter that records an InteractionEvent.
+    """
+    import aios.core.business_execution_service as svc_mod
+    from aios.core.business_execution import ExecutionResult
+    from aios.core.crm_intelligence import InteractionEvent
+
+    class _StubCrmAdapter:
+        name = "crm_internal"
+        approved = True
+
+        def __init__(self, db):
+            self._db = db
+
+        def execute(self, *, action, payload, idempotency_key):
+            if action == "add_activity" and self._db is not None:
+                self._db.add(InteractionEvent(
+                    org_id=str((payload or {}).get("org_id") or ""),
+                    deal_id=(payload or {}).get("deal_id") or None,
+                    channel="crm", direction="outbound", event_type="activity",
+                    summary=str((payload or {}).get("summary") or "")[:1000],
+                    source="aios_internal",
+                ))
+            return ExecutionResult(
+                ok=True, adapter=self.name, action=action,
+                idempotency_key=idempotency_key, status="ok",
+                detail="activity recorded", data=dict(payload or {}),
+            )
+
+    orig = svc_mod.build_business_execution_registry
+
+    def _builder(*args, **kwargs):
+        registry = orig(*args, **kwargs)
+        if registry.get("crm_internal") is None:
+            registry.register(_StubCrmAdapter(kwargs.get("db")))
+        return registry
+
+    monkeypatch.setattr(svc_mod, "build_business_execution_registry", _builder)
+    return _StubCrmAdapter
+
+
 @pytest_asyncio.fixture(loop_scope="function")
 async def auth_headers(test_user: User) -> dict[str, str]:
     """Generate auth headers for test user."""

@@ -148,11 +148,17 @@ async def test_tool_rows_are_not_replayed_into_context(tmp_path, monkeypatch):
 def test_ask_autonomy_is_recognised():
     """`autonomy: "ask"` is the documented value and the only thing the schema
     mentions, but the gate only matched ask_tools/ask_all — so an agent set to
-    ask before acting executed tools with no approval at all."""
+    ask before acting executed tools with no approval at all.
+
+    Ask* now maps to numeric autonomy level 0 in __init__ (explicit
+    autonomy_level wins), and the stream gate branches on level==0."""
     import inspect
 
+    init_src = inspect.getsource(AgentRuntime.__init__)
+    assert '"ask"' in init_src and '"ask_tools"' in init_src and '"ask_all"' in init_src
+    assert "self._autonomy_level = 0" in init_src
     src = inspect.getsource(AgentRuntime._run_stream_inner)
-    assert '"ask"' in src, "autonomy='ask' still bypasses the approval gate"
+    assert "self._autonomy_level == 0" in src, "autonomy='ask' still bypasses the approval gate"
 
 
 def test_approval_request_carries_org_id():

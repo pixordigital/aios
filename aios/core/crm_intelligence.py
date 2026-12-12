@@ -160,6 +160,9 @@ DEAL_EXTRA_KEYS = {
     "attempts": "Contact attempts counter used by timing heuristic.",
     "company": "Legacy company field; Account is canonical when linked.",
     "custom_fields": "Pipeline custom fields live under org extra_data definitions; deal values may be mirrored.",
+    "hubspot_deal_id": "External HubSpot deal id mirrored on internal create.",
+    "pipedrive_deal_id": "External Pipedrive deal id mirrored on internal create.",
+    "rdstation_ref": "External RD Station conversion ref mirrored on internal create.",
 }
 
 # Keys known to be safe legacy mirrors/adapters. Anything else is ad-hoc.

@@ -7,6 +7,8 @@ The behaviours that must not regress:
 - a down Redis loses the event loudly but does not break the caller.
 """
 
+import uuid
+
 import pytest
 
 from datetime import datetime, timezone
@@ -100,7 +102,7 @@ def test_subscriptions_tolerates_missing_and_junk_config():
 async def _mk_agent(org_id: str, subs: list[str], status: str = "active") -> str:
     async with async_session() as sess:
         agent = Agent(
-            name=f"a-{org_id}-{status}",
+            name=f"a-{org_id}-{status}-{uuid.uuid4().hex[:8]}",
             org_id=org_id,
             status=status,
             extra_data={"event_subscriptions": subs},
@@ -144,6 +146,42 @@ async def test_dispatch_only_targets_subscribed_agents_in_same_org(monkeypatch):
     assert payload["org_id"] == o1
     assert payload["event"]["event_type"] == "crm.stage_changed.closed_won"
     assert target not in (other_sub, other_org, draft)
+
+
+async def test_dispatch_skips_actor_on_own_stage_change(monkeypatch):
+    """An agent never reacts to its own CRM stage move; others still do."""
+    o = await _org("ev-actor")
+    actor = await _mk_agent(o, ["crm.stage_changed.*"])
+    other = await _mk_agent(o, ["crm.stage_changed.*"])
+
+    enqueued: list[dict] = []
+
+    async def fake_enqueue(func, payload, **kw):
+        enqueued.append(payload)
+
+    monkeypatch.setattr("aios.tasks.queue.enqueue_job", fake_enqueue)
+
+    ev = EventEnvelope("crm.stage_changed.sql", o, {"deal_id": "d1"}, actor_id=actor)
+    dispatched = await dispatch_event(ev)
+
+    assert dispatched == [other]
+    assert [p["agent_id"] for p in enqueued] == [other]
+
+
+async def test_dispatch_gate_lookup_failure_propagates_for_retry(monkeypatch):
+    """DB down at rules lookup must NOT suppress-and-ack (permanent loss):
+    the exception propagates so consume_once leaves the entry unacked."""
+    class _BoomCtx:
+        async def __aenter__(self):
+            raise RuntimeError("db down")
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr("aios.db.engine.async_session", lambda: _BoomCtx())
+    ev = EventEnvelope("crm.stage_changed.sql", "org-1", {"deal_id": "d1"})
+    with pytest.raises(RuntimeError, match="db down"):
+        await dispatch_event(ev)
 
 
 async def test_dispatch_reaches_wildcard_subscriber(monkeypatch):
@@ -722,8 +760,8 @@ async def test_crm_stage_change_publishes_event(monkeypatch, test_session, test_
     assert payload["deal_id"] == deal.id
     assert payload["old_stage"] == "mql"
     assert payload["new_stage"] == "closed_won"
-    # Idempotency key pins the transition, so a retried PATCH cannot re-notify.
-    assert kw["idempotency_key"] == f"crm-stage:{deal.id}:mql->closed_won"
+    # Key pins deal+transition (per-request suffix keeps repeat moves dispatchable).
+    assert kw["idempotency_key"].startswith(f"crm-stage:{deal.id}:mql->closed_won:")
 
 
 async def test_crm_non_stage_edit_does_not_publish(monkeypatch, test_session, test_org):

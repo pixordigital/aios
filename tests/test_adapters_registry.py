@@ -9,7 +9,6 @@ from aios.core.business_execution import ExecutionDenied
 
 
 EXPECTED_ADAPTERS = {
-    "crm_internal",
     "whatsapp_evolution",
     "email_resend",
     "calendar_calcom",
@@ -31,6 +30,9 @@ def test_default_registry_registered_but_not_approved():
         adapter = registry.get(name)
         assert adapter is not None, f"missing adapter: {name}"
         assert getattr(adapter, "approved", False) is False, f"{name} should be unapproved by default"
+
+    # crm_internal retired from the registry (CRM writes go via crm_service).
+    assert registry.get("crm_internal") is None
 
     with pytest.raises(ExecutionDenied, match="adapter not approved"):
         registry.execute(

@@ -51,7 +51,7 @@ class PipedriveTool(BaseTool):
             if action == "create_person":
                 r = await internal_upsert_contact(org_id, email, name=name, source="pipedrive")
             elif action == "create_deal":
-                r = await internal_create_deal(org_id, name=name or email, email=email, value=value, source="pipedrive")
+                r = await internal_create_deal(org_id, name=name or email, email=email, value=value, source="pipedrive", agent_id=getattr(self, "_agent_id", "") or None)
             elif action == "create_activity":
                 r = await internal_add_activity(org_id, summary=name, email=email, deal_id=str((properties or {}).get("deal_id") or ""))
             else:
@@ -64,7 +64,26 @@ class PipedriveTool(BaseTool):
                 return {"status": r.status_code, "body": r.text[:4000], "ok": r.status_code in (200,201)}
             elif action == "create_deal":
                 r = await client.post(f"{base}/deals", params={"api_token": token}, json={"title": name or email, "value": value, **(properties or {})})
-                return {"status": r.status_code, "body": r.text[:4000], "ok": r.status_code in (200,201)}
+                internal_id = None
+                if r.status_code in (200, 201):
+                    try:
+                        from aios.tools.crm_internal_fallback import internal_create_deal as _mirror
+
+                        ext_id = ""
+                        try:
+                            ext_id = str((r.json().get("data") or {}).get("id") or "")
+                        except Exception:
+                            pass
+                        mr = await _mirror(
+                            getattr(self, "_org_id", "") or "", name=name or email, email=email,
+                            value=value, source="pipedrive",
+                            agent_id=getattr(self, "_agent_id", "") or None,
+                            extra_data={"pipedrive_deal_id": ext_id} if ext_id else None,
+                        )
+                        internal_id = mr.get("id")
+                    except Exception:
+                        pass
+                return {"status": r.status_code, "body": r.text[:4000], "ok": r.status_code in (200,201), "internal_id": internal_id}
             elif action == "create_activity":
                 r = await client.post(f"{base}/activities", params={"api_token": token}, json={"subject": name, "type": "call", **(properties or {})})
                 return {"status": r.status_code, "body": r.text[:4000]}

@@ -16,8 +16,7 @@ from aios.dashboard.app import _CRM_BOARD_STAGES
 
 def test_board_stages_cover_canonical_ladder():
     assert _CRM_BOARD_STAGES == [
-        "prospection", "qualification", "mql", "sql", "proposal",
-        "negotiation", "opportunity", "closed_won", "closed_lost",
+        "prospection", "mql", "sql", "opportunity", "closed_won", "closed_lost",
     ]
 
 

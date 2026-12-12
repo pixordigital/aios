@@ -4,8 +4,8 @@ Those tools were external-API-only: without a token they returned
 "token ausente" and the agent lost the lead. The system of record is the
 AIOS internal CRM (crm_deals / crm_contacts — the same tables
 crm_create_deal writes), so with no external credential configured the
-tools operate there first-class. External sync remains available when a
-scoped credential or explicit token is provided (handled by the tools).
+tools operate there first-class. Deal writes delegate to
+`aios.core.crm_service` (dedup, owner, versioning, stage events).
 """
 
 import logging
@@ -74,65 +74,45 @@ async def internal_create_deal(
     value: float = 0,
     stage: str = "prospection",
     source: str = "",
+    agent_id: str | None = None,
+    phone: str = "",
+    extra_data: dict | None = None,
 ) -> dict:
     if not org_id:
         return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
+    from aios.core import crm_service
     from aios.db.engine import async_session
-    from aios.db.models import CrmDeal, CrmDealVersion
 
-    clean_stage = stage if stage in _DEAL_STAGES else "prospection"
+    clean_stage = crm_service.normalize_stage(stage) or "prospection"
     async with async_session() as s:
-        deal = CrmDeal(
-            org_id=org_id,
-            lead_name=name or email,
-            lead_email=email,
-            stage=clean_stage,
-            value=float(value or 0),
-            source=source or "aios_internal",
-            extra_data={},
-        )
-        s.add(deal)
-        await s.flush()
-        try:
-            s.add(CrmDealVersion(
-                deal_id=deal.id, org_id=org_id, changed_by=None, changed_by_type="agent",
-                field="create", old_value="", new_value=f"{email}|{clean_stage}|{value}",
-                extra_data={"source": source or "aios_internal"},
-            ))
-        except Exception:
-            pass
+        deal, created = await crm_service.create_deal(
+            s, org_id, lead_name=name or email, lead_email=email, lead_phone=phone,
+            stage=clean_stage, value=float(value or 0), source=source or "aios_internal",
+            agent_id=agent_id, changed_by=agent_id, extra_data=extra_data)
         await s.commit()
-        await s.refresh(deal)
-        return {"ok": True, "id": deal.id, "stage": deal.stage}
+        return {"ok": True, "id": deal.id, "stage": deal.stage, "created": created}
 
 
-async def internal_update_deal_by_email(org_id: str, email: str, name: str = "", stage: str = "") -> dict:
+async def internal_update_deal_by_email(org_id: str, email: str, name: str = "", stage: str = "", agent_id: str | None = None) -> dict:
     """RD Station update_lead against the internal CRM: update the open
     deal for this email (creating a prospection one when absent)."""
     if not org_id or not email:
         return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
-    from sqlalchemy import select
-
+    from aios.core import crm_service
     from aios.db.engine import async_session
-    from aios.db.models import CrmDeal
 
     async with async_session() as s:
-        deal = (
-            await s.execute(
-                select(CrmDeal).where(
-                    CrmDeal.org_id == org_id,
-                    CrmDeal.lead_email == email,
-                    CrmDeal.stage.notin_(("closed_won", "closed_lost")),
-                )
-            )
-        ).scalars().first()
-        if deal is None:
-            await s.close()
-            return await internal_create_deal(org_id, name=name, email=email, source="rdstation")
-        if name:
-            deal.lead_name = name
-        if stage in _DEAL_STAGES and deal.stage != stage:
-            deal.stage = stage
+        deal, _created = await crm_service.create_deal(
+            s, org_id, lead_name=name or email, lead_email=email, stage="prospection",
+            source="rdstation", agent_id=agent_id, changed_by=agent_id)
+        updates: dict = {}
+        if name and name != deal.lead_name:
+            updates["lead_name"] = name
+        if stage and crm_service.normalize_stage(stage):
+            updates["stage"] = stage
+        if updates:
+            deal, _changed = await crm_service.update_deal(
+                s, org_id, deal.id, changed_by=agent_id, actor_id=agent_id or "", **updates)
         await s.commit()
         return {"ok": True, "id": deal.id, "stage": deal.stage}
 
@@ -176,64 +156,19 @@ async def internal_schedule_on_deal(
     email: str = "",
     name: str = "",
     deal_id: str = "",
+    agent_id: str | None = None,
 ) -> dict:
     """Record a requested meeting on the internal deal (follow-up date +
     booking activity) — the no-Cal.com/no-Google fallback for booking tools.
     Creates a prospection deal when the contact has none yet."""
     if not org_id:
         return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
-    from sqlalchemy import select
-
-    from aios.core.crm_intelligence import InteractionEvent
+    from aios.core import crm_service
     from aios.db.engine import async_session
-    from aios.db.models import CrmDeal, CrmDealVersion
 
     async with async_session() as s:
-        deal = None
-        if deal_id:
-            deal = (
-                await s.execute(select(CrmDeal).where(CrmDeal.id == deal_id, CrmDeal.org_id == org_id))
-            ).scalars().first()
-        if deal is None and email:
-            deal = (
-                await s.execute(
-                    select(CrmDeal).where(
-                        CrmDeal.org_id == org_id,
-                        CrmDeal.lead_email == email,
-                        CrmDeal.stage.notin_(("closed_won", "closed_lost")),
-                    )
-                )
-            ).scalars().first()
-        if deal is None:
-            deal = CrmDeal(
-                org_id=org_id,
-                lead_name=name or email,
-                lead_email=email,
-                stage="prospection",
-                value=0,
-                source="aios_internal",
-                extra_data={},
-            )
-            s.add(deal)
-            await s.flush()
-        prev = (deal.extra_data or {}).get("next_follow_up", "")
-        deal.extra_data = {**(deal.extra_data or {}), "next_follow_up": when_iso}
-        if title:
-            deal.extra_data["follow_up_note"] = title[:300]
-        s.add(CrmDealVersion(
-            deal_id=deal.id, org_id=org_id, changed_by_type="agent",
-            field="next_follow_up", old_value=str(prev), new_value=when_iso,
-            extra_data={"note": (title or "")[:300]},
-        ))
-        ev = InteractionEvent(
-            org_id=org_id,
-            deal_id=deal.id,
-            channel="crm",
-            direction="outbound",
-            event_type="booking",
-            summary=f"{title} @ {when_iso}".strip()[:1000],
-            source="aios_internal",
-        )
-        s.add(ev)
+        result = await crm_service.schedule_on_deal(
+            s, org_id, when_iso, title=title, email=email, name=name,
+            deal_id=deal_id, agent_id=agent_id, changed_by=agent_id)
         await s.commit()
-        return {"ok": True, "id": ev.id, "deal_id": deal.id, "next_follow_up": when_iso}
+        return result

@@ -49,6 +49,16 @@ def normalize_autonomy_level(level: int | None) -> int:
     return lvl if lvl in AUTONOMY_LEVELS else 0
 
 
+def risk_for_action_class(action_class: str) -> str:
+    """Single ActionClass→risk mapping shared by runtime gate and engine."""
+    cls = str(action_class or "")
+    if cls in (ActionClass.READ_INTERNAL.value, ActionClass.REVERSIBLE_INTERNAL.value):
+        return "low"
+    if cls in (ActionClass.ROUTINE_SIDE_EFFECT.value, ActionClass.UNKNOWN_SIDE_EFFECT.value):
+        return "medium"
+    return "high"
+
+
 def evaluate_autonomy(
     *,
     level: int | None,
@@ -121,4 +131,5 @@ __all__ = [
     "ESCALATION_DECISION_LEVEL",
     "evaluate_autonomy",
     "normalize_autonomy_level",
+    "risk_for_action_class",
 ]

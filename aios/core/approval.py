@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 # Directly-persisted HITL rows (crm.py / team_collaboration.py) name a real
 # registry tool. Alert-only Deal Desk rows are deliberately absent.
-_REPLAY_TOOLS = frozenset({"crm_update_deal", "request_build", "hire_team_member"})
+_REPLAY_TOOLS = frozenset({"crm_update_deal", "crm_create_deal", "crm_delete_deal", "crm_merge_deals", "request_build", "hire_team_member"})
 
 
 @dataclass
@@ -82,6 +82,9 @@ class ApprovalManager:
             from aios.db.engine import async_session
             from aios.db.models import PendingAction as DBAction
 
+            from datetime import datetime, timedelta, timezone
+
+            _expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=float(self._timeout or 300))
             async with async_session() as sess:
                 db_pa = DBAction(
                     id=action_id,
@@ -92,6 +95,7 @@ class ApprovalManager:
                     tool_args=tool_args,
                     context_summary=context_summary,
                     status="pending",
+                    expires_at=_expires_at,
                 )
                 sess.add(db_pa)
                 await sess.commit()

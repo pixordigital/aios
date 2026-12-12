@@ -225,7 +225,7 @@ async def _proactive_alerts_tick():
 
 
 async def _crm_mql_stale_tick():
-    """Publish an event per deal stalled in MQL for 7+ days.
+    """Publish an event per stalled open deal (unengaged 7d+ or follow-up overdue, via crm_service.work_queue).
 
     Was: resolve the owner's phone and send WhatsApp directly. Now the stall is
     a fact on the bus, so an agent can decide to nudge the owner, re-score the
@@ -246,7 +246,6 @@ async def _crm_mql_stale_tick():
         from aios.db.engine import async_session
         from aios.db.models import CrmDeal, Organization, Agent
         from sqlalchemy import select
-        from datetime import timedelta
 
         from aios.core.events import publish as publish_event
 
@@ -257,15 +256,17 @@ async def _crm_mql_stale_tick():
                 async with async_session() as sess:
                     rls_token = await bind_session_rls(sess, org_id)
                     try:
-                        cutoff = datetime.now() - timedelta(days=7)
-                        stale = (await sess.execute(
-                            select(CrmDeal).where(
-                                CrmDeal.org_id == org_id,
-                                CrmDeal.stage == "mql",
-                                CrmDeal.updated_at < cutoff,
-                            )
-                        )).scalars().all()
-                        owner_ids = {d.agent_id for d in stale if d.agent_id}
+                        from aios.core import crm_service
+
+                        queue = await crm_service.work_queue(sess, org_id, stale_days=7)
+                        stale = [r for r in queue if r["is_unengaged"] or r["follow_up_due"]]
+                        # Need pipeline/value per deal for the payload.
+                        ids = [r["deal_id"] for r in stale]
+                        deals = {}
+                        if ids:
+                            deals = {d.id: d for d in (await sess.execute(
+                                select(CrmDeal).where(CrmDeal.id.in_(ids)))).scalars().all()}
+                        owner_ids = {r["agent_id"] for r in stale if r["agent_id"]}
                         owners = {}
                         if owner_ids:
                             owners = {a.id: a for a in (await sess.execute(select(Agent).where(Agent.id.in_(owner_ids)))).scalars().all()}
@@ -276,34 +277,38 @@ async def _crm_mql_stale_tick():
                 logger.exception("crm mql stale org query failed org=%s", org_id)
                 continue
 
-            for d in stale:
-                owner = owners.get(d.agent_id) if d.agent_id else None
+            for r in stale:
+                d = deals.get(r["deal_id"])
+                owner = owners.get(r["agent_id"]) if r["agent_id"] else None
+                days_stalled = r["days_since_contact"] if r["days_since_contact"] is not None else (r["days_since_created"] or 7)
                 try:
                     await publish_event(
                         "crm.deal_stalled",
                         org_id,
                         {
-                            "deal_id": d.id,
-                            "lead_name": d.lead_name,
-                            "lead_email": d.lead_email,
-                            "pipeline": d.pipeline,
-                            "value": float(d.value or 0),
-                            "stage": d.stage,
-                            "days_stalled": 7,
-                            "owner_agent_id": d.agent_id or "",
+                            "deal_id": r["deal_id"],
+                            "lead_name": r["lead_name"],
+                            "lead_email": r["lead_email"],
+                            "pipeline": d.pipeline if d else "default",
+                            "value": float(r["value"] or 0),
+                            "stage": r["stage"],
+                            "days_stalled": int(days_stalled),
+                            "next_follow_up": r["next_follow_up"],
+                            "attempts": r["attempts"],
+                            "owner_agent_id": r["agent_id"] or "",
                             "owner_agent_name": owner.name if owner else "",
                         },
-                        idempotency_key=f"crm-stalled:{d.id}:{today}",
+                        idempotency_key=f"crm-stalled:{r['deal_id']}:{today}",
                     )
                 except Exception:
                     # One bad deal must not abort the org sweep.
-                    logger.exception("crm.deal_stalled publish failed deal=%s", d.id)
+                    logger.exception("crm.deal_stalled publish failed deal=%s", r["deal_id"])
     except Exception as e:
         logger.exception("CRM mql stale tick failed: %s", e)
 
 
 async def _expire_pending_tick():
-    """Daily 02:00 UTC — expira PendingAction alert-only por org pending_expiry_days (default 7)."""
+    """Daily 02:00 UTC — expira PendingAction pending vencidas: expires_at (runtime, now+timeout) ou corte de idade por org pending_expiry_days (default 7, legado/alert-only)."""
     now = datetime.now(timezone.utc)
     if now.hour != 2 or now.minute not in (0, 1):
         return
@@ -321,16 +326,21 @@ async def _expire_pending_tick():
                     days = 7
             except Exception:
                 days = 7
-            cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - __import__("datetime").timedelta(days=days)
+            _now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+            cutoff = _now_naive - __import__("datetime").timedelta(days=days)
             try:
                 async with async_session() as sess:
                     rls_token = await bind_session_rls(sess, org.id)
                     try:
-                        from sqlalchemy import update
+                        from sqlalchemy import or_, update
 
+                        # Runtime approvals carry expires_at (now+timeout);
+                        # legacy/alert rows fall back to the per-org age cutoff.
                         await sess.execute(
                             update(PendingAction)
-                            .where(PendingAction.org_id == org.id, PendingAction.status == "pending", PendingAction.created_at < cutoff)
+                            .where(PendingAction.org_id == org.id, PendingAction.status == "pending",
+                                   or_(PendingAction.created_at < cutoff,
+                                       PendingAction.expires_at < _now_naive))
                             .values(status="expired")
                         )
                         await sess.commit()

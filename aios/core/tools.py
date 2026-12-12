@@ -196,6 +196,7 @@ class ToolEngine:
         mission_id: str | None = None,
         autonomy_level: int = 1,
         financial_limit_brl: float = 0.0,
+        hitl_value_threshold: float | None = None,
         db=None,
     ) -> str:
         if db is not None and self.org_id:
@@ -250,31 +251,56 @@ class ToolEngine:
             raise ToolExecutionError("Invalid JSON args")
 
         # Central action policy — defense-in-depth, fail-closed for unknown/risky side effects.
-        decision = classify_tool_action(
-            name,
-            args,
-            context={
-                "org_id": self.org_id,
-                "agent_id": self.agent_id,
-            },
-        )
+        _ctx: dict = {"org_id": self.org_id, "agent_id": self.agent_id}
+        if hitl_value_threshold is not None:
+            _ctx["hitl_value_threshold"] = hitl_value_threshold
+        decision = classify_tool_action(name, args, context=_ctx)
         if decision.requires_approval:
-            from aios.core.action_policy import ActionClass
-            from aios.governance.autonomy import evaluate_autonomy
+            from aios.governance.autonomy import evaluate_autonomy, risk_for_action_class
 
-            if decision.action_class in (ActionClass.READ_INTERNAL, ActionClass.REVERSIBLE_INTERNAL):
-                _risk = "low"
-            elif decision.action_class in (ActionClass.ROUTINE_SIDE_EFFECT, ActionClass.UNKNOWN_SIDE_EFFECT):
-                _risk = "medium"
-            else:
-                _risk = "high"
+            # Cap check: deal value is the impact; spent is cumulative
+            # month-to-date for CRM tools (durable ledger = CrmDealVersion
+            # value/create rows by this agent — no new table). Other tools
+            # keep spent=0: their impact is not denominated in deal value.
+            _impact = 0.0
+            _spent = 0.0
+            if name in ("crm_create_deal", "crm_update_deal") and isinstance(args, dict):
+                for _k in ("value", "amount", "valor"):
+                    _v = args.get(_k)
+                    if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+                        _impact = float(_v)
+                        break
+                if db is not None and self.agent_id and self.org_id:
+                    try:
+                        from datetime import datetime, timezone
+
+                        from sqlalchemy import select as _sel
+
+                        from aios.db.models import CrmDealVersion
+
+                        _month_start = datetime.now(timezone.utc).replace(
+                            day=1, hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+                        _vals = (await db.execute(_sel(CrmDealVersion.new_value).where(
+                            CrmDealVersion.org_id == self.org_id,
+                            CrmDealVersion.changed_by == self.agent_id,
+                            CrmDealVersion.field.in_(("value", "create")),
+                            CrmDealVersion.created_at >= _month_start,
+                        ))).scalars().all()
+                        for _nv in _vals:
+                            try:
+                                _spent += float(str(_nv).rsplit("|", 1)[-1])
+                            except (TypeError, ValueError):
+                                continue
+                    except Exception:
+                        logger.warning("autonomy spent lookup failed tool=%s", name, exc_info=True)
+                        _spent = 0.0
 
             verdict = evaluate_autonomy(
                 level=autonomy_level,
-                risk=_risk,
+                risk=risk_for_action_class(decision.action_class.value),
                 action_class=decision.action_class.value,
-                budget_impact_brl=0.0,
-                spent_brl=0.0,
+                budget_impact_brl=_impact,
+                spent_brl=_spent,
                 financial_limit_brl=financial_limit_brl,
             )
             if approval_proof is None and verdict["decision"] == "allow":

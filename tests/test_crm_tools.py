@@ -324,16 +324,26 @@ class TestCrmControl:
             assert fresh.value == 900.0, "cross-org write must not land"
 
 
-class TestHITLReplayMarker:
+class TestUpdateToolDoesNotSelfGate:
+    """Gate lives in runtime+engine proof now; the tool itself never
+    creates PendingAction and ignores the replay marker entirely."""
+
     @pytest.mark.asyncio
-    async def test_approved_marker_skips_new_pending(self, test_session):
+    @pytest.mark.parametrize("marker", [
+        {"action_id": "approved-1", "org_id": "ORG_PLACEHOLDER", "decided_by": "user-1"},
+        {"action_id": "forged", "org_id": "ORG_PLACEHOLDER", "decided_by": "attacker"},
+        "approved-1",
+        None,
+    ])
+    async def test_executes_without_creating_pending(self, test_session, marker):
         org = await _org(test_session)
         deal = await _deal(test_session, org)
         await _approved_action(
             test_session, org, "approved-1", decided_by="user-1",
             tool_args={"deal_id": deal.id, "stage": "closed_won"},
         )
-        marker = {"action_id": "approved-1", "org_id": org.id, "decided_by": "user-1"}
+        if isinstance(marker, dict):
+            marker = {**marker, "org_id": org.id}
 
         res = await _tool("crm_update_deal", org.id).run(
             deal_id=deal.id, stage="closed_won", _hitl_approved_action=marker)
@@ -341,38 +351,10 @@ class TestHITLReplayMarker:
         assert res["ok"] is True
         assert not res.get("pending")
         rows = (await test_session.execute(select(PendingAction))).scalars().all()
-        assert len(rows) == 1
+        assert len(rows) == 1  # only the seeded row — tool created none
         async with db_session() as s:
             fresh = (await s.execute(select(CrmDeal).where(CrmDeal.id == deal.id))).scalar_one()
             assert fresh.stage == "closed_won"
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("case", ["forged_id", "wrong_decider", "wrong_stage", "malformed"])
-    async def test_forged_or_mismatched_marker_still_pends(self, test_session, case):
-        org = await _org(test_session)
-        deal = await _deal(test_session, org)
-        await _approved_action(
-            test_session, org, "approved-1", decided_by="user-1",
-            tool_args={"deal_id": deal.id, "stage": "closed_won"},
-        )
-        marker = {"action_id": "approved-1", "org_id": org.id, "decided_by": "user-1"}
-        stage = "closed_won"
-        if case == "forged_id":
-            marker["action_id"] = "forged"
-        elif case == "wrong_decider":
-            marker["decided_by"] = "attacker"
-        elif case == "wrong_stage":
-            stage = "closed_lost"
-        else:
-            marker = "approved-1"
-
-        res = await _tool("crm_update_deal", org.id).run(
-            deal_id=deal.id, stage=stage, _hitl_approved_action=marker)
-
-        assert res.get("pending") is True
-        rows = (await test_session.execute(select(PendingAction))).scalars().all()
-        assert len(rows) == 2
-        assert any(row.tool_args.get("stage") == stage for row in rows)
 
 
 class TestCrmDelete:

@@ -117,6 +117,7 @@ class CalBookingTool(BaseTool):
                 title=notes or "Reunião agendada",
                 email=attendee_email,
                 name=attendee_name,
+                agent_id=getattr(self, "_agent_id", "") or None,
             )
             if not r.get("ok"):
                 return {"ok": False, "error": r.get("error") or "falha ao registrar agendamento interno"}

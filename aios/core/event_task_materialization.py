@@ -46,18 +46,12 @@ def _builder(ev: EventEnvelope) -> list[MissionTaskSpec]:
     return [_task_spec(ev)]
 
 
-for _pattern in (
-    "message.received",
-    "sales.drop_detected",
-    "crm.deal_stalled",
-    "agent.proactive_completed",
-    "agent.workday_completed",
-    "automations.webhook",
-):
-    EVENT_TASK_BUILDERS[_pattern] = _builder
-
-# crm.stage_changed.<stage> is dynamic; match the wildcard pattern.
-EVENT_TASK_BUILDERS["crm.stage_changed.*"] = _builder
+# No builders registered. Event-materialized missions were lifecycle-dead
+# (created in `planned`, no approval path, owner human — never dispatched),
+# and prod history confirms zero executions. Real event execution is
+# dispatch_event -> proactive_event_job to subscribed agents. Register a
+# builder here only alongside a working approval/execution path.
+_ = _builder
 
 
 def task_specs_for_event(ev: EventEnvelope) -> list[MissionTaskSpec]:

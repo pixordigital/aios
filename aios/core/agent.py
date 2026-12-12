@@ -277,6 +277,18 @@ class AgentRuntime:
         self._hitl_value_threshold = float(gov.get("hitl_value_threshold", 5000) or 0)
         self._hitl_discount_threshold = float(gov.get("hitl_discount_threshold", 10) or 0)
         self._hitl_tools = set(gov.get("hitl_tools") or [])
+        # Numeric autonomy (governance/autonomy.py levels 0-4). Explicit
+        # gov int wins; string ask* maps to 0 (human-only, as before);
+        # everything else (incl. default draft) maps to 1.
+        if gov.get("autonomy_level") is not None:
+            from aios.governance.autonomy import normalize_autonomy_level
+
+            self._autonomy_level = normalize_autonomy_level(gov.get("autonomy_level"))
+        elif self._autonomy in ("ask", "ask_tools", "ask_all"):
+            self._autonomy_level = 0
+        else:
+            self._autonomy_level = 1
+        self._autonomy_financial_limit = float(gov.get("autonomy_financial_limit_brl", 0) or 0)
 
         # ICM-X stage binding: opt-in via extra_data["icm"]. The manifest's
         # allowlist narrows the agent's tools and its timeout caps the run.
@@ -937,7 +949,7 @@ class AgentRuntime:
                         elif self._allowed_tools != "__all__" and fn_name not in self._allowed_tools:
                             result = f"Tool '{fn_name}' is not in the allowed list."
                             logger.warning("Governance blocked tool '%s' (not in allow-list) for agent %s", fn_name, self.agent.id)
-                        elif self._autonomy in ("ask", "ask_tools", "ask_all") or hitl_reason or approved_match:
+                        elif self._autonomy_level == 0 or hitl_reason or approved_match:
                             # approval mode — block before the side effect runs
                             if not approved_match and isinstance(parsed_args, dict) and fn_name in self.tool_engine.tools:
                                 from aios.core.approval import apply_standing_preapproval
@@ -1064,7 +1076,10 @@ class AgentRuntime:
                                             try:
                                                 result = await self.tool_engine.execute(
                                                     fn_name, fn_args, db=db,
-                                                    approval_proof=evidence.proof
+                                                    approval_proof=evidence.proof,
+                                                    autonomy_level=getattr(self, "_autonomy_level", 1),
+                                                    financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+                                                    hitl_value_threshold=getattr(self, "_hitl_value_threshold", None),
                                                 )
                                                 tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
                                             except Exception as e:
@@ -1086,7 +1101,10 @@ class AgentRuntime:
                                 else:
                                     try:
                                         result = await self.tool_engine.execute(
-                                            fn_name, fn_args, db=db
+                                            fn_name, fn_args, db=db,
+                                            autonomy_level=getattr(self, "_autonomy_level", 1),
+                                            financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+                                            hitl_value_threshold=getattr(self, "_hitl_value_threshold", None),
                                         )
                                         tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
                                     except Exception as e:
@@ -1354,6 +1372,39 @@ class AgentRuntime:
                 ActionClass.UNKNOWN_SIDE_EFFECT, ActionClass.PII_LEGAL,
                 ActionClass.EXTERNAL_COMMITMENT, ActionClass.MONEY, ActionClass.BULK_COMMS,
             }:
+                return ""
+            # Numeric autonomy can allow execution without a human (levels
+            # 2-4 within the gov financial cap). Explicit hitl_tools above
+            # still wins — this only relaxes classify-driven gates.
+            from aios.governance.autonomy import evaluate_autonomy, risk_for_action_class
+
+            _args: dict = {}
+            if isinstance(fn_args, dict):
+                _args = fn_args
+            elif isinstance(fn_args, str):
+                try:
+                    _parsed = json.loads(fn_args)
+                    _args = _parsed if isinstance(_parsed, dict) else {}
+                except Exception:
+                    _args = {}
+            _impact = 0.0
+            if fn_name in ("crm_create_deal", "crm_update_deal"):
+                for _k in ("value", "amount", "valor"):
+                    _v = _args.get(_k)
+                    if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+                        _impact = float(_v)
+                        break
+            # spent=0 in this sync gate; the engine re-checks with the real
+            # cumulative month spend (CrmDealVersion) before executing.
+            _verdict = evaluate_autonomy(
+                level=getattr(self, "_autonomy_level", 1),
+                risk=risk_for_action_class(decision.action_class.value),
+                action_class=decision.action_class.value,
+                budget_impact_brl=_impact,
+                spent_brl=0.0,
+                financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+            )
+            if _verdict.get("decision") == "allow":
                 return ""
             return decision.reason or f"{decision.action_class.value} requires approval"
         return ""
