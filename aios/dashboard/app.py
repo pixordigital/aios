@@ -903,6 +903,55 @@ async def dashboard_home(request: Request):
         except Exception:
             logger.debug("margin/ROAS KPIs failed", exc_info=True)
 
+        # ─── Needs-you queue: approvals waiting on a human ───
+        needs_you = {
+            "approvals": [],
+            "approval_count": 0,
+            "handover_count": kpi["handover_pending"],
+            "unanswered_count": kpi["unanswered_questions"],
+        }
+        try:
+            from aios.db.models import PendingAction as _PA
+
+            _pend = (
+                await db.execute(
+                    select(_PA)
+                    .where(_PA.org_id == org_id, _PA.status == "pending")
+                    .order_by(_PA.created_at.desc())
+                    .limit(5)
+                )
+            ).scalars().all()
+            _pa_agent_names: dict[str, str] = {}
+            _pa_aids = {r.agent_id for r in _pend if r.agent_id}
+            if _pa_aids:
+                _pa_agent_names = {
+                    a.id: a.name
+                    for a in (
+                        await db.execute(select(Agent).where(Agent.id.in_(_pa_aids)))
+                    ).scalars().all()
+                }
+            needs_you["approvals"] = [
+                {
+                    "id": r.id,
+                    "agent_name": _pa_agent_names.get(r.agent_id or "", "—"),
+                    "tool_name": r.tool_name or "—",
+                    "summary": (r.context_summary or "")[:160],
+                }
+                for r in _pend
+            ]
+            needs_you["approval_count"] = int(
+                (
+                    await db.execute(
+                        select(func.count(_PA.id)).where(
+                            _PA.org_id == org_id, _PA.status == "pending"
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+        except Exception:
+            logger.debug("needs-you query failed", exc_info=True)
+
         if request.cookies.get(VIEW_MODE_COOKIE, "simple") == "simple":
             wa_ch = (await db.execute(
                 select(ChannelConnection).where(
@@ -953,6 +1002,7 @@ async def dashboard_home(request: Request):
                 },
                 whatsapp_connected=whatsapp_connected,
                 assistants=agents,
+                needs_you=needs_you,
             )
 
     return await _render("dashboard.html", request, title="Dashboard",
@@ -968,7 +1018,7 @@ async def dashboard_home(request: Request):
                           )},
                    teams=teams, agents=agents, usage_monthly=usage_monthly,
                    goal_progress=goal_progress, current_month=month_label,
-                   kpi=kpi)
+                   kpi=kpi, needs_you=needs_you)
 
 
 # ─── Analytics Dashboard ───
@@ -1012,6 +1062,228 @@ async def connectors_page(request: Request):
         evo_configured=evo_configured,
         evo_error=evo_error,
         evo_instances_count=evo_instances_count,
+    )
+
+
+@router.get("/sidebar/chats")
+async def sidebar_chats(request: Request):
+    """Recent conversations for the chat-first sidebar (JSON, polled by base.html)."""
+    org_id = await _org_filter(request)
+    from aios.db.models import Message as _Message
+    from aios.db.models import PendingAction as _PA
+
+    async with db_session() as db:
+        convs = (
+            await db.execute(
+                select(Conversation)
+                .where(Conversation.org_id == org_id)
+                .order_by(Conversation.updated_at.desc())
+                .limit(8)
+            )
+        ).scalars().all()
+        agent_names: dict[str, str] = {}
+        aids = {c.agent_id for c in convs if c.agent_id}
+        if aids:
+            agent_names = {
+                a.id: a.name
+                for a in (
+                    await db.execute(select(Agent).where(Agent.id.in_(aids)))
+                ).scalars().all()
+            }
+        pend_conv_ids: set[str] = set()
+        if convs:
+            pend_conv_ids = set(
+                (
+                    await db.execute(
+                        select(_PA.conversation_id).where(
+                            _PA.org_id == org_id,
+                            _PA.status == "pending",
+                            _PA.conversation_id.in_({c.id for c in convs}),
+                        )
+                    )
+                ).scalars().all()
+            )
+        pending_total = int(
+            (
+                await db.execute(
+                    select(func.count(_PA.id)).where(
+                        _PA.org_id == org_id, _PA.status == "pending"
+                    )
+                )
+            ).scalar()
+            or 0
+        )
+        chats = []
+        for c in convs:
+            extra = c.extra_data or {}
+            last = (
+                await db.execute(
+                    select(_Message)
+                    .where(_Message.conversation_id == c.id)
+                    .order_by(_Message.created_at.desc())
+                    .limit(1)
+                )
+            ).scalars().first()
+            chats.append(
+                {
+                    "id": c.id,
+                    "agent_name": agent_names.get(c.agent_id or "") or (c.channel or "web").title(),
+                    "contact": c.external_id or "",
+                    "channel": c.channel or "web",
+                    "preview": (last.content or "")[:80] if last else "",
+                    "needs_you": bool(
+                        (extra.get("handover") or {}).get("status") == "human"
+                        or extra.get("unanswered_questions")
+                        or c.id in pend_conv_ids
+                    ),
+                    "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+                }
+            )
+    return JSONResponse({"chats": chats, "pending_approvals": pending_total})
+
+
+@router.get("/search")
+async def global_search(request: Request, q: str = ""):
+    """Ctrl+K global search across agents, conversations, deals and files."""
+    q = (q or "").strip()
+    if len(q) < 2:
+        return JSONResponse({"results": []})
+    org_id = await _org_filter(request)
+    from aios.db.models import Artifact, CrmDeal, Message as _Message
+
+    like = f"%{q}%"
+    results: list[dict] = []
+    async with db_session() as db:
+        agents = (
+            await db.execute(
+                select(Agent)
+                .where(Agent.org_id == org_id, Agent.name.ilike(like))
+                .limit(5)
+            )
+        ).scalars().all()
+        for a in agents:
+            results.append(
+                {"group": "Agentes", "title": a.name, "url": f"/dashboard/agents/{a.id}/edit"}
+            )
+        msg_conv_ids = (
+            await db.execute(
+                select(_Message.conversation_id)
+                .where(_Message.org_id == org_id, _Message.content.ilike(like))
+                .limit(20)
+            )
+        ).scalars().all()
+        convs = (
+            await db.execute(
+                select(Conversation)
+                .where(
+                    Conversation.org_id == org_id,
+                    Conversation.id.in_(list(dict.fromkeys(msg_conv_ids))),
+                )
+                .limit(5)
+            )
+        ).scalars().all() if msg_conv_ids else []
+        seen_conv = {c.id for c in convs}
+        if len(convs) < 5:
+            extra_convs = (
+                await db.execute(
+                    select(Conversation)
+                    .where(
+                        Conversation.org_id == org_id,
+                        Conversation.external_id.ilike(like),
+                    )
+                    .limit(5)
+                )
+            ).scalars().all()
+            convs = list(convs) + [c for c in extra_convs if c.id not in seen_conv]
+        for c in convs[:5]:
+            results.append(
+                {
+                    "group": "Conversas",
+                    "title": c.external_id or f"Conversa {c.channel or 'web'}",
+                    "url": f"/dashboard/conversations/{c.id}",
+                }
+            )
+        deals = (
+            await db.execute(
+                select(CrmDeal)
+                .where(
+                    CrmDeal.org_id == org_id,
+                    CrmDeal.lead_name.ilike(like) | CrmDeal.lead_email.ilike(like),
+                )
+                .limit(5)
+            )
+        ).scalars().all()
+        for d in deals:
+            results.append(
+                {
+                    "group": "CRM",
+                    "title": d.lead_name or d.lead_email or "Negócio",
+                    "url": "/dashboard/crm",
+                }
+            )
+        files = (
+            await db.execute(
+                select(Artifact)
+                .where(Artifact.org_id == org_id, Artifact.filename.ilike(like))
+                .limit(5)
+            )
+        ).scalars().all()
+        for f in files:
+            results.append(
+                {"group": "Arquivos", "title": f.filename, "url": f"/dashboard/files/{f.id}/view"}
+            )
+    return JSONResponse({"results": results})
+
+
+@router.get("/marketplace", response_class=HTMLResponse)
+async def marketplace_page(request: Request):
+    """Marketplace over assets that already exist: team presets, skills, connectors."""
+    org_id = await _org_filter(request)
+    from aios.core.team_presets import TEAM_PRESETS
+    from aios.db.models import Skill as _Skill
+
+    async with db_session() as db:
+        skills = (
+            await db.execute(
+                select(_Skill)
+                .where(_Skill.org_id == org_id)
+                .order_by(_Skill.usage_count.desc(), _Skill.name)
+                .limit(60)
+            )
+        ).scalars().all()
+    connectors = [
+        {
+            "name": "WhatsApp (Evolution)",
+            "desc": "Atendimento no WhatsApp da empresa, com aprovação humana nos fluxos de envio.",
+            "url": "/dashboard/whatsapp",
+            "cta": "Conectar",
+        },
+        {
+            "name": "Canais Slack, Telegram e e-mail",
+            "desc": "Roteie conversas de Slack, Telegram ou e-mail para agentes e equipes.",
+            "url": "/dashboard/channels",
+            "cta": "Gerenciar canais",
+        },
+        {
+            "name": "Importar contatos/leads (CRM)",
+            "desc": "Importe CSV/JSON com prévia, mapeamento e dedupe antes de gravar.",
+            "url": "/dashboard/crm/import",
+            "cta": "Importar",
+        },
+        {
+            "name": "Conhecimento e arquivos",
+            "desc": "Base de conhecimento e arquivos que os agentes consultam nas conversas.",
+            "url": "/dashboard/files",
+            "cta": "Ver arquivos",
+        },
+    ]
+    return await _render(
+        "marketplace.html",
+        request,
+        title="Marketplace",
+        presets=TEAM_PRESETS,
+        skills=skills,
+        connectors=connectors,
     )
 
 

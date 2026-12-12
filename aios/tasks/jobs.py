@@ -1101,7 +1101,11 @@ async def workflow_run_job(ctx, payload: dict):
                     # Another worker owns this run; its result is authoritative.
                     return {"skipped": "lease_held", "run_id": run_id}
                 run.status = "done" if res.ok() else "failed"
-                run.outputs = res.outputs
+                # Quiet node outputs become "" so downstream nodes and run
+                # history never echo the no-op token as a report.
+                from aios.core.routine_quiet import strip_quiet_outputs
+
+                run.outputs = strip_quiet_outputs(res.outputs or {})
                 run.node_status = res.node_status
                 if res.errors:
                     run.error = str(res.errors)
@@ -1137,7 +1141,9 @@ def render_event_instruction(ev) -> str:
         "You are subscribed to this event type. Decide and act autonomously: "
         "if it needs action, use your tools and do it now; if it needs no "
         "action, do nothing. Do not ask for confirmation unless a tool "
-        "requires approval."
+        "requires approval. "
+        "If nothing needs action or reporting, reply with exactly "
+        "[[no-update]] and nothing else — a quiet run ends silently."
     )
 
 
@@ -1320,6 +1326,14 @@ async def proactive_event_job(ctx, payload: dict):
                         agent_id, ev.event_type, str(out)[:200],
                     )
                     return {"ok": False, "agent_id": agent_id, "output": str(out)[:2000]}
+
+                # Quiet run: nothing to report. End silently — publishing a
+                # completion would wake downstream automations (and any
+                # digest listeners) for a no-op.
+                from aios.core.routine_quiet import is_quiet_result
+
+                if is_quiet_result(out):
+                    return {"ok": True, "quiet": True, "agent_id": agent_id}
 
                 # Emit what the agent did so downstream automations can react too.
                 await publish(
