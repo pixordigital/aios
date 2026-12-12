@@ -171,6 +171,6 @@ async def test_public_endpoints_and_home(async_client):
 
     home = await async_client.get("/")
     assert home.status_code == 200
-    assert 'id="calculadora"' in home.text
-    assert 'id="c-employees"' in home.text
-    assert "/static/cost-calculator.js" in home.text
+    # Chat-first home at root (P0 redesign); the old marketing home with
+    # #calculadora now lives in website/home.html, unrouted.
+    assert 'id="chat-input"' in home.text
