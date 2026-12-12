@@ -49,6 +49,7 @@ _ALLOWED_MODULES = {
     "aios.tools.whatsapp_template",
     "aios.tools.whatsapp_template_studio",
     "aios.tools.mcp_external",
+    "aios.tools.hire",
 }
 
 # Safety limits

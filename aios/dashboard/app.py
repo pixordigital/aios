@@ -4933,10 +4933,10 @@ async def lab_agent_publish(request: Request, agent_id: str):
             results = []
             cases = ds.cases[:20]  # limite 20 casos
 
-            for case in cases:
+            for eval_case in cases:
                 start = time.time()
-                inp = case.get("input", "") if isinstance(case, dict) else str(case)
-                expected = case.get("expected") if isinstance(case, dict) else None
+                inp = eval_case.get("input", "") if isinstance(eval_case, dict) else str(eval_case)
+                expected = eval_case.get("expected") if isinstance(eval_case, dict) else None
                 try:
                     out = await runtime.run(f"eval_{agent_id}", inp, db)
                 except Exception as e:
@@ -6496,7 +6496,7 @@ async def crm_enable(request: Request):
 async def crm_create(request: Request, lead_name: str = Form(...), lead_email: str = Form(""), lead_phone: str = Form(""), value: float = Form(0), agent_id: str = Form(""), pipeline: str = Form("default"), score: int = Form(0)):
     org_id = await _org_filter(request)
     form = await request.form()
-    from aios.db.models import CrmDeal, Organization
+    from aios.db.models import Organization
     async with db_session() as db:
         org = await db.get(Organization, org_id)
         if not org:

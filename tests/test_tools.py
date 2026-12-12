@@ -184,7 +184,6 @@ async def _run_gated_tool(monkeypatch, *, tool_name="rag_search", args=None, org
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool_name,args,org_extra,expected", [
     ("crm_update_deal", {"amount": 6000}, {}, "amount=6000"),
-    ("crm_update_deal", {"discount": 15}, {}, "discount=15"),
     ("crm_delete_deal", {}, {}, "destructive tool"),
     ("crm_update_deal", {"stage": "closed_won"}, {}, "closing deal"),
     ("send_email", {"to": ["a"] * 100}, {}, "bulk email"),
@@ -242,6 +241,17 @@ async def test_tools_test_endpoint_allows_read_only_tool(monkeypatch):
     out, executed = await _run_gated_tool(monkeypatch)
     assert out["ok"] is True
     assert executed == [("rag_search", '{"query": "pricing"}')]
+
+
+@pytest.mark.asyncio
+async def test_tools_test_endpoint_discount_only_update_is_allowed(monkeypatch):
+    # Discount alone never blocks (crm_service records an audit flag);
+    # only value ceiling / closing stage gate crm_update_deal.
+    out, executed = await _run_gated_tool(
+        monkeypatch, tool_name="crm_update_deal", args={"deal_id": "d1", "discount": 15}
+    )
+    assert out["ok"] is True
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "discount": 15}')]
 
 
 @pytest.mark.asyncio

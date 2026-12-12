@@ -535,7 +535,12 @@ async def login(request: Request, body: LoginRequest, db: DatabaseBackend = Depe
             )
             raise HTTPException(401, "Código 2FA (TOTP) obrigatório — use backup code se perdeu o celular")
         import pyotp
-        totp_ok = pyotp.TOTP(user.totp_secret).verify(body.totp_code, valid_window=1)
+        try:
+            totp_ok = pyotp.TOTP(user.totp_secret).verify(body.totp_code, valid_window=1)
+        except Exception:
+            # Malformed stored secret (bad base32 padding) must fail closed as
+            # an invalid code, never a 500 on login.
+            totp_ok = False
         if not totp_ok:
             # tenta backup code
             codes = getattr(user, "totp_backup_codes", None) or []
@@ -1119,8 +1124,12 @@ async def totp_verify(request: Request, code: str = Query(...), db: DatabaseBack
     if not user.totp_secret:
         raise HTTPException(400, "Gere o setup primeiro")
     import pyotp, secrets
-    totp = pyotp.TOTP(user.totp_secret)
-    if not totp.verify(code, valid_window=1):
+    try:
+        totp_ok = pyotp.TOTP(user.totp_secret).verify(code, valid_window=1)
+    except Exception:
+        # Malformed secret (bad base32 padding) = invalid code, not a 500.
+        totp_ok = False
+    if not totp_ok:
         # também tenta backup code
         if user.totp_backup_codes and code in user.totp_backup_codes:
             user.totp_backup_codes.remove(code)

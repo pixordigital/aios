@@ -63,7 +63,7 @@ async def run_rows(test_session, test_org, test_user):
 
 @pytest.mark.asyncio(loop_scope="function")
 async def test_goal_to_run_e2e_with_receipt_and_replay(
-    auth_client, run_rows, test_session, monkeypatch
+    auth_client, run_rows, test_session, monkeypatch, stub_crm_adapter
 ):
     import aios.api.ocp as ocp_api
 
@@ -85,7 +85,7 @@ async def test_goal_to_run_e2e_with_receipt_and_replay(
         safe_business_action={
             "adapter": "crm_internal",
             "action": "add_activity",
-            "payload": {"summary": "Qualification run note", "source": "business_run_e2e"},
+            "payload": {"summary": "Qualification run note", "source": "business_run_e2e", "org_id": str(org.id)},
         },
     )
     assert [s.kind for s in spec.steps] == ["agent", "agent", "business"]

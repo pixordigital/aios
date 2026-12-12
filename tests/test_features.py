@@ -132,7 +132,7 @@ async def test_approval_timeout():
 def _hitl_runtime(
     governance_config: dict,
     tool_name: str = "crm_update_deal",
-    arguments: str = '{"value": 9000}',
+    arguments: str = '{"deal_id": "d1", "value": 9000}',
 ):
     """Agent that requests one high-value tool call on its first LLM turn."""
     import types
@@ -192,7 +192,7 @@ async def test_hitl_gate_blocks_tool_until_human_approves(monkeypatch):
     assert len(seen) == 1
     assert seen[0]["tool_name"] == "crm_update_deal"
     assert seen[0]["org_id"] == rt.agent.org_id
-    assert seen[0]["tool_args"] == {"value": 9000}
+    assert seen[0]["tool_args"] == {"deal_id": "d1", "value": 9000}
     assert "HITL:" in seen[0]["context_summary"]
     assert executed == []
 
@@ -211,14 +211,14 @@ async def test_hitl_request_tags_requester_without_mutating_execution_args(monke
     monkeypatch.setattr(approval_module.approval_manager, "request_approval", _request)
     rt, executed = _hitl_runtime(
         {"autonomy": "autonomous", "hitl_enabled": True, "hitl_value_threshold": 5000},
-        arguments={"value": 9000},
+        arguments={"deal_id": "d1", "value": 9000},
     )
     rt.agent.extra_data = {"actor_context": {"actor_user_id": "user-7"}}
     [ev async for ev in rt.run_stream("c-hitl-requester", "update deal")]
 
     assert len(seen) == 1
-    assert seen[0]["tool_args"] == {"value": 9000, "_requested_by": "user-7"}
-    assert executed == [("crm_update_deal", {"value": 9000})]
+    assert seen[0]["tool_args"] == {"deal_id": "d1", "value": 9000, "_requested_by": "user-7"}
+    assert executed == [("crm_update_deal", {"deal_id": "d1", "value": 9000})]
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -239,9 +239,9 @@ async def test_hitl_request_without_actor_omits_requester(monkeypatch):
     [ev async for ev in rt.run_stream("c-hitl-no-actor", "update deal")]
 
     assert len(seen) == 1
-    assert seen[0]["tool_args"] == {"value": 9000}
+    assert seen[0]["tool_args"] == {"deal_id": "d1", "value": 9000}
     assert "_requested_by" not in seen[0]["tool_args"]
-    assert executed == [("crm_update_deal", '{"value": 9000}')]
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "value": 9000}')]
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -258,7 +258,7 @@ async def test_hitl_gate_executes_approved_tool(monkeypatch):
     })
     [ev async for ev in rt.run_stream("c-hitl-ok", "update deal")]
 
-    assert executed == [("crm_update_deal", '{"value": 9000}')]
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "value": 9000}')]
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -282,7 +282,7 @@ async def test_hitl_disabled_still_gates_money(monkeypatch):
     # before the deal write runs.
     assert len(seen) == 1
     assert seen[0]["tool_name"] == "crm_update_deal"
-    assert executed == [("crm_update_deal", '{"value": 9000}')]
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "value": 9000}')]
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -303,7 +303,7 @@ async def test_hitl_approved_marker_skips_new_request(monkeypatch):
     marker = {
         "action_id": "appr-marked",
         "tool_name": "crm_update_deal",
-        "tool_args": {"value": 9000},
+        "tool_args": {"deal_id": "d1", "value": 9000},
     }
     await _record_approved_action(
         action_id=marker["action_id"], org_id=rt.agent.org_id,
@@ -313,7 +313,7 @@ async def test_hitl_approved_marker_skips_new_request(monkeypatch):
     [ev async for ev in rt.run_stream("c-hitl-marked", "update deal", approved_hitl=marker)]
 
     assert seen == []
-    assert executed == [("crm_update_deal", '{"value": 9000}')]
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "value": 9000}')]
 
 
 @pytest.mark.asyncio(loop_scope="function")
@@ -335,13 +335,13 @@ async def test_hitl_unmarked_call_still_requests(monkeypatch):
 
     assert len(seen) == 1
     assert seen[0]["tool_name"] == "crm_update_deal"
-    assert executed == [("crm_update_deal", '{"value": 9000}')]
+    assert executed == [("crm_update_deal", '{"deal_id": "d1", "value": 9000}')]
 
 
 @pytest.mark.asyncio(loop_scope="function")
 @pytest.mark.parametrize("tool_name,arguments,marker_args", [
     ("crm_delete_deal", '{"deal_id": "d1"}', {"value": 9000}),
-    ("crm_update_deal", '{"value": 9000}', {"value": 1}),
+    ("crm_update_deal", '{"deal_id": "d1", "value": 9000}', {"value": 1}),
 ])
 async def test_hitl_marker_mismatch_still_requests(
     monkeypatch, tool_name, arguments, marker_args,

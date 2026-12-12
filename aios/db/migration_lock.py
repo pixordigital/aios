@@ -18,7 +18,6 @@ import asyncio
 import os
 import subprocess
 import sys
-import time
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine

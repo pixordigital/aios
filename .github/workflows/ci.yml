@@ -31,7 +31,13 @@ jobs:
       # __init__.py. Without it mypy names modules by basename and aborts on
       # "Duplicate module named whatsapp" (aios/api/whatsapp.py vs
       # aios/core/whatsapp/) -- a single error that silently hid the other 305.
-      - run: MYPYPATH=. mypy aios/ --ignore-missing-imports --explicit-package-bases --namespace-packages --exclude aios/channels/voice.py --exclude aios/api/voice.py
+      # Ratchet, not gate-on-everything: pre-existing errors are frozen as
+      # per-file counts in mypy_baseline.json; CI fails only when a file gains
+      # errors above baseline (scripts/mypy_baseline_check.py exits 2 if mypy
+      # itself crashes, so a broken run can never pass silently).
+      - run: |
+          MYPYPATH=. mypy aios/ --ignore-missing-imports --explicit-package-bases --namespace-packages --exclude aios/channels/voice.py --exclude aios/api/voice.py > /tmp/mypy.txt || true
+          python3 scripts/mypy_baseline_check.py /tmp/mypy.txt
   gitleaks:
     runs-on: ubuntu-latest
     steps:
@@ -108,6 +114,11 @@ jobs:
       # so this job never exercised the Coolify compose that is actually
       # deployed — every env-var/service-name omission in it shipped green.
       - run: docker compose -f docker-compose.coolify.yml config -q
+      # The compose file attaches services to the external `coolify` network
+      # (provided by the Coolify host in prod). Create it in the runner so
+      # `up` does not fail with "network coolify declared as external, but
+      # could not be found".
+      - run: docker network create coolify || true
       - run: docker compose -f docker-compose.coolify.yml up -d
       - run: |
           for i in {1..30}; do

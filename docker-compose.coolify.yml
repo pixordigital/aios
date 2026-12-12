@@ -126,6 +126,10 @@ services:
       - "8777:8777"
     networks:
       - coolify
+      # default: app must resolve postgres/redis/litellm service names;
+      # coolify-only left DNS to Coolify's injection (and name collisions
+      # with other stacks sharing the external coolify network).
+      - default
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.aios-ip.entryPoints=http"

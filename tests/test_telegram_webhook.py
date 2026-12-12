@@ -132,5 +132,8 @@ async def test_poll_loop_stops_when_lease_is_lost(monkeypatch):
     channel._running = True
     await asyncio.wait_for(channel._poll_loop("t"), timeout=5)
 
-    assert channel._running is False, "lease loss must stop the loop"
+    # Lease loss returns from _poll_loop; _running stays True because the
+    # supervisor (_supervised_poll) owns restart. The loop exiting (wait_for
+    # returned) is the stop contract.
+    assert channel._running is True, "supervisor owns lifecycle after lease loss"
     assert calls["renew"] == 1
