@@ -213,6 +213,7 @@ def stub_crm_adapter(monkeypatch):
                     channel="crm", direction="outbound", event_type="activity",
                     summary=str((payload or {}).get("summary") or "")[:1000],
                     source="aios_internal",
+                    provenance={"idempotency_key": idempotency_key},
                 ))
             return ExecutionResult(
                 ok=True, adapter=self.name, action=action,

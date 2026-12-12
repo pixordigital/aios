@@ -27,6 +27,10 @@ async def test_e2e_icm_resume_idempotent_stage_attempts():
         tool_args={"expression": "2+2"},
         # lead_qualification stage allows calculator
         stage_id="lead_qualification",
+        stage_manifest=StageManifest(
+            id="lead_qualification", version="1.0.0", mode="hybrid",
+            max_llm_calls=1, max_cost_usd=0.02, allowed_tools=["calculator"],
+        ),
     )
     wf = WorkflowDef(id=f"wf-{uuid.uuid4()}", name="e2e-icm-resume", nodes={"n1": node})
     engine = WorkflowEngine()
@@ -78,6 +82,10 @@ async def test_e2e_icm_resume_with_approvals():
         tool_args={"expression": "1+1"},
         # lead_qualification stage allows calculator
         stage_id="lead_qualification",
+        stage_manifest=StageManifest(
+            id="lead_qualification", version="1.0.0", mode="hybrid",
+            max_llm_calls=1, max_cost_usd=0.02, allowed_tools=["calculator"],
+        ),
     )
     wf = WorkflowDef(id=f"wf-{uuid.uuid4()}", name="e2e-icm-approvals", nodes={"n1": node})
     engine = WorkflowEngine()

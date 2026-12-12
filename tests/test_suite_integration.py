@@ -560,6 +560,9 @@ async def test_dashboard_crm_create_enqueues_in_domain_session(monkeypatch):
         async def get(self, model, ident):
             return SimpleNamespace(id="org-1", extra_data={})
 
+        async def execute(self, stmt):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: None))
+
         def add(self, row):
             row.id = "deal-1"
             self.deal = row
@@ -592,7 +595,10 @@ async def test_dashboard_crm_create_enqueues_in_domain_session(monkeypatch):
     monkeypatch.setattr(dashboard, "_org_filter", fake_org_filter)
     monkeypatch.setattr(publisher, "enqueue_outbox", fake_enqueue)
 
-    response = await dashboard.crm_create(_FakeDashboardRequest(), lead_name="Lead")
+    response = await dashboard.crm_create(
+        _FakeDashboardRequest(), lead_name="Lead", lead_email="", lead_phone="",
+        value=0.0, agent_id="", pipeline="default", score=0,
+    )
 
     assert response.status_code == 303
     assert response.headers["location"] == "/dashboard/crm"
@@ -617,6 +623,11 @@ async def test_dashboard_crm_move_enqueues_in_domain_session(monkeypatch):
     class FakeBackend:
         def __init__(self):
             self._session = SimpleNamespace(flush=None, commit=None)
+            self.deal = SimpleNamespace(
+                id="deal-2", org_id="org-1", stage="prospection", value=42.0,
+                score=0, lead_name="Lead", lead_email="", pipeline="default",
+                agent_id=None, extra_data={},
+            )
 
         async def __aenter__(self):
             return self
@@ -625,7 +636,16 @@ async def test_dashboard_crm_move_enqueues_in_domain_session(monkeypatch):
             return None
 
         async def get(self, model, ident):
-            return SimpleNamespace(id="deal-2", org_id="org-1", stage="prospection", value=42.0)
+            return self.deal
+
+        async def execute(self, stmt):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: self.deal))
+
+        async def flush(self):
+            return None
+
+        def add(self, row):
+            return None
 
         async def commit(self):
             order.append("commit")
@@ -656,7 +676,7 @@ async def test_dashboard_crm_move_enqueues_in_domain_session(monkeypatch):
     assert response.status_code == 303
     assert order == ["enqueue", "commit"]
     assert captured["event_type"] == "deal.stage_changed"
-    assert captured["kwargs"]["idempotency_key"] == "deal.stage:deal-2:proposal"
+    assert captured["kwargs"]["idempotency_key"] == "deal.stage:deal-2:opportunity"
     assert captured["payload"]["old_stage"] == "prospection"
 
 
@@ -682,6 +702,9 @@ async def test_dashboard_crm_create_enqueue_failure_aborts_commit(monkeypatch, c
 
         async def get(self, model, ident):
             return SimpleNamespace(id="org-1", extra_data={})
+
+        async def execute(self, stmt):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: None))
 
         def add(self, row):
             row.id = "deal-3"
@@ -713,7 +736,10 @@ async def test_dashboard_crm_create_enqueue_failure_aborts_commit(monkeypatch, c
 
     with caplog.at_level(logging.DEBUG, logger="aios.dashboard.app"):
         with pytest.raises(RuntimeError, match="outbox down"):
-            await dashboard.crm_create(_FakeDashboardRequest(), lead_name="Lead")
+            await dashboard.crm_create(
+        _FakeDashboardRequest(), lead_name="Lead", lead_email="", lead_phone="",
+        value=0.0, agent_id="", pipeline="default", score=0,
+    )
 
     assert db.committed is False
     assert any(
@@ -749,7 +775,22 @@ async def test_dashboard_crm_move_enqueue_failure_aborts_commit(monkeypatch, cap
             return None
 
         async def get(self, model, ident):
-            return SimpleNamespace(id="deal-4", org_id="org-1", stage="prospection", value=42.0)
+            if not hasattr(self, "deal"):
+                self.deal = SimpleNamespace(
+                    id="deal-4", org_id="org-1", stage="prospection", value=42.0,
+                    score=0, lead_name="Lead", lead_email="", pipeline="default",
+                    agent_id=None, extra_data={},
+                )
+            return self.deal
+
+        async def execute(self, stmt):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: self.deal))
+
+        async def flush(self):
+            return None
+
+        def add(self, row):
+            return None
 
         async def commit(self):
             self.committed = True

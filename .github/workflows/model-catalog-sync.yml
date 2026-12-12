@@ -29,7 +29,10 @@ jobs:
           git checkout -B automation/model-catalog-sync
           git add aios/data/model_prices.json
           git commit -m "chore: sync model prices from OpenRouter"
-          git push --force-with-lease origin automation/model-catalog-sync
+          # --force, not --force-with-lease: the shallow checkout has no
+          # remote-tracking ref for this branch, so the lease is always stale.
+          # The branch is owned by this workflow alone.
+          git push --force origin automation/model-catalog-sync
           if [ -n "$(gh pr list --head automation/model-catalog-sync --json number --jq '.[0].number')" ]; then
             exit 0
           fi

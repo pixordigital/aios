@@ -120,13 +120,18 @@ async def test_book_rejects_incomplete(_cfg):
 
 
 @pytest.mark.asyncio
-async def test_book_surfaces_provider_error(_cfg):
+async def test_book_falls_back_internal_on_provider_error(_cfg):
+    # Provider failure falls back to the internal CRM schedule record
+    # (crm_service fallback) instead of surfacing the provider error.
     _QUEUES.append([_Resp(400, {"error": {"message": "slot taken"}})])
     out = await _tool().run(
         "book", event_type_id=7, start="2026-10-10T14:00:00Z",
         attendee_name="Lead", attendee_email="lead@x.com",
     )
-    assert out["ok"] is False and "400" in out["error"]
+    _, path, _, _ = _CREATED[0].calls[0]
+    assert path == "/v2/bookings"  # provider was attempted first
+    assert out["ok"] is True and out["provider"] == "aios_internal"
+    assert out["uid"].startswith("internal-")
 
 
 @pytest.mark.asyncio
