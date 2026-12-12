@@ -272,6 +272,15 @@
             display: flex; flex-direction: column;
         }
         #chat-overlay[hidden] { display: none; }
+        /* Desktop: docked panel beside marketing page (no body lock, see JS) */
+        @media (min-width: 1024px) {
+            #chat-overlay:not([hidden]) {
+                inset: auto; top: 88px; right: 16px; bottom: 16px; left: auto;
+                width: 380px; height: auto;
+                border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+                box-shadow: 0 18px 48px rgba(0,0,0,0.5);
+            }
+        }
         .chat-overlay-header {
             flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
             padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--bg);
@@ -379,7 +388,7 @@
 </nav>
 
 <!-- Hero -->
-<section class="hero">
+<section class="hero" id="hero">
     <div class="hero-inner">
         <div class="hero-text">
             <div class="hero-badge">
@@ -912,6 +921,7 @@
         <style>
             #calculadora input, #calculadora select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:inherit; font:inherit; margin-top:6px; }
             #calculadora label { font-size:13px; color:var(--text-dim); }
+            #calculadora .calc-hint { display:block; font-size:11px; line-height:1.35; color:var(--text-muted,#737373); margin:2px 0 0; }
             #calculadora .calc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
             #calculadora .calc-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; margin-bottom:16px; }
         </style>
@@ -923,18 +933,18 @@
                     <button type="button" class="btn-ghost" data-preset="heavy">Pesado (2.000 msgs/cliente)</button>
                 </div>
                 <div class="calc-grid">
-                    <div><label for="c-clients">Clientes</label><input id="c-clients" type="number" min="1" max="500" value="20"></div>
-                    <div><label for="c-msgs">Mensagens inbound/cliente/mês</label><input id="c-msgs" type="number" min="0" max="20000" value="500"></div>
-                    <div><label for="c-followup">Follow-ups (% das inbound)</label><input id="c-followup" type="number" min="0" max="200" value="15"></div>
-                    <div><label for="c-marketing">Marketing templates (% dos envios)</label><input id="c-marketing" type="number" min="0" max="100" value="0"></div>
-                    <div><label for="c-calls">Calls por turno</label><input id="c-calls" type="number" min="1" max="10" value="2"></div>
-                    <div><label for="c-input">Tokens de entrada/call (contexto)</label><input id="c-input" type="number" min="100" max="100000" step="100" value="4000"></div>
-                    <div><label for="c-output">Tokens de saída/call</label><input id="c-output" type="number" min="10" max="10000" step="10" value="300"></div>
-                    <div><label for="c-overhead">Overhead rotinas/agente (%)</label><input id="c-overhead" type="number" min="0" max="200" value="20"></div>
-                    <div><label for="c-base">Modelo base</label><select id="c-base"></select></div>
-                    <div><label for="c-thinking">Modelo thinking</label><select id="c-thinking"></select></div>
-                    <div><label for="c-share">Thinking (% dos turnos)</label><input id="c-share" type="number" min="0" max="100" value="10"></div>
-                    <div><label for="c-provider">WhatsApp provider</label>
+                    <div><label for="c-clients">Clientes</label><small class="calc-hint">Quantos clientes únicos são atendidos por mês.</small><input id="c-clients" type="number" min="1" max="500" value="20"></div>
+                    <div><label for="c-msgs">Mensagens inbound/cliente/mês</label><small class="calc-hint">Mensagens enviadas por cada cliente ao agente por mês.</small><input id="c-msgs" type="number" min="0" max="20000" value="500"></div>
+                    <div><label for="c-followup">Follow-ups (% das inbound)</label><small class="calc-hint">Retornos automáticos extras, como % das mensagens recebidas.</small><input id="c-followup" type="number" min="0" max="200" value="15"></div>
+                    <div><label for="c-marketing">Marketing templates (% dos envios)</label><small class="calc-hint">Envios de template de marketing, como % do total enviado.</small><input id="c-marketing" type="number" min="0" max="100" value="0"></div>
+                    <div><label for="c-calls">Calls por turno</label><small class="calc-hint">Chamadas de IA em cada turno; usar tools aumenta este número.</small><input id="c-calls" type="number" min="1" max="10" value="2"></div>
+                    <div><label for="c-input">Tokens de entrada/call (contexto)</label><small class="calc-hint">Contexto enviado ao modelo em cada chamada (histórico e instruções).</small><input id="c-input" type="number" min="100" max="100000" step="100" value="4000"></div>
+                    <div><label for="c-output">Tokens de saída/call</label><small class="calc-hint">Resposta gerada pelo modelo em cada chamada.</small><input id="c-output" type="number" min="10" max="10000" step="10" value="300"></div>
+                    <div><label for="c-overhead">Overhead rotinas/agente (%)</label><small class="calc-hint">Uso extra de rotinas e do agente além das conversas, em %.</small><input id="c-overhead" type="number" min="0" max="200" value="20"></div>
+                    <div><label for="c-base">Modelo base</label><small class="calc-hint">Modelo usado na maioria dos turnos.</small><select id="c-base"></select></div>
+                    <div><label for="c-thinking">Modelo thinking</label><small class="calc-hint">Modelo maior para tarefas mais complexas.</small><select id="c-thinking"></select></div>
+                    <div><label for="c-share">Thinking (% dos turnos)</label><small class="calc-hint">Percentual dos turnos que usa o modelo thinking.</small><input id="c-share" type="number" min="0" max="100" value="10"></div>
+                    <div><label for="c-provider">WhatsApp provider</label><small class="calc-hint">Canal e custo por mensagem do WhatsApp.</small>
                         <select id="c-provider">
                             <option value="meta" selected>Meta oficial (service/utility/marketing)</option>
                             <option value="evolution">Evolution self-hosted ($0/msg)</option>
@@ -947,9 +957,9 @@
             <div class="calc-card">
                 <h4 style="font-size:14px;font-weight:600;margin-bottom:16px">Comparar com equipe</h4>
                 <div class="calc-grid">
-                    <div><label for="c-employees">Funcionários na equipe</label><input id="c-employees" type="number" min="0" max="10000" value="5"></div>
-                    <div><label for="c-wage">Salário mensal por funcionário (R$)</label><input id="c-wage" type="number" min="0" step="1" value="1621"></div>
-                    <div><label for="c-multiplier">Base de comparação</label>
+                    <div><label for="c-employees">Funcionários na equipe</label><small class="calc-hint">Quantidade de pessoas comparadas ao custo do agente.</small><input id="c-employees" type="number" min="0" max="10000" value="5"></div>
+                    <div><label for="c-wage">Salário mensal por funcionário (R$)</label><small class="calc-hint">Salário de cada pessoa usado na comparação mensal.</small><input id="c-wage" type="number" min="0" step="1" value="1621"></div>
+                    <div><label for="c-multiplier">Base de comparação</label><small class="calc-hint">×1,0 = salário puro; ~×1,7 ≈ custo total CLT (*estimativa*).</small>
                         <select id="c-multiplier">
                             <option value="1.0" selected>Salário puro (×1,0)</option>
                             <option value="1.7">Custo total CLT (~×1,7 *estimativa*)</option>
@@ -1010,7 +1020,7 @@
     </div>
 </section>
 
-<section class="cta-section">
+<section class="cta-section" id="final">
     <div class="inner">
                 <div class="section-label" id="acesso">08 / Acesso à plataforma</div>
         <h2 class="section-title" style="margin-left: auto; margin-right: auto; text-align: center;">Sua equipe no controle<br>do começo ao <span style="color:var(--cyan)">acompanhamento</span></h2>
@@ -1101,15 +1111,30 @@ const I18N = {
   'Modelo thinking': 'Modelo thinking',
   'Thinking (% dos turnos)': 'Thinking (% de los turnos)',
   'WhatsApp provider': 'Proveedor WhatsApp',
+  'Quantos clientes únicos são atendidos por mês.': 'Cuántos clientes únicos se atienden por mes.',
+  'Mensagens enviadas por cada cliente ao agente por mês.': 'Mensajes que cada cliente envía al agente por mes.',
+  'Retornos automáticos extras, como % das mensagens recebidas.': 'Retornos automáticos extra, como % de los mensajes recibidos.',
+  'Envios de template de marketing, como % do total enviado.': 'Envíos de plantilla de marketing, como % del total enviado.',
+  'Chamadas de IA em cada turno; usar tools aumenta este número.': 'Llamadas de IA en cada turno; usar herramientas aumenta esta cifra.',
+  'Contexto enviado ao modelo em cada chamada (histórico e instruções).': 'Contexto enviado al modelo en cada llamada (historial e instrucciones).',
+  'Resposta gerada pelo modelo em cada chamada.': 'Respuesta generada por el modelo en cada llamada.',
+  'Uso extra de rotinas e do agente além das conversas, em %.': 'Uso extra de rutinas y del agente además de las conversaciones, en %.',
+  'Modelo usado na maioria dos turnos.': 'Modelo usado en la mayoría de los turnos.',
+  'Modelo maior para tarefas mais complexas.': 'Modelo mayor para tareas más complejas.',
+  'Percentual dos turnos que usa o modelo thinking.': 'Porcentaje de turnos que usa el modelo thinking.',
+  'Canal e custo por mensagem do WhatsApp.': 'Canal y costo por mensaje de WhatsApp.',
   'Meta oficial (service/utility/marketing)': 'Meta oficial (service/utility/marketing)',
   'Evolution self-hosted ($0/msg)': 'Evolution self-hosted ($0/msg)',
   'Twilio ($0,005/msg)': 'Twilio ($0,005/msg)',
   'Comparar com equipe': 'Comparar con el equipo',
   'Funcionários na equipe': 'Empleados en el equipo',
-  'Salário mensal por funcionário (R$)': 'Salario mensual por empleado (R$)',
+  'Salário mensal por funcionário (R$)': 'Salario mensual por empleado (US$)',
   'Base de comparação': 'Base de comparación',
+  'Quantidade de pessoas comparadas ao custo do agente.': 'Cantidad de personas comparadas con el costo del agente.',
+  'Salário de cada pessoa usado na comparação mensal.': 'Salario de cada persona usado en la comparación mensual.',
+  '×1,0 = salário puro; ~×1,7 ≈ custo total CLT (*estimativa*).': '×1,0 = salario puro; ~×1,7 ≈ costo total (*estimativa*).',
   'Salário puro (×1,0)': 'Salario puro (×1,0)',
-  'Custo total CLT (~×1,7 *estimativa*)': 'Costo total CLT (~×1,7 *estimativa*)',
+  'Custo total CLT (~×1,7 *estimativa*)': 'Costo total (~×1,7 *estimativa*)',
   'Resultado (*estimativa)': 'Resultado (*estimativa)',
   'Total/mês:': 'Total/mes:',
   'Total/mês (R$):': 'Total/mes (R$):',
@@ -1119,6 +1144,8 @@ const I18N = {
   'WhatsApp/mês:': 'WhatsApp/mes:',
   'Equipe/mês:': 'Equipo/mes:',
   'Agente vs equipe:': 'Agente vs equipo:',
+  'Estime LLM + WhatsApp para o seu volume de mensagens e compare com o custo mensal de funcionários — salário mínimo Brasil 2026 = R$ 1.621 (Decreto 12.797/2025), editável abaixo.': 'Estime LLM + WhatsApp para su volumen de mensajes y compare con el costo mensual de empleados — salario mínimo federal de EE.UU. ≈ US$ 1.257/mes (*estimativa: US$ 7,25/h × 2.080 h/año ÷ 12), editable abajo.',
+  ': preços da tabela pública de modelos e taxas oficiais Meta BR; tokens/turno são do cenário.': ': precios de la tabla pública de modelos y tasas oficiales Meta BR convertidas a US$; tokens/turno son del escenario.',
   '✓ Agentes de IA + controle de receita em uma plataforma': '✓ Agentes de IA + control de ingresos en una plataforma',
   'vendas, atendimento e receita.': 'ventas, atención e ingresos.',
   'O que é:': 'Qué es:',
@@ -1679,6 +1706,42 @@ typeTerminal();
     var pushed = false;
     var savedScrollY = 0;
     var prevBodyOverflow = '';
+    var bodyLocked = false;
+    var desktopMq = window.matchMedia('(min-width: 1024px)');
+
+    // Desktop: docked panel, page scrolls behind it. Mobile: fullscreen + body lock.
+    function applyBodyLock() {
+        // aria-modal only when truly modal (mobile fullscreen); desktop panel is non-modal
+        overlay.setAttribute('aria-modal', desktopMq.matches ? 'false' : 'true');
+        if (!overlayOpen) return;
+        if (desktopMq.matches) {
+            if (bodyLocked) {
+                document.body.style.overflow = prevBodyOverflow;
+                bodyLocked = false;
+            }
+        } else if (!bodyLocked) {
+            prevBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            bodyLocked = true;
+        }
+    }
+
+    // Section tracking: local only, no network. Sent as `section` on POST /messages.
+    var SECTION_IDS = ['hero', 'agentes', 'customizacao', 'suite-arvo', 'knowledge', 'features', 'channels', 'governanca', 'calculadora', 'planos', 'final'];
+    var currentSection = null;
+    if ('IntersectionObserver' in window) {
+        var sectionObserver = new IntersectionObserver(function (entries) {
+            var best = null;
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting && entry.intersectionRatio >= 0.25 && (!best || entry.intersectionRatio > best.intersectionRatio)) best = entry;
+            });
+            if (best) currentSection = best.target.id;
+        }, { threshold: [0.25] });
+        SECTION_IDS.forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) sectionObserver.observe(el);
+        });
+    }
 
     function newId() {
         if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -1811,8 +1874,7 @@ typeTerminal();
         savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
         overlay.hidden = false;
         bubble.hidden = true;
-        prevBodyOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
+        applyBodyLock();
         ssSet('aios_chat_seen', '1');
         ensureSession();
         try {
@@ -1827,8 +1889,12 @@ typeTerminal();
         if (!overlayOpen) return;
         overlayOpen = false;
         overlay.hidden = true;
-        document.body.style.overflow = prevBodyOverflow;
-        window.scrollTo(0, savedScrollY);
+        var wasLocked = bodyLocked;
+        bodyLocked = false;
+        if (wasLocked) {
+            document.body.style.overflow = prevBodyOverflow;
+            window.scrollTo(0, savedScrollY);
+        }
         if (opts.suppress) {
             ssSet('aios_chat_suppressed', '1');
             bubble.hidden = true;
@@ -1861,11 +1927,14 @@ typeTerminal();
         var el = appendBubble('user', text, { clientId: clientMsgId, optimistic: true, forceScroll: true });
         pendingOptimistic.push({ clientId: clientMsgId, content: text, el: el });
 
+        var payload = { text: text, src: SRC, client_msg_id: clientMsgId, locale: LOCALE };
+        if (currentSection) payload.section = currentSection;
+
         fetch('/api/public/chat/messages', {
             method: 'POST',
             headers: headers(true),
             credentials: 'include',
-            body: JSON.stringify({ text: text, src: SRC, client_msg_id: clientMsgId, locale: LOCALE })
+            body: JSON.stringify(payload)
         })
             .then(function (res) {
                 if (!res.ok) throw new Error('send ' + res.status);
@@ -1912,6 +1981,9 @@ typeTerminal();
     });
     window.addEventListener('popstate', function () {
         if (overlayOpen) closeChat({ fromPopstate: true });
+    });
+    window.addEventListener('resize', function () {
+        if (overlayOpen) applyBodyLock();
     });
     window.addEventListener('scroll', maybeShowBubble, { passive: true });
     document.querySelectorAll('a[href="/?chat=1"]').forEach(function (a) {

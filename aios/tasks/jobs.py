@@ -167,6 +167,14 @@ PUBLIC_ALLOW = {
 }
 
 
+# Marketing section ids the public widget may report (revalidated here —
+# jobs is the trust boundary; never pass the raw client string downstream).
+SECTION_ALLOWLIST = {
+    "hero", "agentes", "customizacao", "suite-arvo", "knowledge", "features",
+    "channels", "governanca", "calculadora", "planos", "final",
+}
+
+
 def _apply_public_allowlist(runtime, extra) -> None:
     if (extra or {}).get("source") != "public_web":
         return
@@ -174,6 +182,34 @@ def _apply_public_allowlist(runtime, extra) -> None:
     runtime._allowed_tools = (
         set(PUBLIC_ALLOW) if cur == "__all__" else (set(cur) & PUBLIC_ALLOW)
     )
+
+
+def _public_section(extra) -> str | None:
+    """Validated marketing section from public_web extra_data, else None."""
+    value = extra.get("section") if isinstance(extra, dict) else None
+    if not isinstance(value, str):
+        return None
+    value = value.strip().lower()
+    return value if value in SECTION_ALLOWLIST else None
+
+
+async def _inject_public_section(runtime, extra, conv_id) -> None:
+    section = _public_section(extra)
+    if not section or runtime is None:
+        return
+    try:
+        await runtime.memory.add(
+            conv_id, "system", f"[seção atual do site: {section}]"
+        )
+        from aios.core.context_manager import context_manager
+
+        agent = getattr(runtime, "agent", None)
+        context_manager.drop(conv_id, getattr(agent, "id", "") or "")
+    except Exception:
+        logger.warning(
+            "public_web section inject failed conv=%s section=%s",
+            conv_id, section, exc_info=True,
+        )
 
 
 def _extract_br_phone(text: str) -> str | None:
@@ -693,6 +729,23 @@ async def _process_inbound_once(
         # against it) and fails soft — the reply is the priority.
         if (extra or {}).get("source") == "public_web":
             try:
+                _section = _public_section(extra)
+                if _section:
+                    conv.extra_data = {
+                        **(conv.extra_data or {}),
+                        "current_section": _section,
+                    }
+                    await db.commit()
+            except Exception:
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
+                logger.warning(
+                    "public_web section stamp failed conv=%s",
+                    getattr(conv, "id", "?"), exc_info=True,
+                )
+            try:
                 _phone = _extract_br_phone(text or "")
                 _email = _extract_email(text or "")
                 # Deterministic follow-up (next business day 09:00 BRT-ish
@@ -990,6 +1043,7 @@ async def _process_inbound_once(
                     try:
                         runtime = AgentRuntime(agent, actor_user_id=seat_user_id or "")
                         _apply_public_allowlist(runtime, extra)
+                        await _inject_public_section(runtime, extra, conv.id)
                         reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                         if reply_text:
                             break
@@ -1002,6 +1056,7 @@ async def _process_inbound_once(
                 from aios.core.autonomous_agent import AutonomousAgent
                 auto = AutonomousAgent(agent_or_team)
                 _apply_public_allowlist(auto.runtime, extra)
+                await _inject_public_section(auto.runtime, extra, conv.id)
                 if seat_user_id:
                     auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
                 # Telegram: stream tokens into a live-edited message so the
@@ -1032,6 +1087,7 @@ async def _process_inbound_once(
                 from aios.core.agent import AgentRuntime
                 runtime = AgentRuntime(agent_or_team, actor_user_id=seat_user_id or "")
                 _apply_public_allowlist(runtime, extra)
+                await _inject_public_section(runtime, extra, conv.id)
                 reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
 
         if reply_text:

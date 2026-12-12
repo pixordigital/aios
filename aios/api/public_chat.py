@@ -32,6 +32,10 @@ PUBLIC_CHAT_DAILY_CAP = 500
 _GUEST_COOKIE = "aios_guest"
 _GUEST_COOKIE_MAX_AGE = 180 * 24 * 3600
 _SUPPORTED = {"pt", "en", "es"}
+SECTION_ALLOWLIST = {
+    "hero", "agentes", "customizacao", "suite-arvo", "knowledge", "features",
+    "channels", "governanca", "calculadora", "planos", "final",
+}
 _WELCOME_BY_LANG = {
     "pt": "Oi! Sou o assistente virtual da Pixor. Me conta o que você procura.",
     "en": "Hi! I'm Pixor's virtual assistant. Tell me what you're looking for.",
@@ -178,6 +182,13 @@ async def post_message(request: Request, db: AsyncSession = Depends(get_db)):
         raise HTTPException(422, "client_msg_id inválido")
     src = str(body.get("src") or "")[:64]
     locale = _normalize_locale(str(body.get("locale") or "")[:16])
+    _raw_section = body.get("section")
+    section = (
+        _raw_section.strip().lower()[:32]
+        if isinstance(_raw_section, str) else ""
+    )
+    if section not in SECTION_ALLOWLIST:
+        section = ""
 
     count = await _daily_count(conn.id)
     if count is not None and count > PUBLIC_CHAT_DAILY_CAP:
@@ -194,6 +205,8 @@ async def post_message(request: Request, db: AsyncSession = Depends(get_db)):
     }
     if locale:
         extra_data["locale"] = locale
+    if section:
+        extra_data["section"] = section
     await dispatch_inbound(
         channel_type="web",
         channel_connection_id=conn.id,
@@ -243,11 +256,7 @@ async def get_messages(
     )).scalars().first()
     if conv is None:
         return []
-    # system rows are internal context (e.g. anchor-link summaries) —
-    # the agent sees them, the guest's polling view never does
-    query = select(Message).where(
-        Message.conversation_id == conv.id, Message.role != "system"
-    )
+    query = select(Message).where(Message.conversation_id == conv.id)
     ts = _parse_ts(after_ts)
     if ts is not None:
         if after_id:
