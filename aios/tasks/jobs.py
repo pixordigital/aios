@@ -158,8 +158,11 @@ def _reply_meta(agent_or_team) -> dict:
 # Public web chat (unauthenticated homepage widget): the agent may only
 # converse + capture the lead + escalate. Everything else (shell, files,
 # sends, deploys) stays unreachable from a guest cookie.
+# Conversation-only by design: CRM capture, follow-up scheduling, owner
+# notify and the first WhatsApp are all done server-side by the backstop
+# below. Agent tools reachable from a guest cookie must never HITL-block
+# (notify_human/send_whatsapp pending approvals stall the reply) or leak.
 PUBLIC_ALLOW = {
-    "crm_create_deal", "crm_set_follow_up", "notify_human",
     "read_skill", "web_search", "current_datetime",
 }
 
@@ -707,6 +710,24 @@ async def _process_inbound_once(
                                 ))
                             except Exception:
                                 logger.warning("public_web whatsapp schedule failed", exc_info=True)
+                            # Deterministic follow-up (next business day 09:00
+                            # BRT-ish UTC) — agent tools are not involved.
+                            try:
+                                from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+                                from aios.core.crm_service import set_follow_up as _set_fu
+
+                                _when = _dt.now(_tz.utc).date() + _td(days=1)
+                                while _when.weekday() >= 5:
+                                    _when += _td(days=1)
+                                await _set_fu(
+                                    db, conn.org_id, _deal_id,
+                                    f"{_when.isoformat()}T12:00:00+00:00",
+                                    note="Retorno do chat do site (WhatsApp ao visitante)",
+                                )
+                                await db.commit()
+                            except Exception:
+                                logger.warning("public_web follow-up schedule failed", exc_info=True)
                             try:
                                 from aios.core.owner_notify import deliver_owner
 
