@@ -729,7 +729,7 @@ window.aiosI18n.register({
             <a href="/dashboard/routines" class="{% if request.url.path.startswith('/dashboard/routines') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/routines') %} aria-current="page"{% endif %} title="Rotinas"><span class="ic-tile">{{ icon('clock') }}</span><span class="nav-text">Rotinas</span></a>
             <a href="/dashboard/missions" class="{% if request.url.path.startswith('/dashboard/missions') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/missions') %} aria-current="page"{% endif %} title="Missões"><span class="ic-tile">{{ icon('target') }}</span><span class="nav-text">Missões</span></a>
             <a href="/dashboard/approvals" class="{% if request.url.path.startswith('/dashboard/approvals') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/approvals') %} aria-current="page"{% endif %} title="Aprovações"><span class="ic-tile">{{ icon('checkc') }}</span><span class="nav-text">Aprovações</span></a>
-            <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/voice') %} aria-current="page"{% endif %} title="Voz"><span class="ic-tile">{{ icon('mic') }}</span><span class="nav-text">Voz</span></a>
+            {% if voice_enabled %}<a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/voice') %} aria-current="page"{% endif %} title="Voz"><span class="ic-tile">{{ icon('mic') }}</span><span class="nav-text">Voz</span></a>{% endif %}
         </div>
         <div class="nav-group">
             <div class="nav-group-label">Inteligência</div>
@@ -789,7 +789,7 @@ window.aiosI18n.register({
         <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">{{ icon('grid') }}<span class="label">Início</span></a>
         <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">{{ icon('spark') }}<span class="label">Começar</span></a>
         <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">{{ icon('bot') }}<span class="label">Agentes</span></a>
-        <a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">{{ icon('mic') }}<span class="label">Voz</span></a>
+        {% if voice_enabled %}<a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">{{ icon('mic') }}<span class="label">Voz</span></a>{% endif %}
         <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">{{ icon('chat') }}<span class="label">Conversas</span></a>
         <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">{{ icon('repeat') }}<span class="label">Canais</span></a>
         <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">{{ icon('funnel') }}<span class="label">Funis</span></a>

@@ -18,7 +18,7 @@
                 <div>
                     <label>Tipo</label>
                     <select name="channel_type" class="input" onchange="showChannelCreds(this.value)">
-                        {% set types = ['web', 'evolution', 'slack', 'telegram', 'email', 'voice'] %}
+                        {% set types = ['web', 'evolution', 'slack', 'telegram', 'email'] + (['voice'] if voice_enabled or (channel and channel.channel_type == 'voice') else []) %}
                         {% for t in types %}
                         <option value="{{ t }}" {% if channel and channel.channel_type == t %}selected{% endif %}>{{ channel_type_label(t) }}</option>
                         {% endfor %}
@@ -51,6 +51,7 @@
                     <div><label>Senha</label><input type="password" name="config_email_pass" class="input" placeholder="Senha de aplicativo"></div>
                 </div>
             </div>
+            {% if voice_enabled or (channel and channel.channel_type == 'voice') %}
             <div id="creds-voice" class="channel-creds" style="display:none;flex-direction:column;gap:0.75rem">
                 <div><label>Provedor</label>
                     <select name="config_voice_provider" class="input">
@@ -83,6 +84,7 @@
                 </div>
                 <div style="font-size:0.6875rem;color:var(--text-tertiary)">Sem bridge, chamadas ficam <b>queued</b> com TTS pronto. Webhook inbound: <span class="font-mono">/api/voice/webhook?secret=...</span></div>
             </div>
+            {% endif %}
             <div id="creds-evolution" class="channel-creds" style="display:none;flex-direction:column;gap:0.75rem">
                 <div><label>Provedor</label>
                     <select name="config_evo_provider" class="input" onchange="showEvoProvider(this.value)">

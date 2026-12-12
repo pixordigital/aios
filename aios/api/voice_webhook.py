@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from aios.config import settings
 from aios.db.backend import db_session
-from aios.db.models import VoiceRecording
+from aios.db.models import Organization, VoiceRecording, is_pixor_slug
 from sqlalchemy import select
 
 logger = logging.getLogger(__name__)
@@ -179,6 +179,9 @@ async def voice_webhook(request: Request):
                         "error": "more than one active voice channel; cannot resolve unambiguously"}
 
             if conn:
+                conn_org = await db.get(Organization, conn.org_id)
+                if not conn_org or not is_pixor_slug(conn_org.slug):
+                    return {"ok": False, "error": "voice is only available for the pixor organization"}
                 # Create voice recording entry
                 recording = VoiceRecording(
                     org_id=conn.org_id,

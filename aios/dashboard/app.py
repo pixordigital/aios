@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError as _IntegrityError
 from sqlalchemy.orm import selectinload
 
 from aios.db.backend import db_session
-from aios.db.models import Agent, AgentInstance, ChannelConnection, Conversation, Invitation, Message, Organization, Team, User, team_agents
+from aios.db.models import Agent, AgentInstance, ChannelConnection, Conversation, Invitation, Message, Organization, Team, User, is_pixor_slug, team_agents
 from aios.core.audit import log_audit
 from aios.templates import TEMPLATES, apply_template
 from aios.api.deps import COOKIE_NAME, create_jwt_token
@@ -419,6 +419,15 @@ async def _render(name: str, request: Request, **kw) -> str:
                 org_ids = [m.org_id for m in mems]
                 orgs = (await db.execute(select(Organization).where(Organization.id.in_(org_ids)).order_by(Organization.name))).scalars().all()
     active_org_id = getattr(state, "org_id", None) if state else None
+    voice_enabled = False
+    if active_org_id:
+        listed = next((o for o in (orgs or []) if str(o.id) == str(active_org_id)), None)
+        if listed is not None:
+            voice_enabled = is_pixor_slug(listed.slug)
+        else:
+            async with db_session() as db:
+                _org = await db.get(Organization, str(active_org_id))
+                voice_enabled = bool(_org and is_pixor_slug(_org.slug))
     if "agent_templates" not in kw:
         kw["agent_templates"] = TEMPLATES
     view_mode = getattr(request, "cookies", {}).get(VIEW_MODE_COOKIE, "simple")
@@ -432,6 +441,7 @@ async def _render(name: str, request: Request, **kw) -> str:
         "is_impersonating": getattr(state, "is_impersonating", False) if state else False,
         "orgs": orgs,
         "active_org_id": active_org_id,
+        "voice_enabled": voice_enabled,
         "show_org_switcher": show_org_switcher,
         **kw,
     })
@@ -670,6 +680,15 @@ async def _org_filter(request: Request) -> str:
     """Get org_id for data filtering — from cookie if available, fallback to default."""
     org_id = getattr(request.state, "org_id", None) or await _default_org_id()
     return org_id
+
+
+async def _voice_allowed(org_id: str) -> bool:
+    """Voice agents exist only for the pixor org (hidden + disabled elsewhere)."""
+    if not org_id:
+        return False
+    async with db_session() as db:
+        org = await db.get(Organization, str(org_id))
+        return bool(org and is_pixor_slug(org.slug))
 
 
 # ─── Dashboard ───
@@ -2264,6 +2283,8 @@ async def agent_wizard(request: Request):
 @router.get("/voice", response_class=HTMLResponse)
 async def voice_page(request: Request):
     org_id = await _org_filter(request)
+    if not await _voice_allowed(org_id):
+        return HTMLResponse("<h2>Não encontrado</h2>", status_code=404)
     async with db_session() as db:
         teams = (await db.execute(select(Team).where(Team.org_id == org_id).order_by(Team.name))).scalars().all()
     return await _render("voice.html", request, title="Voz", teams=teams)
@@ -2271,6 +2292,10 @@ async def voice_page(request: Request):
 
 @router.post("/voice/preview")
 async def voice_preview(request: Request):
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    if not await _voice_allowed(await _org_filter(request)):
+        return _JSONResponse({"error": "not found"}, status_code=404)
     # proxy to Kokoro TTS internal: http://voice-tts-kokoro:8880/v1/audio/speech
     try:
         body = await request.json()
@@ -2304,6 +2329,8 @@ async def voice_preview(request: Request):
 @router.post("/voice/create")
 async def voice_create(request: Request, name: str = Form(...), agent_type: str = Form("sdr"), model: str = Form("openai/gpt-4o-mini"), voice: str = Form("pm_alex"), tts_model: str = Form("kokoro"), extra_prompt: str = Form(""), team_id: str = Form("")):
     org_id = await _resolve_org_id(request)
+    if not await _voice_allowed(org_id):
+        return HTMLResponse("<h2>Não encontrado</h2>", status_code=404)
     if agent_type not in ("sdr", "closer", "support"):
         agent_type = "sdr"
     # use template 10-section
@@ -3160,6 +3187,8 @@ async def channel_save(
     config_voice_tts: str = Form(""), config_voice_stt: str = Form(""),
     config_voice_bridge: str = Form(""), config_voice_from: str = Form(""),
 ):
+    if channel_type == "voice" and not await _voice_allowed(await _resolve_org_id(request)):
+        return HTMLResponse("<h2>Voz disponível apenas para a organização Pixor</h2>", status_code=403)
     # Both bindings may coexist (org active mode picks precedence at dispatch).
     config = {"web": {"platform": "WebSocket"}}.get(channel_type, {})
     if channel_type == "evolution":

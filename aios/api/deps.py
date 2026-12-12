@@ -8,7 +8,7 @@ from fastapi import Request as FastAPIRequest
 
 from aios.api.auth import _is_login_allowed, _verify_jwt_token, _create_jwt_token
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Organization, User
+from aios.db.models import Organization, User, is_pixor_slug
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +218,19 @@ async def verify_org_access_async(
             except Exception:
                 pass
         raise HTTPException(404)
+
+
+async def org_is_pixor(db: DatabaseBackend, org_id: str | None) -> bool:
+    """Voice agents are Pixor-org only; every other org gets no voice surface."""
+    if not org_id:
+        return False
+    org = await db.get(Organization, org_id)
+    return bool(org and is_pixor_slug(org.slug))
+
+
+async def require_pixor_org(db: DatabaseBackend, org_id: str | None) -> None:
+    if not await org_is_pixor(db, org_id):
+        raise HTTPException(403, "voice is only available for the pixor organization")
 
 
 def require_org_id(request: FastAPIRequest):

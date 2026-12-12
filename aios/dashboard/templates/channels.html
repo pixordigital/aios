@@ -117,7 +117,7 @@
                         <option value="slack">Slack</option>
                         <option value="telegram">Telegram</option>
                         <option value="email">E-mail</option>
-                        <option value="voice">Voz (SDR/Support)</option>
+                        {% if voice_enabled %}<option value="voice">Voz (SDR/Support)</option>{% endif %}
                     </select>
                 </div>
             </div>

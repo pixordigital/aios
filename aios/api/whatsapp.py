@@ -8,8 +8,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from aios.core.approval_evidence import verify_and_consume_approval
+from aios.db.backend import get_db_backend
 
-from .deps import get_current_user, get_org_id
+from .deps import get_current_user, get_org_id, require_pixor_org
 
 logger = logging.getLogger(__name__)
 
@@ -422,6 +423,7 @@ async def whatsapp_call(
             instance=body.instance,
             source="whatsapp.api.call_instance_not_found",
         )
+        await require_pixor_org(db, org_id)
 
         decision = classify_tool_action(
             "voice_call",
@@ -491,7 +493,13 @@ async def whatsapp_call(
     return result
 
 @router.get("/voice/ivr/synthesize")
-async def ivr_synthesize(text: str, user=Depends(get_current_user)):
+async def ivr_synthesize(
+    text: str,
+    db=Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    await require_pixor_org(db, org_id)
     from aios.core.voice import synthesize
     return await synthesize(text)
 

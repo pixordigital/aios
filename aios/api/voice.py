@@ -11,7 +11,7 @@ from aios.core.voice import place_call, synthesize, transcribe_audio
 from aios.db.backend import DatabaseBackend, get_db_backend
 from aios.db.models import Agent, ChannelConnection, Conversation, Message, Team
 
-from .deps import get_current_user, get_org_id, verify_org_access_async
+from .deps import get_current_user, get_org_id, org_is_pixor, require_pixor_org, verify_org_access_async
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,12 @@ async def _channel_config(
 
 
 @router.get("/providers")
-async def providers(user=Depends(get_current_user)):
+async def providers(
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    await require_pixor_org(db, org_id)
     return {
         "providers": ["elevenlabs", "vapi", "retell", "selfhosted"],
         "default": settings.voice_provider,
@@ -89,6 +94,7 @@ async def say(
     user=Depends(get_current_user),
 ):
     cfg = await _channel_config(db, org_id, body.channel_id, actor_id=user.id, source="voice.api.say")
+    await require_pixor_org(db, org_id)
     res = await synthesize(body.text, cfg, body.voice)
     if not res.get("ok"):
         raise HTTPException(502, res.get("error", "tts falhou"))
@@ -117,6 +123,7 @@ async def call(
         if not t or t.org_id != org_id:
             raise HTTPException(400, "team_id inválido")
     cfg = await _channel_config(db, org_id, body.channel_id, actor_id=user.id, source="voice.api.call")
+    await require_pixor_org(db, org_id)
     res = await place_call(body.to, body.script, cfg, {"agent_id": body.agent_id, "team_id": body.team_id})
     from aios.core.limits import check_org_limits
 
@@ -200,6 +207,9 @@ async def webhook(request: Request, db: DatabaseBackend = Depends(get_db_backend
             channel_connection_id = first.id
         else:
             raise HTTPException(400, "nenhum canal de voz ativo para este tenant")
+    _ch = await db.get(ChannelConnection, channel_connection_id)
+    if not _ch or not await org_is_pixor(db, _ch.org_id):
+        raise HTTPException(403, "voice is only available for the pixor organization")
     from aios.core.dispatch import dispatch_inbound
 
     await dispatch_inbound(

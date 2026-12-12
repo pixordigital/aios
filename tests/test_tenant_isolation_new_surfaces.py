@@ -211,6 +211,7 @@ async def test_whatsapp_approval_and_instance_cross_org_fail_closed(auth_client,
         "/api/whatsapp/call",
         json={"instance": "wa-own", "to": "5511999999999", "script": "hi", "approval_action_id": foreign_call_approval.id},
     )
-    assert cross_org_call.status_code == 409
+    # pixor gate fires (test-org) before approval consumption
+    assert cross_org_call.status_code == 403
     assert call_calls["call"] == 0
     assert (await test_db_session.get(PendingAction, foreign_call_approval.id)).status == "approved"

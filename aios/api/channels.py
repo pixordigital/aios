@@ -12,7 +12,7 @@ from aios.core.audit import log_audit
 from aios.db.backend import get_db_backend, DatabaseBackend
 from aios.db.models import ChannelConnection, Conversation, Message
 from aios.schemas import ChannelCreate, ChannelOut, ChannelUpdate, PageResponse
-from .deps import get_current_user, get_org_id, verify_org_access_async
+from .deps import get_current_user, get_org_id, require_pixor_org, verify_org_access_async
 
 router = APIRouter(prefix="/api/channels", tags=["channels"])
 
@@ -72,6 +72,8 @@ async def create_channel(
 ):
     from aios.db.models import Agent, Team
 
+    if body.channel_type == "voice":
+        await require_pixor_org(db, org_id)
     # A channel bound to another org's agent/team would let this org spend
     # their budget and read their runs. Verify ownership on both ids.
     if body.agent_id:
@@ -178,6 +180,8 @@ async def update_channel(
     channel = await _get_channel_or_404(
         db, channel_id, org_id, actor_id=user.id, source="channels.api.update_channel"
     )
+    if channel.channel_type == "voice":
+        await require_pixor_org(db, org_id)
     update_data = body.model_dump(exclude_unset=True)
     for key, val in update_data.items():
         if key == "config" and val:
@@ -200,6 +204,8 @@ async def toggle_channel(
     channel = await _get_channel_or_404(
         db, channel_id, org_id, actor_id=user.id, source="channels.api.toggle_channel"
     )
+    if channel.channel_type == "voice" and not channel.is_active:
+        await require_pixor_org(db, org_id)
     channel.is_active = not channel.is_active
     await db.commit()
     # Start/stop the live adapter. Flipping the flag alone left the poller
@@ -258,6 +264,8 @@ async def start_channel(
     channel = await _get_channel_or_404(
         db, channel_id, org_id, actor_id=user.id, source="channels.api.start_channel"
     )
+    if channel.channel_type == "voice":
+        await require_pixor_org(db, org_id)
     channel.is_active = True
     await db.commit()
     started = await _sync_channel(channel, True, db)
@@ -302,9 +310,16 @@ _FORM_KEY_ALIASES = {
 
 
 @router.post("/test")
-async def test_channel(body: dict = Body(...), user=Depends(get_current_user)):
+async def test_channel(
+    body: dict = Body(...),
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
     """Test connection without saving channel. Body: {channel_type, config}"""
     channel_type = body.get("channel_type", "")
+    if channel_type == "voice":
+        await require_pixor_org(db, org_id)
     config = dict(body.get("config") or {})
     for alias, canonical in _FORM_KEY_ALIASES.items():
         if config.get(alias) and not config.get(canonical):
