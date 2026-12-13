@@ -275,28 +275,59 @@ async def _append_event_description(db, org_id: str, event_id: str, suffix: str)
     await update_event(db, org_id, event_id, description=(cur.rstrip() + "\n\n" + suffix).strip()[:4000])
 
 
-async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "") -> tuple[str, str, str]:
-    """(url, room, provider). With event_id: links session + writes meeting_url.
+def _meeting_result(provider: str, url: str = "", room: str = "", dial_in_text: str = "") -> dict:
+    """Normalized meeting result with honest capability flags.
 
-    Shared by the member API (POST /api/meet/links) and the meet_create_link
-    agent tool. Flush-only; caller commits.
+    Only aios_meet rooms can be joined inside AIOS (LiveKit). google_meet /
+    zoom / jitsi are native-only: no public media API exists to bridge into
+    them, so guests join the native app (an AIOS room is joined separately,
+    in-browser).
     """
+    provider = (provider or "none").strip().lower()
+    base = provider.removesuffix("_failed")
+    native_only = base in {"google_meet", "zoom", "jitsi", "custom"}
+    can_join = base == "aios_meet" and bool(url)
+    expires_at = None
+    if "/meet/" in (url or ""):
+        room = room or url.split("/meet/")[1].split("?")[0].split("&")[0]
+        token = url.split("?t=", 1)[1].split("&")[0] if "?t=" in url else ""
+        verified = verify_guest_token(token, room) if token else None
+        if verified:
+            expires_at = datetime.fromtimestamp(verified[1], timezone.utc).isoformat()
+            if base == "custom":
+                native_only, can_join = False, True
+    return {
+        "url": url or "",
+        "provider": provider,
+        "room": room or "",
+        "dial_in_text": dial_in_text or "",
+        "native_only": native_only,
+        "can_join_in_aios": can_join,
+        "expires_at": expires_at,
+    }
+
+
+async def _create_link_normalized(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "", existing_url: str = "", start_at: datetime | None = None, timezone_name: str = "America/Sao_Paulo") -> dict:
+    if existing_url:
+        dial = zoom_dialin_text(existing_url) if "zoom" in existing_url else ""
+        return _meeting_result("custom", url=existing_url, dial_in_text=dial)
     provider = (provider or "").strip().lower()
     if provider and provider != "aios_meet":
         from datetime import timedelta
 
         _end = end_at or (_utcnow_naive() + timedelta(minutes=30))
-        _start = _end - timedelta(minutes=30)
+        _start = start_at or (_end - timedelta(minutes=30))
         if provider == "google_meet":
             from aios.core.meet_link import create_google_meet_link_full
 
             try:
                 url, phone_text = await create_google_meet_link_full(
-                    db, org_id, summary=title, start_at=_start, end_at=_end
+                    db, org_id, summary=title, start_at=_start, end_at=_end,
+                    timezone_name=timezone_name,
                 )
             except Exception:
                 logger.warning("meet: google_meet full falhou org=%s", org_id, exc_info=True)
-                return "", "", "google_meet_failed"
+                return _meeting_result("google_meet_failed")
             if url and event_id:
                 await _set_event_meeting_fields(db, org_id, event_id, url=url)
                 if phone_text:
@@ -304,28 +335,62 @@ async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: s
                         db, org_id, event_id,
                         f"📞 Entrar por telefone (Google Meet): {phone_text} — disque o número e o PIN seguido de #.",
                     )
-            return url, "", ("google_meet" if url else "google_meet_failed")
+            return _meeting_result(
+                "google_meet" if url else "google_meet_failed", url=url,
+                dial_in_text=phone_text if url else "",
+            )
         from aios.core.meet_link import resolve_meeting_url
 
         url, used = await resolve_meeting_url(
             db, org_id, summary=title, start_at=_start, end_at=_end,
-            provider_override=provider,
+            timezone_name=timezone_name, provider_override=provider,
         )
+        dial = zoom_dialin_text(url) if used == "zoom" and url else ""
         if url and event_id:
             await _set_event_meeting_fields(db, org_id, event_id, url=url)
             if used == "zoom":
-                await _append_event_description(db, org_id, event_id, zoom_dialin_text(url))
-        return url, "", used
-    url, provider = await create_aios_meeting_url(db, org_id, summary=title, end_at=end_at)
+                await _append_event_description(db, org_id, event_id, dial)
+        return _meeting_result(used, url=url, dial_in_text=dial)
+    url, used = await create_aios_meeting_url(db, org_id, summary=title, end_at=end_at)
     if not url:
-        return "", "", provider
+        return _meeting_result(used)
     room = url.split("/meet/")[1].split("?")[0]
     if event_id:
         await get_or_create_session(db, org_id, room, title=title, calendar_event_id=event_id)
         from aios.core.schedule_service import update_event
 
         await update_event(db, org_id, event_id, meeting_url=url)
-    return url, room, provider
+    return _meeting_result(used, url=url, room=room)
+
+
+async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "", existing_url: str = "") -> tuple[str, str, str]:
+    """(url, room, provider). With event_id: links session + writes meeting_url.
+
+    Shared by the member API (POST /api/meet/links) and the meet_create_link
+    agent tool. Flush-only; caller commits. Legacy shape — prefer
+    create_meeting_unified for the normalized result.
+    """
+    result = await _create_link_normalized(
+        db, org_id, title=title, event_id=event_id, end_at=end_at,
+        provider=provider, existing_url=existing_url,
+    )
+    return result["url"], result["room"], result["provider"]
+
+
+async def create_meeting_unified(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "", existing_url: str = "", start_at: datetime | None = None, timezone_name: str = "America/Sao_Paulo") -> dict:
+    """One facade across providers (aios_meet/google_meet/zoom/jitsi).
+
+    Returns {url, provider, room, dial_in_text, native_only,
+    can_join_in_aios, expires_at}; provider failures fail clean
+    (url "", provider "<p>_failed") and never raise. Existing URL wins;
+    explicit provider wins; empty provider keeps create_link_for_event's
+    aios_meet default. Flush-only; caller commits.
+    """
+    return await _create_link_normalized(
+        db, org_id, title=title, event_id=event_id, end_at=end_at,
+        provider=provider, existing_url=existing_url, start_at=start_at,
+        timezone_name=timezone_name,
+    )
 
 async def month_meeting_seconds(db, org_id: str) -> int:
     from aios.db.models import MeetingSession
