@@ -24,10 +24,14 @@ HITL_VALUE_THRESHOLD = 5000  # R$5k
 HITL_CONFIDENCE_THRESHOLD = 0.4
 _HITL_RESUME_KEY = "autonomous_hitl_resumed"  # durable one-shot claim
 
-# Greeting menus (single-agent direct binding path). Marker lines MUST
-# match MENU_MARKERS in core/orchestrator.py (choice detection keys off them).
+# Greeting menus (single-agent direct binding path). Opening line mirrors
+# the homepage assistant welcome (api/public_chat._WELCOME_BY_LANG) so
+# Telegram sounds like the site chat — warm, direct, one human question.
+# Footer lines MUST match MENU_MARKERS in core/orchestrator.py (choice
+# detection and inline-button language key off them) — do not reword.
 _GREETING_MENU_PT = (
-    "Olá! 👋 Como posso te ajudar hoje?\n\n"
+    "Oi! Que bom ter você aqui. Sou o assistente virtual da Pixor. "
+    "Me conta um pouco sobre o seu negócio — o que você procura ou onde sua empresa mais precisa de ajuda hoje?\n\n"
     "1️⃣ Quero conhecer a solução\n"
     "2️⃣ Já sou cliente e preciso de ajuda (suporte)\n"
     "3️⃣ Quero preços e uma proposta\n"
@@ -35,7 +39,8 @@ _GREETING_MENU_PT = (
     "Responda com o número ou me conte o que você precisa."
 )
 _GREETING_MENU_EN = (
-    "Hi! 👋 How can I help you today?\n\n"
+    "Hi! Good to have you here. I'm Pixor's virtual assistant. "
+    "Tell me a little about your business — what are you looking for, or where does your company need the most help today?\n\n"
     "1️⃣ I want to explore the solution\n"
     "2️⃣ I'm already a customer and need help (support)\n"
     "3️⃣ I want pricing and a proposal\n"
@@ -43,7 +48,8 @@ _GREETING_MENU_EN = (
     "Reply with the number or tell me what you need."
 )
 _GREETING_MENU_ES = (
-    "¡Hola! 👋 ¿Cómo puedo ayudarte hoy?\n\n"
+    "¡Hola! Qué bueno tenerte por aquí. Soy el asistente virtual de Pixor. "
+    "Cuéntame un poco sobre tu negocio — ¿qué buscas o en qué necesita más ayuda tu empresa hoy?\n\n"
     "1️⃣ Quiero conocer la solución\n"
     "2️⃣ Ya soy cliente y necesito ayuda (soporte)\n"
     "3️⃣ Quiero precios y una propuesta\n"
@@ -402,9 +408,13 @@ class AutonomousAgent:
                 _conv = await db.get(Conversation, conversation_id)
                 if getattr(_conv, "channel", "") in ("telegram", "whatsapp", "evolution"):
                     user_message = (
-                        "[Chat style: brief text reply — max ~120 words, short paragraphs, "
-                        "at most 2 questions, one short intro sentence (never narrate tools/playbooks/searches), "
-                        "no markdown ** or headers, end with one clear question or next step.]\n"
+                        "[Chat style: write like a person texting a customer, same voice as "
+                        "the Pixor homepage assistant — warm, direct, specific. Max ~120 words, "
+                        "short paragraphs, ONE question at the end. Start with substance (or the "
+                        "customer's name when known), never filler openers (Perfeito/Great/Of course), "
+                        "no corporate buzzwords (solução completa, potencializar, impulsione, jornada, "
+                        "leverage, streamline), never narrate tools/playbooks/searches, no markdown ** "
+                        "or headers. Concrete beats generic: name the thing, the number, the next step.]\n"
                         + user_message
                     )
             except Exception:

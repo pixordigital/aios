@@ -245,7 +245,7 @@ async def test_greeting_returns_manager_menu_without_llm(monkeypatch):
 
     result = await orch.handle_message("conv-1", "Bom dia!", db)
 
-    assert result.startswith("Olá!")
+    assert result.startswith("Oi! Que bom ter você aqui.")
     assert "Responda com o número" in result
     assert called == []  # deterministic menu: no agent/LLM run
     assert len(db.added) == 1
@@ -320,7 +320,7 @@ async def test_stream_greeting_yields_menu_without_llm_route(monkeypatch):
 
     events = [ev async for ev in orch._supervisor_route_stream("conv-1", "oi", db)]
     tokens = "".join(ev["content"] for ev in events if ev["type"] == "token")
-    assert tokens.startswith("Olá!")
+    assert tokens.startswith("Oi! Que bom ter você aqui.")
     assert "Responda com o número" in tokens
     assert events[-1]["type"] == "done"
     assert len(db.added) == 1 and db.added[0].agent_id == "mgr-1"

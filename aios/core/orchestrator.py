@@ -623,7 +623,11 @@ class TeamOrchestrator:
         return opts
 
     def _frontdesk_menu(self, options) -> str:
-        lines = ["Olá! 👋 Como posso te ajudar hoje?", ""]
+        lines = [
+            "Oi! Que bom ter você aqui. Sou o assistente virtual da Pixor. "
+            "Me conta um pouco sobre o seu negócio — o que você procura ou onde sua empresa mais precisa de ajuda hoje?",
+            "",
+        ]
         lines += [f"{i}\ufe0f\u20e3 {label}" for i, (label, _a) in enumerate(options, 1)]
         lines += ["", "Responda com o número ou me conte o que você precisa."]
         return "\n".join(lines)
