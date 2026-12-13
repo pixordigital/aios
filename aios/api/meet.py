@@ -193,6 +193,7 @@ async def transcript(
     return {
         "status": session.status,
         "summary": session.summary or "",
+        "coach_tips": (session.extra_data or {}).get("coach_tips") or [],
         "segments": [
             {
                 "id": s.id,
