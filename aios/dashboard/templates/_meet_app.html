@@ -605,7 +605,7 @@ class BackgroundManager {
       return;
     }
     this.segmentation = new window.SelfieSegmentation({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`,
+      locateFile: (file) => `/static/mediapipe/selfie_segmentation/${file}`,
     });
     this.segmentation.setOptions({
       modelSelection: 1, // 0=general, 1=landscape (better for upper body)
@@ -735,7 +735,7 @@ async function initBackgroundManager() {
     // Load MediaPipe script
     if (!window.SelfieSegmentation) {
       const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.min.js';
+      script.src = '/static/mediapipe/selfie_segmentation/selfie_segmentation.min.js';
       script.onload = () => state.bgManager.setupMediaPipe();
       document.head.appendChild(script);
     } else {
