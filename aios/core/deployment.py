@@ -104,7 +104,7 @@ async def probe_agent(agent, timeout: float | None = None) -> dict:
     runtime = AgentRuntime(agent)
     model = (agent.llm_config or {}).get("model", "openai/gpt-4o")
     started = time.monotonic()
-    async def _chat_once():
+    async def _chat_once(max_tokens: int = PROBE_MAX_TOKENS):
         async with _PROBE_SLOTS:
             return await asyncio.wait_for(
                 runtime.llm.chat_retry(
@@ -114,7 +114,7 @@ async def probe_agent(agent, timeout: float | None = None) -> dict:
                     ],
                     model=model,
                     temperature=0,
-                    max_tokens=PROBE_MAX_TOKENS,
+                    max_tokens=max_tokens,
                 ),
                 timeout=timeout,
             )
@@ -128,16 +128,23 @@ async def probe_agent(agent, timeout: float | None = None) -> dict:
 
     content = (response or {}).get("content") or ""
     if not content.strip():
-        # Free/rate-limited providers intermittently return empty content
-        # with HTTP 200 — one retry before declaring the agent not ready.
+        # Empty content has two causes: flaky free providers (HTTP 200,
+        # no body) and reasoning models spending the whole tiny probe
+        # budget (PROBE_MAX_TOKENS=16) on reasoning before any content.
+        # Retry once with a reasoning-sized budget before declaring not ready.
         await asyncio.sleep(1)
         try:
-            response = await _chat_once()
+            response = await _chat_once(max_tokens=4096)
         except asyncio.TimeoutError:
             raise AgentNotReady(f"provider did not answer within {timeout:g}s")
         except Exception as exc:
             raise AgentNotReady(f"provider call failed: {_clean(exc)}")
         content = (response or {}).get("content") or ""
+    if not content.strip():
+        # Reasoning models may spend the whole budget thinking and return
+        # reasoning without final content — the provider demonstrably
+        # answered, which is all the probe must prove.
+        content = (response or {}).get("reasoning") or ""
     if not content.strip():
         raise AgentNotReady("provider returned an empty response")
 
