@@ -38,7 +38,7 @@ SECTION_ALLOWLIST = {
 }
 _WELCOME_BY_LANG = {
     "pt": "Oi! Que bom ter você aqui. Sou o assistente virtual da Pixor. Me conta um pouco sobre o seu negócio — o que você procura ou onde sua empresa mais precisa de ajuda hoje?",
-    "en": "Hi! Good to have you here. I'm Pixor's virtual assistant. Tell me a little about your business — what are you looking for, or where does your company need the most help today?",
+    "en": "Hey! Good to have you here. I'm Pixor's virtual assistant. Tell me a little about your business — what are you looking for, or where does your company need the most help today?",
     "es": "¡Hola! Qué bueno tenerte por aquí. Soy el asistente virtual de Pixor. Cuéntame un poco sobre tu negocio — ¿qué buscas o en qué necesita más ayuda tu empresa hoy?",
 }
 _DEFAULT_WELCOME = _WELCOME_BY_LANG["pt"]
