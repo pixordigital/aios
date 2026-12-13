@@ -368,8 +368,20 @@ $('btnJoin').addEventListener('click', async () => {
         if (m && m.type === 'chat') appendChat(m.from || 'Participante', m.text || '');
       } catch (_) {}
     });
-    room.on(RoomEvent.Disconnected, () => { location.reload(); });
+    room.on(RoomEvent.Disconnected, () => {
+      const key = 'aios-meet-reloads';
+      const n = parseInt(sessionStorage.getItem(key) || '0', 10);
+      if (n >= 2) {
+        $('preview').classList.remove('hidden');
+        $('callWrap').classList.add('hidden');
+        showErr('previewErr', 'Conexão encerrada. Toque em Entrar novamente.');
+        return;
+      }
+      sessionStorage.setItem(key, String(n + 1));
+      location.reload();
+    });
     await room.connect(d.ws_url, d.token);
+    setTimeout(() => { try { sessionStorage.setItem('aios-meet-reloads', '0'); } catch (_) {} }, 15000);
     window.__AIOS_MEET_ROOM__ = room;
     if (state.micTrack) await room.localParticipant.publishTrack(state.micTrack, {name: 'mic'});
     if (state.camTrack && !state.camTrack.isMuted) await room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
