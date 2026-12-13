@@ -162,6 +162,13 @@
   @media (orientation:landscape) and (max-height:540px) and (max-width:767px){
     #meetApp.dash #callWrap{height:calc(100dvh - 175px)}
   }
+  /* Link type chooser (pixor only, cfg.linkChoice) */
+  #meetApp #linkTypeRow{display:flex;gap:8px;margin:0 0 14px}
+  #meetApp #linkTypeRow.hidden{display:none!important}
+  #meetApp .link-type-btn{flex:1;padding:.55rem .7rem;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-raised);color:var(--text-secondary);font-size:.8125rem;font-weight:600;text-align:left}
+  #meetApp .link-type-btn span{display:block;font-size:.6875rem;font-weight:400;color:var(--text-tertiary);margin-top:2px}
+  #meetApp .link-type-btn.on{border-color:var(--accent);color:var(--text);background:var(--accent-subtle);box-shadow:var(--ring)}
+  #meetApp .link-type-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 <div id="landing" class="center hidden" style="flex-direction:column">
   <div id="activeCard" class="card narrow hidden" style="margin-bottom:16px">
@@ -180,6 +187,10 @@
   <div class="card narrow">
     <h1>AIOS Meet</h1>
     <p class="muted">Reuniões por vídeo com transcrição e resumo do Agente AIOS.</p>
+    <div id="linkTypeRow" class="hidden" role="radiogroup" aria-label="Tipo de link da reunião">
+      <button type="button" class="link-type-btn" data-link-choice="public" role="radio" aria-checked="true">Público<span>sem login — qualquer pessoa entra pelo link</span></button>
+      <button type="button" class="link-type-btn" data-link-choice="dashboard" role="radio" aria-checked="false">Privado<span>requer login no painel AIOS</span></button>
+    </div>
     <button id="btnNew" class="bigbtn">Nova reunião</button>
     <a href="/dashboard/calendar" class="ghostbtn" style="display:block;text-align:center;text-decoration:none">Agendar pelo calendário</a>
     <label for="codeInput">Entrar com código ou link</label>
@@ -350,6 +361,30 @@ const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
 const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null};
+
+const LINK_TYPE_KEY = 'aios-meet-link-type';
+function meetLinkChoice(){
+  if (!cfg.linkChoice) return 'public';
+  try { return localStorage.getItem(LINK_TYPE_KEY) === 'dashboard' ? 'dashboard' : 'public'; } catch (_) { return 'public'; }
+}
+function dashboardRoomUrl(room){ return location.origin + '/dashboard/meet/' + encodeURIComponent(room); }
+async function linkForRoom(room){
+  if (cfg.linkChoice && meetLinkChoice() === 'dashboard') return dashboardRoomUrl(room);
+  if (room === cfg.room && state.lkToken) return fetchShareLink();
+  const r = await fetch('/api/meet/' + encodeURIComponent(room) + '/share-link', {method: 'POST', headers: state.lkToken ? {'x-meet-token': state.lkToken} : {}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+  return d.link;
+}
+if (cfg.linkChoice) {
+  const row = $('linkTypeRow');
+  if (row) {
+    row.classList.remove('hidden');
+    const paint = () => document.querySelectorAll('.link-type-btn').forEach((b) => { const on = b.dataset.linkChoice === meetLinkChoice(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+    paint();
+    row.querySelectorAll('.link-type-btn').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem(LINK_TYPE_KEY, b.dataset.linkChoice); } catch (_) {} paint(); }));
+  }
+}
 
 /* ---------- BackgroundManager ---------- */
 class BackgroundManager {
@@ -962,10 +997,7 @@ if (!cfg.room) {
   $('activeCopy').addEventListener('click', async () => {
     const room = $('activeClose').dataset.room; if (!room) return;
     try {
-      const r = await fetch('/api/meet/' + encodeURIComponent(room) + '/share-link', {method: 'POST'});
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
-      await copyText(d.link);
+      await copyText(await linkForRoom(room));
       const btn = $('activeCopy'); const old = btn.textContent; btn.textContent = 'Copiado!';
       setTimeout(() => { btn.textContent = old; }, 1800);
     } catch (e) { showErr('landingErr', 'Não foi possível copiar: ' + e.message); }
@@ -1179,7 +1211,7 @@ $('nameInput').addEventListener('input', () => { if ($('nameInput').value.trim()
 $('btnShareLink').addEventListener('click', async () => {
   const btn = $('btnShareLink');
   try {
-    const link = state.lkToken ? await fetchShareLink() : location.href;
+    const link = (cfg.linkChoice && meetLinkChoice() === 'dashboard') ? dashboardRoomUrl(cfg.room) : (state.lkToken ? await fetchShareLink() : location.href);
     await copyText(link);
     const old = btn.textContent; btn.textContent = 'Copiado!';
     setTimeout(() => { btn.textContent = old; }, 1800);
@@ -1368,7 +1400,9 @@ function startTranscriptPoll() {
 
 $('btnCopyPreview').addEventListener('click', async () => {
   const btn = $('btnCopyPreview');
-  await copyText(location.href);
+  let link = location.href;
+  try { link = await linkForRoom(cfg.room); } catch (_) {}
+  await copyText(link);
   const old = btn.textContent; btn.textContent = 'Copiado!';
   setTimeout(() => { btn.textContent = old; }, 1800);
 });
