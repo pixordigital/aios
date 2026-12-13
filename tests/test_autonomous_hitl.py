@@ -376,7 +376,7 @@ async def test_pure_greeting_short_circuits_without_llm():
     auto.runtime = _RT()
 
     pt = await auto.run("conv-1", "Oi", None)
-    assert pt.startswith("Olá!") and "Responda com o número" in pt
+    assert pt.startswith("Oi! Que bom ter você aqui.") and "Responda com o número" in pt
     en = await auto.run("conv-1", "hello", None)
     assert en.startswith("Hi!") and "Reply with the number" in en
     assert calls == []
@@ -741,3 +741,22 @@ async def test_first_message_any_text_captures_intent():
     result2 = await auto.run("conv-1", "oi, quero preços", fake_db)
     assert result2.startswith("Consigo te passar os preços")
     assert runtime2.calls, "greeting+task first message must capture intent, not menu"
+
+
+def test_telegram_greeting_openings_match_homepage_assistant():
+    """Telegram greetings carry the homepage assistant's welcome voice
+    (owner ask 2026-12-11, human-writing style); footers stay byte-identical
+    because menu-choice/button language detection keys off them."""
+    from aios.api.public_chat import _WELCOME_BY_LANG
+    from aios.core.autonomous_agent import (
+        _GREETING_MENU_EN,
+        _GREETING_MENU_ES,
+        _GREETING_MENU_PT,
+    )
+
+    assert _GREETING_MENU_PT.startswith(_WELCOME_BY_LANG["pt"])
+    assert _GREETING_MENU_EN.startswith(_WELCOME_BY_LANG["en"])
+    assert _GREETING_MENU_ES.startswith(_WELCOME_BY_LANG["es"])
+    assert _GREETING_MENU_PT.endswith("Responda com o número ou me conte o que você precisa.")
+    assert _GREETING_MENU_EN.endswith("Reply with the number or tell me what you need.")
+    assert _GREETING_MENU_ES.endswith("Responde con el número o dime qué necesitas.")
