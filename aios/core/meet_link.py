@@ -161,7 +161,8 @@ async def _create_temp_event(client, token: str, start_at: datetime, end_at: dat
     if resp.status_code >= 400:
         raise MeetLinkError(f"google calendar events.create http {resp.status_code}")
     data = resp.json()
-    return data.get("id", ""), data.get("hangoutLink") or ""
+    entry_points = ((data.get("conferenceData") or {}).get("entryPoints") or [])
+    return data.get("id", ""), data.get("hangoutLink") or "", entry_points
 
 
 async def _delete_temp_event(client, token: str, event_id: str) -> None:
@@ -177,7 +178,7 @@ async def _delete_temp_event(client, token: str, event_id: str) -> None:
         logger.warning("meet_link: falha ao apagar evento temp %s", event_id, exc_info=True)
 
 
-async def create_google_meet_link(
+async def create_google_meet_link_full(
     db,
     org_id,
     *,
@@ -185,34 +186,37 @@ async def create_google_meet_link(
     start_at: datetime,
     end_at: datetime,
     timezone_name: str = "America/Sao_Paulo",
-) -> str:
-    """Mint a Meet link via a temp calendar event (created then deleted).
+) -> tuple[str, str]:
+    """(link, phone_text) via temp calendar event (created then deleted).
 
-    ``summary`` is accepted for callers that already have a meeting title;
-    the temp event itself always uses the fixed placeholder summary since
-    it is deleted immediately. Raises MeetLinkError on any failure.
+    phone_text is the PSTN dial-in line ("+1-... PIN 1234567890") when Google
+    returns PHONE entryPoints (dial-in enabled on the account), else "".
+    ``summary`` accepted for callers; temp event uses placeholder summary.
+    Raises MeetLinkError on any failure.
     """
     token = await get_valid_access_token(db, org_id)
     if not token:
         raise MeetLinkError("google_meet não conectado para esta organização")
 
-    async def _mint_once(tok: str) -> str:
+    async def _mint_once(tok: str) -> tuple[str, list]:
         created_ids: list[str] = []
         try:
             async with httpx.AsyncClient(timeout=20) as client:
-                event_id, link = await _create_temp_event(client, tok, start_at, end_at, timezone_name)
+                event_id, link, entry_points = await _create_temp_event(client, tok, start_at, end_at, timezone_name)
                 if event_id:
                     created_ids.append(event_id)
                 if not link:
                     # hangoutLink generation is async on Google's side — retry once.
                     await asyncio.sleep(1)
-                    event_id, link = await _create_temp_event(client, tok, start_at, end_at, timezone_name)
+                    event_id, link, entry_points2 = await _create_temp_event(client, tok, start_at, end_at, timezone_name)
+                    if entry_points2:
+                        entry_points = entry_points2
                     if event_id:
                         created_ids.append(event_id)
                 for eid in created_ids:
                     await _delete_temp_event(client, tok, eid)
                 created_ids.clear()
-                return link
+                return link, entry_points
         finally:
             # Temp cleanup even when minting raised mid-way (no orphan events).
             if created_ids:
@@ -221,7 +225,7 @@ async def create_google_meet_link(
                         await _delete_temp_event(client, tok, eid)
 
     try:
-        link = await _mint_once(token)
+        link, entry_points = await _mint_once(token)
     except MeetLinkError as e:
         if "http 401" not in str(e):
             raise
@@ -231,13 +235,46 @@ async def create_google_meet_link(
         if not token2 or token2 == token:
             raise
         try:
-            link = await _mint_once(token2)
+            link, entry_points = await _mint_once(token2)
         except MeetLinkError:
             raise
     except Exception as e:
         raise MeetLinkError(f"falha ao criar link do Google Meet: {e}") from e
     if not link:
         raise MeetLinkError("google calendar não retornou hangoutLink")
+    return link, _phone_text(entry_points)
+
+
+def _phone_text(entry_points: list) -> str:
+    """PSTN dial-in line from conferenceData entryPoints (PHONE type)."""
+    parts: list[str] = []
+    for ep in entry_points or []:
+        if not isinstance(ep, dict):
+            continue
+        uri = str(ep.get("uri") or ep.get("phoneNumber") or "")
+        if ep.get("entryPointType") not in (None, "PHONE") and not uri.startswith("tel:"):
+            continue
+        number = uri.removeprefix("tel:").strip()
+        if not number:
+            continue
+        pin = str(ep.get("accessCode") or ep.get("pin") or "").strip()
+        parts.append(f"{number} (PIN {pin})" if pin else number)
+    return "; ".join(parts[:3])
+
+
+async def create_google_meet_link(
+    db,
+    org_id,
+    *,
+    summary: str = "",
+    start_at: datetime,
+    end_at: datetime,
+    timezone_name: str = "America/Sao_Paulo",
+) -> str:
+    link, _phone = await create_google_meet_link_full(
+        db, org_id, summary=summary, start_at=start_at, end_at=end_at,
+        timezone_name=timezone_name,
+    )
     return link
 
 

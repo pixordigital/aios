@@ -95,6 +95,37 @@ def _future_expiry():
 # ── create_google_meet_link ──
 
 @pytest.mark.asyncio
+async def test_create_full_returns_phone_entrypoint_text(test_org, test_session, fake_http):
+    from aios.core.meet_link import create_google_meet_link_full
+
+    await _seed_org(test_org, provider="google_meet", access="tok", expiry=_future_expiry())
+    await test_session.commit()
+
+    def handler(method, url, kwargs):
+        if method == "POST":
+            return FakeResponse(200, {
+                "id": "temp9", "hangoutLink": MEET_LINK,
+                "conferenceData": {"entryPoints": [
+                    {"entryPointType": "VIDEO", "uri": MEET_LINK},
+                    {"entryPointType": "PHONE", "uri": "tel:+1-415-655-0000", "accessCode": "9876543210"},
+                ]},
+            })
+        return FakeResponse(204, {})
+
+    fake_http.handler = handler
+    link, phone = await create_google_meet_link_full(test_session, str(test_org.id), start_at=START, end_at=END)
+    assert link == MEET_LINK
+    assert phone == "+1-415-655-0000 (PIN 9876543210)"
+
+
+def test_zoom_dialin_text_extracts_meeting_id():
+    from aios.core.meet import zoom_dialin_text
+
+    txt = zoom_dialin_text("https://zoom.us/j/81234567890?pwd=abc")
+    assert "81234567890" in txt and "zoom.us/dial-in" in txt
+    assert zoom_dialin_text("https://example.com/x").endswith(".")
+
+@pytest.mark.asyncio
 async def test_create_returns_hangout_link_and_deletes_temp(test_org, test_session, fake_http):
     await _seed_org(test_org, provider="google_meet", access="tok", expiry=_future_expiry())
     await test_session.commit()

@@ -245,6 +245,36 @@ def mint_room_guest_link(org_id: str, room: str, ttl_seconds: int = 12 * 3600) -
     return f"{base}/meet/{room}?t={token}"
 
 
+def zoom_dialin_text(join_url: str) -> str:
+    import re as _re
+
+    m = _re.search(r"/j/(\d+)", join_url or "")
+    mid = m.group(1) if m else ""
+    base = "📞 Por telefone (Zoom): ligue para um número do Brasil em zoom.us/dial-in"
+    return base + (f" e digite o ID {mid}." if mid else ".")
+
+
+async def _set_event_meeting_fields(db, org_id: str, event_id: str, *, url: str) -> None:
+    from aios.core.schedule_service import get_event, update_event
+
+    ev = await get_event(db, org_id, event_id)
+    if ev is not None:
+        await update_event(db, org_id, event_id, meeting_url=url)
+
+
+async def _append_event_description(db, org_id: str, event_id: str, suffix: str) -> None:
+    from aios.core.schedule_service import get_event, update_event
+
+    ev = await get_event(db, org_id, event_id)
+    if ev is None:
+        return
+    cur = ev.description or ""
+    marker = suffix.split(":")[0].strip()
+    if marker and marker in cur:
+        return
+    await update_event(db, org_id, event_id, description=(cur.rstrip() + "\n\n" + suffix).strip()[:4000])
+
+
 async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "") -> tuple[str, str, str]:
     """(url, room, provider). With event_id: links session + writes meeting_url.
 
@@ -255,18 +285,36 @@ async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: s
     if provider and provider != "aios_meet":
         from datetime import timedelta
 
-        from aios.core.meet_link import resolve_meeting_url
-
         _end = end_at or (_utcnow_naive() + timedelta(minutes=30))
         _start = _end - timedelta(minutes=30)
+        if provider == "google_meet":
+            from aios.core.meet_link import create_google_meet_link_full
+
+            try:
+                url, phone_text = await create_google_meet_link_full(
+                    db, org_id, summary=title, start_at=_start, end_at=_end
+                )
+            except Exception:
+                logger.warning("meet: google_meet full falhou org=%s", org_id, exc_info=True)
+                return "", "", "google_meet_failed"
+            if url and event_id:
+                await _set_event_meeting_fields(db, org_id, event_id, url=url)
+                if phone_text:
+                    await _append_event_description(
+                        db, org_id, event_id,
+                        f"📞 Entrar por telefone (Google Meet): {phone_text} — disque o número e o PIN seguido de #.",
+                    )
+            return url, "", ("google_meet" if url else "google_meet_failed")
+        from aios.core.meet_link import resolve_meeting_url
+
         url, used = await resolve_meeting_url(
             db, org_id, summary=title, start_at=_start, end_at=_end,
             provider_override=provider,
         )
         if url and event_id:
-            from aios.core.schedule_service import update_event
-
-            await update_event(db, org_id, event_id, meeting_url=url)
+            await _set_event_meeting_fields(db, org_id, event_id, url=url)
+            if used == "zoom":
+                await _append_event_description(db, org_id, event_id, zoom_dialin_text(url))
         return url, "", used
     url, provider = await create_aios_meeting_url(db, org_id, summary=title, end_at=end_at)
     if not url:
