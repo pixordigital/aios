@@ -188,6 +188,14 @@ def _apply_public_allowlist(runtime, extra) -> None:
     )
 
 
+def _guest_actor_id(extra, user_id) -> str:
+    """Public-web guests have no seat; their guest id is the tool actor so
+    meeting requests can store a return address for the confirmation."""
+    if (extra or {}).get("source") == "public_web":
+        return str(user_id or "")
+    return ""
+
+
 def _public_section(extra) -> str | None:
     """Validated marketing section from public_web extra_data, else None."""
     value = extra.get("section") if isinstance(extra, dict) else None
@@ -1045,7 +1053,7 @@ async def _process_inbound_once(
             if not reply_text and len(available) > 1:
                 for agent in available:
                     try:
-                        runtime = AgentRuntime(agent, actor_user_id=seat_user_id or "")
+                        runtime = AgentRuntime(agent, actor_user_id=seat_user_id or _guest_actor_id(extra, user_id))
                         _apply_public_allowlist(runtime, extra)
                         await _inject_public_section(runtime, extra, conv.id)
                         reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
@@ -1063,6 +1071,8 @@ async def _process_inbound_once(
                 await _inject_public_section(auto.runtime, extra, conv.id)
                 if seat_user_id:
                     auto.runtime.tool_engine.set_actor_context(actor_user_id=seat_user_id)
+                elif _guest_actor_id(extra, user_id):
+                    auto.runtime.tool_engine.set_actor_context(actor_user_id=_guest_actor_id(extra, user_id))
                 # Telegram: stream tokens into a live-edited message so the
                 # customer sees the answer start in ~1-2s instead of after
                 # the full run. Other channels keep the buffered path.

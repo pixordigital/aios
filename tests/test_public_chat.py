@@ -20,6 +20,7 @@ from aios.tasks.jobs import (
     SECTION_ALLOWLIST,
     _apply_public_allowlist,
     _extract_br_phone,
+    _guest_actor_id,
     _extract_email,
     _public_section,
     _public_wa_text,
@@ -354,6 +355,10 @@ def test_public_allowlist():
     assert rt._allowed_tools == PUBLIC_ALLOW
     # meeting requests from website guests must reach the tool (pending-only)
     assert "request_owner_time" in PUBLIC_ALLOW
+    # guest id becomes tool actor only on the public_web path (return address)
+    assert _guest_actor_id({"source": "public_web"}, "guest-9") == "guest-9"
+    assert _guest_actor_id({"source": "whatsapp"}, "guest-9") == ""
+    assert _guest_actor_id(None, "guest-9") == ""
 
     rt2 = SimpleNamespace(_allowed_tools="__all__")
     _apply_public_allowlist(rt2, {"source": "whatsapp"})
