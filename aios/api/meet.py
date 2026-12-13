@@ -90,6 +90,16 @@ def _start_bot(room: str, org_id: str) -> None:
         logger.warning("meet: bot start falhou para sala %s", room, exc_info=True)
 
 
+def _ws_url(request: Request) -> str:
+    """Same-origin signaling URL for the page's public host (Pages proxy sets
+    x-public-host; direct sslip/IP requests fall back to settings)."""
+    public_host = (request.headers.get("x-public-host") or "").strip()
+    if public_host:
+        return f"wss://{public_host}/livekit"
+    ws_url, _, _ = meet_core._lk_cfg()
+    return ws_url
+
+
 @router.post("/rooms")
 async def create_room(
     user: User = Depends(get_current_user),
@@ -115,6 +125,7 @@ async def me_name(
 @router.post("/{room}/token")
 async def member_token(
     room: str,
+    request: Request,
     body: TokenRequest = TokenRequest(),
     user: User = Depends(get_current_user),
     org_id: str = Depends(get_org_id),
@@ -125,13 +136,13 @@ async def member_token(
     token = meet_core.mint_token(room, f"u:{user.id}", name[:120], "member", org_id)
     await db.commit()
     _start_bot(room, org_id)
-    ws_url, _, _ = meet_core._lk_cfg()
-    return {"token": token, "ws_url": ws_url, "room": room, "session_id": session.id, "name": name}
+    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name}
 
 
 @router.post("/{room}/guest-token")
 async def guest_token(
     room: str,
+    request: Request,
     body: GuestTokenRequest,
     db: DatabaseBackend = Depends(get_db_backend),
 ):
@@ -144,8 +155,7 @@ async def guest_token(
     token = meet_core.mint_token(room, f"g:{uuid4().hex[:8]}", name, "guest", org_id)
     await db.commit()
     _start_bot(room, org_id)
-    ws_url, _, _ = meet_core._lk_cfg()
-    return {"token": token, "ws_url": ws_url, "room": room, "session_id": session.id, "name": name}
+    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name}
 
 
 def _lk_auth(request: Request) -> dict:
