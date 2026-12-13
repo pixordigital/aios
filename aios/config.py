@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     livekit_url: str = ""  # browser-facing signaling URL (wss://...)
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
+    # Server-side (bot) signaling URL on the internal docker network, plain
+    # ws to the livekit container — the public wss URL is self-signed on this
+    # IP topology and in-container TLS verification would fail.
+    livekit_internal_url: str = ""
     github_client_id: str = ""
     github_client_secret: str = ""
     sentry_dsn: str = ""

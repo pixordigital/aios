@@ -119,6 +119,9 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     ws_url, _, _ = _lk_cfg()
     if not ws_url:
         return
+    from aios.config import settings as _settings
+
+    internal_url = (_settings.livekit_internal_url or "").rstrip("/") or ws_url
     consumers: set[asyncio.Task] = set()
     done = asyncio.Event()
     room = Room()
@@ -142,7 +145,7 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     room.on("disconnected", lambda *a: done.set())
     try:
         token = mint_token(room_name, "bot:aios-agent", "Agente AIOS", "agent", org_id)
-        await room.connect(ws_url, token)
+        await room.connect(internal_url, token)
         # Tracks published before we joined arrive via remote_participants snapshot.
         for participant in list(room.remote_participants.values()):
             for pub in participant.track_publications.values():
