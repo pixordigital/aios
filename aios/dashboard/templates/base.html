@@ -637,6 +637,7 @@ window.aiosI18n.register({
 {%- elif name == 'funnel' -%}<path stroke-linejoin="round" d="M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5Z"/>
 {%- elif name == 'kanban' -%}<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>
 {%- elif name == 'phone' -%}<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path stroke-linecap="round" d="M11 18.5h2"/>
+{%- elif name == 'video' -%}<path stroke-linejoin="round" d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/>
 {%- elif name == 'chart' -%}<path stroke-linecap="round" d="M4 20h16"/><path stroke-linecap="round" d="M7.5 20v-6M12 20V6M16.5 20v-9"/>
 {%- elif name == 'calc' -%}<rect x="5.5" y="3" width="13" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7.5h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M12 18.5h.01"/>
 {%- elif name == 'mic' -%}<rect x="9" y="3" width="6" height="11" rx="3"/><path stroke-linecap="round" d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>
@@ -708,6 +709,7 @@ window.aiosI18n.register({
         <div class="nav-group">
             <div class="nav-group-label">Conexão</div>
             <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/whatsapp') %} aria-current="page"{% endif %} title="Conectar WhatsApp"><span class="ic-tile">{{ icon('phone') }}</span><span class="nav-text">Conectar WhatsApp</span></a>
+            <a href="/meet" class="{% if request.url.path.startswith('/meet') %}active{% endif %}"{% if request.url.path.startswith('/meet') %} aria-current="page"{% endif %} title="AIOS Meet"><span class="ic-tile">{{ icon('video') }}</span><span class="nav-text">Meet</span></a>
         </div>
         <div class="nav-group">
             <div class="nav-group-label">Conta</div>
@@ -719,6 +721,7 @@ window.aiosI18n.register({
             <div class="nav-group-label">Principal</div>
             <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}"{% if request.url.path == '/dashboard' %} aria-current="page"{% endif %} title="Dashboard"><span class="ic-tile">{{ icon('grid') }}</span><span class="nav-text">Dashboard</span></a>
             <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/conversations') %} aria-current="page"{% endif %} title="Conversas"><span class="ic-tile">{{ icon('chat') }}</span><span class="nav-text">Conversas</span></a>
+            <a href="/meet" class="{% if request.url.path.startswith('/meet') %}active{% endif %}"{% if request.url.path.startswith('/meet') %} aria-current="page"{% endif %} title="AIOS Meet"><span class="ic-tile">{{ icon('video') }}</span><span class="nav-text">Meet</span></a>
             <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/agents') %} aria-current="page"{% endif %} title="Agentes"><span class="ic-tile">{{ icon('bot') }}</span><span class="nav-text">Agentes</span></a>
             {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/calendar') %} aria-current="page"{% endif %} title="Agenda"><span class="ic-tile">{{ icon('calendar') }}</span><span class="nav-text">Agenda</span></a>{% endif %}
         </div>
@@ -797,6 +800,7 @@ window.aiosI18n.register({
         <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}">{{ icon('bot') }}<span class="label">Atendentes</span></a>
         {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}">{{ icon('calendar') }}<span class="label">Agenda</span></a>{% endif %}
         <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}">{{ icon('chat') }}<span class="label">Atendimento</span></a>
+        <a href="/meet" class="{% if request.url.path.startswith('/meet') %}active{% endif %}">{{ icon('video') }}<span class="label">Meet</span></a>
         <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}">{{ icon('book') }}<span class="label">Conhecimento</span></a>
         <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}">{{ icon('phone') }}<span class="label">WhatsApp</span></a>
         <a href="/dashboard/settings" class="{% if request.url.path.startswith('/dashboard/settings') %}active{% endif %}">{{ icon('gear') }}<span class="label">Ajustes</span></a>
@@ -807,6 +811,7 @@ window.aiosI18n.register({
         {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}">{{ icon('calendar') }}<span class="label">Agenda</span></a>{% endif %}
         {% if voice_enabled %}<a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">{{ icon('mic') }}<span class="label">Voz</span></a>{% endif %}
         <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">{{ icon('chat') }}<span class="label">Conversas</span></a>
+        <a href="/meet" class="{% if request.url.path.startswith('/meet') %}active{% endif %}">{{ icon('video') }}<span class="label">Meet</span></a>
         <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">{{ icon('repeat') }}<span class="label">Canais</span></a>
         <a href="/dashboard/funnels" class="{% if request.url.path.startswith('/dashboard/funnels') %}active{% endif %}">{{ icon('funnel') }}<span class="label">Funis</span></a>
         <a href="/dashboard/leads" class="{% if request.url.path.startswith('/dashboard/leads') %}active{% endif %}">{{ icon('search') }}<span class="label">Leads</span></a>
