@@ -64,6 +64,28 @@ was below the captured region; details from websearch **[docs-observed]**:
 | SIP/PSTN dial-in INTO AIOS rooms (LiveKit SIP + Twilio) | NOT built — needs owner Twilio account/number; code-ready path documented in pendingwork |
 | Coach over Google-hosted calls (conferenceRecords transcripts) | NOT built — needs Workspace OAuth scopes beyond calendar (owner reconnect) |
 
+## Unified facade (provider abstraction, not bridging)
+
+`create_meeting_unified` (`aios/core/meet.py`, built on
+`create_link_for_event`/`resolve_meeting_url`) is the single
+meeting-creation entry point for calendar, agent tools and API. It returns
+a normalized dict regardless of provider:
+`{url, provider, room, dial_in_text, native_only, can_join_in_aios,
+expires_at}`. Existing URL wins; explicit provider override wins; empty
+provider keeps the legacy `aios_meet` default. Provider failures fail
+clean (`provider="<p>_failed"`, empty url) and never raise.
+`create_link_for_event` keeps its legacy `(url, room, provider)` 3-tuple
+for existing callers.
+
+Capability flags are honest about media: only `aios_meet` sets
+`can_join_in_aios=True` (`native_only=False`); `google_meet` / `zoom` /
+`jitsi` set `native_only=True` — there is no public media API to bridge
+into Google Meet/Zoom, so guests join the native app (or an AIOS room
+separately, in-browser). `dial_in_text` carries the Google Meet PSTN
+number+PIN (from `conferenceData.entryPoints`) or the Zoom dial-in
+instructions when available. `room`/`expires_at` are set for AIOS rooms
+(signed guest-link expiry).
+
 ## Appendix — REA run
 
 `capture-browser-scenario` launch-mode Chromium 159, start
