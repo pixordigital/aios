@@ -192,12 +192,19 @@ async def _run_bot(room_name: str, org_id: str) -> None:
         async def _watch_empty():
             empty_since = None
             loop = asyncio.get_running_loop()
+            wait_started = loop.time()
             while not done.is_set():
                 await asyncio.sleep(2)
                 humans = [p for p in room.remote_participants.values() if p.identity != "bot:aios-agent"]
                 if humans:
                     saw_human["v"] = True
                     empty_since = None
+                    continue
+                if not saw_human["v"]:
+                    # Minted but nobody ever joined: don't squat the room.
+                    if loop.time() - wait_started >= 120:
+                        done.set()
+                        return
                     continue
                 if saw_human["v"]:
                     if empty_since is None:
