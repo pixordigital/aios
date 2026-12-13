@@ -200,3 +200,100 @@ def test_meet_tool_registered_and_secretary_template():
     assert "aios.tools.meet" in _ALLOWED_MODULES
     assert "meet_create_link" in _TOOL_NON_IDEMPOTENT
     assert "meet_create_link" in TEMPLATES["personal_assistant"]["tools"]
+
+
+@pytest.mark.asyncio
+async def test_expire_stale_live_ends_old_sessions(test_db_session, test_org):
+    now = meet_core._utcnow_naive()
+    test_db_session.add_all([
+        MeetingSession(org_id=str(test_org.id), room_name="aios-stale1", status="live",
+                       started_at=now - timedelta(hours=7)),
+        MeetingSession(org_id=str(test_org.id), room_name="aios-fresh1", status="live",
+                       started_at=now - timedelta(minutes=5)),
+    ])
+    await test_db_session.commit()
+    assert await meet_core.expire_stale_live(test_db_session, str(test_org.id)) == 1
+    await test_db_session.commit()
+    stale = await meet_core.get_session(test_db_session, "aios-stale1")
+    fresh = await meet_core.get_session(test_db_session, "aios-fresh1")
+    assert stale.status == "ended" and stale.duration_seconds >= 7 * 3600 - 60
+    assert fresh.status == "live"
+
+
+@pytest.mark.asyncio
+async def test_delete_room_jwt_claims(monkeypatch):
+    import hashlib as _hl
+    import json as _json
+
+    import httpx
+    import jwt as pyjwt
+
+    seen = {}
+
+    class FakeResp:
+        status_code = 200
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, content=None, headers=None):
+            seen["url"] = url
+            seen["body"] = content
+            seen["auth"] = (headers or {}).get("Authorization", "")
+            return FakeResp()
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    assert await meet_core.delete_room("aios-room1") is True
+    assert seen["url"].endswith("/twirp/livekit.RoomService/DeleteRoom")
+    payload = pyjwt.decode(seen["auth"].removeprefix("Bearer "), SECRET, algorithms=["HS256"], options={"verify_aud": False})
+    assert payload["video"]["roomAdmin"] is True
+    assert payload["sha256"] == _hl.sha256(seen["body"]).hexdigest()
+    assert _json.loads(seen["body"]) == {"room": "aios-room1"}
+
+
+@pytest.mark.asyncio
+async def test_active_and_close_endpoints(test_db_session, test_org, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    import aios.core.meet as meet_mod
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.main import app
+
+    async def _fake_delete(room):
+        return True
+
+    monkeypatch.setattr(meet_mod, "delete_room", _fake_delete)
+    now = meet_core._utcnow_naive()
+    test_db_session.add(MeetingSession(
+        org_id=str(test_org.id), room_name="aios-active1", title="Call teste", status="live",
+        started_at=now - timedelta(minutes=20),
+    ))
+    await test_db_session.commit()
+
+    fake_user = SimpleNamespace(id="u-test", email="t@t.test", name="Tester", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        r = client.get("/api/meet/active")
+        assert r.status_code == 200, r.text
+        assert r.json()["room"] == "aios-active1"
+        r = client.post("/api/meet/aios-active1/close")
+        assert r.status_code == 200, r.text
+        r = client.get("/api/meet/active")
+        assert r.json()["room"] is None
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
+    sess = await meet_core.get_session(test_db_session, "aios-active1")
+    assert sess.status == "ended" and sess.duration_seconds >= 19 * 60
