@@ -8260,6 +8260,23 @@ async def calendar_page(request: Request):
     )
 
 
+@router.get("/meet", response_class=HTMLResponse)
+async def meet_dash_landing(request: Request):
+    """AIOS Meet dentro do shell do dashboard (membros). Guests: /meet/{room} público."""
+    return await _render(
+        "meet_dash.html", request, title="Meet",
+        room="", event_id="",
+    )
+
+
+@router.get("/meet/{room}", response_class=HTMLResponse)
+async def meet_dash_room(request: Request, room: str):
+    return await _render(
+        "meet_dash.html", request, title="Meet",
+        room=room, event_id=request.query_params.get("event", ""),
+    )
+
+
 # ─── Assistente pessoal (bubble) ───
 # Conversation has no user_id/title/channel_type columns (channel +
 # external_id instead, aios/db/models.py:192ff); the owner lives in

@@ -1,0 +1,508 @@
+<style>
+  /* AIOS design tokens — mirrors aios/dashboard/templates/base.html */
+  :root{
+    --bg:#08090b; --bg-raised:#0c0e12; --bg-elevated:#111419; --bg-hover:#171b22; --bg-active:#1d222a;
+    --border:#1e232b; --border-hover:#2c333d;
+    --text:#eef1f5; --text-secondary:#a3abb6; --text-tertiary:#7d8794;
+    --accent:#00e5a0; --accent-hover:#00c98c; --accent-subtle:rgba(0,229,160,0.09); --accent-border:rgba(0,229,160,0.28);
+    --red:#f05252; --red-subtle:rgba(240,82,82,0.1); --red-border:rgba(240,82,82,0.45);
+    --radius:16px; --radius-sm:10px; --radius-xs:8px;
+    --ring:0 0 0 3px rgba(0,229,160,0.16);
+    --shadow-sm:0 1px 2px rgba(0,0,0,0.4); --shadow-md:0 12px 32px rgba(0,0,0,0.38);
+  }
+  button{cursor:pointer;font:inherit}
+  .hidden{display:none!important}
+  .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,0.028),rgba(255,255,255,0) 140px),var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;box-shadow:var(--shadow-sm)}
+  .narrow{width:min(640px,100%)}
+  .card h1{font-size:1.375rem;font-weight:700;letter-spacing:-0.02em;margin:0 0 6px}
+  .muted{color:var(--text-secondary);font-size:.8125rem;line-height:1.5}
+  .chip{display:inline-flex;gap:6px;align-items:center;background:var(--bg-raised);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:.6875rem;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);margin:8px 0 14px}
+  .chip .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  label{display:block;font-size:.75rem;font-weight:500;color:var(--text-secondary);margin:14px 0 .4rem}
+  .input{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
+  .input::placeholder{color:var(--text-tertiary)}
+  .input:hover:not(:disabled){border-color:var(--border-hover)}
+  .input:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
+  input[type=text]{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none}
+  input[type=text]::placeholder{color:var(--text-tertiary)}
+  input[type=text]:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
+  #previewVideo{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit:cover;filter:brightness(1.18) contrast(1.06) saturate(1.08);margin-top:16px;border:1px solid var(--border)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.375rem;padding:.5rem .9rem;border-radius:var(--radius-sm);font-size:.8125rem;font-weight:550;border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s,color .15s,filter .15s;text-decoration:none;line-height:1;min-height:2.125rem}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-primary{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16)}
+  .btn-primary:hover{filter:brightness(1.06)}
+  .btn-ghost{background:var(--bg-elevated);color:var(--text-secondary);border-color:var(--border)}
+  .btn-ghost:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
+  .btn-danger{border:1px solid var(--red-border);color:var(--red);background:transparent;border-radius:var(--radius-sm);padding:.5rem .9rem;font-size:.8125rem;font-weight:550;cursor:pointer;min-height:2.125rem}
+  .btn-danger:hover{background:var(--red-subtle);border-color:var(--red)}
+  .join{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;border-radius:var(--radius-sm);padding:.8rem 1.6rem;font-weight:650;font-size:.9375rem;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);border:0}
+  .join:hover{filter:brightness(1.06)}
+  .join:disabled{opacity:.5;cursor:default}
+  .bigbtn{width:100%;padding:.85rem;border-radius:var(--radius-sm);background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;font-size:.9375rem;border:0;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);min-height:2.75rem}
+  .bigbtn:hover{filter:brightness(1.06)}
+  .bigbtn:disabled{opacity:.5}
+  .ghostbtn{width:100%;padding:.75rem;border-radius:var(--radius-sm);background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border);min-height:2.75rem}
+  .ghostbtn:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
+  .roundbtn{width:48px;height:48px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+  .roundbtn.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
+  .err{background:var(--red-subtle);border:1px solid var(--red-border);color:#fda4a4;border-radius:var(--radius-sm);padding:10px 12px;font-size:.8125rem;margin-top:14px}
+  #callWrap{display:flex;flex-direction:column;height:100vh}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg-raised)}
+  header .title{font-weight:650;letter-spacing:-0.01em}
+  .timer{color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-size:.8125rem}
+  .rec{color:var(--red);font-size:.75rem;display:inline-flex;gap:6px;align-items:center}
+  .rec i{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
+  main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;display:flex;flex-direction:column;min-width:0}
+  #tiles{flex:1;display:grid;gap:12px;padding:16px;align-content:center;overflow:auto}
+  #tiles[data-n="1"]{grid-template-columns:minmax(0,720px);justify-content:center}
+  #tiles[data-n="2"]{grid-template-columns:1fr 1fr}
+  #tiles[data-n="3"],#tiles[data-n="4"]{grid-template-columns:1fr 1fr}
+  #tiles[data-n="5"],#tiles[data-n="6"]{grid-template-columns:repeat(3,1fr)}
+  #tiles[data-n="7"],#tiles[data-n="8"]{grid-template-columns:repeat(3,1fr)}
+  .tile{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:2px solid transparent}
+  .tile.speaking{border-color:var(--accent)}
+  .tile video{width:100%;height:100%;object-fit:cover}
+  .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
+  .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
+  #controls{display:flex;gap:10px;justify-content:center;padding:12px;border-top:1px solid var(--border);flex-wrap:wrap;background:var(--bg-raised)}
+  .ctl{width:52px;height:52px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+  .ctl.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
+  .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:64px}
+  .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
+  #panel{width:360px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;background:var(--bg-raised)}
+  #panelTabs{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--border)}
+  #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
+  #panelTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
+  .pane{flex:1;overflow:auto;padding:12px;min-height:0}
+  .pane.hidden{display:none}
+  .msg{margin-bottom:12px}
+  .msg .meta{font-size:.75rem;color:var(--text-tertiary)}
+  .msg .body{font-size:.875rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  #agentSummary{white-space:pre-wrap;font-size:.875rem;line-height:1.55}
+  #chatForm{display:flex;gap:8px;padding:10px;border-top:1px solid var(--border)}
+  #chatForm button{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;border-radius:var(--radius-sm);padding:0 16px;border:0}
+  @media (max-width:640px){ .center{align-items:flex-start;padding-top:28px} }
+  @media (max-width:900px){
+    main{flex-direction:column}
+    #panel{width:100%;border-left:0;border-top:1px solid var(--border);max-height:38vh}
+    #tiles[data-n="2"],#tiles[data-n="3"],#tiles[data-n="4"],#tiles[data-n="5"],#tiles[data-n="6"],#tiles[data-n="7"],#tiles[data-n="8"]{grid-template-columns:1fr 1fr}
+  }
+
+  #meetApp.dash #callWrap{height:calc(100dvh - 105px)}
+  #meetApp.dash .center{min-height:0;align-items:flex-start;justify-content:flex-start;padding:0}
+  @media (max-width:900px){ #meetApp.dash #callWrap{height:calc(100dvh - 175px)} }
+</style>
+<div id="landing" class="center hidden" style="flex-direction:column">
+  <div id="activeCard" class="card narrow hidden" style="margin-bottom:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-weight:650">Reunião ativa</div>
+        <div class="muted" id="activeInfo"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <a id="activeJoin" href="#" class="btn btn-primary">Entrar</a>
+        <button id="activeClose" class="btn-danger" type="button">Encerrar</button>
+      </div>
+    </div>
+  </div>
+  <div class="card narrow">
+    <h1>AIOS Meet</h1>
+    <p class="muted">Reuniões por vídeo com transcrição e resumo do Agente AIOS.</p>
+    <button id="btnNew" class="bigbtn">Nova reunião</button>
+    <a href="/dashboard/calendar" class="ghostbtn" style="display:block;text-align:center;text-decoration:none">Agendar pelo calendário</a>
+    <label for="codeInput">Entrar com código ou link</label>
+    <input id="codeInput" type="text" placeholder="aios-… ou link completo da reunião">
+    <button id="btnJoinCode" class="ghostbtn">Entrar</button>
+    <div id="landingErr" class="err hidden"></div>
+  </div>
+</div>
+
+<!-- Preview -->
+<div id="preview" class="center hidden">
+  <div class="card narrow">
+    <h1 id="previewTitle">AIOS Meet</h1>
+    <p class="muted" id="previewRoom"></p>
+    <div><span class="chip"><span class="dot"></span> Agente AIOS presente · transcrição ativada</span></div>
+    <label for="nameInput">Seu nome</label>
+    <input id="nameInput" type="text" maxlength="120" placeholder="Seu nome">
+    <div id="googleBlock" class="hidden" style="margin-top:14px">
+      <a id="btnGoogle" href="#" class="ghostbtn" style="display:block;text-align:center;text-decoration:none;margin-top:0">Entrar com Google</a>
+      <p class="muted" style="text-align:center;margin:8px 0 0">ou continue como convidado abaixo</p>
+    </div>
+    <video id="previewVideo" autoplay muted playsinline></video>
+    <div class="row" style="margin-top:16px;justify-content:center">
+      <button id="btnMic" class="roundbtn" title="Microfone (Ctrl+D)" aria-label="Microfone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></button>
+      <button id="btnCam" class="roundbtn off" title="Câmera (Ctrl+E)" aria-label="Câmera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/></svg></button>
+      <button id="btnJoin" class="join">Entrar agora →</button>
+    </div>
+    <div id="previewErr" class="err hidden"></div>
+  </div>
+</div>
+
+<!-- In-call -->
+<div id="callWrap" class="hidden">
+  <header>
+    <span class="title" id="callTitle">AIOS Meet</span>
+    <span class="rec"><i></i>Transcrevendo</span>
+    <span class="timer" id="timer">00:00</span>
+    <span class="muted" id="pCount"></span>
+  </header>
+  <main>
+    <section id="stage">
+      <div id="tiles" data-n="1"></div>
+      <div id="controls">
+        <button id="ctlMic" class="ctl" title="Microfone (Ctrl+D)" aria-label="Microfone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></button>
+        <button id="ctlCam" class="ctl off" title="Câmera (Ctrl+E)" aria-label="Câmera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/></svg></button>
+        <button id="ctlShare" class="ctl" title="Compartilhar tela" aria-label="Compartilhar tela"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+        <button id="ctlPanel" class="ctl active" title="Painel (chat, participantes, transcrição, agente)" aria-label="Painel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg></button>
+        <button id="ctlLeave" class="ctl leave" title="Sair" aria-label="Sair"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(135deg)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+      </div>
+    </section>
+    <aside id="panel">
+      <div id="panelTabs">
+        <button data-pane="chatPane">Chat</button>
+        <button data-pane="peoplePane">Pessoas</button>
+        <button data-pane="transcriptPane" class="on">Transcrição</button>
+        <button data-pane="agentPane">Agente AIOS</button>
+      </div>
+      <section id="chatPane" class="pane hidden"></section>
+      <section id="peoplePane" class="pane hidden"></section>
+      <section id="transcriptPane" class="pane"></section>
+      <section id="agentPane" class="pane hidden">
+        <div id="agentChatList"></div>
+        <div id="agentSummary" class="muted" style="margin-top:14px">O resumo aparece aqui ao fim da reunião.</div>
+        <form id="agentForm" style="display:flex;gap:8px;margin-top:14px">
+          <input id="agentInput" class="input" type="text" maxlength="2000" placeholder="Pergunte ao Agente AIOS…" autocomplete="off" style="flex:1">
+          <button type="submit" class="btn btn-primary" style="min-height:2.75rem">Enviar</button>
+        </form>
+      </section>
+      <form id="chatForm">
+        <input id="chatInput" type="text" maxlength="500" placeholder="Mensagem para todos…" autocomplete="off">
+        <button type="submit">Enviar</button>
+      </form>
+    </aside>
+  </main>
+</div>
+
+<script type="module">
+import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/static/livekit-client.esm.mjs';
+
+const $ = (id) => document.getElementById(id);
+const cfg = window.__MEET__;
+const BASE = cfg.basePath || '/meet';
+const state = {room: null, lkToken: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false};
+
+function showErr(id, text){ const el = $(id); el.textContent = text; el.classList.remove('hidden'); }
+function hideErr(id){ $(id).classList.add('hidden'); }
+function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+
+/* ---------- landing ---------- */
+if (!cfg.room) {
+  $('landing').classList.remove('hidden');
+  $('btnNew').addEventListener('click', async () => {
+    hideErr('landingErr'); $('btnNew').disabled = true;
+    try {
+      const r = await fetch('/api/meet/rooms', {method: 'POST'});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || ('Erro ' + r.status));
+      location.href = BASE + '/' + encodeURIComponent(d.room);
+    } catch (e) { showErr('landingErr', e.message); $('btnNew').disabled = false; }
+  });
+  $('btnJoinCode').addEventListener('click', () => {
+    let v = $('codeInput').value.trim();
+    if (!v) return;
+    try { const u = new URL(v); v = u.pathname.split('/').filter(Boolean).pop() || v; if (u.searchParams.get('t')) location.href = BASE + '/' + encodeURIComponent(v) + '?t=' + encodeURIComponent(u.searchParams.get('t')); else location.href = BASE + '/' + encodeURIComponent(v); }
+    catch (_) { location.href = BASE + '/' + encodeURIComponent(v); }
+  });
+  fetch('/api/meet/active').then((r) => r.ok ? r.json() : null).then((d) => {
+    if (d && d.room) {
+      $('activeInfo').textContent = (d.title || d.room) + (d.started_at ? (' · desde ' + d.started_at.slice(11, 16)) : '');
+      $('activeJoin').href = BASE + '/' + encodeURIComponent(d.room);
+      $('activeClose').dataset.room = d.room;
+      $('activeCard').classList.remove('hidden');
+    }
+  }).catch(() => {});
+  $('activeClose').addEventListener('click', async () => {
+    const room = $('activeClose').dataset.room; if (!room) return;
+    $('activeClose').disabled = true;
+    try {
+      const r = await fetch('/api/meet/' + encodeURIComponent(room) + '/close', {method: 'POST'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      $('activeCard').classList.add('hidden');
+    } catch (e) { showErr('landingErr', 'Não foi possível encerrar: ' + e.message); }
+    $('activeClose').disabled = false;
+  });
+}
+
+/* ---------- preview ---------- */
+async function initPreview() {
+  if (!cfg.room) return;
+  $('preview').classList.remove('hidden');
+  $('previewRoom').textContent = 'Sala ' + cfg.room;
+  const qp = new URLSearchParams(location.search);
+  if (qp.get('name')) $('nameInput').value = qp.get('name').slice(0, 120);
+  if (qp.get('error') === 'google') showErr('previewErr', 'Falha no login com Google — tente de novo ou entre como convidado.');
+  if (!cfg.guestT && !qp.get('name')) { fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/me-name').then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.name) $('nameInput').value = d.name; }).catch(() => {}); }
+  if (cfg.googleEnabled && !cfg.inDashboard) {
+    $('googleBlock').classList.remove('hidden');
+    $('btnGoogle').href = '/api/meet/' + encodeURIComponent(cfg.room) + '/google/login' + (cfg.guestT ? ('?t=' + encodeURIComponent(cfg.guestT)) : '');
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+    state.camTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
+    state.micTrack = stream.getAudioTracks()[0] ? new LocalAudioTrack(stream.getAudioTracks()[0]) : null;
+    $('previewVideo').srcObject = stream;
+    syncToggleButtons();
+  } catch (e) {
+    showErr('previewErr', 'Sem acesso à câmera/microfone — você pode entrar assim mesmo.');
+  }
+}
+function syncToggleButtons() {
+  const micOn = state.micTrack ? !state.micTrack.isMuted : true;
+  const camOn = state.camTrack ? !state.camTrack.isMuted : false;
+  $('btnMic').classList.toggle('off', !micOn);
+  $('btnCam').classList.toggle('off', !camOn);
+  $('ctlMic').classList.toggle('off', !micOn);
+  $('ctlCam').classList.toggle('off', !camOn);
+}
+function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) state.micTrack.unmute(); else state.micTrack.mute(); } syncToggleButtons(); }
+function toggleCam() {
+  if (state.camTrack) { if (state.camTrack.isMuted) state.camTrack.unmute(); else state.camTrack.mute(); }
+  else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
+  syncToggleButtons();
+  if (state.room) renderLocalTile();
+}
+$('btnMic').addEventListener('click', toggleMic);
+$('btnCam').addEventListener('click', toggleCam);
+$('ctlMic').addEventListener('click', toggleMic);
+$('ctlCam').addEventListener('click', toggleCam);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); toggleMic(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); toggleCam(); }
+});
+
+/* ---------- join ---------- */
+async function fetchToken(name) {
+  if (cfg.guestT) {
+    const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/guest-token', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, t: cfg.guestT})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('Erro ' + r.status));
+    return d;
+  }
+  const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/token', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || ('Erro ' + r.status));
+  return d;
+}
+
+function tileFor(identity, name, isLocal) {
+  let t = document.querySelector('.tile[data-id="' + CSS.escape(identity) + '"]');
+  if (t) return t;
+  t = el('div', 'tile'); t.dataset.id = identity;
+  const video = el('video'); video.autoplay = true; video.playsInline = true; if (isLocal) video.muted = true;
+  const avatar = el('div', 'avatar', (name || '?').trim().charAt(0).toUpperCase() || '?');
+  const who = el('div', 'who', name || identity);
+  t.appendChild(video); t.appendChild(avatar); t.appendChild(who);
+  t._video = video; t._avatar = avatar;
+  $('tiles').appendChild(t);
+  refreshTileCount();
+  return t;
+}
+function refreshTileCount() {
+  const n = document.querySelectorAll('.tile').length;
+  $('tiles').dataset.n = String(Math.max(1, Math.min(8, n)));
+  $('pCount').textContent = n ? (n + (n === 1 ? ' participante' : ' participantes')) : '';
+}
+function attachTrack(identity, name, isLocal, track) {
+  const t = tileFor(identity, name, isLocal);
+  if (track.kind === Track.Kind.Video) {
+    track.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden');
+  }
+}
+function renderLocalTile() {
+  const t = tileFor('local', state.name || 'Você', true);
+  if (state.camTrack && !state.camTrack.isMuted) { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
+  else { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
+}
+function renderPeople() {
+  const box = $('peoplePane'); box.replaceChildren();
+  const room = state.room; if (!room) return;
+  const rows = [];
+  if (room.localParticipant) rows.push({name: room.localParticipant.name || state.name || 'Você', id: room.localParticipant.identity});
+  room.remoteParticipants.forEach((p) => rows.push({name: p.name || p.identity, id: p.identity}));
+  $('pCount').textContent = rows.length ? (rows.length + (rows.length === 1 ? ' participante' : ' participantes')) : '';
+  rows.forEach((r) => { const d = el('div', 'msg'); d.appendChild(el('div', 'body', r.name)); box.appendChild(d); });
+}
+
+$('btnJoin').addEventListener('click', async () => {
+  hideErr('previewErr'); $('btnJoin').disabled = true;
+  state.name = $('nameInput').value.trim().slice(0, 120) || 'Convidado';
+  try {
+    const d = await fetchToken(state.name);
+    state.lkToken = d.token;
+    const room = new Room({adaptiveStream: true, dynascale: true});
+    state.room = room;
+    room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (track.kind === Track.Kind.Video) attachTrack(participant.identity, participant.name || participant.identity, false, track);
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+      const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
+      if (t && track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
+    });
+    room.on(RoomEvent.ParticipantConnected, () => renderPeople());
+    room.on(RoomEvent.ParticipantDisconnected, (p) => {
+      const t = document.querySelector('.tile[data-id="' + CSS.escape(p.identity) + '"]');
+      if (t) t.remove();
+      refreshTileCount(); renderPeople();
+    });
+    room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+      document.querySelectorAll('.tile.speaking').forEach((t) => t.classList.remove('speaking'));
+      speakers.forEach((s) => { const t = document.querySelector('.tile[data-id="' + CSS.escape(s.identity) + '"]'); if (t) t.classList.add('speaking'); });
+    });
+    room.on(RoomEvent.DataReceived, (payload) => {
+      try {
+        const m = JSON.parse(new TextDecoder().decode(payload));
+        if (m && m.type === 'chat') appendChat(m.from || 'Participante', m.text || '');
+      } catch (_) {}
+    });
+    room.on(RoomEvent.Disconnected, () => { location.reload(); });
+    await room.connect(d.ws_url, d.token);
+    window.__AIOS_MEET_ROOM__ = room;
+    if (state.micTrack) await room.localParticipant.publishTrack(state.micTrack, {name: 'mic'});
+    if (state.camTrack && !state.camTrack.isMuted) await room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
+    $('preview').classList.add('hidden');
+    $('callWrap').classList.remove('hidden');
+    $('callTitle').textContent = 'AIOS Meet — ' + cfg.room;
+    renderLocalTile();
+    if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
+    renderPeople();
+    state.startedAt = Date.now();
+    state.timer = setInterval(() => {
+      const s = Math.floor((Date.now() - state.startedAt) / 1000);
+      $('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }, 1000);
+    startTranscriptPoll();
+  } catch (e) {
+    showErr('previewErr', e.message); $('btnJoin').disabled = false;
+  }
+});
+
+/* ---------- share / leave / panel ---------- */
+$('ctlShare').addEventListener('click', async () => {
+  try {
+    if (state.shareTrack) {
+      await state.room.localParticipant.unpublishTrack(state.shareTrack);
+      state.shareTrack.stop(); state.shareTrack = null; $('ctlShare').classList.remove('active'); return;
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
+    state.shareTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
+    await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share'});
+    $('ctlShare').classList.add('active');
+    state.shareTrack.onended = () => { state.shareTrack = null; $('ctlShare').classList.remove('active'); };
+  } catch (_) {}
+});
+$('ctlLeave').addEventListener('click', async () => {
+  clearInterval(state.timer); clearInterval(state.pollTimer);
+  try { await state.room.disconnect(); } catch (_) {}
+  location.reload();
+});
+$('ctlPanel').addEventListener('click', () => {
+  const p = $('panel'); const hidden = p.classList.toggle('hidden');
+  $('ctlPanel').classList.toggle('active', !hidden);
+});
+document.querySelectorAll('#panelTabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#panelTabs button').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on');
+  ['chatPane', 'peoplePane', 'transcriptPane', 'agentPane'].forEach((id) => $(id).classList.toggle('hidden', id !== b.dataset.pane));
+}));
+
+/* ---------- chat ---------- */
+function appendChat(from, text) {
+  const box = $('chatPane');
+  const wrap = el('div', 'msg');
+  wrap.appendChild(el('div', 'meta', from));
+  wrap.appendChild(el('div', 'body', text));
+  box.appendChild(wrap); box.scrollTop = box.scrollHeight;
+}
+$('chatForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('chatInput').value.trim(); if (!text || !state.room) return;
+  $('chatInput').value = '';
+  appendChat(state.name, text);
+  try {
+    await state.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({type: 'chat', from: state.name, text})), {reliable: true});
+  } catch (_) {}
+});
+
+/* ---------- agent chat (@assistant) ---------- */
+let agentLastTs = '';
+function appendAgentMsg(role, content) {
+  const box = $('agentChatList');
+  const wrap = el('div', 'msg');
+  wrap.appendChild(el('div', 'meta', role === 'user' ? 'Você' : 'Agente AIOS'));
+  wrap.appendChild(el('div', 'body', content || ''));
+  box.appendChild(wrap);
+  const pane = $('agentPane'); pane.scrollTop = pane.scrollHeight;
+}
+$('agentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('agentInput').value.trim(); if (!text || !state.lkToken) return;
+  $('agentInput').value = '';
+  appendAgentMsg('user', text);
+  try {
+    const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/chat-agent', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'x-meet-token': state.lkToken},
+      body: JSON.stringify({message: text}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) appendAgentMsg('assistant', d.detail || ('Erro ' + r.status));
+  } catch (_) { appendAgentMsg('assistant', 'Sem conexão com o agente.'); }
+});
+async function pollAgentChat() {
+  try {
+    const q = agentLastTs ? ('?after_ts=' + encodeURIComponent(agentLastTs)) : '';
+    const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/agent-chat' + q, {headers: {'x-meet-token': state.lkToken}});
+    if (!r.ok) return;
+    const d = await r.json();
+    (d.messages || []).forEach((m) => {
+      if (m.ts) agentLastTs = m.ts;
+      const who = m.role === 'user' ? 'Você' : 'Agente AIOS';
+      const dup = Array.from($('agentChatList').querySelectorAll('.body')).some((b) => b.textContent === (m.content || ''));
+      if (!dup) appendAgentMsg(m.role, m.content || '');
+    });
+  } catch (_) {}
+}
+
+/* ---------- transcript poll ---------- */
+function startTranscriptPoll() {
+  const poll = async () => {
+    try {
+      const q = state.lastSegAt ? ('?after=' + encodeURIComponent(state.lastSegAt)) : '';
+      const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/transcript' + q, {headers: {'x-meet-token': state.lkToken}});
+      if (!r.ok) return;
+      const d = await r.json();
+      (d.segments || []).forEach((s) => {
+        if (s.seg_at) state.lastSegAt = s.seg_at;
+        const box = $('transcriptPane');
+        const wrap = el('div', 'msg');
+        const time = s.seg_at ? s.seg_at.slice(11, 16) : '';
+        wrap.appendChild(el('div', 'meta', time + ' · ' + (s.speaker || '')));
+        wrap.appendChild(el('div', 'body', s.text || ''));
+        box.appendChild(wrap); box.scrollTop = box.scrollHeight;
+      });
+      if (d.summary && !state.summaryShown) {
+        state.summaryShown = true;
+        const box = $('agentSummary');
+        box.classList.remove('muted'); box.textContent = d.summary;
+      }
+    } catch (_) {}
+  };
+  poll();
+  state.pollTimer = setInterval(() => { poll(); pollAgentChat(); }, 2500);
+}
+
+initPreview();
+</script>
