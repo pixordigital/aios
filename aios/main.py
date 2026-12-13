@@ -355,6 +355,9 @@ app.include_router(meet_page_router)
 from aios.api.meet import router as meet_router  # noqa: E402
 
 app.include_router(meet_router)
+from aios.api.coach import router as coach_router  # noqa: E402
+
+app.include_router(coach_router)
 
 # Prometheus route can expose runtime counters without authentication. Keep the
 # instrumentation hooks in all environments, but publish /metrics only in dev;
