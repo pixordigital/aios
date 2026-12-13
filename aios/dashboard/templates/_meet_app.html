@@ -673,17 +673,27 @@ class BackgroundManager {
     if (!this.segmentation || this.isProcessing) return;
     this.isProcessing = true;
 
-    // Create offscreen canvas
+    // Create offscreen canvas (track.width can be undefined on some devices)
     this.originalStreamTrack = videoTrack;
-    this.canvas = new OffscreenCanvas(videoTrack.width, videoTrack.height);
+    const st = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    const vw = videoTrack.width || st.width || 1280;
+    const vh = videoTrack.height || st.height || 720;
+    this.canvas = new OffscreenCanvas(vw, vh);
     this.ctx = this.canvas.getContext('2d');
+
+    // MediaPipe needs a drawable source, not a raw track: play it in a hidden video
+    this.sourceVideo = document.createElement('video');
+    this.sourceVideo.muted = true;
+    this.sourceVideo.playsInline = true;
+    this.sourceVideo.srcObject = new MediaStream([videoTrack]);
+    try { await this.sourceVideo.play(); } catch (_) {}
 
     // Process frames
     const processFrame = async () => {
       if (!this.isProcessing) return;
       try {
-        if (this.segmentation) {
-          await this.segmentation.send({image: videoTrack});
+        if (this.segmentation && this.sourceVideo.readyState >= 2) {
+          await this.segmentation.send({image: this.sourceVideo});
         }
       } catch (_) {}
       this.frameRequestId = requestAnimationFrame(processFrame);
