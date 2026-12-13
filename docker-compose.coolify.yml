@@ -120,14 +120,7 @@ services:
   # with app (AIOS_LIVEKIT_API_KEY/SECRET must match app's AIOS_LIVEKIT_*).
   livekit:
     image: livekit/livekit-server:latest  # verified 1.14.0 at build time
-    networks:
-      - coolify
-    ports:
-      - "7881:7881"
-      - "3478:3478/udp"
-      - "3478:3478/tcp"
-      - "50000-50100:50000-50100/udp"
-      - "50200-50300:50200-50300/udp"
+    network_mode: host  # global IPv6 + direct binds; ufw must allow 7880/7881/3478/50000-50100/50200-50300
     environment:
       LIVEKIT_CONFIG: |
         port: 7880
