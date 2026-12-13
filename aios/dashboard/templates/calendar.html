@@ -67,7 +67,7 @@
 .agenda-item{display:flex;gap:.8rem;padding:.7rem .2rem;border-bottom:1px solid var(--border);align-items:baseline}
 .agenda-item .at{font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text-tertiary);min-width:6.5rem}
 .empty-note{color:var(--text-tertiary);font-size:.82rem;padding:.8rem 0}
-@media (max-width:1180px){.cal-layout{grid-template-columns:210px minmax(0,1fr)}.cal-right{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.cal-right>.card{flex:1;min-width:16rem}}
+@media (max-width:1400px){.cal-layout{grid-template-columns:210px minmax(0,1fr)}.cal-right{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.cal-right>.card{flex:1;min-width:16rem}}
 @media (max-width:767px){.cal-layout{grid-template-columns:1fr}.cal-left{order:2}.cal-right{order:3;flex-direction:column}.cal-title{min-width:0}}
 </style>
 
@@ -209,7 +209,9 @@ function pickEntry(id,occIso){
   return first;
 }
 var state={view:'week',anchor:startOfDay(new Date()),events:[],tasks:[],requests:[],agenda:null,filter:''};
-try{var _sv=JSON.parse(localStorage.getItem('aios-cal-view')||'{}');if(['week','day','agenda'].indexOf(_sv.view)>=0)state.view=_sv.view;var _sa=parse(_sv.anchor);if(_sa)state.anchor=startOfDay(_sa);}catch(e){}
+var _hadPref=false;
+try{var _sv=JSON.parse(localStorage.getItem('aios-cal-view')||'{}');if(['week','day','agenda'].indexOf(_sv.view)>=0){state.view=_sv.view;_hadPref=true;}var _sa=parse(_sv.anchor);if(_sa)state.anchor=startOfDay(_sa);}catch(e){}
+if(!_hadPref&&window.innerWidth<768)state.view='day';
 function persistView(){try{localStorage.setItem('aios-cal-view',JSON.stringify({view:state.view,anchor:isoDay(state.anchor)}));}catch(e){}}
 var DOW=['seg','ter','qua','qui','sex','sáb','dom'], DOWF=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
 var MON=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
