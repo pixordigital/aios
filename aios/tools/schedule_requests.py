@@ -210,7 +210,10 @@ class RequestOwnerTimeTool(BaseTool):
                             "free": False,
                             "error": "horário ocupado na agenda do dono",
                             "proposed_start": _iso(pinned_start),
-                            "alternatives": [_iso(s) for s in (alts or [])],
+                            "alternatives": [
+                                (_iso(s) + "+00:00") if getattr(s, "tzinfo", None) is None else _iso(s)
+                                for s in (alts or [])
+                            ],
                         }
                 if meeting:
                     extra_data["meeting"] = True
