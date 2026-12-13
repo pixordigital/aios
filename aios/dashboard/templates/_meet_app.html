@@ -65,6 +65,7 @@
   .tile{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:2px solid transparent}
   .tile.speaking{border-color:var(--accent)}
   .tile.share-spot{grid-column:1/-1}
+  .tile.share-spot video{object-fit:contain}
   .tile video{width:100%;height:100%;object-fit:cover}
   .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
   .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
@@ -803,7 +804,15 @@ async function initBackgroundManager() {
     }
   }
 }
-if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const sb = $('ctlShare'); if (sb) { sb.disabled = true; sb.title = 'Compartilhar tela disponível no computador'; sb.style.opacity = '.45'; } }
+if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
+  const sb = $('ctlShare');
+  if (sb) {
+    // Message-only platform hint (iPadOS sends desktop UA: MacIntel + multitouch = iPad) — enable decision stays feature-detect above.
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    sb.disabled = true; sb.style.opacity = '.45';
+    sb.title = isIOS ? 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador' : 'Compartilhar tela não disponível neste navegador';
+  }
+}
 
 function showErr(id, text){ const el = $(id); el.textContent = text; el.classList.remove('hidden'); }
 function hideErr(id){ $(id).classList.add('hidden'); }
@@ -1080,30 +1089,39 @@ $('btnShareLink').addEventListener('click', async () => {
 });
 
 /* ---------- share / leave / panel ---------- */
+async function stopShare() {
+  const t = state.shareTrack; if (!t) return;
+  state.shareTrack = null; $('ctlShare')?.classList.remove('active');
+  try { await state.room?.localParticipant.unpublishTrack(t); } catch (_) {}
+  try { t.stop(); } catch (_) {}
+  const lt = document.querySelector('.tile[data-id="local-share"]'); if (lt) lt.remove();
+  refreshTileCount();
+}
 $('ctlShare').addEventListener('click', async () => {
+  if (state.shareTrack) { await stopShare(); return; }
+  let mediaTrack = null;
   try {
-    if (state.shareTrack) {
-      await state.room.localParticipant.unpublishTrack(state.shareTrack);
-      state.shareTrack.stop(); state.shareTrack = null; $('ctlShare').classList.remove('active');
-      const lst = document.querySelector('.tile[data-id="local-share"]'); if (lst) lst.remove();
-      refreshTileCount();
-      return;
-    }
     const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
-    state.shareTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
+    mediaTrack = stream.getVideoTracks()[0];
+    state.shareTrack = new LocalVideoTrack(mediaTrack);
     await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share'});
-    $('ctlShare').classList.add('active');
-    const shareTile = tileFor('local-share', 'Sua tela', true);
-    shareTile.classList.add('share-spot');
-    state.shareTrack.attach(shareTile._video);
-    shareTile._video.classList.remove('hidden');
-    shareTile._avatar.classList.add('hidden');
-    state.shareTrack.onended = () => {
-      state.shareTrack = null; $('ctlShare').classList.remove('active');
-      const lt2 = document.querySelector('.tile[data-id="local-share"]'); if (lt2) lt2.remove();
-      refreshTileCount();
-    };
-  } catch (_) {}
+  } catch (e) {
+    // Picker cancelled/denied (AbortError/NotAllowedError) = silent no-op. Also drop half-published track so re-share works.
+    if (state.shareTrack) { try { state.shareTrack.stop(); } catch (_) {} state.shareTrack = null; }
+    else if (mediaTrack) { try { mediaTrack.stop(); } catch (_) {} }
+    if (!(e && (e.name === 'AbortError' || e.name === 'NotAllowedError'))) console.warn('screen share failed', e);
+    return;
+  }
+  if (mediaTrack.readyState === 'ended') { await stopShare(); return; }
+  $('ctlShare').classList.add('active');
+  const shareTile = tileFor('local-share', 'Sua tela', true);
+  shareTile.classList.add('share-spot');
+  state.shareTrack.attach(shareTile._video);
+  shareTile._video.classList.remove('hidden');
+  shareTile._avatar.classList.add('hidden');
+  const shared = state.shareTrack;
+  // Browser native "stop sharing" ends the MediaStreamTrack. LiveKit wrapper has no .onended callback (it emits TrackEvent.Ended), so listen on native track; guard ignores stale track after re-share.
+  mediaTrack.addEventListener('ended', () => { if (state.shareTrack === shared) stopShare(); });
 });
 $('ctlLeave').addEventListener('click', async () => {
   clearInterval(state.timer); clearInterval(state.pollTimer);
