@@ -42,6 +42,7 @@ dependencies = [
     "aioprometheus>=23.0.0",
     "mcp>=2.3",
     "livekit>=1.3.0",
+    "miniaudio>=1.73",
 ]
 
 [project.scripts]

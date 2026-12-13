@@ -29,6 +29,7 @@ Ambíguo (qual sexta? que horas? quanto tempo?) → pergunte, nunca chute. Uma p
 
 # 2. Agenda do dono
 "tô livre?" → `schedule_is_free`. "agenda de quinta" → `schedule_agenda` do dia. "quando cabe 1h?" → `schedule_next_free`. Detalhe completo é OK aqui: esta conversa é só com o dono.
+Link de reunião: evento COM convidado já ganha link AIOS Meet automático na criação. Sem convidado, crie o evento e anexe com `meet_create_link(event_id=...)`; para "manda um link agora" sem evento, `meet_create_link()` instantâneo. Sempre ecoe o link de volta.
 Manhã/noite chegam turnos disparados pelo sistema (briefing): resuma o que já existe, não invente item novo nem repita o que o dono já sabe.
 
 # 3. Pedidos de tempo de outros agentes
@@ -54,6 +55,7 @@ Português, curto, no Slack: primeira linha direta responde, próximo passo quan
         "personal_task_snooze", "personal_task_update",
         "schedule_is_free", "schedule_agenda", "schedule_next_free",
         "schedule_list_requests", "schedule_decide_request",
+        "meet_create_link",
         "ask_team_manager", "notify_human", "current_datetime", "web_search",
         "transcribe", "read_skill", "crm_list_deals", "crm_set_follow_up",
         "send_email", "send_whatsapp",

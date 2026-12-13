@@ -174,6 +174,7 @@
     <span class="text-sm">🎥</span>
     <a id="pop-meetlink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Entrar na reunião</a>
     <span class="text-sm" id="pop-meeturl" style="word-break:break-all"></span>
+    <button type="button" class="btn btn-ghost btn-sm" id="pop-meetgen" style="display:none">🎥 Gerar link AIOS Meet</button>
   </div>
   <div class="row" id="pop-series-choice" style="display:none;align-items:center;gap:.4rem">
     <span class="text-sm">Evento recorrente:</span>
@@ -473,8 +474,15 @@ function openForEvent(id,occIso){
   if(e.meeting_url){
     meetRow.style.display='flex';
     document.getElementById('pop-meetlink').href=e.meeting_url;
+    document.getElementById('pop-meetlink').style.display='';
     document.getElementById('pop-meeturl').textContent=e.meeting_url;
-  } else { meetRow.style.display='none'; }
+    document.getElementById('pop-meetgen').style.display='none';
+  } else {
+    meetRow.style.display='flex';
+    document.getElementById('pop-meetlink').style.display='none';
+    document.getElementById('pop-meeturl').textContent='';
+    document.getElementById('pop-meetgen').style.display='';
+  }
   var rem=(e.reminder_offsets_min&&e.reminder_offsets_min[0])||'';
   document.getElementById('pop-rem').value=rem?String(rem):'';
   document.getElementById('pop-allday').checked=!!e.all_day;
@@ -489,6 +497,19 @@ function openForEvent(id,occIso){
   openPop(window.innerWidth/2-170,120);
 }
 document.getElementById('pop-close').addEventListener('click',closePop);
+document.getElementById('pop-meetgen').addEventListener('click',function(){
+  if(!editingId)return;
+  var btn=this;btn.disabled=true;
+  api('/api/meet/links',{method:'POST',body:JSON.stringify({event_id:editingId,title:document.getElementById('pop-name').value||''})})
+    .then(function(d){
+      document.getElementById('pop-meetlink').href=d.link;
+      document.getElementById('pop-meetlink').style.display='';
+      document.getElementById('pop-meeturl').textContent=d.link;
+      btn.style.display='none';load();
+    })
+    .catch(function(e){alert('Erro ao gerar link: '+e.message);})
+    .finally(function(){btn.disabled=false;});
+});
 document.getElementById('pop-delete').addEventListener('click',function(){
   if(!editingId)return;
   var id=editingId,occ=editingOccStart,rec=editingRecurring;

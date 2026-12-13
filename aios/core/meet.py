@@ -88,6 +88,40 @@ def verify_guest_token(token: str, room: str) -> tuple[str, int] | None:
     return org_id, exp
 
 
+# --- Google identity (guest display name/email only, never org access) ------
+
+def google_configured() -> bool:
+    from aios.config import settings
+
+    return bool((settings.google_client_id or "") and (settings.google_client_secret or "") and public_base())
+
+
+def make_google_state(room: str, org_id: str, exp_epoch: int) -> str:
+    payload_raw = f"google|{room}|{org_id}|{int(exp_epoch)}"
+    payload = base64.urlsafe_b64encode(payload_raw.encode()).decode().rstrip("=")
+    sig = hmac.new(_guest_key(org_id, room).encode(), payload_raw.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{payload}.{sig}"
+
+
+def verify_google_state(state: str, room: str) -> str | None:
+    """org_id or None. Domain-separated from guest tokens by payload prefix."""
+    try:
+        payload_b64, sig = str(state).split(".", 1)
+        raw = base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)).decode()
+        kind, tok_room, org_id, exp_s = raw.split("|", 3)
+        exp = int(exp_s)
+    except Exception:
+        return None
+    if kind != "google" or tok_room != room:
+        return None
+    expected = hmac.new(_guest_key(org_id, room).encode(), raw.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    if exp < int(time.time()):
+        return None
+    return org_id
+
+
 # --- LiveKit JWTs ------------------------------------------------------------
 
 def mint_token(room: str, identity: str, name: str, role: str, org_id: str) -> str:
@@ -199,6 +233,23 @@ async def create_aios_meeting_url(db, org_id: str, *, summary: str = "", end_at:
 
 
 # --- metering / plan gate ------------------------------------------------------
+
+async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None) -> tuple[str, str, str]:
+    """(url, room, provider). With event_id: links session + writes meeting_url.
+
+    Shared by the member API (POST /api/meet/links) and the meet_create_link
+    agent tool. Flush-only; caller commits.
+    """
+    url, provider = await create_aios_meeting_url(db, org_id, summary=title, end_at=end_at)
+    if not url:
+        return "", "", provider
+    room = url.split("/meet/")[1].split("?")[0]
+    if event_id:
+        await get_or_create_session(db, org_id, room, title=title, calendar_event_id=event_id)
+        from aios.core.schedule_service import update_event
+
+        await update_event(db, org_id, event_id, meeting_url=url)
+    return url, room, provider
 
 async def month_meeting_seconds(db, org_id: str) -> int:
     from aios.db.models import MeetingSession

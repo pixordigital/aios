@@ -83,6 +83,7 @@
     <h1>AIOS Meet</h1>
     <p class="muted">Reuniões por vídeo com transcrição e resumo do Agente AIOS.</p>
     <button id="btnNew" class="bigbtn">Nova reunião</button>
+    <a href="/dashboard/calendar" class="ghostbtn" style="display:block;text-align:center;text-decoration:none">Agendar pelo calendário</a>
     <label for="codeInput">Entrar com código ou link</label>
     <input id="codeInput" type="text" placeholder="aios-… ou link completo da reunião">
     <button id="btnJoinCode" class="ghostbtn">Entrar</button>
@@ -98,6 +99,10 @@
     <div><span class="chip"><span class="dot"></span> Agente AIOS presente · transcrição ativada</span></div>
     <label for="nameInput">Seu nome</label>
     <input id="nameInput" type="text" maxlength="120" placeholder="Seu nome">
+    <div id="googleBlock" class="hidden" style="margin-top:14px">
+      <a id="btnGoogle" href="#" class="ghostbtn" style="display:block;text-align:center;text-decoration:none;margin-top:0">Entrar com Google</a>
+      <p class="muted" style="text-align:center;margin:8px 0 0">ou continue como convidado abaixo</p>
+    </div>
     <video id="previewVideo" autoplay muted playsinline></video>
     <div class="row" style="margin-top:16px;justify-content:center">
       <button id="btnMic" class="roundbtn" title="Microfone (Ctrl+D)" aria-label="Microfone">🎤</button>
@@ -138,7 +143,12 @@
       <section id="peoplePane" class="pane hidden"></section>
       <section id="transcriptPane" class="pane"></section>
       <section id="agentPane" class="pane hidden">
-        <div id="agentSummary" class="muted">O resumo aparece aqui ao fim da reunião.</div>
+        <div id="agentChatList"></div>
+        <div id="agentSummary" class="muted" style="margin-top:14px">O resumo aparece aqui ao fim da reunião.</div>
+        <form id="agentForm" style="display:flex;gap:8px;margin-top:14px">
+          <input id="agentInput" type="text" maxlength="2000" placeholder="Pergunte ao Agente AIOS…" autocomplete="off" style="flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit">
+          <button type="submit" style="background:var(--accent);color:#fff;border-radius:10px;padding:0 16px">Enviar</button>
+        </form>
       </section>
       <form id="chatForm">
         <input id="chatInput" type="text" maxlength="500" placeholder="Mensagem para todos…" autocomplete="off">
@@ -149,7 +159,7 @@
 </div>
 
 <script>
-  window.__MEET__ = {room: {{ room|tojson }}, guestT: {{ guest_t|tojson }}, eventId: {{ event_id|tojson }}};
+  window.__MEET__ = {room: {{ room|tojson }}, guestT: {{ guest_t|tojson }}, eventId: {{ event_id|tojson }}, googleEnabled: {{ google_enabled|tojson }}};
 </script>
 <script type="module">
 import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/static/livekit-client.esm.mjs';
@@ -187,6 +197,13 @@ async function initPreview() {
   if (!cfg.room) return;
   $('preview').classList.remove('hidden');
   $('previewRoom').textContent = 'Sala ' + cfg.room;
+  const qp = new URLSearchParams(location.search);
+  if (qp.get('name')) $('nameInput').value = qp.get('name').slice(0, 120);
+  if (qp.get('error') === 'google') showErr('previewErr', 'Falha no login com Google — tente de novo ou entre como convidado.');
+  if (cfg.googleEnabled) {
+    $('googleBlock').classList.remove('hidden');
+    $('btnGoogle').href = '/api/meet/' + encodeURIComponent(cfg.room) + '/google/login' + (cfg.guestT ? ('?t=' + encodeURIComponent(cfg.guestT)) : '');
+  }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
     state.camTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
@@ -308,6 +325,7 @@ $('btnJoin').addEventListener('click', async () => {
     });
     room.on(RoomEvent.Disconnected, () => { location.reload(); });
     await room.connect(d.ws_url, d.token);
+    window.__AIOS_MEET_ROOM__ = room;
     if (state.micTrack) await room.localParticipant.publishTrack(state.micTrack, {name: 'mic'});
     if (state.camTrack && state.camTrack.enabled) await room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
     $('preview').classList.add('hidden');
@@ -374,6 +392,45 @@ $('chatForm').addEventListener('submit', async (e) => {
   } catch (_) {}
 });
 
+/* ---------- agent chat (@assistant) ---------- */
+let agentLastTs = '';
+function appendAgentMsg(role, content) {
+  const box = $('agentChatList');
+  const wrap = el('div', 'msg');
+  wrap.appendChild(el('div', 'meta', role === 'user' ? 'Você' : 'Agente AIOS'));
+  wrap.appendChild(el('div', 'body', content || ''));
+  box.appendChild(wrap);
+  const pane = $('agentPane'); pane.scrollTop = pane.scrollHeight;
+}
+$('agentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('agentInput').value.trim(); if (!text || !state.lkToken) return;
+  $('agentInput').value = '';
+  appendAgentMsg('user', text);
+  try {
+    const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/chat-agent', {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'x-meet-token': state.lkToken},
+      body: JSON.stringify({message: text}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) appendAgentMsg('assistant', d.detail || ('Erro ' + r.status));
+  } catch (_) { appendAgentMsg('assistant', 'Sem conexão com o agente.'); }
+});
+async function pollAgentChat() {
+  try {
+    const q = agentLastTs ? ('?after_ts=' + encodeURIComponent(agentLastTs)) : '';
+    const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/agent-chat' + q, {headers: {'x-meet-token': state.lkToken}});
+    if (!r.ok) return;
+    const d = await r.json();
+    (d.messages || []).forEach((m) => {
+      if (m.ts) agentLastTs = m.ts;
+      const who = m.role === 'user' ? 'Você' : 'Agente AIOS';
+      const dup = Array.from($('agentChatList').querySelectorAll('.body')).some((b) => b.textContent === (m.content || ''));
+      if (!dup) appendAgentMsg(m.role, m.content || '');
+    });
+  } catch (_) {}
+}
+
 /* ---------- transcript poll ---------- */
 function startTranscriptPoll() {
   const poll = async () => {
@@ -399,7 +456,7 @@ function startTranscriptPoll() {
     } catch (_) {}
   };
   poll();
-  state.pollTimer = setInterval(poll, 2500);
+  state.pollTimer = setInterval(() => { poll(); pollAgentChat(); }, 2500);
 }
 
 initPreview();
