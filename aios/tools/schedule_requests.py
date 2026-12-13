@@ -14,8 +14,9 @@ entries) loads even before the service lands.
 """
 
 import inspect
+import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field
 
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 _KNOWN_FIELDS = (
     "reason", "decision_needed", "owner_user_id", "duration_min", "urgency",
     "deadline_at", "requesting_agent_id", "requesting_team_id", "materials",
-    "proposed_start",
+    "proposed_start", "proposed_start_iso",
 )
 
 
@@ -56,6 +57,9 @@ def _missing_from_error(msg: str) -> list[str]:
 
 
 def _serialize_request(req) -> dict:
+    extra = getattr(req, "extra_data", None) or {}
+    if not isinstance(extra, dict):
+        extra = {}
     return {
         "id": getattr(req, "id", "") or "",
         "org_id": getattr(req, "org_id", "") or "",
@@ -76,6 +80,8 @@ def _serialize_request(req) -> dict:
         "expires_at": _iso(getattr(req, "expires_at", None)),
         "decided_at": _iso(getattr(req, "decided_at", None)),
         "decision_note": getattr(req, "decision_note", "") or "",
+        "extra_data": extra,
+        "meeting_url": extra.get("meeting_url", "") or "",
     }
 
 
@@ -114,6 +120,15 @@ class RequestOwnerTimeInput(BaseModel):
     urgency: str = Field(default="normal", description="normal | blocker")
     deadline_iso: str = Field(default="", description="Prazo ISO-8601, se houver")
     owner_user_id: str = Field(default="", description="Dono alvo (vazio = dono da org)")
+    proposed_start_iso: str = Field(
+        default="",
+        description="Horário pedido pelo cliente (ISO-8601). Se informado, a disponibilidade do DONO é checada antes de criar: ocupado → ok=False com alternatives, nenhum pedido criado.",
+    )
+    meeting: bool = Field(
+        default=False,
+        description="True = pedido de reunião por vídeo do cliente com o dono: no accept do dono, o evento nasce com link AIOS Meet e o cliente é confirmado no mesmo canal (best-effort).",
+    )
+    client_name: str = Field(default="", description="Nome do cliente (meeting=True), p/ card da secretária")
 
 
 class RequestOwnerTimeTool(BaseTool):
@@ -121,7 +136,10 @@ class RequestOwnerTimeTool(BaseTool):
     description = (
         "Pede tempo do dono: cria pedido na pauta da secretária "
         "(motivo + decisão necessária obrigatórios). Urgency blocker também "
-        "avisa o dono na hora."
+        "avisa o dono na hora. Com proposed_start_iso (cliente pedindo "
+        "reunião), checa a agenda do DONO antes: ocupado retorna alternativas "
+        "sem criar pedido; livre cria o pedido já pinado nesse horário. "
+        "meeting=True: accept do dono gera evento com link AIOS Meet."
     )
     input_model = RequestOwnerTimeInput
 
@@ -134,6 +152,9 @@ class RequestOwnerTimeTool(BaseTool):
         urgency: str = "normal",
         deadline_iso: str = "",
         owner_user_id: str = "",
+        proposed_start_iso: str = "",
+        meeting: bool = False,
+        client_name: str = "",
     ) -> dict:
         # Pre-validate before touching DB/service: same shape the service
         # returns, so a missing-field answer never costs a session.
@@ -149,6 +170,11 @@ class RequestOwnerTimeTool(BaseTool):
             deadline_at = _parse_iso(deadline_iso)
             if deadline_at is None:
                 return {"ok": False, "error": f"deadline_iso inválido: {deadline_iso}", "missing": ["deadline_at"]}
+        pinned_start = None
+        if (proposed_start_iso or "").strip():
+            pinned_start = _parse_iso(proposed_start_iso)
+            if pinned_start is None:
+                return {"ok": False, "error": f"proposed_start_iso inválido: {proposed_start_iso}", "missing": ["proposed_start"]}
         org_id = getattr(self, "_org_id", "") or ""
         if not org_id:
             return {"ok": False, "error": "org não resolvida (tool fora de agente)", "missing": []}
@@ -158,28 +184,67 @@ class RequestOwnerTimeTool(BaseTool):
         from aios.db.engine import async_session
 
         explicit = (owner_user_id or "").strip() or (getattr(self, "_owner_user_id", "") or "")
+        req = None
+        busy: dict | None = None
+        extra_data: dict = {}
         try:
             async with async_session() as db:
                 owner_id = await _resolve_owner_id(db, org_id, explicit)
-                req = await schedule_service.create_schedule_request(
-                    db, org_id,
-                    owner_user_id=owner_id,
-                    requesting_agent_id=getattr(self, "_agent_id", "") or "",
-                    requesting_team_id="",
-                    reason=(reason or "").strip(),
-                    decision_needed=(decision_needed or "").strip(),
-                    materials=materials or "",
-                    duration_min=duration_min,
-                    urgency=urgency,
-                    deadline_at=deadline_at,
-                )
-                await db.commit()
+                if pinned_start is not None:
+                    # Availability-first, against the OWNER's calendar (not the
+                    # actor's — a web guest actor would always read "free").
+                    # No conflict titles leak to the client agent: only times.
+                    chk = await schedule_service.is_free(
+                        db, org_id, pinned_start,
+                        pinned_start + timedelta(minutes=duration_min),
+                        owner_user_id=owner_id or None,
+                    )
+                    if not (chk or {}).get("free", True):
+                        alts = await schedule_service.next_free_slots(
+                            db, org_id, duration_min, pinned_start,
+                            owner_user_id=owner_id or None, count=3,
+                        )
+                        busy = {
+                            "ok": False,
+                            "free": False,
+                            "error": "horário ocupado na agenda do dono",
+                            "proposed_start": _iso(pinned_start),
+                            "alternatives": [_iso(s) for s in (alts or [])],
+                        }
+                if meeting:
+                    extra_data["meeting"] = True
+                    actor = (getattr(self, "_actor_user_id", "") or "").strip()
+                    if actor and actor != owner_id:
+                        # Return address for the accept-side confirmation:
+                        # conversation external_id (web guest id / WhatsApp no).
+                        extra_data["client_external_id"] = actor
+                    if (client_name or "").strip():
+                        extra_data["client_name"] = (client_name or "").strip()[:120]
+                if busy is None:
+                    req = await schedule_service.create_schedule_request(
+                        db, org_id,
+                        owner_user_id=owner_id,
+                        requesting_agent_id=getattr(self, "_agent_id", "") or "",
+                        requesting_team_id="",
+                        reason=(reason or "").strip(),
+                        decision_needed=(decision_needed or "").strip(),
+                        materials=materials or "",
+                        duration_min=duration_min,
+                        urgency=urgency,
+                        deadline_at=deadline_at,
+                        proposed_start=pinned_start,
+                        extra_data=extra_data,
+                    )
+                    await db.commit()
         except ValueError as e:
             msg = str(e)
             return {"ok": False, "error": msg, "missing": _missing_from_error(msg)}
         except Exception as e:
             logger.exception("request_owner_time failed org=%s", org_id)
             return {"ok": False, "error": f"falha ao criar pedido: {e}", "missing": []}
+
+        if busy is not None:
+            return busy
 
         out = _serialize_request(req)
         result = {
@@ -190,6 +255,8 @@ class RequestOwnerTimeTool(BaseTool):
             "proposed_end": out["proposed_end"],
             "expires_at": out["expires_at"],
             "notified": False,
+            "meeting": bool((out.get("extra_data") or {}).get("meeting")),
+            "free": True,
         }
         if urgency == "blocker":
             # Best-effort only: a failed ping must not lose the request.
@@ -322,6 +389,57 @@ async def _alternatives(org_id: str, owner: str | None, duration_min: int = 30, 
     return out
 
 
+async def _notify_client_meeting(org_id: str, out: dict) -> bool:
+    """Best-effort confirmation to the client conversation on accept.
+
+    Reuses the normal channel delivery (``deliver_message``): the client
+    agent stored its conversation external_id on the request at creation.
+    Web guests read it via the public-chat poll; WhatsApp goes through the
+    channel adapter + guard. Any failure is silent — the accept already
+    landed and the PA echoes the link to the owner meanwhile.
+    """
+    extra = out.get("extra_data") or {}
+    external_id = (extra.get("client_external_id") or "").strip()
+    if not external_id or external_id == (out.get("owner_user_id") or ""):
+        return False
+    try:
+        from sqlalchemy import select
+
+        from aios.db.engine import async_session
+        from aios.db.models import Conversation
+
+        async with async_session() as db:
+            conv = (await db.execute(
+                select(Conversation)
+                .where(
+                    Conversation.org_id == org_id,
+                    Conversation.external_id == external_id,
+                )
+                .order_by(Conversation.created_at.desc())
+            )).scalars().first()
+        if conv is None:
+            return False
+        link = out.get("meeting_url") or ""
+        text = (
+            f"✅ Reunião confirmada para {_iso(out.get('proposed_start'))}"
+            f" (até {_iso(out.get('proposed_end'))})."
+        )
+        if link:
+            text += f"\nEntre pelo link: {link}"
+        else:
+            text += "\nO link da videochamada chega aqui antes do horário."
+        from aios.core.delivery import deliver_message
+
+        await deliver_message(
+            None, conv.channel_connection_id or "", conv.id, text,
+            json.dumps({"from_number": external_id}),
+        )
+        return True
+    except Exception:
+        logger.debug("client meeting notify failed org=%s", org_id, exc_info=True)
+        return False
+
+
 class ScheduleDecideRequestTool(BaseTool):
     name = "schedule_decide_request"
     description = (
@@ -390,6 +508,11 @@ class ScheduleDecideRequestTool(BaseTool):
             result["event_id"] = out["event_id"]
             result["proposed_start"] = out["proposed_start"]
             result["proposed_end"] = out["proposed_end"]
+            if out.get("meeting_url"):
+                result["meeting_url"] = out["meeting_url"]
+            if (out.get("extra_data") or {}).get("meeting"):
+                result["meeting"] = True
+                result["client_notified"] = await _notify_client_meeting(org_id, out)
         return result
 
 
