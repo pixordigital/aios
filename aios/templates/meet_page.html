@@ -209,23 +209,22 @@ async function initPreview() {
     state.camTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
     state.micTrack = stream.getAudioTracks()[0] ? new LocalAudioTrack(stream.getAudioTracks()[0]) : null;
     $('previewVideo').srcObject = stream;
-    if (state.micTrack) state.micTrack.enabled = true;
     syncToggleButtons();
   } catch (e) {
     showErr('previewErr', 'Sem acesso à câmera/microfone — você pode entrar assim mesmo.');
   }
 }
 function syncToggleButtons() {
-  const micOn = state.micTrack ? state.micTrack.enabled !== false : true;
-  const camOn = state.camTrack ? !!state.camTrack.enabled : false;
+  const micOn = state.micTrack ? !state.micTrack.isMuted : true;
+  const camOn = state.camTrack ? !state.camTrack.isMuted : false;
   $('btnMic').classList.toggle('off', !micOn);
   $('btnCam').classList.toggle('off', !camOn);
   $('ctlMic').classList.toggle('off', !micOn);
   $('ctlCam').classList.toggle('off', !camOn);
 }
-function toggleMic() { if (state.micTrack) state.micTrack.enabled = !state.micTrack.enabled; syncToggleButtons(); }
+function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) state.micTrack.unmute(); else state.micTrack.mute(); } syncToggleButtons(); }
 function toggleCam() {
-  if (state.camTrack) state.camTrack.enabled = !state.camTrack.enabled;
+  if (state.camTrack) { if (state.camTrack.isMuted) state.camTrack.unmute(); else state.camTrack.mute(); }
   else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
   syncToggleButtons();
   if (state.room) renderLocalTile();
@@ -279,7 +278,7 @@ function attachTrack(identity, name, isLocal, track) {
 }
 function renderLocalTile() {
   const t = tileFor('local', state.name || 'Você', true);
-  if (state.camTrack && state.camTrack.enabled) { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
+  if (state.camTrack && !state.camTrack.isMuted) { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
   else { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
 }
 function renderPeople() {
@@ -327,12 +326,12 @@ $('btnJoin').addEventListener('click', async () => {
     await room.connect(d.ws_url, d.token);
     window.__AIOS_MEET_ROOM__ = room;
     if (state.micTrack) await room.localParticipant.publishTrack(state.micTrack, {name: 'mic'});
-    if (state.camTrack && state.camTrack.enabled) await room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
+    if (state.camTrack && !state.camTrack.isMuted) await room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
     $('preview').classList.add('hidden');
     $('callWrap').classList.remove('hidden');
     $('callTitle').textContent = 'AIOS Meet — ' + cfg.room;
     renderLocalTile();
-    if (state.camTrack && state.camTrack.enabled) attachTrack('local', state.name, true, state.camTrack);
+    if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
     renderPeople();
     state.startedAt = Date.now();
     state.timer = setInterval(() => {
