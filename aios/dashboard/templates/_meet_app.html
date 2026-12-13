@@ -116,9 +116,16 @@
   .bg-section{margin-bottom:16px}
   .bg-section h4{font-size:.6875rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary);margin:0 0 8px}
   .bg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .bg-option{aspect-ratio:16/9;border-radius:var(--radius-xs);border:2px solid transparent;background:#000;cursor:pointer;position:relative;overflow:hidden}
-  .bg-option img{width:100%;height:100%;object-fit:cover}
+  .bg-option{aspect-ratio:16/9;border-radius:var(--radius-xs);border:2px solid transparent;background:#000;cursor:pointer;position:relative;overflow:hidden;padding:0;font:inherit}
+  .bg-option img{width:100%;height:100%;object-fit:cover;display:block}
   .bg-option.selected{border-color:var(--accent)}
+  .bg-option:focus-visible,.bg-blur-tile:focus-visible,.bg-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .bg-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .bg-blur-tile{padding:10px 6px;border-radius:var(--radius-xs);border:2px solid var(--border);background:var(--bg-elevated);color:var(--text-tertiary);font-size:.75rem;font-weight:550;cursor:pointer}
+  .bg-blur-tile.selected{border-color:var(--accent);background:var(--accent-subtle);color:var(--text)}
+  .bg-swatches{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .bg-swatch{width:32px;height:32px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
+  .bg-swatch.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg-raised),0 0 0 4px var(--accent)}
   .bg-option .check{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#04130e;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0}
   .bg-option.selected .check{opacity:1}
   .bg-sliders{display:flex;flex-direction:column;gap:12px}
@@ -254,34 +261,49 @@
     <!-- None -->
     <div id="bgBackgrounds" class="bg-tab active">
       <div class="bg-section">
-        <h4>Nenhum</h4>
+        <h4>Sem fundo</h4>
         <div class="bg-grid">
-          <div class="bg-option selected" data-bg-type="none"><div class="check">✓</div></div>
+          <button type="button" class="bg-option selected" data-bg-type="none" role="radio" aria-checked="true" aria-label="Sem fundo"><div class="check">✓</div></button>
         </div>
       </div>
       <div class="bg-section">
-        <h4>Desfoque</h4>
+        <h4>Desfoque do fundo</h4>
+        <div class="bg-tiles" role="radiogroup" aria-label="Nível de desfoque">
+          <button type="button" class="bg-blur-tile" data-blur="0" role="radio" aria-checked="false">Sem desfoque</button>
+          <button type="button" class="bg-blur-tile" data-blur="8" role="radio" aria-checked="false">Desfoque leve</button>
+          <button type="button" class="bg-blur-tile" data-blur="20" role="radio" aria-checked="false">Desfoque forte</button>
+        </div>
         <div class="bg-sliders">
           <div class="bg-slider">
-            <label>Intensidade</label>
-            <input type="range" id="bgBlurSlider" min="0" max="30" value="12" step="1">
+            <label for="bgBlurSlider">Intensidade personalizada</label>
+            <input type="range" id="bgBlurSlider" min="0" max="30" value="12" step="1" aria-label="Intensidade do desfoque">
             <span class="val" id="bgBlurVal">12px</span>
           </div>
         </div>
       </div>
       <div class="bg-section">
         <h4>Cor sólida</h4>
+        <div class="bg-swatches" role="radiogroup" aria-label="Cores prontas">
+          <button type="button" class="bg-swatch" data-color="#08090b" role="radio" aria-checked="false" aria-label="Preto" style="background:#08090b"></button>
+          <button type="button" class="bg-swatch" data-color="#1f2937" role="radio" aria-checked="false" aria-label="Cinza escuro" style="background:#1f2937"></button>
+          <button type="button" class="bg-swatch" data-color="#334155" role="radio" aria-checked="false" aria-label="Cinza azulado" style="background:#334155"></button>
+          <button type="button" class="bg-swatch" data-color="#0f2a3d" role="radio" aria-checked="false" aria-label="Azul noite" style="background:#0f2a3d"></button>
+          <button type="button" class="bg-swatch" data-color="#14342b" role="radio" aria-checked="false" aria-label="Verde escuro" style="background:#14342b"></button>
+          <button type="button" class="bg-swatch" data-color="#4a3728" role="radio" aria-checked="false" aria-label="Marrom" style="background:#4a3728"></button>
+          <button type="button" class="bg-swatch" data-color="#7f1d1d" role="radio" aria-checked="false" aria-label="Vermelho escuro" style="background:#7f1d1d"></button>
+          <button type="button" class="bg-swatch" data-color="#e5e7eb" role="radio" aria-checked="false" aria-label="Cinza claro" style="background:#e5e7eb"></button>
+        </div>
         <div class="color-picker">
-          <input type="color" id="bgColorPicker" value="#08090b">
-          <input type="text" id="bgColorHex" value="#08090b" placeholder="#08090b" pattern="#[0-9a-fA-F]{6}" maxlength="7" class="input">
+          <input type="color" id="bgColorPicker" value="#08090b" aria-label="Cor sólida">
+          <input type="text" id="bgColorHex" value="#08090b" placeholder="#08090b" pattern="#[0-9a-fA-F]{6}" maxlength="7" class="input" aria-label="Cor em hexadecimal">
         </div>
       </div>
       <div class="bg-section">
-        <h4>Catálogo</h4>
-        <div class="bg-grid" id="bgStockGrid"></div>
+        <h4>Fundos prontos</h4>
+        <div class="bg-grid" id="bgStockGrid" role="radiogroup" aria-label="Fundos prontos"></div>
       </div>
       <div class="bg-section">
-        <h4>Seu upload</h4>
+        <h4>Seus fundos</h4>
         <div class="bg-upload">
           <input type="file" id="bgCustomFile" accept="image/*">
           <img id="bgCustomPreview" class="preview" alt="Prévia">
@@ -358,21 +380,50 @@ class BackgroundManager {
     } catch (_) {}
   }
 
+  syncBlurTiles() {
+    document.querySelectorAll('.bg-blur-tile').forEach(tile => {
+      const on = this.currentBg.type === 'blur' && parseInt(tile.dataset.blur, 10) === this.currentBg.blur;
+      tile.classList.toggle('selected', on);
+      tile.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
+  syncSwatches() {
+    document.querySelectorAll('.bg-swatch').forEach(sw => {
+      const on = this.currentBg.type === 'color' && (this.currentBg.color || '').toLowerCase() === sw.dataset.color.toLowerCase();
+      sw.classList.toggle('selected', on);
+      sw.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
   applyUISettings() {
     const {type, blur, color, stock} = this.currentBg;
     // Radio selection
     document.querySelectorAll('.bg-option[data-bg-type]').forEach(opt => {
-      opt.classList.toggle('selected', opt.dataset.bgType === type);
+      const on = opt.dataset.bgType === type;
+      opt.classList.toggle('selected', on);
+      opt.setAttribute('aria-checked', on ? 'true' : 'false');
     });
-    // Blur
+    // Blur (slider + tiles stay in sync)
     $('bgBlurSlider').value = blur;
     $('bgBlurVal').textContent = blur + 'px';
-    // Color
+    this.syncBlurTiles();
+    // Color (picker + swatches)
     $('bgColorPicker').value = color;
     $('bgColorHex').value = color;
-    // Stock
+    this.syncSwatches();
+    // Stock (selected only when stock is the active type)
     document.querySelectorAll('.bg-option[data-stock]').forEach(opt => {
-      opt.classList.toggle('selected', opt.dataset.stock === stock);
+      const on = type === 'stock' && opt.dataset.stock === stock;
+      opt.classList.toggle('selected', on);
+      opt.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    // Custom uploads
+    document.querySelectorAll('.bg-option[data-custom-id]').forEach(opt => {
+      const img = this.customImages.find(i => i.id === opt.dataset.customId);
+      const on = type === 'custom' && !!img && !!this.currentBg.custom && img.dataUrl === this.currentBg.custom;
+      opt.classList.toggle('selected', on);
+      opt.setAttribute('aria-checked', on ? 'true' : 'false');
     });
     // Custom preview
     if (this.currentBg.custom) {
@@ -397,8 +448,12 @@ class BackgroundManager {
     const grid = $('bgStockGrid');
     // Append custom images to the grid
     this.customImages.forEach(img => {
-      const opt = document.createElement('div');
+      const opt = document.createElement('button');
+      opt.type = 'button';
       opt.className = 'bg-option';
+      opt.setAttribute('role', 'radio');
+      opt.setAttribute('aria-checked', 'false');
+      opt.setAttribute('aria-label', 'Fundo personalizado');
       opt.dataset.customId = img.id;
       opt.innerHTML = '<img src="' + img.dataUrl + '" alt="Custom"><div class="check">✓</div>';
       opt.addEventListener('click', () => this.selectCustom(img.id));
@@ -484,8 +539,12 @@ class BackgroundManager {
     const grid = $('bgStockGrid');
     grid.innerHTML = '';
     for (const [key, url] of Object.entries(this.stockImages)) {
-      const opt = document.createElement('div');
+      const opt = document.createElement('button');
+      opt.type = 'button';
       opt.className = 'bg-option';
+      opt.setAttribute('role', 'radio');
+      opt.setAttribute('aria-checked', 'false');
+      opt.setAttribute('aria-label', 'Fundo ' + key);
       opt.dataset.stock = key;
       opt.innerHTML = '<img src="' + url + '" alt="' + key + '"><div class="check">✓</div>';
       opt.addEventListener('click', () => this.selectStock(key));
@@ -519,19 +578,41 @@ class BackgroundManager {
       this.saveSettings();
     });
 
-    // Blur slider
+    // Blur tiles (Meet-style presets; slider follows via applyUISettings)
+    document.querySelectorAll('.bg-blur-tile').forEach(tile => {
+      tile.addEventListener('click', () => {
+        this.currentBg = {...this.currentBg, type: 'blur', blur: parseInt(tile.dataset.blur, 10), custom: null};
+        this.applyUISettings();
+        this.applyBackground();
+        this.saveSettings();
+      });
+    });
+
+    // Blur slider (tiles follow via syncBlurTiles)
     $('bgBlurSlider').addEventListener('input', (e) => {
       $('bgBlurVal').textContent = e.target.value + 'px';
       this.currentBg = {...this.currentBg, type: 'blur', blur: parseInt(e.target.value, 10)};
+      this.syncBlurTiles();
       this.applyBackground();
     });
     $('bgBlurSlider').addEventListener('change', () => this.saveSettings());
+
+    // Preset color swatches
+    document.querySelectorAll('.bg-swatch').forEach(sw => {
+      sw.addEventListener('click', () => {
+        this.currentBg = {...this.currentBg, type: 'color', color: sw.dataset.color.toLowerCase(), custom: null};
+        this.applyUISettings();
+        this.applyBackground();
+        this.saveSettings();
+      });
+    });
 
     // Color picker
     const syncColor = (val) => {
       $('bgColorPicker').value = val;
       $('bgColorHex').value = val;
       this.currentBg = {...this.currentBg, type: 'color', color: val};
+      this.syncSwatches();
       this.applyBackground();
     };
     $('bgColorPicker').addEventListener('input', (e) => syncColor(e.target.value));
