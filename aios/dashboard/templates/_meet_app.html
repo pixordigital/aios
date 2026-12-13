@@ -561,7 +561,7 @@ class BackgroundManager {
       if ($('bgPanel').classList.contains('open')) $('ctlBg').classList.add('active');
       else $('ctlBg').classList.remove('active');
     });
-    $('bgPanel .close').addEventListener('click', () => {
+    document.querySelector('#bgPanel .close').addEventListener('click', () => {
       $('bgPanel').classList.remove('open');
       $('ctlBg').classList.remove('active');
     });
