@@ -279,7 +279,8 @@ function yOf(d){return ((d.getHours()*60+d.getMinutes())-H0*60)/60*HH;}
 function blockFor(day,ev,isTask,isGhost){
   var s=evStart(ev),e=evEnd(ev);if(!s||!e)return null;
   if(s<startOfDay(day)||e<=startOfDay(day))return null;
-  var cs=Math.max(s,startOfDay(day)),ce=Math.min(e,addDays(day,1));
+  if(s>=addDays(day,1))return null;
+  var cs=new Date(Math.max(s.getTime(),startOfDay(day).getTime())),ce=new Date(Math.min(e.getTime(),addDays(day,1).getTime()));
   var top=Math.max(0,yOf(cs)),h=Math.max(16,yOf(ce)-top);
   if(ce<=new Date(day.getTime()+H0*3600000))return null;
   return{start:cs,end:ce,top:top,h:h,ev:ev};
