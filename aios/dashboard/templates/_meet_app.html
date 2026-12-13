@@ -612,6 +612,7 @@ class BackgroundManager {
       selfieMode: true,
     });
     this.segmentation.onResults((results) => this.onSegmentationResults(results));
+    this.applyBackground();
   }
 
   onSegmentationResults(results) {
@@ -673,6 +674,7 @@ class BackgroundManager {
     this.isProcessing = true;
 
     // Create offscreen canvas
+    this.originalStreamTrack = videoTrack;
     this.canvas = new OffscreenCanvas(videoTrack.width, videoTrack.height);
     this.ctx = this.canvas.getContext('2d');
 
@@ -704,8 +706,29 @@ class BackgroundManager {
   }
 
   applyBackground() {
-    // This will be called when settings change
-    // The actual frame processing happens in onSegmentationResults
+    this.applyUISettings();
+    if (this.currentBg.type === 'none') {
+      if (this.isProcessing) this.restoreOriginalTrack();
+      return;
+    }
+    if (!this.isProcessing && this.segmentation && state.camTrack && state.room) {
+      this.replaceVideoTrack();
+    }
+  }
+
+  async restoreOriginalTrack() {
+    this.stopProcessing();
+    if (!this.originalStreamTrack || !state.camTrack || !state.room) return;
+    try {
+      const oldTrack = state.camTrack;
+      await state.room.localParticipant.unpublishTrack(oldTrack);
+      state.camTrack = new LocalVideoTrack(this.originalStreamTrack);
+      await state.room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
+      renderLocalTile();
+      if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
+    } catch (e) {
+      console.error('Background restore failed:', e);
+    }
   }
 
   async replaceVideoTrack() {
