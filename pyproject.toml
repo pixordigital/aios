@@ -33,8 +33,6 @@ dependencies = [
     "croniter>=2.0.0",
     "pyotp>=2.9.0",
     "qrcode[pil]>=8.0",
-    "google-api-python-client>=2.0.0",
-    "google-auth>=2.0.0",
     # Promised to agents by python_sandbox ("pandas/matplotlib") and by the
     # data_analyst/data_scientist templates, asserted by
     # test_legitimate_data_analysis_still_runs, and executed by the sandbox via

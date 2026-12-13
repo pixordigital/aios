@@ -11,8 +11,7 @@ from aios.core.business_execution import ExecutionDenied
 EXPECTED_ADAPTERS = {
     "whatsapp_evolution",
     "email_resend",
-    "calendar_calcom",
-    "calendar_google",
+    "calendar_native",
     "fulfillment_service",
     "billing_stripe",
     "accounting_erp",
@@ -73,16 +72,17 @@ def test_sandbox_sender_and_approved_allows_execute():
     assert sent[0]["idempotency_key"] == "idem-sandbox-ok"
 
 
-def test_calcom_present_as_primary_calendar():
+def test_native_present_as_primary_calendar():
     registry = build_business_execution_registry()
 
-    cal = registry.get("calendar_calcom")
+    cal = registry.get("calendar_native")
     assert cal is not None
-    assert cal.name == "calendar_calcom"
-    assert "cal" in cal.__class__.__name__.lower()
+    assert cal.name == "calendar_native"
+    assert "native" in cal.__class__.__name__.lower()
 
-    # Primary calendar present; optional google also registered.
-    assert registry.get("calendar_google") is not None
+    # Google Calendar and Cal.com adapters retired.
+    assert registry.get("calendar_google") is None
+    assert registry.get("calendar_calcom") is None
 
 
 def test_typed_settings_csv_approves_only_with_config():
@@ -139,30 +139,26 @@ def test_per_adapter_flag_denied_when_missing_config():
         )
 
 
-def test_calcom_approval_uses_event_type_id_and_reports_missing():
+def test_native_approval_reports_missing_client():
     settings = SimpleNamespace(
-        execution_adapter_calendar_calcom_approved=True,
-        calcom_api_key="cal-key",
-        calcom_event_type_id=42,
-        # missing webhook secret
+        execution_adapter_calendar_native_approved=True,
+        # no client wired
     )
     registry = build_business_execution_registry(settings=settings)
-    cal = registry.get("calendar_calcom")
+    cal = registry.get("calendar_native")
     assert cal is not None
     assert cal.approved is False
-    assert registry.missing_config.get("calendar_calcom") == ["AIOS_CALCOM_WEBHOOK_SECRET"]
+    assert registry.missing_config.get("calendar_native") == ["calendar_native client (schedule_service runner)"]
 
+    # Legacy approval name calendar_calcom counts for native during migration.
     settings_ok = SimpleNamespace(
         execution_approved_adapters="calendar_calcom",
-        calcom_api_key="cal-key",
-        calcom_event_type_id=42,
-        calcom_webhook_secret="whsec",
     )
     registry_ok = build_business_execution_registry(
         settings=settings_ok,
-        sandbox_senders={"calendar_calcom": SimpleNamespace(availability=lambda **_: {"ok": True, "slots": []})},
+        sandbox_senders={"calendar_native": SimpleNamespace(availability=lambda **_: {"ok": True, "slots": []})},
     )
-    cal_ok = registry_ok.get("calendar_calcom")
+    cal_ok = registry_ok.get("calendar_native")
     assert cal_ok is not None and cal_ok.approved is True
 
 
@@ -197,18 +193,19 @@ def test_registry_wires_real_email_sender_when_approved_and_configured():
     assert callable(getattr(email, "sender", None))
 
 
-def test_registry_wires_real_calcom_client_when_approved_and_configured():
+def test_registry_wires_injected_native_client_when_approved():
     from types import SimpleNamespace as _SN
 
     settings = _SN(
-        execution_approved_adapters="calendar_calcom",
-        calcom_api_key="cal-key",
-        calcom_event_type="intro",
-        calcom_webhook_secret="whsec",
+        execution_approved_adapters="calendar_native",
     )
-    registry = build_business_execution_registry(settings=settings)
+    fake_client = _SN(availability=lambda **_: {"ok": True, "slots": []})
+    registry = build_business_execution_registry(
+        settings=settings,
+        sandbox_senders={"calendar_native": fake_client},
+    )
 
-    cal = registry.get("calendar_calcom")
+    cal = registry.get("calendar_native")
     assert cal is not None and cal.approved is True
     assert getattr(cal, "client", None) is not None
 

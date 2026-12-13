@@ -428,6 +428,7 @@ async def _render(name: str, request: Request, **kw) -> str:
             async with db_session() as db:
                 _org = await db.get(Organization, str(active_org_id))
                 voice_enabled = bool(_org and is_pixor_slug(_org.slug))
+    assistant_enabled = voice_enabled
     if "agent_templates" not in kw:
         kw["agent_templates"] = TEMPLATES
     view_mode = getattr(request, "cookies", {}).get(VIEW_MODE_COOKIE, "simple")
@@ -442,6 +443,7 @@ async def _render(name: str, request: Request, **kw) -> str:
         "orgs": orgs,
         "active_org_id": active_org_id,
         "voice_enabled": voice_enabled,
+        "assistant_enabled": assistant_enabled,
         "show_org_switcher": show_org_switcher,
         **kw,
     })
@@ -7646,39 +7648,6 @@ async def settings_test(request: Request):
     return JSONResponse({"ok": False, "error": "provider desconhecido"})
 
 
-@router.post("/settings/test-calendar")
-async def settings_test_calendar(request: Request):
-    from fastapi.responses import JSONResponse
-    org_id = await _org_filter(request)
-    form = await request.form()
-    creds = fstr(form, "google_calendar_credentials", "")
-    calendar_id = fstr(form, "google_calendar_id", "") or "primary"
-    if not creds or creds.startswith("••••"):
-        async with db_session() as db:
-            from aios.db.models import Organization
-            from aios.core.org_settings import get_org_secret
-            org = await db.get(Organization, org_id)
-            creds = get_org_secret(org.extra_data if org else {}, "google_calendar_credentials") or ""
-            if not calendar_id or calendar_id=="primary":
-                cid = get_org_secret(org.extra_data if org else {}, "google_calendar_id") if org else ""
-                if cid: calendar_id=cid
-    if not creds:
-        return JSONResponse({"ok": False, "error": "Credenciais vazias — cole JSON do service account"})
-    try:
-        import json
-        # validate JSON
-        data=json.loads(creds)
-        if "private_key" not in data or "client_email" not in data:
-            return JSONResponse({"ok": False, "error": "JSON inválido — precisa private_key e client_email"})
-        # try to get access token via service account (simplified check)
-        # For now just validate JSON structure; full OAuth would need google-auth
-        return JSONResponse({"ok": True, "status": 200, "calendar_id": calendar_id})
-    except json.JSONDecodeError as e:
-        return JSONResponse({"ok": False, "error": f"JSON inválido: {e}"})
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": str(e)})
-
-
 # ─── Org Switcher (superadmin only) ───
 
 @router.get("/switch-org")
@@ -8275,6 +8244,176 @@ async def simple_create_agent(
             )
 
     return RedirectResponse("/dashboard/simple/assistants?deploy=ok", status_code=303)
+
+
+@router.get("/calendar", response_class=HTMLResponse)
+async def calendar_page(request: Request):
+    """Agenda nativa — semana/dia/agenda."""
+    await _org_filter(request)
+    user_id = getattr(request.state, "user_id", "") or ""
+    return await _render(
+        "calendar.html",
+        request,
+        title="Agenda",
+        owner_user_id=str(user_id),
+    )
+
+
+# ─── Assistente pessoal (bubble) ───
+# Conversation has no user_id/title/channel_type columns (channel +
+# external_id instead, aios/db/models.py:192ff); the owner lives in
+# extra_data.owner_user_id and external_id anchors one thread per user.
+
+async def _find_assistant_agent(db, org_id: str):
+    return (await db.execute(
+        select(Agent)
+        .where(Agent.org_id == org_id, Agent.agent_type == "personal_assistant", Agent.status == "active")
+        .order_by(Agent.created_at.asc())
+    )).scalars().first()
+
+
+async def _assistant_conversation(db, org_id: str, user_id: str, create: bool = False):
+    """Per-user bubble thread for the org's personal_assistant agent (or None)."""
+    agent = await _find_assistant_agent(db, org_id)
+    if agent is None:
+        return None
+    convs = (await db.execute(
+        select(Conversation)
+        .where(Conversation.org_id == org_id, Conversation.agent_id == agent.id)
+        .order_by(Conversation.created_at.asc())
+        .limit(20)
+    )).scalars().all()
+    for conv in convs:
+        extra = conv.extra_data or {}
+        if extra.get("source") == "assistant_bubble" and str(extra.get("owner_user_id") or "") == str(user_id):
+            return conv
+    if not create:
+        return None
+    conv = Conversation(
+        org_id=org_id,
+        agent_id=agent.id,
+        channel="dashboard",
+        external_id=f"user:{user_id}",
+        extra_data={"source": "assistant_bubble", "owner_user_id": str(user_id)},
+    )
+    db.add(conv)
+    await db.flush()
+    return conv
+
+
+@router.get("/assistant/status")
+async def assistant_status(request: Request):
+    user_id = getattr(request.state, "user_id", None)
+    if not user_id:
+        return JSONResponse({"enabled": False, "has_agent": False, "error": "unauthenticated"}, status_code=401)
+    org_id = await _org_filter(request)
+    enabled = await _voice_allowed(org_id)
+    has_agent = False
+    if enabled:
+        async with db_session() as db:
+            has_agent = await _find_assistant_agent(db, org_id) is not None
+    return JSONResponse({"enabled": enabled, "has_agent": has_agent})
+
+
+@router.post("/assistant/message")
+async def assistant_message(request: Request):
+    user_id = getattr(request.state, "user_id", None)
+    if not user_id:
+        return JSONResponse({"error": "unauthenticated"}, status_code=401)
+    org_id = await _org_filter(request)
+    if not await _voice_allowed(org_id):
+        return JSONResponse({"enabled": False, "error": "Assistente não disponível"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    content = str((body or {}).get("content") or "").strip()
+    if not content:
+        return JSONResponse({"error": "content required"}, status_code=400)
+    async with db_session() as db:
+        conv = await _assistant_conversation(db, org_id, str(user_id), create=True)
+        if conv is None:
+            return JSONResponse({"enabled": False, "error": "Assistente não criado ainda"}, status_code=404)
+        msg = Message(conversation_id=conv.id, role="user", content=content, org_id=org_id)
+        db.add(msg)
+        await db.commit()
+        await db.refresh(msg)
+
+        from aios.core.limits import check_org_limits
+
+        allowed, reason = await check_org_limits(org_id, db, user_id=str(user_id))
+        if not allowed:
+            reply = Message(conversation_id=conv.id, role="assistant", content=f"⚠️ {reason}", org_id=org_id)
+            db.add(reply)
+            await db.commit()
+            await db.refresh(reply)
+            return JSONResponse({
+                "ok": True, "user_message_id": msg.id, "conversation_id": conv.id,
+                "reply_message_id": reply.id,
+            })
+
+        from aios.core.dead_letter import write_dlq
+        from aios.tasks.queue import enqueue_task
+
+        turn = {
+            "message_id": msg.id,
+            "conversation_id": conv.id,
+            "text": content,
+            "org_id": org_id,
+            "user_id": str(user_id),
+        }
+        job = await enqueue_task(
+            "aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}",
+        )
+        if job is None:
+            await write_dlq(
+                direction="outbound",
+                channel_type="dashboard",
+                job_name="aios.tasks.jobs.conversation_turn_job",
+                payload={"args": [turn], "kwargs": {}},
+                error="enqueue failed: redis unavailable",
+                org_id=org_id,
+                conversation_id=conv.id,
+            )
+        return JSONResponse({"ok": True, "user_message_id": msg.id, "conversation_id": conv.id})
+
+
+@router.get("/assistant/messages")
+async def assistant_messages(request: Request, after_ts: str | None = None, limit: int = 50):
+    user_id = getattr(request.state, "user_id", None)
+    if not user_id:
+        return JSONResponse({"error": "unauthenticated", "messages": []}, status_code=401)
+    org_id = await _org_filter(request)
+    if not await _voice_allowed(org_id):
+        return JSONResponse({"enabled": False, "messages": []})
+    async with db_session() as db:
+        conv = await _assistant_conversation(db, org_id, str(user_id), create=False)
+        if conv is None:
+            return JSONResponse({"messages": []})
+        q = (
+            select(Message)
+            .where(Message.conversation_id == conv.id, Message.role != "system")
+            .order_by(Message.created_at.asc())
+            .limit(max(1, min(int(limit or 50), 200)))
+        )
+        if after_ts:
+            try:
+                ts = datetime.fromisoformat(after_ts.replace("Z", "+00:00"))
+                if ts.tzinfo is not None:
+                    ts = ts.astimezone(timezone.utc).replace(tzinfo=None)
+                q = q.where(Message.created_at > ts)
+            except ValueError:
+                pass
+        rows = (await db.execute(q)).scalars().all()
+        return JSONResponse({"messages": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": m.content,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in rows
+        ]})
 
 
 @router.get("/simple/assistants", response_class=HTMLResponse)

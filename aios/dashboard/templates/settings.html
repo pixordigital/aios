@@ -72,13 +72,26 @@
     </div>
 
     <div class="card" style="border-left:3px solid var(--accent)">
-      <h3>{{ t('Agendamento — Cal.com') if false else 'Agendamento — Cal.com' }}</h3>
-      <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Use o Cal.com para agendar reuniões. Cole seu link de agendamento (ex: <code>https://cal.com/sua-equipe/30min</code>). Integração completa em breve.</p>
-      <div>
-        <label>Link de agendamento (Cal.com)</label>
-        <input class="input" name="calcom_link" value="{{ secrets.calcom_link or '' }}" placeholder="https://cal.com/sua-equipe/30min">
-        <p class="text-xs text-tertiary" style="margin-top:0.25rem">Se preenchido, agentes podem usar este link para orientar o cliente a agendar.</p>
+      <h3>Agendamento</h3>
+      <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Agendamento nativo do AIOS: crie tipos de evento na <a href="/dashboard/calendar">Agenda</a> e compartilhe o link público <code>/book/seu-slug</code> — clientes escolhem horário sem sair do AIOS.</p>
+      <div style="display:flex;gap:0.75rem;align-items:end;flex-wrap:wrap;max-width:560px">
+        <div style="flex:1;min-width:180px">
+          <label>Link da reunião</label>
+          <select name="meeting_provider" class="input">
+            <option value="none" {% if secrets.meeting_provider != 'google_meet' and secrets.meeting_provider != 'jitsi' %}selected{% endif %}>Nenhum</option>
+            <option value="google_meet" {% if secrets.meeting_provider == 'google_meet' %}selected{% endif %}>Google Meet</option>
+            <option value="jitsi" {% if secrets.meeting_provider == 'jitsi' %}selected{% endif %}>Jitsi</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:0.5rem;padding-bottom:0.125rem">
+          <a class="btn btn-primary btn-sm" href="/api/auth/google/meet/login">Conectar Google</a>
+          <a class="btn btn-ghost btn-sm" href="/api/auth/google/meet/disconnect">Desconectar Google</a>
+        </div>
       </div>
+      {% if secrets.google_meet_email %}<p class="text-xs" style="color:var(--green);margin-top:0.5rem">Google Meet conectado como <b>{{ secrets.google_meet_email }}</b></p>{% endif %}
+      {% if request.query_params.get('meet_connected') %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green);margin-top:0.5rem">Google conectado</span>{% endif %}
+      {% if request.query_params.get('meet_disconnected') %}<span class="badge" style="margin-top:0.5rem">Google desconectado</span>{% endif %}
+      <p class="text-xs text-tertiary" style="margin-top:0.5rem">Google Meet exige conectar a conta Google acima (redirect <code>/api/auth/google/meet/callback</code> no Google Cloud Console). Salve após trocar o provedor.</p>
     </div>
 
     <div class="card" style="border-left:3px solid var(--amber)">

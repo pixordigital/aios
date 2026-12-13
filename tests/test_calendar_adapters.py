@@ -1,4 +1,8 @@
-"""Calendar execution adapter skeletons: fail-closed, HITL for booking changes."""
+"""Native calendar execution adapter: fail-closed, HITL for booking changes.
+
+Google Calendar and Cal.com adapters retired; scheduling truth is
+aios.core.schedule_service behind the calendar_*/cal_booking tools.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +11,7 @@ from typing import Any
 
 import pytest
 
-from aios.core.adapters.calendar_calcom import CalComAdapter
-from aios.core.adapters.calendar_google import GoogleCalendarAdapter
+from aios.core.adapters.calendar_native import NativeCalendarAdapter
 
 
 @dataclass
@@ -34,62 +37,54 @@ class FakeCalendarClient:
         return self._record("cancel", payload, idempotency_key)
 
 
-def _google(*, configured: bool, client: Any = None, approved: bool = True) -> GoogleCalendarAdapter:
-    kwargs: dict[str, Any] = {"client": client, "approved": approved}
-    if configured:
-        kwargs.update(credentials={"type": "service_account"}, calendar_id="primary")
-    return GoogleCalendarAdapter(**kwargs)
+def _native(*, configured: bool, client: Any = None, approved: bool = True) -> NativeCalendarAdapter:
+    return NativeCalendarAdapter(client=client if configured else None, approved=approved)
 
 
-def _calcom(*, configured: bool, client: Any = None, approved: bool = True) -> CalComAdapter:
-    kwargs: dict[str, Any] = {"client": client, "approved": approved}
-    if configured:
-        kwargs.update(api_key="cal_test", event_type="intro", webhook_secret="whsec_test")
-    return CalComAdapter(**kwargs)
-
-
-ADAPTER_CASES = [
-    pytest.param(_google, "google_calendar", id="google"),
-    pytest.param(_calcom, "calcom", id="calcom"),
-]
-
-
-@pytest.mark.parametrize(("factory", "name"), ADAPTER_CASES)
-def test_missing_config_fail_closed(factory, name):
-    adapter = factory(configured=False, client=FakeCalendarClient())
+def test_missing_client_fail_closed():
+    adapter = _native(configured=False, client=FakeCalendarClient())
     result = adapter.execute(
         action="availability",
         payload={"date": "2026-12-01"},
         idempotency_key="idem-missing-config",
     )
     assert result.ok is False
-    assert result.adapter == name
+    assert result.adapter == "calendar_native"
     assert result.status == "denied"
     assert "not configured" in result.detail.lower()
     assert adapter.configured is False
 
 
-@pytest.mark.parametrize(("factory", "name"), ADAPTER_CASES)
 @pytest.mark.parametrize("action", ["create", "cancel"])
-def test_booking_changes_require_approval(factory, name, action):
+def test_booking_changes_require_approval(action):
     client = FakeCalendarClient()
-    adapter = factory(configured=True, client=client)
+    adapter = _native(configured=True, client=client)
     result = adapter.execute(
         action=action,
         payload={"start": "2026-12-01T10:00:00Z"},
         idempotency_key=f"idem-{action}-no-approval",
     )
     assert result.ok is False
-    assert result.adapter == name
+    assert result.adapter == "calendar_native"
     assert result.status == "denied"
     assert "approval" in result.detail.lower()
     assert client.calls == []
 
 
-@pytest.mark.parametrize(("factory", "name"), ADAPTER_CASES)
-def test_sandbox_injected_client_ok(factory, name):
+def test_booking_changes_require_idempotency_key():
+    adapter = _native(configured=True, client=FakeCalendarClient())
+    result = adapter.execute(
+        action="create",
+        payload={"start": "2026-12-01T10:00:00Z", "approved": True},
+        idempotency_key="",
+    )
+    assert result.ok is False
+    assert "idempotency_key required" in result.detail.lower()
+
+
+def test_sandbox_injected_client_ok():
     client = FakeCalendarClient()
-    adapter = factory(configured=True, client=client)
+    adapter = _native(configured=True, client=client)
 
     availability = adapter.execute(
         action="availability",
@@ -97,7 +92,7 @@ def test_sandbox_injected_client_ok(factory, name):
         idempotency_key="idem-avail",
     )
     assert availability.ok is True
-    assert availability.adapter == name
+    assert availability.adapter == "calendar_native"
     assert availability.status == "ok"
 
     create = adapter.execute(
@@ -106,104 +101,16 @@ def test_sandbox_injected_client_ok(factory, name):
         idempotency_key="idem-create-approved",
     )
     assert create.ok is True
-    assert create.adapter == name
+    assert create.adapter == "calendar_native"
     assert create.status == "ok"
     assert client.calls[0]["action"] == "availability"
     assert client.calls[1]["action"] == "create"
     assert client.calls[1]["idempotency_key"] == "idem-create-approved"
 
 
-import httpx
-
-from aios.core.adapters.calendar_calcom import CalComAdapter, make_calcom_client
-
-
-def test_make_calcom_client_availability_ok(monkeypatch):
-    state = {"calls": []}
-
-    class _FakeClient:
-        def __init__(self, *a, **k):
-            pass
-
-        def request(self, method, url, **kw):
-            state["calls"].append((method, url, kw))
-            return httpx.Response(200, json={"data": {"slots": []}})
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(httpx, "Client", _FakeClient)
-    client = make_calcom_client(api_key="cal-key", event_type="intro", webhook_secret="whsec", retries=2)
-
-    result = client.availability(payload={"event_type_id": "intro", "start": "2026-12-01T08:00:00Z", "end": "2026-12-01T18:00:00Z"}, idempotency_key="idem-cal-avail")
-
-    assert result["ok"] is True
-    method, url, kw = state["calls"][0]
-    assert method == "GET"
-    assert url == "https://cal.com/v2/slots"
-    assert kw["params"]["eventTypeId"] == "intro"
-
-
-def test_make_calcom_client_create_ok(monkeypatch):
-    state = {"calls": []}
-
-    class _FakeClient:
-        def __init__(self, *a, **k):
-            pass
-
-        def request(self, method, url, **kw):
-            state["calls"].append((method, url, kw))
-            return httpx.Response(201, json={"data": {"uid": "bk-1"}})
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(httpx, "Client", _FakeClient)
-    client = make_calcom_client(api_key="cal-key", event_type="intro", webhook_secret="whsec", retries=2)
-
-    result = client.create(
-        payload={"event_type_id": "intro", "start": "2026-12-01T10:00:00Z", "attendee": {"name": "Lead", "email": "l@x.com"}},
-        idempotency_key="idem-cal-book",
-    )
-
-    assert result["ok"] is True
-    method, url, kw = state["calls"][0]
-    assert method == "POST"
-    assert url == "https://cal.com/v2/bookings"
-    assert kw["json"]["eventTypeId"] == "intro"
-
-
-def test_make_calcom_client_cancel_denies_missing_uid():
-    client = make_calcom_client(api_key="cal-key", event_type="intro", webhook_secret="whsec", retries=2)
-
-    result = client.cancel(payload={}, idempotency_key="idem-cal-cancel")
-
-    assert result["ok"] is False
-    assert result["status"] == "denied"
-
-
-def test_real_calcom_client_has_no_reschedule():
-    client = make_calcom_client(api_key="cal-key", event_type="intro", webhook_secret="whsec", retries=2)
-
-    assert not hasattr(client, "reschedule")
-
-
-def test_real_calcom_client_unapproved_denies():
-    client = make_calcom_client(api_key="cal-key", event_type="intro", webhook_secret="whsec", retries=2)
-
-    adapter = CalComAdapter(
-        api_key="cal-key",
-        event_type="intro",
-        webhook_secret="whsec",
-        client=client,
-        approved=False,
-    )
-    result = adapter.execute(action="availability", payload={"date": "2026-12-01"}, idempotency_key="idem-cal-no-approv")
+def test_unsupported_action_denied():
+    adapter = _native(configured=True, client=FakeCalendarClient())
+    result = adapter.execute(action="teleport", payload={}, idempotency_key="idem-x")
     assert result.ok is False
     assert result.status == "denied"
+    assert "unsupported action" in result.detail.lower()

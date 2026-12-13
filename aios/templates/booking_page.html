@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{ title }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1a1d21; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .meta { color: #5b6470; font-size: 14px; margin-bottom: 16px; }
+  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .days { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .days button, .slots button {
+    border: 1px solid #c9d1db; background: #fff; border-radius: 8px;
+    padding: 8px 12px; cursor: pointer; font-size: 14px;
+  }
+  .days button.active, .slots button.sel { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  input, select, textarea {
+    width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px;
+    border: 1px solid #c9d1db; border-radius: 8px; background: #fff;
+  }
+  .cta {
+    margin-top: 20px; width: 100%; padding: 12px; border: 0; border-radius: 8px;
+    background: #2563eb; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  .cta:disabled { background: #9db8e8; cursor: default; }
+  .danger { background: #dc2626; }
+  .err { color: #b91c1c; font-size: 14px; margin-top: 12px; white-space: pre-wrap; }
+  .ok { color: #15803d; font-size: 15px; margin-top: 12px; }
+  .ok a { word-break: break-all; }
+  .muted { color: #5b6470; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+{% if mode == "manage" %}
+  <div class="card">
+    <h1>{{ event_title }}</h1>
+    <p class="meta">{{ when_local }} ({{ when_utc }})</p>
+    <p class="meta">Status: <strong>{{ status }}</strong>
+      {% if duration_min %} · {{ duration_min }} min{% endif %}
+      {% if meeting_url %} · <a href="{{ meeting_url }}" target="_blank" rel="noopener">Link da reunião</a>{% endif %}
+    </p>
+    {% if status != "cancelled" %}
+    <div id="reschedule-box">
+      <p><strong>Remarcar</strong></p>
+      <div class="days" id="days">
+        {% for d in days %}<button type="button" data-date="{{ d.iso }}">{{ d.label }}</button>{% endfor %}
+      </div>
+      <div class="slots" id="slots"><span class="muted">Selecione um dia…</span></div>
+      <p><label for="tz">Seu fuso horário</label>
+      <select id="tz">{% for z in tz_options %}<option value="{{ z }}">{{ z }}</option>{% endfor %}</select></p>
+      <button class="cta" id="reschedule-btn" disabled>Remarcar para o horário selecionado</button>
+    </div>
+    <button class="cta danger" id="cancel-btn">Cancelar agendamento</button>
+    {% else %}
+    <p class="err">Este agendamento foi cancelado.</p>
+    {% endif %}
+    <div class="err" id="err"></div>
+    <div class="ok" id="ok"></div>
+  </div>
+{% else %}
+  <div class="card">
+    <h1>{{ title }}</h1>
+    {% if description %}<p class="meta">{{ description }}</p>{% endif %}
+    <p class="meta">{{ duration_min }} minutos{% if location %} · {{ location }}{% endif %}</p>
+
+    <label>Dia</label>
+    <div class="days" id="days">
+      {% for d in days %}<button type="button" data-date="{{ d.iso }}">{{ d.label }}</button>{% endfor %}
+    </div>
+    <label>Horário</label>
+    <div class="slots" id="slots"><span class="muted">Selecione um dia…</span></div>
+
+    <form id="book-form">
+      <label for="tz">Seu fuso horário</label>
+      <select id="tz">{% for z in tz_options %}<option value="{{ z }}">{{ z }}</option>{% endfor %}</select>
+      <label for="name">Nome *</label>
+      <input id="name" required maxlength="120" autocomplete="name">
+      <label for="email">E-mail *</label>
+      <input id="email" type="email" required maxlength="254" autocomplete="email">
+      <label for="phone">Telefone (opcional)</label>
+      <input id="phone" maxlength="30" autocomplete="tel">
+      <label for="notes">Observações (opcional)</label>
+      <textarea id="notes" rows="3" maxlength="2000"></textarea>
+      <button class="cta" id="submit-btn" type="submit" disabled>Confirmar agendamento</button>
+      <div class="err" id="err"></div>
+      <div class="ok" id="ok"></div>
+    </form>
+  </div>
+{% endif %}
+</main>
+<script>
+const MODE = {{ mode | tojson }};
+const SLUG = {{ slug | tojson }};
+{% if mode == "manage" %}const TOKEN = {{ token | tojson }};{% endif %}
+let selectedUtc = null;
+const slotsEl = document.getElementById("slots");
+const tzEl = document.getElementById("tz");
+const errEl = document.getElementById("err");
+const okEl = document.getElementById("ok");
+
+try {
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (browserTz && !tzEl.querySelector(`option[value="${CSS.escape(browserTz)}"]`)) {
+    const o = document.createElement("option"); o.value = browserTz; o.textContent = browserTz;
+    tzEl.appendChild(o);
+  }
+  if (browserTz) tzEl.value = browserTz;
+} catch (e) { /* keep server default */ }
+
+function fmtLocal(isoLocal) {
+  const d = new Date(isoLocal);
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+async function loadSlots(dateIso) {
+  selectedUtc = null;
+  if (MODE === "book") document.getElementById("submit-btn").disabled = true;
+  else document.getElementById("reschedule-btn").disabled = true;
+  slotsEl.innerHTML = '<span class="muted">Carregando…</span>';
+  const url = `/book/${encodeURIComponent(SLUG)}/slots?date=${encodeURIComponent(dateIso)}&tz=${encodeURIComponent(tzEl.value)}`;
+  try {
+    const r = await fetch(url);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "Erro ao carregar horários");
+    if (!data.slots.length) { slotsEl.innerHTML = '<span class="muted">Sem horários neste dia.</span>'; return; }
+    slotsEl.innerHTML = "";
+    for (const s of data.slots) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = fmtLocal(s.start_iso_local);
+      b.onclick = () => {
+        slotsEl.querySelectorAll("button").forEach(x => x.classList.remove("sel"));
+        b.classList.add("sel"); selectedUtc = s.start_iso_utc;
+        document.getElementById(MODE === "book" ? "submit-btn" : "reschedule-btn").disabled = false;
+      };
+      slotsEl.appendChild(b);
+    }
+  } catch (e) { slotsEl.innerHTML = ""; errEl.textContent = String(e.message || e); }
+}
+document.querySelectorAll("#days button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("#days button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); loadSlots(b.dataset.date);
+  };
+});
+tzEl.onchange = () => {
+  const active = document.querySelector("#days button.active");
+  if (active) loadSlots(active.dataset.date);
+};
+const firstDay = document.querySelector("#days button");
+if (firstDay) firstDay.click();
+
+{% if mode == "book" %}
+document.getElementById("book-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); errEl.textContent = ""; okEl.innerHTML = "";
+  if (!selectedUtc) { errEl.textContent = "Selecione um horário."; return; }
+  const r = await fetch(`/book/${encodeURIComponent(SLUG)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: document.getElementById("name").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      phone: document.getElementById("phone").value.trim(),
+      notes: document.getElementById("notes").value.trim(),
+      start_iso: selectedUtc, timezone: tzEl.value,
+    }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    errEl.textContent = typeof data.detail === "string" ? data.detail : "Não foi possível agendar. Tente outro horário.";
+    const active = document.querySelector("#days button.active");
+    if (active) loadSlots(active.dataset.date);
+    return;
+  }
+  document.getElementById("book-form").style.display = "none";
+  const link = location.origin + data.manage_url;
+  okEl.innerHTML = `Agendamento confirmado! Se precisar remarcar ou cancelar, use este link privado: <a href="${link}">${link}</a>`;
+});
+{% else %}
+document.getElementById("cancel-btn").onclick = async () => {
+  if (!confirm("Cancelar este agendamento?")) return;
+  errEl.textContent = ""; okEl.textContent = "";
+  const r = await fetch(`/book/${encodeURIComponent(SLUG)}/manage/${encodeURIComponent(TOKEN)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "cancel" }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { errEl.textContent = typeof data.detail === "string" ? data.detail : "Erro ao cancelar."; return; }
+  location.reload();
+};
+document.getElementById("reschedule-btn").onclick = async () => {
+  errEl.textContent = ""; okEl.textContent = "";
+  if (!selectedUtc) { errEl.textContent = "Selecione um horário."; return; }
+  const r = await fetch(`/book/${encodeURIComponent(SLUG)}/manage/${encodeURIComponent(TOKEN)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "reschedule", start_iso: selectedUtc }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    errEl.textContent = typeof data.detail === "string" ? data.detail : "Não foi possível remarcar. Tente outro horário.";
+    const active = document.querySelector("#days button.active");
+    if (active) loadSlots(active.dataset.date);
+    return;
+  }
+  okEl.textContent = "Agendamento remarcado!";
+  setTimeout(() => location.reload(), 800);
+};
+{% endif %}
+</script>
+</body>
+</html>

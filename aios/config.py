@@ -208,20 +208,10 @@ class Settings(BaseSettings):
     # gates de CRM/billing e limites de instâncias. Tracking de uso continua.
     internal_mode: bool = False  # env AIOS_INTERNAL_MODE
 
-    # ─── Calendar (P3) ───
-    google_calendar_credentials: str = ""  # JSON service account inline ou path (env GOOGLE_CALENDAR_CREDENTIALS / AIOS_GOOGLE_CALENDAR_CREDENTIALS)
-    google_calendar_id: str = "primary"  # calendarId (env GOOGLE_CALENDAR_ID)
-    # ─── Cal.com self-hosted (sales scheduling) ───
-    # API key from the self-hosted instance: Settings > Security (cal_ test /
-    # cal_live_ prod). Empty = the cal_booking tool fails closed.
-    calcom_api_url: str = "http://calcom-api:80"  # internal service name (env AIOS_CALCOM_API_URL)
-    calcom_api_key: str = ""  # env AIOS_CALCOM_API_KEY
-    calcom_api_version: str = "2024-08-13"  # env AIOS_CALCOM_API_VERSION (slots pin 2024-09-04)
-    calcom_event_type_id: int = 0  # default event type for SDR bookings (env AIOS_CALCOM_EVENT_TYPE_ID)
-    calcom_event_type: str = ""  # business execution adapter event type/slug (env AIOS_CALCOM_EVENT_TYPE)
-    calcom_webhook_secret: str = ""  # inbound/webhook verification for calendar adapter (env AIOS_CALCOM_WEBHOOK_SECRET)
-    calcom_timezone: str = "America/Sao_Paulo"  # env AIOS_CALCOM_TIMEZONE
-    calendar_webhook_url: str = ""  # webhook Calendly/Zapier/n8n (env CALENDAR_WEBHOOK_URL / AIOS_CALENDAR_WEBHOOK_URL)
+    # ─── Calendar ───
+    # Native scheduling (aios.core.schedule_service): events, bookings and
+    # reminders stored in AIOS. Google Calendar and Cal.com retired.
+    calendar_webhook_url: str = ""  # webhook (env CALENDAR_WEBHOOK_URL / AIOS_CALENDAR_WEBHOOK_URL)
 
     # ─── Business execution adapters (fail-closed) ───
     # CSV or explicit per-adapter flags. Default deny: no adapter approved unless named.
@@ -239,8 +229,7 @@ class Settings(BaseSettings):
     execution_adapter_crm_internal_approved: bool = False
     execution_adapter_whatsapp_evolution_approved: bool = False
     execution_adapter_email_resend_approved: bool = False
-    execution_adapter_calendar_calcom_approved: bool = False
-    execution_adapter_calendar_google_approved: bool = False
+    execution_adapter_calendar_native_approved: bool = False
     execution_adapter_fulfillment_service_approved: bool = False
     execution_adapter_billing_stripe_approved: bool = False
     execution_adapter_accounting_erp_approved: bool = False

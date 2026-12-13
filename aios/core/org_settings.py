@@ -25,15 +25,12 @@ ALLOWED_KEYS = {
     "stripe_secret_key",
     "stripe_webhook_secret",
     "whatsapp_app_secret",
-    "google_calendar_credentials",
-    "google_calendar_id",
     "calendar_webhook_url",
-    "google_calendar_access_token",
-    "google_calendar_refresh_token",
-    "google_calendar_token_expiry",
-    "google_calendar_email",
-    "google_calendar_connected_at",
-    "calcom_link",
+    "meeting_provider",
+    "google_meet_access_token",
+    "google_meet_refresh_token",
+    "google_meet_token_expiry",
+    "google_meet_email",
 }
 
 PROVIDER_KEY_MAP = {

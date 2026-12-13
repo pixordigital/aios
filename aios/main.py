@@ -344,6 +344,11 @@ from aios.api.telegram_webhook import router as telegram_router  # noqa: E402
 app.include_router(telegram_router)
 from aios.api.public_chat import router as public_chat_router  # noqa: E402
 app.include_router(public_chat_router)
+from aios.api.schedule import router as schedule_router  # noqa: E402
+app.include_router(schedule_router)
+from aios.api.schedule import public_booking_router  # noqa: E402
+
+app.include_router(public_booking_router)
 
 # Prometheus route can expose runtime counters without authentication. Keep the
 # instrumentation hooks in all environments, but publish /metrics only in dev;
@@ -582,6 +587,11 @@ async def dashboard_auth(request: Request, call_next):
         from aios.api.deps import get_dashboard_user
         user = await get_dashboard_user(request)
         if not user:
+            if path.startswith("/dashboard/assistant/"):
+                # Bubble fetch API: JSON 401 instead of login redirect HTML.
+                from fastapi.responses import JSONResponse
+
+                return JSONResponse({"ok": False, "error": "unauthenticated"}, status_code=401)
             from fastapi.responses import RedirectResponse
             resp = RedirectResponse("/dashboard/login", status_code=303)
             # Remember the intended page (deep links from Slack buttons
