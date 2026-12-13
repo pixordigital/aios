@@ -132,6 +132,10 @@ class Settings(BaseSettings):
     smtp_from_email: str = ""
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Zoom server-to-server (instant meeting links; empty = zoom provider fails closed)
+    zoom_account_id: str = ""
+    zoom_client_id: str = ""
+    zoom_client_secret: str = ""
     # AIOS Meet (self-hosted LiveKit). Empty key/secret = aios_meet provider
     # fails closed in resolve_meeting_url (never raises, falls back clean).
     livekit_url: str = ""  # browser-facing signaling URL (wss://...)

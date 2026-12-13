@@ -241,6 +241,38 @@ async def create_google_meet_link(
     return link
 
 
+async def create_zoom_link(*, summary: str = "") -> str:
+    """Zoom instant meeting join_url via Server-to-Server OAuth. Raises on failure."""
+    import base64 as _b64
+
+    from aios.config import settings
+
+    if not (settings.zoom_account_id and settings.zoom_client_id and settings.zoom_client_secret):
+        raise MeetLinkError("zoom não configurado")
+    basic = _b64.b64encode(f"{settings.zoom_client_id}:{settings.zoom_client_secret}".encode()).decode()
+    async with httpx.AsyncClient(timeout=20) as client:
+        tok_resp = await client.post(
+            "https://zoom.us/oauth/token",
+            params={"grant_type": "account_credentials", "account_id": settings.zoom_account_id},
+            headers={"Authorization": f"Basic {basic}"},
+        )
+        tok_data = tok_resp.json() if tok_resp.status_code < 400 else {}
+        access = tok_data.get("access_token") or ""
+        if not access:
+            raise MeetLinkError(f"zoom oauth http {tok_resp.status_code}")
+        meet_resp = await client.post(
+            "https://api.zoom.us/v2/users/me/meetings",
+            headers={"Authorization": f"Bearer {access}", "Content-Type": "application/json"},
+            json={"topic": (summary or "AIOS meeting")[:200], "type": 1,
+                  "settings": {"join_before_host": True}},
+        )
+        data = meet_resp.json() if meet_resp.status_code < 400 else {}
+        join_url = data.get("join_url") or ""
+        if not join_url:
+            raise MeetLinkError(f"zoom create http {meet_resp.status_code}")
+        return join_url
+
+
 async def meet_status(db, org_id) -> dict:
     """Connection diagnostics for Settings/smoke checks. Never leaks tokens."""
     org = await _load_org(db, org_id)
@@ -274,6 +306,7 @@ async def resolve_meeting_url(
     """(url, provider_used). Existing URL always wins; never raises.
 
     provider_used: "custom" | "google_meet" | "google_meet_failed" |
+    "zoom" | "zoom_failed" |
     "aios_meet" | "aios_meet_failed" | "jitsi" | "none".
     """
     if existing_url:
@@ -293,6 +326,12 @@ async def resolve_meeting_url(
         except MeetLinkError:
             logger.warning("meet_link: google_meet falhou para org %s", org_id)
             return "", "google_meet_failed"
+    if provider == "zoom":
+        try:
+            return await create_zoom_link(summary=summary), "zoom"
+        except Exception:
+            logger.warning("meet_link: zoom falhou para org %s", org_id)
+            return "", "zoom_failed"
     if provider == "aios_meet":
         try:
             from aios.core.meet import create_aios_meeting_url

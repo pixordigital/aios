@@ -297,3 +297,65 @@ async def test_active_and_close_endpoints(test_db_session, test_org, monkeypatch
         app.dependency_overrides.pop(get_org_id, None)
     sess = await meet_core.get_session(test_db_session, "aios-active1")
     assert sess.status == "ended" and sess.duration_seconds >= 19 * 60
+
+
+@pytest.mark.asyncio
+async def test_share_link_and_analyze_live_member_only(test_db_session, test_org, monkeypatch):
+    from datetime import timedelta
+
+    from fastapi.testclient import TestClient
+
+    from aios.core import coach as coach_core
+    from aios.db.models import MeetingTranscriptSegment
+    from aios.main import app
+
+    async def fake_chat(messages, max_tokens=1500):
+        return '{"score_geral": 8.1, "scores": {}, "objecoes_detectadas": [], "acertos": [], "erros": [], "proximos_passos": []}'
+
+    monkeypatch.setattr(coach_core, "_llm_chat", fake_chat)
+    now = meet_core._utcnow_naive()
+    sess = await meet_core.get_or_create_session(test_db_session, str(test_org.id), "aios-share1", title="ShareLab")
+    await test_db_session.commit()
+    test_db_session.add(MeetingTranscriptSegment(
+        org_id=str(test_org.id), session_id=sess.id, speaker_name="Ana",
+        speaker_identity="u:1", text="Vamos fechar por R$ 10 mil.", seg_at=now,
+    ))
+    await test_db_session.commit()
+
+    client = TestClient(app, raise_server_exceptions=False)
+    member_tok = meet_core.mint_token("aios-share1", "u:1", "Owner", "member", str(test_org.id))
+    r = client.post("/api/meet/aios-share1/share-link", headers={"x-meet-token": member_tok})
+    assert r.status_code == 200, r.text
+    link = r.json()["link"]
+    room_from_link = link.split("/meet/")[1].split("?")[0]
+    assert meet_core.verify_guest_token(link.split("?t=")[1], room_from_link) is not None
+
+    r = client.post("/api/coach/analyze-live", headers={"x-meet-token": member_tok},
+                    json={"session_room": "aios-share1"})
+    assert r.status_code == 200, r.text
+    assert r.json()["score"] == 8.1
+
+    guest_tok = meet_core.mint_token("aios-share1", "g:1", "Guest", "guest", str(test_org.id))
+    r = client.post("/api/coach/analyze-live", headers={"x-meet-token": guest_tok},
+                    json={"session_room": "aios-share1"})
+    assert r.status_code == 403, r.text
+
+
+@pytest.mark.asyncio
+async def test_zoom_provider_unconfigured_fails_clean(test_db_session, test_org, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setattr(settings, "zoom_account_id", "")
+    monkeypatch.setattr(settings, "zoom_client_id", "")
+    monkeypatch.setattr(settings, "zoom_client_secret", "")
+    if not isinstance(test_org.extra_data, dict):
+        test_org.extra_data = {}
+    test_org.extra_data["meeting_provider"] = "zoom"
+    test_org.extra_data["secrets"] = {"meeting_provider": "zoom"}
+    await test_db_session.commit()
+    start = datetime.now(timezone.utc)
+    url, provider = await resolve_meeting_url(
+        test_db_session, str(test_org.id), existing_url="", summary="Z",
+        start_at=start, end_at=start + timedelta(minutes=30),
+    )
+    assert (url, provider) == ("", "zoom_failed")

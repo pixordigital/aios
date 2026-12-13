@@ -7,7 +7,7 @@ Meet sessions (segments joined; honest error when STT produced none).
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -78,24 +78,16 @@ async def _session_transcript(db, org_id: str, room: str) -> tuple[str, str]:
     return text, session.title or ""
 
 
-@router.post("/analyze")
-async def analyze(
-    body: AnalyzeRequest,
-    user: User = Depends(get_current_user),
-    org_id: str = Depends(get_org_id),
-    db: DatabaseBackend = Depends(get_db_backend),
-):
-    await _gate(db, org_id)
-    source_type, source_ref = "text", ""
-    if body.session_room:
-        transcript, sess_title = await _session_transcript(db, org_id, body.session_room)
-        source_type, source_ref = "meet_session", body.session_room
-        title = body.title or sess_title or body.session_room
-    else:
-        transcript = (body.transcript or "").strip()
-        if len(transcript) < 200:
-            raise HTTPException(400, "Transcrição muito curta (mínimo ~200 caracteres).")
-        title = body.title or "Call comercial"
+async def _require_enabled(db, org_id: str) -> None:
+    from aios.db.models import Organization
+
+    org = await db.get(Organization, org_id)
+    if not coach_core.coach_enabled_for(org):
+        raise HTTPException(403, "Coach de Vendas desligado nas configurações da organização")
+
+
+async def _run_analysis(db, org_id: str, created_by: str, title: str, transcript: str,
+                          source_type: str, source_ref: str) -> CoachReport:
     try:
         analysis = await coach_core.analyze_transcript(transcript, title)
     except Exception:
@@ -103,7 +95,7 @@ async def analyze(
         raise HTTPException(502, "Falha ao analisar a call (provedor de IA). Tente de novo.")
     report = CoachReport(
         org_id=org_id, title=title[:255], source_type=source_type, source_ref=source_ref,
-        score=analysis.get("score_geral"), analysis=analysis, created_by=str(user.id),
+        score=analysis.get("score_geral"), analysis=analysis, created_by=created_by,
     )
     db.add(report)
     await db.flush()
@@ -118,6 +110,58 @@ async def analyze(
             logger.warning("coach: task falhou", exc_info=True)
     await db.commit()
     await db.refresh(report)
+    return report
+
+
+@router.post("/analyze")
+async def analyze(
+    body: AnalyzeRequest,
+    user: User = Depends(get_current_user),
+    org_id: str = Depends(get_org_id),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    await _require_enabled(db, org_id)
+    await _gate(db, org_id)
+    source_type, source_ref = "text", ""
+    if body.session_room:
+        transcript, sess_title = await _session_transcript(db, org_id, body.session_room)
+        source_type, source_ref = "meet_session", body.session_room
+        title = body.title or sess_title or body.session_room
+    else:
+        transcript = (body.transcript or "").strip()
+        if len(transcript) < 200:
+            raise HTTPException(400, "Transcrição muito curta (mínimo ~200 caracteres).")
+        title = body.title or "Call comercial"
+    report = await _run_analysis(db, org_id, str(user.id), title, transcript, source_type, source_ref)
+    return _report_out(report)
+
+
+class AnalyzeLiveRequest(BaseModel):
+    session_room: str = Field(..., max_length=120)
+
+
+@router.post("/analyze-live")
+async def analyze_live(
+    body: AnalyzeLiveRequest,
+    request: Request,
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    """In-call analysis from the Meet 'Agente AIOS' tab (member lk-token only)."""
+    from .meet import _lk_auth
+
+    meta = _lk_auth(request)
+    if str(meta.get("role") or "") != "member":
+        raise HTTPException(403, "Análise ao vivo disponível apenas para membros logados")
+    org_id = str(meta.get("org_id") or "")
+    if not org_id:
+        raise HTTPException(401, "Token de reunião inválido")
+    await _require_enabled(db, org_id)
+    await _gate(db, org_id)
+    transcript, sess_title = await _session_transcript(db, org_id, body.session_room)
+    report = await _run_analysis(
+        db, org_id, "meet-live", sess_title or body.session_room, transcript,
+        "meet_session", body.session_room,
+    )
     return _report_out(report)
 
 
@@ -127,6 +171,7 @@ async def list_reports(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await _require_enabled(db, org_id)
     rows = (await db.execute(
         select(CoachReport).where(CoachReport.org_id == org_id)
         .order_by(CoachReport.created_at.desc()).limit(20)
@@ -141,6 +186,7 @@ async def list_sessions(
     db: DatabaseBackend = Depends(get_db_backend),
 ):
     """Ended Meet sessions with transcript segment counts (coach picker)."""
+    await _require_enabled(db, org_id)
     rows = (await db.execute(
         select(MeetingSession).where(
             MeetingSession.org_id == org_id, MeetingSession.status == "ended",
@@ -167,6 +213,7 @@ async def create_drill(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await _require_enabled(db, org_id)
     await _gate(db, org_id)
     otype, pname, _desc = coach_core.drill_persona(body.objection_type)
     persona_name = (body.persona_name or "").strip()[:120] or pname
@@ -198,6 +245,7 @@ async def get_drill(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await _require_enabled(db, org_id)
     return _drill_out(await _get_drill(db, org_id, drill_id))
 
 
@@ -209,6 +257,7 @@ async def drill_message(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await _require_enabled(db, org_id)
     await _gate(db, org_id)
     drill = await _get_drill(db, org_id, drill_id)
     if drill.status != "active":
@@ -234,6 +283,7 @@ async def drill_finish(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await _require_enabled(db, org_id)
     await _gate(db, org_id)
     drill = await _get_drill(db, org_id, drill_id)
     if drill.status == "done":

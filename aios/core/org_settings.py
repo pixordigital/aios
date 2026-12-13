@@ -31,6 +31,7 @@ ALLOWED_KEYS = {
     "google_meet_refresh_token",
     "google_meet_token_expiry",
     "google_meet_email",
+    "sales_coach_enabled",
 }
 
 PROVIDER_KEY_MAP = {

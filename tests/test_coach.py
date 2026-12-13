@@ -126,3 +126,43 @@ async def test_coach_api_analyze_and_drill(test_db_session, test_org, monkeypatc
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)
+
+
+@pytest.mark.asyncio
+async def test_coach_toggle_gates_endpoints(test_db_session, test_org, monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.main import app
+
+    async def fake_chat(messages, max_tokens=1500):
+        return ANALYZE_JSON
+
+    monkeypatch.setattr(coach_core, "_llm_chat", fake_chat)
+    fake_user = SimpleNamespace(id="u-test", email="t@t.test", name="Tester", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        test_org.extra_data = {**(test_org.extra_data or {}), "sales_coach_enabled": "0"}
+        await test_db_session.commit()
+        r = client.post("/api/coach/analyze", json={"transcript": "x " * 200})
+        assert r.status_code == 403, r.text
+        r = client.post("/api/coach/drills", json={"objection_type": "preco"})
+        assert r.status_code == 403, r.text
+        test_org.extra_data = {**(test_org.extra_data or {}), "sales_coach_enabled": "1"}
+        await test_db_session.commit()
+        r = client.post("/api/coach/analyze", json={"transcript": "x " * 200})
+        assert r.status_code == 200, r.text
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)

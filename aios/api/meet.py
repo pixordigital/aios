@@ -133,10 +133,11 @@ async def member_token(
 ):
     session = await _gate_and_session(db, org_id, room)
     name = (body.name or "").strip() or (getattr(user, "name", "") or "").strip() or (user.email or "Membro").split("@")[0]
+    _role = "member"
     token = meet_core.mint_token(room, f"u:{user.id}", name[:120], "member", org_id)
     await db.commit()
     _start_bot(room, org_id)
-    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name}
+    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name, "role": _role}
 
 
 @router.post("/{room}/guest-token")
@@ -152,10 +153,11 @@ async def guest_token(
     org_id, _exp = verified
     session = await _gate_and_session(db, org_id, room)
     name = (body.name or "").strip()[:120] or "Convidado"
+    _role = "guest"
     token = meet_core.mint_token(room, f"g:{uuid4().hex[:8]}", name, "guest", org_id)
     await db.commit()
     _start_bot(room, org_id)
-    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name}
+    return {"token": token, "ws_url": _ws_url(request), "room": room, "session_id": session.id, "name": name, "role": _role}
 
 
 def _lk_auth(request: Request) -> dict:
@@ -496,6 +498,32 @@ async def agent_chat(
             for m in msgs
         ]
     }
+
+
+@router.post("/{room}/share-link")
+async def share_link(room: str, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Fresh signed guest link for an existing room (copy-to-share buttons)."""
+    org_id = None
+    payload = meet_core.decode_token(request.headers.get("x-meet-token", ""))
+    if payload:
+        org_id = str(meet_core.metadata_of(payload).get("org_id") or "") or None
+    if not org_id:
+        from aios.api.auth import _verify_jwt_token
+
+        cookie_tok = request.cookies.get("aios_token") or ""
+        cpayload = _verify_jwt_token(cookie_tok) if cookie_tok else None
+        if cpayload and cpayload.get("type") == "access":
+            user = await db.get(User, cpayload.get("sub") or "")
+            org_id = str(user.org_id) if user else None
+    if not org_id:
+        raise HTTPException(401, "Token de reunião inválido")
+    session = await meet_core.get_session(db, room)
+    if session is None or str(session.org_id) != str(org_id):
+        raise HTTPException(404, "Reunião não encontrada")
+    link = meet_core.mint_room_guest_link(org_id, room)
+    if not link:
+        raise HTTPException(503, "Link público não configurado")
+    return {"link": link, "room": room}
 
 
 @router.post("/webhooks")

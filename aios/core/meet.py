@@ -236,6 +236,15 @@ async def create_aios_meeting_url(db, org_id: str, *, summary: str = "", end_at:
 
 # --- metering / plan gate ------------------------------------------------------
 
+def mint_room_guest_link(org_id: str, room: str, ttl_seconds: int = 12 * 3600) -> str:
+    """Fresh signed guest URL for an EXISTING room (in-call/preview copy)."""
+    base = public_base()
+    if not base:
+        return ""
+    token = make_guest_token(org_id, room, int(time.time()) + ttl_seconds)
+    return f"{base}/meet/{room}?t={token}"
+
+
 async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None) -> tuple[str, str, str]:
     """(url, room, provider). With event_id: links session + writes meeting_url.
 
