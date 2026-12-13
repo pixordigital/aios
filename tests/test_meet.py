@@ -632,3 +632,49 @@ async def test_book_pixor_busy_returns_alternatives_and_pixor_user_forbidden(tes
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)
+
+
+@pytest.mark.asyncio
+async def test_book_pixor_status_owner_requester_stranger(test_db_session, test_org):
+    from datetime import UTC, datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.main import app
+
+    pixor, _owner = await _pixor_org_with_owner(test_db_session)
+    requester = SimpleNamespace(id="u-req", email="r@other.test", name="Req", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return requester
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        start = (datetime.now(UTC).replace(tzinfo=None) + timedelta(days=6)).replace(hour=15, minute=0, second=0, microsecond=0)
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": start.replace(tzinfo=UTC).astimezone(timezone(timedelta(hours=-3))).isoformat(),
+            "duration_min": 30, "client_name": "Cliente X",
+        })
+        assert r.status_code == 200 and r.json()["ok"] is True, r.text
+        rid = r.json()["request_id"]
+        r = client.get(f"/api/meet/book-pixor/{rid}/status")
+        assert r.status_code == 200 and r.json()["status"] == "proposed", r.text
+
+        stranger = SimpleNamespace(id="u-stranger", email="s@other.test", name="S", org_id=str(test_org.id))
+
+        async def _stranger():
+            return stranger
+
+        app.dependency_overrides[get_current_user] = _stranger
+        r = client.get(f"/api/meet/book-pixor/{rid}/status")
+        assert r.status_code == 404, r.text
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
