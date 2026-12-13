@@ -898,58 +898,39 @@ async def google_callback(code: str, state: str, db: DatabaseBackend = Depends(g
     return await _oauth_login_or_register(db, "google", provider_user_id, email, name)
 
 
-@router.get("/google/calendar/login")
-async def google_calendar_login(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
-    """Redirect to Google OAuth for Calendar (per-org). Requires auth."""
-    from aios.api.deps import get_current_user, get_dashboard_user
-    user = None
-    # Try API auth first, then dashboard cookie
-    try:
-        user = await get_current_user(request, db)
-    except Exception:
-        pass
-    if not user:
-        try:
-            user = await get_dashboard_user(request)
-        except Exception:
-            pass
-    if not user:
-        # also try request.state set by dashboard_auth (when called via /dashboard)
-        uid = getattr(request.state, "user_id", None)
-        if uid:
-            try:
-                user = await db.get(__import__("aios.db.models", fromlist=["User"]).User, uid)
-            except Exception:
-                pass
+@router.get("/google/meet/login")
+async def google_meet_login(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Redirect to Google OAuth for Meet link generation (per-org). Requires auth."""
+    user = await _dashboard_or_api_user(request, db)
     if not user:
         raise HTTPException(401, "Sessão expirada — faça login novamente e recarregue a página")
-    if not settings.google_client_id or not settings.google_client_secret:
-        raise HTTPException(400, "Google OAuth não configurado no servidor — configure AIOS_GOOGLE_CLIENT_ID e AIOS_GOOGLE_CLIENT_SECRET no Coolify → Environment, e adicione redirect URI https://seu-dominio.com/api/auth/google/calendar/callback no Google Cloud Console → Credentials → Authorized redirect URIs")
+    client_id, client_secret = await _google_meet_creds(db, user.org_id)
+    redirect_uri = f"{str(request.base_url).rstrip('/')}/api/auth/google/meet/callback" if str(request.base_url).startswith("http") else f"{settings.app_url.rstrip('/')}/api/auth/google/meet/callback"
+    if not client_id or not client_secret:
+        raise HTTPException(400, f"Google OAuth não configurado no servidor — configure AIOS_GOOGLE_CLIENT_ID e AIOS_GOOGLE_CLIENT_SECRET, e adicione redirect URI {redirect_uri} no Google Cloud Console → Credentials → Authorized redirect URIs")
     state = secrets.token_urlsafe(32)
-    # use public base_url (handles Coolify custom domain via proxy headers) with fallback to settings.app_url
-    redirect_uri = f"{str(request.base_url).rstrip('/')}/api/auth/google/calendar/callback" if str(request.base_url).startswith("http") else f"{settings.app_url.rstrip('/')}/api/auth/google/calendar/callback"
-    # store org context + redirect_uri for callback verification
-    await _oauth_store(state, {"provider": "google_calendar", "org_id": user.org_id, "user_id": user.id, "redirect_uri": redirect_uri})
-    scope = "openid email profile https://www.googleapis.com/auth/calendar"
-    params = f"?client_id={settings.google_client_id}&redirect_uri={redirect_uri}&response_type=code&scope={scope}&state={state}&access_type=offline&prompt=consent"
-    return {"authorization_url": "https://accounts.google.com/o/oauth2/v2/auth" + params}
+    await _oauth_store(state, {"provider": "google_meet", "org_id": user.org_id, "user_id": user.id, "redirect_uri": redirect_uri})
+    params = f"?client_id={client_id}&redirect_uri={redirect_uri}&response_type=code&scope=https://www.googleapis.com/auth/calendar&state={state}&access_type=offline&prompt=consent"
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth" + params, status_code=303)
 
 
-@router.get("/google/calendar/callback")
-async def google_calendar_callback(code: str, state: str, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
-    """Handle Google Calendar OAuth callback — stores refresh token in org secrets."""
+@router.get("/google/meet/callback")
+async def google_meet_callback(code: str, state: str, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Handle Google Meet OAuth callback — stores tokens in org secrets."""
     stored = await _oauth_pop(state)
-    if not stored or stored["provider"] != "google_calendar":
+    if not stored or stored["provider"] != "google_meet":
         raise HTTPException(400, "Parâmetro de estado inválido ou expirado")
     org_id = stored["org_id"]
-    redirect_uri = stored.get("redirect_uri") or f"{settings.app_url.rstrip('/')}/api/auth/google/calendar/callback"
+    redirect_uri = stored.get("redirect_uri") or f"{settings.app_url.rstrip('/')}/api/auth/google/meet/callback"
+    client_id, client_secret = await _google_meet_creds(db, org_id)
     import httpx
     async with httpx.AsyncClient(timeout=15) as client:
         resp = await client.post(
             "https://oauth2.googleapis.com/token",
             data={
-                "client_id": settings.google_client_id,
-                "client_secret": settings.google_client_secret,
+                "client_id": client_id,
+                "client_secret": client_secret,
                 "code": code,
                 "redirect_uri": redirect_uri,
                 "grant_type": "authorization_code",
@@ -962,71 +943,51 @@ async def google_calendar_callback(code: str, state: str, request: Request, db: 
         expires_in = data.get("expires_in", 3600)
         if not access_token:
             raise HTTPException(400, f"Falha ao obter tokens do Google: {data}")
-        # get user email to show who connected
+        # best-effort: connected email to display who linked the account
         try:
             uinfo = await client.get("https://www.googleapis.com/oauth2/v2/userinfo", headers={"Authorization": f"Bearer {access_token}"})
             email = uinfo.json().get("email", "")
         except Exception:
             email = ""
-    # store in org
     org = await db.get(Organization, org_id)
     if not org:
         raise HTTPException(404, "Organização não encontrada")
     from aios.core.secrets import encrypt_secret
     extra = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
-    secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
-    # store tokens encrypted
+    org_secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
     enc = dict(extra.get("_secrets_enc", {})) if isinstance(extra.get("_secrets_enc"), dict) else {}
-    enc["google_calendar_access_token"] = encrypt_secret(access_token)
+    enc["google_meet_access_token"] = encrypt_secret(access_token)
     if refresh_token:
-        enc["google_calendar_refresh_token"] = encrypt_secret(refresh_token)
+        enc["google_meet_refresh_token"] = encrypt_secret(refresh_token)
     extra["_secrets_enc"] = enc
-    secrets["google_calendar_token_expiry"] = str(int(time.time()) + int(expires_in))
+    org_secrets["google_meet_token_expiry"] = str(int(time.time()) + int(expires_in))
     if email:
-        secrets["google_calendar_email"] = email
-    secrets["google_calendar_connected_at"] = datetime.now(timezone.utc).isoformat()
-    extra["secrets"] = secrets
+        org_secrets["google_meet_email"] = email
+    org_secrets["meeting_provider"] = "google_meet"
+    extra["secrets"] = org_secrets
     org.extra_data = extra
     await db.commit()
-    # redirect to settings with success
     from fastapi.responses import RedirectResponse
-    return RedirectResponse(f"{settings.app_url}/dashboard/settings?calendar_connected=1", status_code=303)
+    return RedirectResponse(f"{settings.app_url}/dashboard/settings?meet_connected=1", status_code=303)
 
 
-@router.post("/google/calendar/disconnect")
-async def google_calendar_disconnect(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
-    """Disconnect Google Calendar — clears stored tokens."""
-    from aios.api.deps import get_current_user, get_dashboard_user
-    user = None
-    try:
-        user = await get_current_user(request, db)
-    except Exception:
-        pass
-    if not user:
-        try:
-            user = await get_dashboard_user(request)
-        except Exception:
-            pass
-    if not user:
-        uid = getattr(request.state, "user_id", None)
-        if uid:
-            try:
-                user = await db.get(__import__("aios.db.models", fromlist=["User"]).User, uid)
-            except Exception:
-                pass
+@router.api_route("/google/meet/disconnect", methods=["GET", "POST"])
+async def google_meet_disconnect(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Disconnect Google Meet — clears stored tokens (provider choice kept)."""
+    user = await _dashboard_or_api_user(request, db)
     if not user:
         raise HTTPException(401, "Autentique-se primeiro")
     org = await db.get(Organization, user.org_id)
     if not org:
         raise HTTPException(404, "Organização não encontrada")
     extra = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
-    secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
+    org_secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
     enc = dict(extra.get("_secrets_enc", {})) if isinstance(extra.get("_secrets_enc"), dict) else {}
-    for k in ["google_calendar_access_token", "google_calendar_refresh_token", "google_calendar_token_expiry", "google_calendar_email", "google_calendar_connected_at"]:
-        secrets.pop(k, None)
+    for k in ["google_meet_access_token", "google_meet_refresh_token", "google_meet_token_expiry", "google_meet_email"]:
+        org_secrets.pop(k, None)
         enc.pop(k, None)
-    if secrets:
-        extra["secrets"] = secrets
+    if org_secrets:
+        extra["secrets"] = org_secrets
     else:
         extra.pop("secrets", None)
     if enc:
@@ -1035,7 +996,57 @@ async def google_calendar_disconnect(request: Request, db: DatabaseBackend = Dep
         extra.pop("_secrets_enc", None)
     org.extra_data = extra
     await db.commit()
+    if request.method == "GET":
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(f"{settings.app_url}/dashboard/settings?meet_disconnected=1", status_code=303)
     return {"ok": True}
+
+
+@router.get("/google/meet/status")
+async def google_meet_status(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Meet connection diagnostics (no token values)."""
+    user = await _dashboard_or_api_user(request, db)
+    if not user:
+        raise HTTPException(401, "Autentique-se primeiro")
+    from aios.core.meet_link import meet_status
+
+    return await meet_status(db, user.org_id)
+
+
+async def _dashboard_or_api_user(request: Request, db: DatabaseBackend):
+    """API bearer token first, then dashboard cookie, then request.state."""
+    from aios.api.deps import get_current_user, get_dashboard_user
+    try:
+        user = await get_current_user(request, db)
+    except Exception:
+        user = None
+    if not user:
+        try:
+            user = await get_dashboard_user(request)
+        except Exception:
+            user = None
+    if not user:
+        uid = getattr(request.state, "user_id", None)
+        if uid:
+            try:
+                user = await db.get(User, uid)
+            except Exception:
+                user = None
+    return user
+
+
+async def _google_meet_creds(db: DatabaseBackend, org_id: str) -> tuple[str, str]:
+    """Global Google client first, per-org settings as fallback."""
+    client_id = settings.google_client_id or ""
+    client_secret = settings.google_client_secret or ""
+    if client_id and client_secret:
+        return client_id, client_secret
+    org = await db.get(Organization, org_id) if org_id else None
+    if org and isinstance(org.extra_data, dict):
+        from aios.core.org_settings import get_org_secret
+        client_id = client_id or get_org_secret(org.extra_data, "google_client_id") or ""
+        client_secret = client_secret or get_org_secret(org.extra_data, "google_client_secret") or ""
+    return client_id, client_secret
 
 
 @router.get("/github/login")

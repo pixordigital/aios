@@ -111,9 +111,8 @@ services:
         reservations: { cpus: "0.2", memory: 256M }
     logging: *default-logging
 
-  # Cal.com self-hosted scheduling lives in docker-compose.calcom.yml.
-  # It is not in this file on purpose: Coolify pulls every service here,
-  # profiles ignored, and its image is ~4.5GB — it filled the disk.
+  # Scheduling is native (aios.core.schedule_service); Google Calendar
+  # and Cal.com retired — no external calendar service to deploy.
 
   app:
     build: .
@@ -179,14 +178,6 @@ services:
       AIOS_VOICE_BRIDGE_URL: ${AIOS_VOICE_BRIDGE_URL:-}
       AIOS_VOICE_FROM_NUMBER: ${AIOS_VOICE_FROM_NUMBER:-}
       AIOS_VOICE_WEBHOOK_SECRET: ${AIOS_VOICE_WEBHOOK_SECRET:-}
-      # Cal.com (self-hosted). These were documented in .env.example but never
-      # listed here, so cal_booking read an empty key inside the container and
-      # every action failed closed — the integration was unreachable in prod.
-      AIOS_CALCOM_API_URL: ${AIOS_CALCOM_API_URL:-http://calcom-api:80}
-      AIOS_CALCOM_API_KEY: ${AIOS_CALCOM_API_KEY:-}
-      AIOS_CALCOM_API_VERSION: ${AIOS_CALCOM_API_VERSION:-2024-08-13}
-      AIOS_CALCOM_EVENT_TYPE_ID: ${AIOS_CALCOM_EVENT_TYPE_ID:-0}
-      AIOS_CALCOM_TIMEZONE: ${AIOS_CALCOM_TIMEZONE:-America/Sao_Paulo}
       # ARVO integration: off by default; deploy both peers together; keys via Coolify env.
       AIOS_ARVO_INTEGRATION_ENABLED: ${AIOS_ARVO_INTEGRATION_ENABLED:-false}
       AIOS_ARVO_BASE_URL: ${AIOS_ARVO_BASE_URL:-}
@@ -235,13 +226,6 @@ services:
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}
       AIOS_LOG_FORMAT: "json"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel:4318"
-      # Cal.com: the worker runs agent turns too, so a booking made by an
-      # automated SDR needs the same credentials the dashboard has.
-      AIOS_CALCOM_API_URL: ${AIOS_CALCOM_API_URL:-http://calcom-api:80}
-      AIOS_CALCOM_API_KEY: ${AIOS_CALCOM_API_KEY:-}
-      AIOS_CALCOM_API_VERSION: ${AIOS_CALCOM_API_VERSION:-2024-08-13}
-      AIOS_CALCOM_EVENT_TYPE_ID: ${AIOS_CALCOM_EVENT_TYPE_ID:-0}
-      AIOS_CALCOM_TIMEZONE: ${AIOS_CALCOM_TIMEZONE:-America/Sao_Paulo}
       # ARVO integration: off by default; deploy both peers together; keys via Coolify env.
       AIOS_ARVO_INTEGRATION_ENABLED: ${AIOS_ARVO_INTEGRATION_ENABLED:-false}
       AIOS_ARVO_BASE_URL: ${AIOS_ARVO_BASE_URL:-}

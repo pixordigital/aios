@@ -42,7 +42,7 @@ Não invente número: leia do CRM, do funil e da meta antes de afirmar. Não pro
 No fim do dia: o que cada time entregou, o número que mudou, o que travou e de quem é a dependência. Frase curta. Sem adjetivo.""",
     "llm_config": {"model": "openai/gpt-4o", "temperature": 0.3, "max_tokens": 4096},
     "tools": [
-        "ask_team_manager", "request_build", "notify_human",
+        "ask_team_manager", "request_build", "notify_human", "request_owner_time",
         "crm_pipeline_stats", "crm_list_deals", "proactive_alerts",
         "calculator", "sql_query", "rag_search", "web_search",
         "send_email", "current_datetime",

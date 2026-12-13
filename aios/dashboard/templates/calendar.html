@@ -1,0 +1,633 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+.cal-layout{display:grid;grid-template-columns:230px minmax(0,1fr) 300px;gap:1rem;align-items:start}
+.cal-toolbar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.cal-toolbar .spacer{flex:1}
+.cal-title{font-size:1.05rem;font-weight:650;letter-spacing:-.02em;min-width:12rem}
+.seg{display:inline-flex;gap:2px;padding:3px;background:var(--bg);border:1px solid var(--border);border-radius:999px}
+.seg button{border:0;background:transparent;color:var(--text-secondary);padding:.35rem .75rem;border-radius:999px;font-size:.8rem;font-weight:550;cursor:pointer;font-family:inherit}
+.seg button.on{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650}
+.cal-left,.cal-right{display:flex;flex-direction:column;gap:1rem}
+.mm-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+.mm-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mm-grid .dow{font-size:.65rem;color:var(--text-tertiary);text-transform:uppercase;padding:.2rem 0}
+.mm-day{border:0;background:transparent;color:var(--text-secondary);border-radius:8px;padding:.35rem 0;font-size:.8rem;cursor:pointer;font-family:inherit}
+.mm-day:hover{background:var(--bg-hover);color:var(--text)}
+.mm-day.out{opacity:.35}
+.mm-day.today{color:var(--accent);font-weight:700}
+.mm-day.sel{background:var(--accent-subtle);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-border)}
+.legend-item{display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--text-secondary);padding:.2rem 0}
+.sw{width:.85rem;height:.85rem;border-radius:4px;flex-shrink:0}
+.cal-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.cal-grid{min-width:660px;position:relative}
+.cal-head{display:grid;margin-left:3.5rem}
+.cal-head .hd{padding:.4rem .25rem;text-align:center;border-bottom:1px solid var(--border)}
+.cal-head .hd .dn{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-tertiary)}
+.cal-head .hd .dd{font-size:1.05rem;font-weight:650}
+.cal-head .hd.today .dd{background:var(--accent);color:#04130e;border-radius:999px;display:inline-block;min-width:1.9rem;padding:.05rem .3rem}
+.cal-head .hd.today .dn{color:var(--accent)}
+.cal-allday{display:grid;margin-left:3.5rem;border-bottom:1px solid var(--border)}
+.cal-allday .ad-cell{padding:2px 4px;min-height:1.55rem;border-left:1px solid var(--border);display:flex;flex-direction:column;gap:2px}
+.ad-chip{background:var(--accent-subtle);border:1px solid var(--accent-border);color:var(--text);border-radius:6px;padding:.1rem .35rem;font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cal-body{display:flex;position:relative}
+.cal-gutter{width:3.5rem;flex-shrink:0;position:relative}
+.cal-gutter span{position:absolute;right:.5rem;transform:translateY(-50%);font-size:.68rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace}
+.cal-cols{flex:1;display:grid;position:relative}
+.cal-col{position:relative;border-left:1px solid var(--border);background-image:repeating-linear-gradient(180deg,transparent 0,transparent 47px,var(--border) 47px,var(--border) 48px)}
+.cal-col.today{background-color:rgba(0,229,160,0.025)}
+.ev{position:absolute;border-radius:8px;padding:.3rem .45rem;font-size:.72rem;line-height:1.35;overflow:hidden;cursor:grab;border:1px solid;z-index:2;user-select:none;touch-action:none}
+.ev b{display:block;font-size:.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .tm{color:inherit;opacity:.75;font-family:'JetBrains Mono',monospace;font-size:.65rem}
+.ev.k-meeting{background:var(--accent-subtle);border-color:var(--accent-border);color:var(--text)}
+.ev.k-unavailable{background:repeating-linear-gradient(45deg,rgba(240,82,82,.16) 0 6px,rgba(240,82,82,.05) 6px 12px);border-color:rgba(240,82,82,.45);color:#ffb4b4}
+.ev.k-focus{background:var(--amber-subtle);border-color:rgba(245,181,68,.45);color:#fbd48a}
+.ev.k-open_for_agents{background:transparent;border:1.5px dashed var(--border-hover);color:var(--text-secondary)}
+.ev.k-pixor{background:rgba(96,128,255,.12);border-color:rgba(96,128,255,.4);color:var(--text)}
+.ev.task{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text);cursor:default}
+.ev.ghost{opacity:.55;border-style:dashed;background:transparent;color:var(--text-secondary);cursor:pointer}
+.ev.dragging{cursor:grabbing;z-index:9;box-shadow:var(--shadow-md);opacity:.9}
+.ev-sel{position:absolute;background:var(--accent-subtle);border:1px solid var(--accent-border);border-radius:8px;z-index:1;pointer-events:none}
+.now-line{position:absolute;left:0;right:0;height:2px;background:var(--red);z-index:3;pointer-events:none}
+.now-line::before{content:"";position:absolute;left:-4px;top:-3.5px;width:9px;height:9px;border-radius:50%;background:var(--red)}
+.cal-pop{position:fixed;z-index:200;width:21rem;max-width:calc(100vw - 1.5rem);background:var(--bg-elevated);border:1px solid var(--border-hover);border-radius:var(--radius);padding:1rem;box-shadow:var(--shadow-lg);display:none}
+.cal-pop.open{display:block}
+.cal-pop h3{margin:0 0 .75rem;font-size:.95rem}
+.cal-pop .row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.cal-pop label{margin-top:.6rem}
+.cal-pop .actions{display:flex;gap:.5rem;margin-top:1rem;justify-content:flex-end}
+.side-h{font-size:.875rem;font-weight:650;margin:0 0 .6rem}
+.task-row{display:flex;gap:.55rem;align-items:flex-start;padding:.45rem 0;border-bottom:1px solid var(--border);font-size:.82rem}
+.task-row:last-child{border-bottom:0}
+.task-row input{margin-top:.2rem;accent-color:var(--accent)}
+.gap-item{font-size:.8rem;color:var(--text-secondary);padding:.35rem 0;border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace}
+.req-card{border:1px dashed var(--border-hover);border-radius:var(--radius-sm);padding:.6rem .7rem;margin-bottom:.5rem;font-size:.8rem}
+.req-card .acts{display:flex;gap:.4rem;margin-top:.5rem}
+.agenda-list{display:flex;flex-direction:column}
+.agenda-item{display:flex;gap:.8rem;padding:.7rem .2rem;border-bottom:1px solid var(--border);align-items:baseline}
+.agenda-item .at{font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text-tertiary);min-width:6.5rem}
+.empty-note{color:var(--text-tertiary);font-size:.82rem;padding:.8rem 0}
+@media (max-width:1180px){.cal-layout{grid-template-columns:210px minmax(0,1fr)}.cal-right{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.cal-right>.card{flex:1;min-width:16rem}}
+@media (max-width:767px){.cal-layout{grid-template-columns:1fr}.cal-left{order:2}.cal-right{order:3;flex-direction:column}.cal-title{min-width:0}}
+</style>
+
+<section id="cal-root" data-owner-user-id="{{ owner_user_id }}">
+<div class="flex-between mb-3" style="flex-wrap:wrap;gap:.5rem">
+  <div><h1>Agenda</h1><p class="text-sm text-secondary" style="margin:0">Semana, dia e compromissos do dia</p></div>
+</div>
+
+<div class="cal-toolbar">
+  <button class="btn btn-ghost btn-sm" id="cal-prev" aria-label="Período anterior">‹</button>
+  <button class="btn btn-ghost btn-sm" id="cal-today">Hoje</button>
+  <button class="btn btn-ghost btn-sm" id="cal-next" aria-label="Próximo período">›</button>
+  <span class="cal-title" id="cal-range-title"></span>
+  <span class="spacer"></span>
+  <input class="input" id="cal-search" type="search" placeholder="Buscar evento…" aria-label="Buscar evento" style="width:11rem">
+  <span class="seg" role="tablist" aria-label="Visualização">
+    <button data-view="week" class="on">Semana</button><button data-view="day">Dia</button><button data-view="agenda">Agenda</button>
+  </span>
+  <button class="btn btn-primary btn-sm" id="cal-new">+ Novo</button>
+</div>
+
+<div class="cal-layout">
+  <div class="cal-left">
+    <div class="card">
+      <div class="mm-head">
+        <button class="btn btn-ghost btn-sm" id="mm-prev" aria-label="Mês anterior">‹</button>
+        <strong id="mm-label" style="font-size:.85rem"></strong>
+        <button class="btn btn-ghost btn-sm" id="mm-next" aria-label="Próximo mês">›</button>
+      </div>
+      <div class="mm-grid" id="mm-grid"></div>
+    </div>
+    <div class="card">
+      <p class="side-h">Calendários</p>
+      <div class="legend-item"><span class="sw" style="background:var(--accent)"></span>Pessoal</div>
+      <div class="legend-item"><span class="sw" style="background:#6080ff"></span>Pixor</div>
+      <p class="side-h" style="margin-top:1rem">Tipos</p>
+      <div class="legend-item"><span class="sw" style="background:var(--accent-subtle);border:1px solid var(--accent-border)"></span>Reunião</div>
+      <div class="legend-item"><span class="sw" style="background:repeating-linear-gradient(45deg,rgba(240,82,82,.4) 0 4px,transparent 4px 8px);border:1px solid rgba(240,82,82,.5)"></span>Indisponível</div>
+      <div class="legend-item"><span class="sw" style="background:var(--amber-subtle);border:1px solid rgba(245,181,68,.5)"></span>Foco</div>
+      <div class="legend-item"><span class="sw" style="border:1.5px dashed var(--border-hover)"></span>Aberto p/ agentes</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card" style="padding:.75rem 1rem">
+      <div class="cal-scroll" id="cal-scroll"><div id="cal-grid-wrap"></div></div>
+      <div id="agenda-view" class="agenda-list" style="display:none"></div>
+    </div>
+    <p class="text-xs text-tertiary mt-2">Arraste um horário para criar · arraste um evento para mover · ←/→ navega · <b>t</b> hoje · <b>c</b>/<b>n</b> novo · <b>/</b> buscar · <b>1</b>/<b>2</b>/<b>3</b> semana/dia/agenda</p>
+  </div>
+
+  <div class="cal-right">
+    <div class="card">
+      <p class="side-h" id="side-day-title">Hoje</p>
+      <div id="side-tasks"><p class="empty-note">Carregando…</p></div>
+    </div>
+    <div class="card">
+      <p class="side-h">Horários livres</p>
+      <div id="side-gaps"><p class="empty-note">—</p></div>
+    </div>
+    <div class="card">
+      <p class="side-h">Solicitações pendentes</p>
+      <div id="side-requests"><p class="empty-note">Nenhuma pendente.</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="cal-pop" id="cal-pop" role="dialog" aria-modal="false" aria-label="Evento">
+  <h3 id="pop-title">Novo evento</h3>
+  <label>Título<input class="input" id="pop-name" style="margin-top:.3rem" placeholder="Ex.: Ligação cliente"></label>
+  <div class="row">
+    <div><label>Início<input class="input" type="datetime-local" id="pop-start" style="margin-top:.3rem"></label></div>
+    <div><label>Fim<input class="input" type="datetime-local" id="pop-end" style="margin-top:.3rem"></label></div>
+  </div>
+  <div class="row">
+    <div><label>Tipo<select class="input" id="pop-kind" style="margin-top:.3rem">
+      <option value="meeting">Reunião</option><option value="focus">Foco</option>
+      <option value="unavailable">Indisponível</option><option value="open_for_agents">Aberto p/ agentes</option>
+      <option value="task">Bloco de tarefa</option>
+    </select></label></div>
+    <div><label>Calendário<select class="input" id="pop-cal" style="margin-top:.3rem">
+      <option>Pessoal</option><option>Pixor</option>
+    </select></label></div>
+  </div>
+  <div class="row">
+    <div><label>Lembrete<select class="input" id="pop-rem" style="margin-top:.3rem">
+      <option value="60">1h antes</option><option value="10">10min antes</option>
+      <option value="1440">1 dia antes</option><option value="">Sem lembrete</option>
+    </select></label></div>
+    <div><label>Local<input class="input" id="pop-loc" style="margin-top:.3rem" placeholder="Opcional"></label></div>
+  </div>
+  <div class="row">
+    <div><label>Dia inteiro<input type="checkbox" id="pop-allday" style="margin-top:.5rem"></label></div>
+    <div><label>Convidados (emails, vírgula)<input class="input" id="pop-attendees" style="margin-top:.3rem" placeholder="a@b.com, c@d.com"></label></div>
+  </div>
+  <div class="row">
+    <div><label>Repetir<select class="input" id="pop-rec-freq" style="margin-top:.3rem">
+      <option value="">Não repete</option><option value="daily">Diariamente</option>
+      <option value="weekly">Semanalmente</option><option value="monthly">Mensalmente</option>
+    </select></label></div>
+    <div><label>A cada (nº) <input class="input" type="number" id="pop-rec-int" value="1" min="1" max="30" style="margin-top:.3rem;width:4.5rem;display:inline-block"> · até (vezes) <input class="input" type="number" id="pop-rec-count" min="1" max="500" placeholder="∞" style="margin-top:.3rem;width:5rem;display:inline-block"></label></div>
+  </div>
+  <div class="row" id="pop-series-choice" style="display:none;align-items:center;gap:.4rem">
+    <span class="text-sm">Evento recorrente:</span>
+    <button type="button" class="btn btn-ghost btn-sm" id="pop-only-occ">Só esta ocorrência</button>
+    <button type="button" class="btn btn-primary btn-sm" id="pop-series-all">Série inteira</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="pop-choice-cancel">Cancelar</button>
+  </div>
+  <div class="actions">
+    <button class="btn btn-danger btn-sm" id="pop-delete" style="margin-right:auto;display:none">Excluir</button>
+    <button class="btn btn-ghost btn-sm" id="pop-close">Fechar</button>
+    <button class="btn btn-primary btn-sm" id="pop-save">Salvar</button>
+  </div>
+</div>
+</section>
+
+<script>
+(function(){
+"use strict";
+var H0=6,H1=22,HH=48; // 06-22h, hour row 48px
+var root=document.getElementById('cal-root');
+var wrap=document.getElementById('cal-grid-wrap'), scrollEl=document.getElementById('cal-scroll');
+var pop=document.getElementById('cal-pop'), popTitle=document.getElementById('pop-title');
+var editingId=null;
+var editingOccStart=null,editingRecurring=false,seriesMode=null;
+function resetSeriesChoice(){seriesMode=null;var r=document.getElementById('pop-series-choice');if(r)r.style.display='none';}
+function pickEntry(id,occIso){
+  var pool=state.events.slice();
+  if(state.agenda)pool=pool.concat(state.agenda.events||[],state.agenda.unavailable||[]);
+  var occT=occIso?parse(occIso):null,first=null;
+  for(var i=0;i<pool.length;i++){var e=pool[i];if(String(e.event_id||e.id)!==String(id))continue;
+    if(!first)first=e;
+    if(occT){var s=evStart(e);if(s&&s.getTime()===occT.getTime())return e;}}
+  return first;
+}
+var state={view:'week',anchor:startOfDay(new Date()),events:[],tasks:[],requests:[],agenda:null,filter:''};
+try{var _sv=JSON.parse(localStorage.getItem('aios-cal-view')||'{}');if(['week','day','agenda'].indexOf(_sv.view)>=0)state.view=_sv.view;var _sa=parse(_sv.anchor);if(_sa)state.anchor=startOfDay(_sa);}catch(e){}
+function persistView(){try{localStorage.setItem('aios-cal-view',JSON.stringify({view:state.view,anchor:isoDay(state.anchor)}));}catch(e){}}
+var DOW=['seg','ter','qua','qui','sex','sáb','dom'], DOWF=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+var MON=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+
+function startOfDay(d){var x=new Date(d);x.setHours(0,0,0,0);return x;}
+function addDays(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x;}
+function monday(d){var x=startOfDay(d),day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);return x;}
+function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+function fmtD(d){return d.getDate()+' '+MON[d.getMonth()];}
+function fmtT(d){return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function isoDay(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function localInput(d){return isoDay(d)+'T'+fmtT(d);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function parse(v){if(!v)return null;var d=new Date(v);return isNaN(d)?null:d;}
+function evStart(e){return parse(e.start||e.start_at);}
+function evEnd(e){return parse(e.end||e.end_at)|| (evStart(e)?new Date(evStart(e).getTime()+3600000):null);}
+function snap(min){return Math.round(min/15)*15;}
+
+async function api(path,opts){
+  opts=opts||{};opts.credentials='same-origin';
+  if(opts.body&&typeof opts.body==='object'){opts.headers=Object.assign({'Content-Type':'application/json'},opts.headers||{});opts.body=JSON.stringify(opts.body);}
+  var r=await fetch(path,opts),data=null;
+  try{data=await r.json();}catch(e){}
+  if(!r.ok){var err=new Error((data&&data.detail&&typeof data.detail==='string')?data.detail:'HTTP '+r.status);err.status=r.status;err.data=data;throw err;}
+  return data;
+}
+function periodDays(){
+  if(state.view==='day'||state.view==='agenda')return [startOfDay(state.anchor)];
+  var m=monday(state.anchor),out=[];for(var i=0;i<7;i++)out.push(addDays(m,i));return out;
+}
+async function load(){
+  persistView();
+  var days=periodDays(),from=days[0],to=addDays(days[days.length-1],1);
+  var evP=api('/api/schedule/events?from='+encodeURIComponent(from.toISOString())+'&to='+encodeURIComponent(to.toISOString())).catch(function(){return{events:[]};});
+  var agP=api('/api/schedule/agenda?date='+isoDay(state.anchor)).catch(function(){return null;});
+  var rqP=api('/api/schedule/requests?status=proposed').catch(function(){return{requests:[]};});
+  var tkP=api('/api/schedule/tasks').catch(function(){return{tasks:[]};});
+  var res=await Promise.all([evP,agP,rqP,tkP]);
+  state.events=res[0].events||[];state.agenda=res[1];state.requests=res[2].requests||[];
+  state.tasks=res[3].tasks||(state.agenda&&(state.agenda.task_blocks||state.agenda.tasks_due))||[];
+  render();
+}
+function visibleEvents(){
+  if(!state.filter)return state.events;
+  var f=state.filter.toLowerCase();
+  return state.events.filter(function(e){return (e.title||'').toLowerCase().indexOf(f)>=0;});
+}
+function layoutLanes(items){
+  // items: {el,start,end} -> assign lane/count within overlap clusters
+  items.sort(function(a,b){return a.start-b.start||b.end-a.end;});
+  var cluster=[],clusterEnd=0;
+  function flush(){
+    if(!cluster.length)return;
+    var lanes=[];
+    cluster.forEach(function(it){
+      var placed=-1;
+      for(var i=0;i<lanes.length;i++){if(it.start>=lanes[i]){placed=i;break;}}
+      if(placed<0){placed=lanes.length;lanes.push(it.end);}else lanes[placed]=it.end;
+      it.lane=placed;it.lanes=0;
+    });
+    cluster.forEach(function(it){it.lanes=lanes.length;});
+    cluster=[];
+  }
+  items.forEach(function(it){
+    if(cluster.length&&it.start>=clusterEnd)flush();
+    cluster.push(it);clusterEnd=Math.max(clusterEnd,it.end);
+  });
+  flush();
+  return items;
+}
+function yOf(d){return ((d.getHours()*60+d.getMinutes())-H0*60)/60*HH;}
+function blockFor(day,ev,isTask,isGhost){
+  var s=evStart(ev),e=evEnd(ev);if(!s||!e)return null;
+  if(s<startOfDay(day)||e<=startOfDay(day))return null;
+  var cs=Math.max(s,startOfDay(day)),ce=Math.min(e,addDays(day,1));
+  var top=Math.max(0,yOf(cs)),h=Math.max(16,yOf(ce)-top);
+  if(ce<=new Date(day.getTime()+H0*3600000))return null;
+  return{start:cs,end:ce,top:top,h:h,ev:ev};
+}
+function kindClass(e,isTask,isGhost){
+  if(isGhost)return 'ghost';
+  if(isTask)return 'task';
+  var k=(e.kind||'meeting').toLowerCase();
+  if(k==='unavailable')return 'k-unavailable';
+  if(k==='focus')return 'k-focus';
+  if(k==='open_for_agents')return 'k-open_for_agents';
+  if((e.calendar_name||'')==='Pixor')return 'k-pixor';
+  return 'k-meeting';
+}
+function inAllDayBand(e,day){
+  var s=evStart(e),en=evEnd(e);if(!s||!en)return false;
+  if(s>=addDays(day,1)||en<=startOfDay(day))return false;
+  return !!e.all_day||(en-s>86400000);
+}
+function renderGrid(){
+  var days=periodDays(),today=new Date();
+  var title;
+  if(state.view==='week')title=fmtD(days[0])+' – '+fmtD(days[6]);
+  else title=DOWF[(days[0].getDay()+6)%7]+', '+fmtD(days[0]);
+  document.getElementById('cal-range-title').textContent=title;
+  var evs=visibleEvents();
+  var html='<div class="cal-grid"><div class="cal-head" style="grid-template-columns:repeat('+days.length+',1fr)">';
+  days.forEach(function(d){html+='<div class="hd'+(sameDay(d,today)?' today':'')+'"><div class="dn">'+DOW[(d.getDay()+6)%7]+'</div><div class="dd">'+d.getDate()+'</div></div>';});
+  html+='</div><div class="cal-allday" style="grid-template-columns:repeat('+days.length+',1fr)">';
+  days.forEach(function(d){
+    html+='<div class="ad-cell">';
+    evs.forEach(function(e){if(inAllDayBand(e,d))html+='<div class="ad-chip" data-event-id="'+esc(e.event_id||e.id)+'" data-occ-start="'+esc(e.start||e.start_at||'')+'">'+esc(e.title||'(sem título)')+'</div>';});
+    html+='</div>';
+  });
+  html+='</div><div class="cal-body"><div class="cal-gutter" style="height:'+((H1-H0)*HH)+'px">';
+  for(var h=H0;h<=H1;h++)html+='<span style="top:'+((h-H0)*HH)+'px">'+String(h).padStart(2,'0')+':00</span>';
+  html+='</div><div class="cal-cols" id="cal-cols" style="grid-template-columns:repeat('+days.length+',1fr);height:'+((H1-H0)*HH)+'px">';
+  var evs=visibleEvents();
+  days.forEach(function(d,di){
+    html+='<div class="cal-col'+(sameDay(d,today)?' today':'')+'" data-day-idx="'+di+'" data-date="'+isoDay(d)+'">';
+    var items=[];
+    evs.forEach(function(e){if(inAllDayBand(e,d))return;var b=blockFor(d,e,false,false);if(b){b.ev=e;items.push(b);}});
+    layoutLanes(items);
+    items.forEach(function(b){
+      var w=100/b.lanes,left=b.lane*w;
+      html+='<div class="ev '+kindClass(b.ev,false,false)+'" data-event-id="'+esc(b.ev.event_id||b.ev.id)+'" data-occ-start="'+esc(b.ev.start||b.ev.start_at||'')+'" style="top:'+b.top+'px;height:'+b.h+'px;left:calc('+left+'% + 2px);width:calc('+w+'% - 4px)"><b>'+esc(b.ev.title||'(sem título)')+'</b><span class="tm">'+fmtT(b.start)+'–'+fmtT(b.end)+'</span></div>';
+    });
+    // task blocks
+    state.tasks.forEach(function(t){
+      var st=parse(t.block_start||t.start),en=parse(t.block_end||t.end);
+      if(!st)return;
+      var fake={start:st.toISOString(),end:(en||new Date(st.getTime()+1800000)).toISOString(),title:t.title,status:t.status};
+      var b=blockFor(d,fake,true,false);if(!b)return;
+      html+='<div class="ev task" style="top:'+b.top+'px;height:'+b.h+'px;left:calc(100% - 38%);width:calc(38% - 4px);opacity:.92" title="Tarefa '+(t.status==='done'?'concluída':'')+'"><b>'+(t.status==='done'?'☑ ':'✓ ')+esc(t.title||'Tarefa')+'</b><span class="tm">'+fmtT(b.start)+'–'+fmtT(b.end)+'</span></div>';
+    });
+    // pending request ghosts
+    state.requests.forEach(function(r){
+      var fake={start:r.proposed_start||r.new_start||r.start||r.start_at,end:r.proposed_end||r.end||r.end_at,title:r.title||r.summary||'Solicitação'};
+      var b=blockFor(d,fake,false,true);if(!b)return;
+      html+='<div class="ev ghost" data-req-id="'+esc(r.request_id||r.id)+'" style="top:'+b.top+'px;height:'+b.h+'px;left:2px;width:calc(55% - 4px)"><b>'+esc(fake.title)+'</b><span class="tm">solicitado '+fmtT(b.start)+'</span></div>';
+    });
+    if(sameDay(d,today)){
+      var now=new Date(),top=yOf(now);
+      if(top>=0&&top<=(H1-H0)*HH)html+='<div class="now-line" style="top:'+top+'px"></div>';
+    }
+    html+='</div>';
+  });
+  html+='</div></div></div>';
+  wrap.innerHTML=html;
+}
+function renderAgenda(){
+  var el=document.getElementById('agenda-view');
+  var day=startOfDay(state.anchor),html='';
+  var evs=((state.agenda&&(state.agenda.events||[]).concat(state.agenda.unavailable||[]))||[]).length?((state.agenda.events||[]).concat(state.agenda.unavailable||[])):visibleEvents().filter(function(e){var s=evStart(e);return s&&sameDay(s,day);});
+  evs.slice().sort(function(a,b){return evStart(a)-evStart(b);}).forEach(function(e){
+    var s=evStart(e);html+='<div class="agenda-item" data-event-id="'+esc(e.event_id||e.id)+'" data-occ-start="'+esc(e.start||e.start_at||'')+'" style="cursor:pointer"><span class="at">'+(s?fmtT(s):'')+'</span><span><b>'+esc(e.title||'(sem título)')+'</b> <span class="text-tertiary text-xs">'+esc(e.kind||'')+' · '+esc(e.calendar_name||'')+'</span>'+(e.location?'<br><span class="text-sm text-secondary">'+esc(e.location)+'</span>':'')+'</span></div>';
+  });
+  var tasks=(state.agenda&&state.agenda.tasks_due)||[];
+  tasks.forEach(function(t){
+    html+='<div class="agenda-item"><span class="at">tarefa</span><span>'+esc(t.title||'Tarefa')+' <span class="text-tertiary text-xs">'+esc(t.status||'')+'</span></span></div>';
+  });
+  if(!html)html='<p class="empty-note">Nada neste dia.</p>';
+  el.innerHTML=html;
+  el.querySelectorAll('[data-event-id]').forEach(function(n){n.addEventListener('click',function(){openForEvent(n.getAttribute('data-event-id'),n.getAttribute('data-occ-start'));});});
+}
+function renderSide(){
+  document.getElementById('side-day-title').textContent=sameDay(state.anchor,new Date())?'Hoje':'Dia '+fmtD(state.anchor);
+  var ag=state.agenda||{},th='';
+  var tasks=ag.tasks_due||[];
+  if(tasks.length){
+    tasks.forEach(function(t){
+      var done=t.status==='done'||t.status==='completed';
+      th+='<label class="task-row" style="cursor:pointer"><input type="checkbox" data-task-complete="'+esc(t.task_id||t.id)+'" '+(done?'checked disabled':'')+'><span>'+esc(t.title||'Tarefa')+(t.due_at?' <span class="text-tertiary text-xs">'+esc(fmtT(parse(t.due_at)||new Date()))+'</span>':'')+'</span></label>';
+    });
+  }else th='<p class="empty-note">Sem tarefas para este dia.</p>';
+  document.getElementById('side-tasks').innerHTML=th;
+  document.querySelectorAll('[data-task-complete]').forEach(function(cb){
+    cb.addEventListener('change',function(){
+      if(cb.checked)api('/api/schedule/tasks/'+encodeURIComponent(cb.getAttribute('data-task-complete'))+'/complete',{method:'POST',body:{}}).then(load).catch(function(e){alert('Erro ao concluir: '+e.message);load();});
+    });
+  });
+  var gaps=ag.free_gaps||[],gh='';
+  if(gaps.length)gaps.forEach(function(g){
+    if(typeof g==='string')gh+='<div class="gap-item">'+esc(g)+'</div>';
+    else if(Array.isArray(g)){var s0=parse(g[0]),e0=parse(g[1]);gh+='<div class="gap-item">'+(s0?fmtT(s0):'')+(e0?' – '+fmtT(e0):'')+'</div>';}
+    else{var s=parse(g.start||g.start_at),e=parse(g.end||g.end_at);gh+='<div class="gap-item">'+(s?fmtT(s):'')+(e?' – '+fmtT(e):'')+'</div>';}
+  });
+  else gh='<p class="empty-note">Sem intervalos livres registrados.</p>';
+  document.getElementById('side-gaps').innerHTML=gh;
+  var reqs=state.requests.length?state.requests:(ag.pending_requests||[]),rh='';
+  if(reqs.length)reqs.forEach(function(r){
+    var s=parse(r.proposed_start||r.new_start||r.start||r.start_at);
+    rh+='<div class="req-card"><b>'+esc(r.title||r.summary||'Solicitação')+'</b><br><span class="text-tertiary">'+(s?esc(fmtD(s))+' '+fmtT(s):'')+'</span><div class="acts"><button class="btn btn-primary btn-sm" data-req-decide="accepted" data-req-id="'+esc(r.request_id||r.id)+'">Aceitar</button><button class="btn btn-ghost btn-sm" data-req-decide="rejected" data-req-id="'+esc(r.request_id||r.id)+'">Recusar</button></div></div>';
+  });
+  else rh='<p class="empty-note">Nenhuma pendente.</p>';
+  document.getElementById('side-requests').innerHTML=rh;
+  document.querySelectorAll('[data-req-decide]').forEach(function(b){
+    b.addEventListener('click',function(){
+      api('/api/schedule/requests/'+encodeURIComponent(b.getAttribute('data-req-id'))+'/decide',{method:'POST',body:{decision:b.getAttribute('data-req-decide')}}).then(load).catch(function(e){alert('Erro: '+e.message);});
+    });
+  });
+}
+function renderMini(){
+  var a=state.anchor,first=new Date(a.getFullYear(),a.getMonth(),1),start=monday(first);
+  document.getElementById('mm-label').textContent=MON[a.getMonth()]+' '+a.getFullYear();
+  var html='';
+  DOW.forEach(function(d){html+='<span class="dow">'+d+'</span>';});
+  var today=new Date();
+  for(var i=0;i<42;i++){
+    var d=addDays(start,i);
+    html+='<button class="mm-day'+(d.getMonth()!==a.getMonth()?' out':'')+(sameDay(d,today)?' today':'')+(sameDay(d,a)?' sel':'')+'" data-mm-date="'+isoDay(d)+'">'+d.getDate()+'</button>';
+  }
+  var g=document.getElementById('mm-grid');g.innerHTML=html;
+  g.querySelectorAll('[data-mm-date]').forEach(function(b){b.addEventListener('click',function(){state.anchor=startOfDay(parse(b.getAttribute('data-mm-date'))||new Date());load();});});
+}
+function render(){
+  renderMini();renderSide();
+  var isAgenda=state.view==='agenda';
+  document.getElementById('agenda-view').style.display=isAgenda?'flex':'none';
+  scrollEl.style.display=isAgenda?'none':'block';
+  if(isAgenda)renderAgenda();else renderGrid();
+  document.querySelectorAll('.seg button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-view')===state.view);});
+  bindGrid();
+}
+// ── Popover ──
+function openPop(x,y){
+  pop.classList.add('open');
+  var w=336,h=pop.offsetHeight||380;
+  pop.style.left=Math.max(8,Math.min(x,window.innerWidth-w-12))+'px';
+  pop.style.top=Math.max(8,Math.min(y,window.innerHeight-h-12))+'px';
+  var t=document.getElementById('pop-name');if(t)t.focus();
+}
+function closePop(){pop.classList.remove('open');editingId=null;editingOccStart=null;editingRecurring=false;resetSeriesChoice();}
+function setTimes(s,e){document.getElementById('pop-start').value=localInput(s);document.getElementById('pop-end').value=localInput(e);}
+function openNew(start,end,x,y){
+  editingId=null;editingOccStart=null;editingRecurring=false;resetSeriesChoice();popTitle.textContent='Novo evento';
+  document.getElementById('pop-delete').style.display='none';
+  document.getElementById('pop-name').value='';
+  document.getElementById('pop-kind').value='meeting';
+  document.getElementById('pop-cal').value='Pessoal';
+  document.getElementById('pop-rem').value='60';
+  document.getElementById('pop-loc').value='';
+  document.getElementById('pop-allday').checked=false;
+  var att=document.getElementById('pop-attendees');att.value='';att.disabled=false;att.title='';
+  document.getElementById('pop-rec-freq').value='';
+  document.getElementById('pop-rec-int').value='1';
+  document.getElementById('pop-rec-count').value='';
+  setTimes(start,end);openPop(x||window.innerWidth/2-170,y||120);
+}
+function openForEvent(id,occIso){
+  var e=pickEntry(id,occIso);
+  if(!e)return;
+  editingId=id;popTitle.textContent='Editar evento';
+  editingOccStart=(!e.exception_of_id&&evStart(e))?evStart(e).toISOString():null;
+  editingRecurring=!!e.recurrence;resetSeriesChoice();
+  document.getElementById('pop-delete').style.display='';
+  document.getElementById('pop-name').value=e.title||'';
+  document.getElementById('pop-kind').value=e.kind||'meeting';
+  document.getElementById('pop-cal').value=e.calendar_name||'Pessoal';
+  document.getElementById('pop-loc').value=e.location||'';
+  var rem=(e.reminder_offsets_min&&e.reminder_offsets_min[0])||'';
+  document.getElementById('pop-rem').value=rem?String(rem):'';
+  document.getElementById('pop-allday').checked=!!e.all_day;
+  var attEl=document.getElementById('pop-attendees');
+  attEl.value=(e.attendees||[]).map(function(a){return a.email||a.name||'';}).filter(Boolean).join(', ');
+  attEl.disabled=true;attEl.title='Convidados só na criação';
+  var rec=e.recurrence||{};
+  document.getElementById('pop-rec-freq').value=rec.freq||'';
+  document.getElementById('pop-rec-int').value=rec.interval||1;
+  document.getElementById('pop-rec-count').value=rec.count||'';
+  var s=evStart(e),en=evEnd(e);if(s)setTimes(s,en||new Date(s.getTime()+3600000));
+  openPop(window.innerWidth/2-170,120);
+}
+document.getElementById('pop-close').addEventListener('click',closePop);
+document.getElementById('pop-delete').addEventListener('click',function(){
+  if(!editingId)return;
+  var id=editingId,occ=editingOccStart,rec=editingRecurring;
+  function del(q){api('/api/schedule/events/'+encodeURIComponent(id)+(q?'?occurrence_start='+encodeURIComponent(q):''),{method:'DELETE'}).then(function(){closePop();load();}).catch(function(e){alert('Erro ao excluir: '+e.message);});}
+  if(rec&&occ){
+    if(confirm('Excluir só esta ocorrência?')){del(occ);return;}
+    if(confirm('Excluir a série inteira?'))del(null);
+    return;
+  }
+  if(!confirm('Excluir este evento?'))return;
+  del(null);
+});
+function doPopSave(){
+  var title=document.getElementById('pop-name').value.trim();
+  var sVal=document.getElementById('pop-start').value,eVal=document.getElementById('pop-end').value;
+  var s=parse(sVal),e=parse(eVal);
+  if(!title||!s||!e){alert('Preencha título, início e fim.');return;}
+  var allDay=document.getElementById('pop-allday').checked;
+  if(allDay){s=startOfDay(s);e=addDays(startOfDay(parse(eVal)||s),1);}
+  if(e<=s){alert('Fim deve ser depois do início.');return;}
+  var curEv=editingId?pickEntry(editingId,editingOccStart):null;
+  var rem=document.getElementById('pop-rem').value;
+  var body={title:title,start:s.toISOString(),end:e.toISOString(),kind:document.getElementById('pop-kind').value,calendar_name:document.getElementById('pop-cal').value,location:document.getElementById('pop-loc').value,reminder_offsets_min:rem?[parseInt(rem,10)]:[],all_day:allDay};
+  var freq=document.getElementById('pop-rec-freq').value;
+  if(freq){var cnt=parseInt(document.getElementById('pop-rec-count').value,10);body.recurrence={freq:freq,interval:Math.max(1,parseInt(document.getElementById('pop-rec-int').value,10)||1),count:isNaN(cnt)?null:cnt,until:null};}
+  else if(curEv&&curEv.recurrence){body.recurrence=null;}
+  if(editingId&&seriesMode==='occurrence'&&editingOccStart){body.apply_to='occurrence';body.occurrence_start=editingOccStart;delete body.recurrence;}
+  if(!editingId){
+    var emails=document.getElementById('pop-attendees').value.split(/[,\s;]+/).filter(function(x){return x.indexOf('@')>0;});
+    if(emails.length)body.attendees=emails.map(function(em){return{email:em};});
+  }
+  var p=editingId?api('/api/schedule/events/'+encodeURIComponent(editingId),{method:'PATCH',body:body}):api('/api/schedule/events',{method:'POST',body:body});
+  p.then(function(){closePop();load();}).catch(function(err){
+    var msg=err.message;
+    if(err.status===409&&err.data&&err.data.detail&&err.data.detail.conflicts){
+      var c=err.data.detail.conflicts.map(function(x){return x.title||x.start||'';}).join(', ');
+      var alts=(err.data.detail.alternatives||[]).map(function(x){var d=parse(x);return d?(fmtD(d)+' '+fmtT(d)):x;}).join(' · ');
+      msg='Conflito com: '+c+(alts?'\nHorários livres próximos: '+alts:'');
+    }
+    alert(msg);
+  });
+}
+document.getElementById('pop-save').addEventListener('click',function(){
+  if(editingId&&editingRecurring&&!seriesMode){document.getElementById('pop-series-choice').style.display='';return;}
+  doPopSave();
+});
+document.getElementById('pop-only-occ').addEventListener('click',function(){seriesMode='occurrence';document.getElementById('pop-series-choice').style.display='none';doPopSave();});
+document.getElementById('pop-series-all').addEventListener('click',function(){seriesMode='series';document.getElementById('pop-series-choice').style.display='none';doPopSave();});
+document.getElementById('pop-choice-cancel').addEventListener('click',function(){resetSeriesChoice();});
+// ── Grid pointer: slot select / drag-reschedule / click ──
+function slotFromEvent(evEl,clientX,clientY){
+  var cols=document.getElementById('cal-cols');if(!cols)return null;
+  var col=evEl.closest?evEl.closest('.cal-col'):null;
+  if(!col)return null;
+  var r=col.getBoundingClientRect();
+  var mins=H0*60+snap((clientY-r.top)/HH*60);
+  mins=Math.max(H0*60,Math.min(H1*60,mins));
+  var d=parse(col.getAttribute('data-date'));if(!d)return null;
+  d.setHours(0,0,0,0);d=new Date(d.getTime()+mins*60000);
+  return{date:d,mins:mins,col:col,idx:parseInt(col.getAttribute('data-day-idx'),10)||0};
+}
+function bindGrid(){
+  document.querySelectorAll('.ad-chip').forEach(function(n){n.addEventListener('click',function(){openForEvent(n.getAttribute('data-event-id'),n.getAttribute('data-occ-start'));});});
+  var cols=document.getElementById('cal-cols');if(!cols)return;
+  var drag=null,selEl=null;
+  cols.onpointerdown=function(ev){
+    var evEl=ev.target.closest?ev.target.closest('.ev'):null;
+    var slot=slotFromEvent(ev.target,ev.clientX,ev.clientY);if(!slot)return;
+    ev.preventDefault();
+    if(evEl&&evEl.getAttribute('data-event-id')){
+      var eid=evEl.getAttribute('data-event-id');
+      var e=pickEntry(eid,evEl.getAttribute('data-occ-start'));if(!e)return;
+      drag={type:'event',id:eid,el:evEl,startX:ev.clientX,startY:ev.clientY,moved:false,origStart:evStart(e),dur:(evEnd(e)-evStart(e)),slot:slot};
+    }else if(evEl&&evEl.getAttribute('data-req-id')){
+      return;
+    }else{
+      drag={type:'slot',startSlot:slot,moved:false,x:ev.clientX,y:ev.clientY};
+      selEl=document.createElement('div');selEl.className='ev-sel';slot.col.appendChild(selEl);
+    }
+    cols.setPointerCapture(ev.pointerId);
+  };
+  cols.onpointermove=function(ev){
+    if(!drag)return;
+    if(Math.abs(ev.clientX-drag.x||ev.clientX-drag.startX)>3||Math.abs(ev.clientY-(drag.y||drag.startY))>3)drag.moved=true;
+    if(!drag.moved)return;
+    if(drag.type==='slot'&&selEl){
+      var cur=slotFromEvent(ev.target,ev.clientX,ev.clientY)||drag.startSlot;
+      var a=Math.min(drag.startSlot.mins,cur.mins),b=Math.max(drag.startSlot.mins,cur.mins);
+      selEl.style.top=((a-H0*60)/60*HH)+'px';selEl.style.height=Math.max(16,(b-a)/60*HH)+'px';selEl.style.left='2px';selEl.style.right='2px';
+      drag.endSlot=cur;
+    }else if(drag.type==='event'){
+      drag.el.classList.add('dragging');
+      var cur2=slotFromEvent(document.elementFromPoint(ev.clientX,ev.clientY)||cols,ev.clientX,ev.clientY);
+      if(cur2){drag.curSlot=cur2;
+        var top=((cur2.mins-H0*60)/60*HH);
+        drag.el.style.top=top+'px';
+      }
+    }
+  };
+  cols.onpointerup=function(ev){
+    if(!drag)return;
+    var d=drag;drag=null;
+    if(selEl){selEl.remove();selEl=null;}
+    if(d.type==='slot'){
+      var a=d.startSlot.date,b=d.endSlot?d.endSlot.date:new Date(d.startSlot.date.getTime()+3600000);
+      if(a>=b)b=new Date(a.getTime()+3600000);
+      if(!d.moved)b=new Date(a.getTime()+3600000);
+      openNew(a,b,ev.clientX,ev.clientY);
+    }else if(d.type==='event'){
+      d.el.classList.remove('dragging');
+      if(!d.moved){openForEvent(d.id,d.origStart?d.origStart.toISOString():null);return;}
+      var target=d.curSlot?d.curSlot.date:null;
+      if(!target){load();return;}
+      var dragEv=pickEntry(d.id,d.origStart?d.origStart.toISOString():null);
+      var newEnd=new Date(target.getTime()+d.dur);
+      var dragBody={start:target.toISOString(),end:newEnd.toISOString()};
+      if(dragEv&&dragEv.recurrence&&d.origStart)dragBody.occurrence_start=d.origStart.toISOString();
+      api('/api/schedule/events/'+encodeURIComponent(d.id)+'/reschedule',{method:'POST',body:dragBody})
+        .then(load).catch(function(err){alert('Não foi possível mover: '+err.message);load();});
+    }
+  };
+  cols.onpointercancel=function(){drag=null;if(selEl){selEl.remove();selEl=null;}};
+}
+// ── Toolbar / nav / keyboard ──
+function shift(dir){
+  var step=state.view==='week'?7:1;
+  state.anchor=addDays(state.anchor,step*dir);load();
+}
+document.getElementById('cal-prev').addEventListener('click',function(){shift(-1);});
+document.getElementById('cal-next').addEventListener('click',function(){shift(1);});
+document.getElementById('cal-today').addEventListener('click',function(){state.anchor=startOfDay(new Date());load();});
+document.querySelectorAll('.seg button').forEach(function(b){b.addEventListener('click',function(){state.view=b.getAttribute('data-view');load();});});
+document.getElementById('cal-search').addEventListener('input',function(e){state.filter=e.target.value.trim();renderGrid();bindGrid();});
+document.getElementById('cal-new').addEventListener('click',function(ev){
+  var s=startOfDay(state.anchor);s.setHours(Math.max(H0,Math.min(21,new Date().getHours())),0,0,0);
+  if(s<startOfDay(new Date())&&sameDay(state.anchor,new Date()))s=new Date(Date.now()+3600000);
+  openNew(s,new Date(s.getTime()+3600000),ev.clientX||200,ev.clientY||120);
+});
+document.getElementById('mm-prev').addEventListener('click',function(){state.anchor=new Date(state.anchor.getFullYear(),state.anchor.getMonth()-1,Math.min(state.anchor.getDate(),28));load();});
+document.getElementById('mm-next').addEventListener('click',function(){state.anchor=new Date(state.anchor.getFullYear(),state.anchor.getMonth()+1,Math.min(state.anchor.getDate(),28));load();});
+document.addEventListener('keydown',function(e){
+  var t=e.target,tag=t&&t.tagName;
+  if(e.key==='Escape'){closePop();return;}
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
+  if(e.key==='ArrowLeft'){e.preventDefault();shift(-1);}
+  else if(e.key==='ArrowRight'){e.preventDefault();shift(1);}
+  else if(e.key==='t'||e.key==='T'){state.anchor=startOfDay(new Date());load();}
+  else if(e.key==='c'||e.key==='C'||e.key==='n'||e.key==='N'){var s=new Date();s.setMinutes(s.getMinutes()<30?30:60,0,0);openNew(s,new Date(s.getTime()+3600000),200,120);}
+  else if(e.key==='/'){e.preventDefault();var si=document.getElementById('cal-search');if(si)si.focus();}
+  else if(e.key==='1'){state.view='week';load();}
+  else if(e.key==='2'){state.view='day';load();}
+  else if(e.key==='3'){state.view='agenda';load();}
+});
+load();
+})();
+</script>
+{% endblock %}

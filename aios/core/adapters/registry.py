@@ -6,8 +6,7 @@ from typing import Any, Callable
 
 from aios.core.adapters.accounting_erp import AccountingErpAdapter
 from aios.core.adapters.billing_stripe import StripeBillingAdapter
-from aios.core.adapters.calendar_calcom import CalComAdapter
-from aios.core.adapters.calendar_google import GoogleCalendarAdapter
+from aios.core.adapters.calendar_native import NativeCalendarAdapter
 from aios.core.adapters.contract_esign import ContractEsignAdapter
 from aios.core.adapters.email_resend import ResendEmailAdapter
 from aios.core.adapters.fiscal_provider import FiscalProviderAdapter
@@ -93,8 +92,8 @@ def build_business_execution_registry(
     """Build fail-closed registry for live-safe business execution slice.
 
     Adapters registered: whatsapp_evolution, email_resend,
-    calendar_calcom (primary), calendar_google (optional), fulfillment_service,
-    billing_stripe (sandbox stub), accounting_erp (sandbox stub),
+    calendar_native (primary; Google Calendar and Cal.com adapters retired),
+    fulfillment_service, billing_stripe (sandbox stub), accounting_erp (sandbox stub),
     fiscal_provider (sandbox stub).
 
     Approval is explicit: only adapters named in approved_adapters/config flags
@@ -200,91 +199,24 @@ def build_business_execution_registry(
         )
     )
 
-    # Cal.com primary calendar - sandbox client injectable.
-    cal_name = "calendar_calcom"
-    cal_sender = senders.get(cal_name) or senders.get("calcom") or senders.get("calendar_calcom_client")
-    cal_api_key = _cfg(settings, "calcom_api_key", "CALCOM_API_KEY")
-    cal_event_type = _cfg(settings, "calcom_event_type", "CALCOM_EVENT_TYPE")
-    if cal_event_type in (None, "", 0, "0"):
-        event_type_id = _cfg(settings, "calcom_event_type_id", "CALCOM_EVENT_TYPE_ID")
-        if event_type_id not in (None, "", 0, "0"):
-            cal_event_type = str(event_type_id)
-    cal_webhook = _cfg(settings, "calcom_webhook_secret", "CALCOM_WEBHOOK_SECRET")
-    cal_cfg = dict(senders.get(f"{cal_name}_config") or {})
-    cal_requested = _is_approved(cal_name, approved=approved, settings=settings)
-    if cal_sender is not None and cal_requested:
-        cal_api_key = cal_api_key or cal_cfg.get("api_key") or "sandbox-cal-key"
-        cal_event_type = cal_event_type or cal_cfg.get("event_type") or "sandbox-event"
-        cal_webhook = cal_webhook or cal_cfg.get("webhook_secret") or "sandbox-webhook"
-    cal_configured = bool(cal_api_key and cal_event_type and cal_webhook)
+    # Native calendar (primary; Google Calendar + Cal.com retired). Sandbox
+    # client injectable; without a client the adapter stays fail-closed.
+    # Legacy approved names (calendar_calcom/calendar_google) count as
+    # approval for the native adapter during migration.
+    cal_name = "calendar_native"
+    cal_sender = senders.get(cal_name) or senders.get("calendar_native_client")
+    cal_requested = (
+        _is_approved(cal_name, approved=approved, settings=settings)
+        or _is_approved("calendar_calcom", approved=approved, settings=settings)
+        or _is_approved("calendar_google", approved=approved, settings=settings)
+    )
+    cal_configured = cal_sender is not None
     if cal_requested and not cal_configured:
-        missing = []
-        if not cal_api_key:
-            missing.append("AIOS_CALCOM_API_KEY")
-        if not cal_event_type:
-            missing.append("AIOS_CALCOM_EVENT_TYPE/AIOS_CALCOM_EVENT_TYPE_ID")
-        if not cal_webhook:
-            missing.append("AIOS_CALCOM_WEBHOOK_SECRET")
-        _mark_missing(cal_name, *missing)
+        _mark_missing(cal_name, "calendar_native client (schedule_service runner)")
     cal_approved = cal_requested and cal_configured
-    cal_client = cal_sender
-    if cal_client is None and cal_approved:
-        # Real Cal.com client wired through the registry (Batch 5.1). Only reached
-        # when approved + configured; sandbox clients win when injected.
-        from aios.core.adapters.calendar_calcom import make_calcom_client
-
-        cal_client = make_calcom_client(
-            api_key=str(cal_api_key or ""),
-            event_type=str(cal_event_type or ""),
-            webhook_secret=str(cal_webhook or ""),
-            retries=2,
-        )
-    cal_adapter = CalComAdapter(
-        api_key=str(cal_api_key).strip() if cal_api_key else None,
-        event_type=str(cal_event_type).strip() if cal_event_type else None,
-        webhook_secret=str(cal_webhook).strip() if cal_webhook else None,
-        client=cal_client,
-        approved=cal_approved,
+    registry.register(
+        NativeCalendarAdapter(client=cal_sender, approved=cal_approved)
     )
-    cal_adapter.name = cal_name  # registry identity; class default is "calcom"
-    registry.register(cal_adapter)
-
-    # Google Calendar optional - sandbox client injectable.
-    gcal_name = "calendar_google"
-    gcal_sender = senders.get(gcal_name) or senders.get("google_calendar") or senders.get("calendar_google_client")
-    gcal_creds = _cfg(settings, "google_calendar_credentials", "GOOGLE_CALENDAR_CREDENTIALS")
-    gcal_calendar_id = _cfg(settings, "google_calendar_id", "GOOGLE_CALENDAR_ID")
-    gcal_cfg = dict(senders.get(f"{gcal_name}_config") or {})
-    gcal_requested = _is_approved(gcal_name, approved=approved, settings=settings)
-    if gcal_sender is not None and gcal_requested:
-        gcal_creds = gcal_creds or gcal_cfg.get("credentials") or {"sandbox": True}
-        gcal_calendar_id = gcal_calendar_id or gcal_cfg.get("calendar_id") or "sandbox"
-    gcal_configured = bool(gcal_creds) and bool(str(gcal_calendar_id or "").strip())
-    if gcal_requested and not gcal_configured:
-        missing = []
-        if not gcal_creds:
-            missing.append("AIOS_GOOGLE_CALENDAR_CREDENTIALS")
-        if not str(gcal_calendar_id or "").strip():
-            missing.append("AIOS_GOOGLE_CALENDAR_ID")
-        _mark_missing(gcal_name, *missing)
-    gcal_approved = gcal_requested and gcal_configured
-    gcal_client = gcal_sender
-    if gcal_client is None and gcal_approved:
-        from aios.core.adapters.calendar_google import make_google_calendar_client
-
-        gcal_client = make_google_calendar_client(
-            credentials=gcal_creds,
-            calendar_id=str(gcal_calendar_id).strip() if gcal_calendar_id else None,
-            retries=2,
-        )
-    gcal_adapter = GoogleCalendarAdapter(
-        credentials=gcal_creds,
-        calendar_id=str(gcal_calendar_id).strip() if gcal_calendar_id else None,
-        client=gcal_client,
-        approved=gcal_approved,
-    )
-    gcal_adapter.name = gcal_name
-    registry.register(gcal_adapter)
 
     # Fulfillment service - generic, sandbox handler injectable.
     ff_name = "fulfillment_service"

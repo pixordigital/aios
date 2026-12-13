@@ -39,6 +39,9 @@ _ALLOWED_MODULES = {
     "aios.tools.rag_search",
     "aios.tools.etl_url",
     "aios.tools.calendar",
+    "aios.tools.schedule_tasks",
+    "aios.tools.schedule_requests",
+    "aios.tools.hire",
     "aios.tools.load_skills",
     "aios.tools.read_skill",
     "aios.tools.memory",
@@ -71,6 +74,9 @@ _TOOL_NON_IDEMPOTENT = {
     "crm_set_follow_up",
     "whatsapp_template",
     "calendar_create_event",
+    "cal_booking",
+    "personal_task_create",
+    "request_owner_time",
     "voice_call",
 }
 _TOOL_MAX_OUTPUT = 100_000  # chars

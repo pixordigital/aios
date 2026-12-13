@@ -1680,3 +1680,126 @@ class PlatformSetting(Base, TimestampMixin):
     updated_by: Mapped[str] = mapped_column(String(36), default="")
 
 from aios.governance.arvo import models as _arvo_models  # noqa: E402,F401  (registers ARVO-absorbed tables)
+
+
+# =============================================================================
+# Native scheduling core (replaces Google Calendar + Cal.com)
+# All datetimes naive UTC. Org-scoped; owner_user_id/owner_agent_id are loose
+# string links ("" = unset) so scheduling works before user/agent provisioning.
+# =============================================================================
+
+class CalendarEvent(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "calendar_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_user_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    owner_agent_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    calendar_name: Mapped[str] = mapped_column(String(80), default="Pessoal")
+    kind: Mapped[str] = mapped_column(String(20), default="meeting")  # meeting|unavailable|focus|open_for_agents
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    location: Mapped[str] = mapped_column(String(255), default="")
+    meeting_url: Mapped[str] = mapped_column(String(500), default="")
+    start_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    end_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    timezone: Mapped[str] = mapped_column(String(40), default="America/Sao_Paulo")
+    all_day: Mapped[bool] = mapped_column(default=False)
+    status: Mapped[str] = mapped_column(String(20), default="confirmed", index=True)  # confirmed|cancelled
+    recurrence: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
+    exception_of_id: Mapped[str | None] = mapped_column(ForeignKey("calendar_events.id"), nullable=True, index=True)
+    occurrence_start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(40), default="manual")
+    deal_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    contact_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36), default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class EventAttendee(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "event_attendees"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    event_id: Mapped[str] = mapped_column(ForeignKey("calendar_events.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255), default="")
+    email: Mapped[str] = mapped_column(String(255), default="", index=True)
+    phone: Mapped[str] = mapped_column(String(50), default="")
+    response_status: Mapped[str] = mapped_column(String(20), default="unknown")
+
+
+class EventReminder(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "event_reminders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    event_id: Mapped[str] = mapped_column(ForeignKey("calendar_events.id", ondelete="CASCADE"), index=True)
+    remind_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    channels: Mapped[list] = mapped_column(JSON, default=list)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PersonalTask(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "personal_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_user_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    remind_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    remind_sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)  # open|done|dropped
+    priority: Mapped[int] = mapped_column(Integer, default=3)
+    block_start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    block_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source: Mapped[str] = mapped_column(String(40), default="assistant")
+    deal_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    event_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
+    )
+    requested_by_agent_id: Mapped[str] = mapped_column(String(36), default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ScheduleEventType(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "schedule_event_types"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_user_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    owner_agent_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    slug: Mapped[str] = mapped_column(String(80), index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    duration_min: Mapped[int] = mapped_column(Integer, default=30)
+    slot_interval_min: Mapped[int] = mapped_column(Integer, default=15)
+    buffer_before_min: Mapped[int] = mapped_column(Integer, default=0)
+    buffer_after_min: Mapped[int] = mapped_column(Integer, default=0)
+    min_notice_min: Mapped[int] = mapped_column(Integer, default=60)
+    max_advance_days: Mapped[int] = mapped_column(Integer, default=30)
+    timezone: Mapped[str] = mapped_column(String(40), default="America/Sao_Paulo")
+    # weekday int 0=Mon..6 -> ["08:00","18:00"] or null; empty dict = Mon-Fri 08-18
+    working_hours: Mapped[dict] = mapped_column(JSON, default=dict)
+    location: Mapped[str] = mapped_column(String(255), default="")
+    meeting_url: Mapped[str] = mapped_column(String(500), default="")
+    enabled: Mapped[bool] = mapped_column(default=True)
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+    __table_args__ = (
+        UniqueConstraint("org_id", "slug", name="uq_schedule_event_types_org_slug"),
+    )
+
+
+class ScheduleRequest(Base, TimestampMixin, OrgScopedMixin):
+    """Agent -> owner scheduling request (propose/accept/decline/counter)."""
+    __tablename__ = "schedule_requests"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_user_id: Mapped[str] = mapped_column(String(36), index=True)
+    requesting_agent_id: Mapped[str] = mapped_column(String(36), default="", index=True)
+    requesting_team_id: Mapped[str] = mapped_column(String(36), default="")
+    reason: Mapped[str] = mapped_column(Text)
+    decision_needed: Mapped[str] = mapped_column(Text)
+    materials: Mapped[str] = mapped_column(Text, default="")
+    duration_min: Mapped[int] = mapped_column(Integer, default=30)
+    urgency: Mapped[str] = mapped_column(String(20), default="normal")
+    status: Mapped[str] = mapped_column(String(20), default="proposed", index=True)  # proposed|accepted|declined|countered|expired|cancelled
+    proposed_start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    proposed_end: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    counter_count: Mapped[int] = mapped_column(Integer, default=0)
+    event_id: Mapped[str | None] = mapped_column(ForeignKey("calendar_events.id"), nullable=True)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(Text, default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)

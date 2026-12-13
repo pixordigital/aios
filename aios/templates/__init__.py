@@ -52,6 +52,7 @@ from aios.templates.car_dealership_us import (
     CAR_DEALERSHIP_US_LEAD_CAPTURE_TEMPLATE,
     CAR_DEALERSHIP_US_LEAD_FOLLOW_UP_TEMPLATE,
 )
+from aios.templates.personal_assistant import PERSONAL_ASSISTANT_TEMPLATE
 
 _SCAFFOLD_MARKER = "# Camada 1 — Papel e escopo"
 _PROMPT_SCAFFOLD = """
@@ -144,6 +145,7 @@ TEMPLATES = {
     "technical_product_manager": TECHNICAL_PRODUCT_MANAGER_TEMPLATE,
     "car_dealership_us_lead_capture": CAR_DEALERSHIP_US_LEAD_CAPTURE_TEMPLATE,
     "car_dealership_us_lead_follow_up": CAR_DEALERSHIP_US_LEAD_FOLLOW_UP_TEMPLATE,
+    "personal_assistant": PERSONAL_ASSISTANT_TEMPLATE,
 }
 
 

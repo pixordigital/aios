@@ -549,6 +549,63 @@ async def _morning_digest_tick():
         logger.exception("morning digest tick failed")
 
 
+async def _schedule_reminders_tick():
+    """Fire due secretary reminders (events/tasks) + expire schedule requests, per active org."""
+    try:
+        from aios.core.personal_briefing import fire_due_reminders
+        from aios.db.engine import async_session
+        from aios.db.models import Organization
+        from sqlalchemy import select
+
+        async with async_session() as sess:
+            orgs = (await sess.execute(select(Organization.id).where(Organization.is_active == True))).scalars().all()
+        for org_id in orgs:
+            try:
+                await fire_due_reminders(org_id)
+            except Exception:
+                logger.exception("schedule reminders failed org=%s", org_id)
+    except Exception:
+        logger.exception("schedule reminders tick failed")
+
+
+async def _secretary_briefing_tick():
+    """Morning briefing at/after 08:00, evening wrap at/after 18:00 (America/Sao_Paulo).
+
+    Per-owner-per-day dedupe lives in the DB (org.extra_data stamps in
+    personal_briefing), so no in-process day guard is needed here.
+    """
+    try:
+        from zoneinfo import ZoneInfo
+
+        sp_now = datetime.now(ZoneInfo("America/Sao_Paulo"))
+        if sp_now.hour < 8:
+            return
+        from aios.core.personal_briefing import owner_user_ids, send_evening_wrap, send_morning_briefing
+        from aios.db.engine import async_session
+        from aios.db.models import Organization
+        from sqlalchemy import select
+
+        async with async_session() as sess:
+            orgs = (await sess.execute(select(Organization.id).where(Organization.is_active == True))).scalars().all()
+            owners_by_org = {}
+            for org_id in orgs:
+                owners_by_org[org_id] = await owner_user_ids(sess, org_id)
+
+        for org_id, owner_ids in owners_by_org.items():
+            for owner_user_id in owner_ids:
+                try:
+                    await send_morning_briefing(org_id, owner_user_id)
+                except Exception:
+                    logger.exception("secretary morning briefing failed org=%s owner=%s", org_id, owner_user_id)
+                if sp_now.hour >= 18:
+                    try:
+                        await send_evening_wrap(org_id, owner_user_id)
+                    except Exception:
+                        logger.exception("secretary evening wrap failed org=%s owner=%s", org_id, owner_user_id)
+    except Exception:
+        logger.exception("secretary briefing tick failed")
+
+
 async def _escalation_digest_tick():
     """Daily escalation digest: orgs with pending HITL items get one bus event.
 
@@ -684,7 +741,7 @@ async def run_once() -> None:
             logger.debug("cron scheduler: another process holds the lock")
             return
     try:
-        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick, _morning_digest_tick, _escalation_digest_tick, _recurring_business_runs_tick):
+        for step in (_tick, _backup_tick, _proactive_alerts_tick, _crm_mql_stale_tick, _expire_pending_tick, _morning_digest_tick, _escalation_digest_tick, _recurring_business_runs_tick, _schedule_reminders_tick, _secretary_briefing_tick):
             try:
                 await step()
             except Exception:
