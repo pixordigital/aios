@@ -15,7 +15,7 @@
 <body>
 <div id="meetApp">
 <script>
-  window.__MEET__ = {room: {{ room|tojson }}, guestT: {{ guest_t|tojson }}, eventId: {{ event_id|tojson }}, googleEnabled: {{ google_enabled|tojson }}, basePath: '/meet', inDashboard: false, linkChoice: {{ link_choice|tojson }}};
+  window.__MEET__ = {room: {{ room|tojson }}, guestT: {{ guest_t|tojson }}, eventId: {{ event_id|tojson }}, googleEnabled: {{ google_enabled|tojson }}, basePath: '/meet', inDashboard: false, linkChoice: {{ link_choice|tojson }}, bookPixor: {{ book_pixor|tojson }}};
 </script>
 {% include "_meet_app.html" %}
 </div>

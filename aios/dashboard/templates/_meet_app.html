@@ -192,6 +192,19 @@
       <button type="button" class="link-type-btn" data-link-choice="dashboard" role="radio" aria-checked="false">Privado<span>requer login no painel AIOS</span></button>
     </div>
     <button id="btnNew" class="bigbtn">Nova reunião</button>
+    <div id="bookPixorBox" class="hidden" style="margin-top:10px">
+      <button id="btnBookPixor" class="ghostbtn" type="button" style="display:block;width:100%">Agendar reunião com a Pixor</button>
+      <div id="bookPixorForm" class="hidden" style="margin-top:10px">
+        <label for="bookWhen">Data e hora (horário de Brasília)</label>
+        <input id="bookWhen" type="datetime-local" class="input">
+        <label for="bookName">Seu nome</label>
+        <input id="bookName" type="text" maxlength="120" class="input" placeholder="Seu nome">
+        <label for="bookDur">Duração</label>
+        <select id="bookDur" class="input"><option value="30">30 min</option><option value="60">60 min</option></select>
+        <button id="bookSend" class="btn btn-primary" type="button" style="margin-top:8px;width:100%">Enviar pedido</button>
+        <div id="bookResult" class="muted" style="margin-top:8px" role="status"></div>
+      </div>
+    </div>
     <a href="/dashboard/calendar" class="ghostbtn" style="display:block;text-align:center;text-decoration:none">Agendar pelo calendário</a>
     <label for="codeInput">Entrar com código ou link</label>
     <input id="codeInput" type="text" placeholder="aios-… ou link completo da reunião">
@@ -375,6 +388,27 @@ async function linkForRoom(room){
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
   return d.link;
+}
+if (cfg.bookPixor) {
+  const bbox = $('bookPixorBox');
+  if (bbox) {
+    bbox.classList.remove('hidden');
+    $('btnBookPixor').addEventListener('click', () => $('bookPixorForm').classList.toggle('hidden'));
+    $('bookSend').addEventListener('click', async () => {
+      const when = $('bookWhen').value; const out = $('bookResult'); const btn = $('bookSend');
+      if (!when) { out.textContent = 'Escolha a data e o horário.'; return; }
+      btn.disabled = true; out.textContent = 'Verificando a agenda do dono…';
+      try {
+        const r = await fetch('/api/meet/book-pixor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({start_iso: when, duration_min: parseInt($('bookDur').value, 10) || 30, client_name: $('bookName').value.trim()})});
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+        if (d.ok) out.textContent = 'Pedido enviado! O assistente da Pixor confirma com você aqui quando o dono aceitar — o link da videochamada chega nesta conversa.';
+        else if (d.free === false && (d.alternatives || []).length) out.textContent = 'Horário ocupado. Alternativas: ' + d.alternatives.map((a) => new Date(a).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})).join(' · ');
+        else out.textContent = d.error || 'Não foi possível registrar o pedido.';
+      } catch (e) { out.textContent = 'Erro: ' + e.message; }
+      btn.disabled = false;
+    });
+  }
 }
 if (cfg.inDashboard && !cfg.linkChoice) {
   const nb = $('btnNew');

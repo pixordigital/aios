@@ -500,3 +500,135 @@ def test_meet_partial_css_scoped_under_meetapp():
             continue
         for part in sel.split(","):
             assert part.strip().startswith("#meetApp"), f"unscoped meet CSS selector: {part.strip()}"
+
+
+async def _pixor_org_with_owner(test_db_session):
+    from datetime import timedelta
+
+    from aios.db.models import Organization, OrganizationMembership, User
+
+    org = Organization(name="Pixor", slug="pixor")
+    test_db_session.add(org)
+    await test_db_session.commit()
+    await test_db_session.refresh(org)
+    owner = User(email="owner@pixor.test", hashed_password="x", org_id=org.id, role="admin")
+    test_db_session.add(owner)
+    await test_db_session.commit()
+    await test_db_session.refresh(owner)
+    test_db_session.add(OrganizationMembership(user_id=owner.id, org_id=org.id, role="owner"))
+    await test_db_session.commit()
+    return org, owner
+
+
+@pytest.mark.asyncio
+async def test_book_pixor_free_creates_request_for_pixor_org(test_db_session, test_org):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.db.models import ScheduleRequest
+    from aios.main import app
+    from sqlalchemy import select
+
+    pixor, _owner = await _pixor_org_with_owner(test_db_session)
+    fake_user = SimpleNamespace(id="u-other", email="c@other.test", name="Cliente", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        slot = _future_slot(days=3, hour=15) if "_future_slot" in globals() else None
+        from datetime import UTC, datetime, timedelta
+
+        start = (datetime.now(UTC).replace(tzinfo=None) + timedelta(days=3)).replace(hour=15, minute=0, second=0, microsecond=0)
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": start.replace(tzinfo=UTC).astimezone(__import__("datetime").timezone(timedelta(hours=-3))).isoformat(),
+            "duration_min": 30, "client_name": "Cliente X",
+        })
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["ok"] is True, body
+        req = (await test_db_session.execute(
+            select(ScheduleRequest).where(ScheduleRequest.id == body["request_id"])
+        )).scalars().first()
+        assert req is not None and str(req.org_id) == str(pixor.id)
+        assert (req.extra_data or {}).get("client_org_id") == str(test_org.id)
+        assert (req.extra_data or {}).get("client_user_id") == "u-other"
+        assert (req.extra_data or {}).get("meeting") is True
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
+
+
+@pytest.mark.asyncio
+async def test_book_pixor_busy_returns_alternatives_and_pixor_user_forbidden(test_db_session, test_org):
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.core import schedule_service as svc
+    from aios.db.models import ScheduleRequest
+    from aios.main import app
+    from sqlalchemy import func, select
+
+    pixor, owner = await _pixor_org_with_owner(test_db_session)
+    start = (datetime.now(UTC).replace(tzinfo=None) + timedelta(days=4)).replace(hour=15, minute=0, second=0, microsecond=0)
+    await svc.create_event(
+        test_db_session, str(pixor.id), title="Blocker", start_at=start,
+        end_at=start + timedelta(minutes=30), owner_user_id=owner.id,
+    )
+    await test_db_session.commit()
+
+    fake_user = SimpleNamespace(id="u-other", email="c@other.test", name="Cliente", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": start.replace(tzinfo=UTC).astimezone(__import__("datetime").timezone(timedelta(hours=-3))).isoformat(),
+            "duration_min": 30, "client_name": "Cliente X",
+        })
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["ok"] is False and body["free"] is False, body
+        assert body["alternatives"], body
+        assert "Blocker" not in str(body)
+        n = (await test_db_session.execute(
+            select(func.count()).select_from(ScheduleRequest).where(ScheduleRequest.org_id == str(pixor.id))
+        )).scalar_one()
+        assert n == 0
+
+        # pixor members cannot use book-pixor (they create links directly)
+        pixor_user = SimpleNamespace(id=str(owner.id), email="owner@pixor.test", name="Owner", org_id=str(pixor.id))
+
+        async def _pixor_user():
+            return pixor_user
+
+        async def _pixor_org_id():
+            return str(pixor.id)
+
+        app.dependency_overrides[get_current_user] = _pixor_user
+        app.dependency_overrides[get_org_id] = _pixor_org_id
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": (start + timedelta(days=1)).isoformat(), "duration_min": 30,
+        })
+        assert r.status_code == 403, r.text
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
