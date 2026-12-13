@@ -147,12 +147,12 @@ services:
         webhook:
           api_key: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in Coolify}
           urls:
-            - http://app:8777/api/meet/webhooks
+            - https://178-105-181-38.sslip.io/api/meet/webhooks
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.aios-livekit.entryPoints=https"
-      - "traefik.http.routers.aios-livekit.rule=Host(`178.105.181.38`) && PathPrefix(`/livekit`)"
-      - "traefik.http.routers.aios-livekit.priority=10"
+      - "traefik.http.routers.aios-livekit.rule=(Host(`178.105.181.38`) || Host(`178-105-181-38.sslip.io`)) && PathPrefix(`/livekit`)"
+      - "traefik.http.routers.aios-livekit.priority=1000"
       - "traefik.http.routers.aios-livekit.tls=true"
       - "traefik.http.middlewares.aios-livekit-strip.stripprefix.prefixes=/livekit"
       - "traefik.http.routers.aios-livekit.middlewares=aios-livekit-strip@docker"
@@ -205,7 +205,7 @@ services:
       AIOS_OPENROUTER_API_KEY: ${AIOS_OPENROUTER_API_KEY:-}
       AIOS_OPENAI_API_KEY: ${AIOS_OPENAI_API_KEY:-}
       # AIOS Meet (LiveKit): URL is browser-facing wss via Traefik /livekit.
-      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178.105.181.38/livekit}
+      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178-105-181-38.sslip.io/livekit}
       AIOS_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       AIOS_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       AIOS_ANTHROPIC_API_KEY: ${AIOS_ANTHROPIC_API_KEY:-}
@@ -279,7 +279,7 @@ services:
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}
       # AIOS Meet bot keys (server-side connect reuses app's LiveKit pair).
-      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178.105.181.38/livekit}
+      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178-105-181-38.sslip.io/livekit}
       AIOS_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       AIOS_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       AIOS_LOG_FORMAT: "json"
