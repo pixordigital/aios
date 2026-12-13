@@ -476,3 +476,21 @@ async def test_links_visibility_pixor_only_and_org_default(test_db_session, test
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)
+
+
+def test_meet_partial_css_scoped_under_meetapp():
+    # Regression: unscoped `main{display:flex}`/`header{...}` in the partial leaked
+    # into the dashboard shell (base.html <main class="main"> went flex-row,
+    # pushing the landing card right/clipped). Every selector must stay inside #meetApp.
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    css = html[html.index("<style>") : html.index("</style>")]
+    assert css.count("{") == css.count("}")
+    for m in re.finditer(r"([^{}]+)\{", css):
+        sel = m.group(1).strip().split("\n")[-1].strip()
+        if not sel or sel.startswith("@"):
+            continue
+        for part in sel.split(","):
+            assert part.strip().startswith("#meetApp"), f"unscoped meet CSS selector: {part.strip()}"
