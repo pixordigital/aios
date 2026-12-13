@@ -600,17 +600,38 @@ async def webhooks(request: Request):
     return {"ok": True}
 
 
+async def _link_choice_for(request: Request) -> bool:
+    """Pixor-org signed-in users may pick public vs dashboard link in the UI."""
+    try:
+        from aios.api.auth import _verify_jwt_token
+        from aios.db.engine import async_session
+        from aios.db.models import Organization, User, is_pixor_slug
+
+        tok = request.cookies.get("aios_token") or ""
+        payload = _verify_jwt_token(tok) if tok else None
+        if not payload or payload.get("type") != "access":
+            return False
+        async with async_session() as db:
+            user = await db.get(User, payload.get("sub") or "")
+            if not user:
+                return False
+            org = await db.get(Organization, str(user.org_id))
+            return bool(org and is_pixor_slug(org.slug))
+    except Exception:
+        return False
+
+
 @page_router.get("/meet", response_class=HTMLResponse)
 async def meet_landing_page(request: Request):
     tpl = _env.get_template("meet_page.html")
-    html = tpl.render(room="", guest_t="", event_id="", google_enabled=meet_core.google_configured())
+    html = tpl.render(room="", guest_t="", event_id="", google_enabled=meet_core.google_configured(), link_choice=await _link_choice_for(request))
     return HTMLResponse(html, headers=_NO_ROBOTS)
 
 
 @page_router.get("/meet/{room}", response_class=HTMLResponse)
 async def meet_page(room: str, request: Request):
     tpl = _env.get_template("meet_page.html")
-    html = tpl.render(room=room, guest_t=request.query_params.get("t", ""), event_id=request.query_params.get("event", ""), google_enabled=meet_core.google_configured())
+    html = tpl.render(room=room, guest_t=request.query_params.get("t", ""), event_id=request.query_params.get("event", ""), google_enabled=meet_core.google_configured(), link_choice=await _link_choice_for(request))
     return HTMLResponse(html, headers=_NO_ROBOTS)
 
 

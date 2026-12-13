@@ -2,7 +2,7 @@
 {% block content %}
 <div id="meetApp" class="dash">
 <script>
-  window.__MEET__ = {room: {{ room|tojson }}, guestT: "", eventId: {{ event_id|tojson }}, googleEnabled: false, basePath: '/dashboard/meet', inDashboard: true};
+  window.__MEET__ = {room: {{ room|tojson }}, guestT: "", eventId: {{ event_id|tojson }}, googleEnabled: false, basePath: '/dashboard/meet', inDashboard: true, linkChoice: {{ is_pixor_org|tojson }}};
 </script>
 {% include "_meet_app.html" %}
 </div>
