@@ -95,6 +95,15 @@ async def create_room(
     return {"room": room, "session_id": session.id}
 
 
+@router.get("/{room}/me-name")
+async def me_name(
+    room: str,
+    user: User = Depends(get_current_user),
+):
+    name = (getattr(user, "name", "") or "").strip() or (user.email or "Membro").split("@")[0]
+    return {"name": name[:120]}
+
+
 @router.post("/{room}/token")
 async def member_token(
     room: str,
