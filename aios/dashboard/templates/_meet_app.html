@@ -134,6 +134,26 @@
   .color-picker input[type=color]{width:40px;height:40px;border-radius:var(--radius-xs);border:1px solid var(--border);background:none;cursor:pointer}
   .color-picker input[type=text]{flex:1}
   @media (max-width:640px){ #bgPanel{width:100vw;max-width:100%} .bg-grid{grid-template-columns:repeat(4,1fr)} }
+  /* Landscape / short-height windows: overlay panel, compact chrome, tiles fill height */
+  @media (orientation:landscape) and (max-height:540px){
+    #meetApp #callWrap{height:100dvh;overflow:hidden;--meet-ctl-h:53px}
+    #meetApp.dash #callWrap{height:calc(100dvh - 105px)}
+    #meetApp #callWrap>header{padding:6px 12px;gap:8px;flex-wrap:nowrap}
+    #meetApp #callWrap>header .title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #meetApp #callWrap>header .rec,#meetApp #callWrap>header .timer{flex:0 0 auto}
+    #meetApp #btnShareLink{flex:0 0 auto;padding:.3rem .55rem}
+    #meetApp main{position:relative;flex-direction:row}
+    #meetApp #panel{position:absolute;top:0;right:0;bottom:var(--meet-ctl-h);width:min(320px,42vw);max-height:none;border-top:0;box-shadow:-16px 0 32px rgba(0,0,0,.38);z-index:20}
+    #meetApp #tiles{grid-auto-rows:minmax(0,1fr);align-content:stretch;padding:8px;gap:8px;overflow:hidden}
+    #meetApp #tiles[data-n="1"]{grid-template-columns:minmax(0,1fr)}
+    #meetApp .tile{aspect-ratio:auto;min-height:0}
+    #meetApp #controls{flex-wrap:nowrap;gap:8px;padding:6px 8px}
+    #meetApp .ctl{width:40px;height:40px;flex:0 1 auto}
+    #meetApp .ctl.leave{width:52px}
+  }
+  @media (orientation:landscape) and (max-height:540px) and (max-width:767px){
+    #meetApp.dash #callWrap{height:calc(100dvh - 175px)}
+  }
 </style>
 <div id="landing" class="center hidden" style="flex-direction:column">
   <div id="activeCard" class="card narrow hidden" style="margin-bottom:16px">
