@@ -47,6 +47,17 @@ async def test_score_drill_clamp_and_gate(monkeypatch):
     assert out["liberado"] is True
 
 
+@pytest.mark.asyncio
+async def test_coach_tip_normalizes(monkeypatch):
+    async def fake_chat(messages, max_tokens=1500):
+        return '{"objecao": "preço", "leitura": "medo de gastar errado", "argumentos": ["a", "b", "c", "d"], "pergunta_sugerida": "se o ROI vier em 60 dias, faz sentido?"}'
+
+    monkeypatch.setattr(coach_core, "_llm_chat", fake_chat)
+    tip = await coach_core.coach_tip([{"speaker": "Marcos", "text": "tá caro demais"}])
+    assert tip["objecao"] == "preço"
+    assert tip["argumentos"] == ["a", "b", "c"]  # capped at 3
+    assert tip["pergunta_sugerida"].startswith("se o ROI")
+
 def test_drill_personas_and_openers():
     for otype in ("preco", "timing", "concorrente", "pensar", "sem_objecao"):
         key, name, _desc = coach_core.drill_persona(otype)

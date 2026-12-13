@@ -174,3 +174,27 @@ async def score_drill(messages: list[dict], objection_type: str) -> dict:
         "ajustes": _str_list(data.get("ajustes")),
         "raw": "" if data else raw[:2000],
     }
+
+
+COACH_LIVE_SYSTEM = """Você é coach de vendas EM TEMPO REAL dentro de uma call comercial. O prospect acabou de falar e o vendedor precisa responder agora.
+Responda SOMENTE JSON válido: {"objecao": "tipo curto da objeção (ex.: preço, tempo, confiança, concorrente)", "leitura": "o que o prospect realmente quer dizer ou teme (1-2 frases)", "argumentos": ["frase falável 1", "frase falável 2", "frase falável 3"], "pergunta_sugerida": "pergunta curta para avançar a conversa"}
+Argumentos são frases prontas para o vendedor FALAR, curtas e naturais em PT-BR, sem jargão. Não invente preços, prazos ou dados que não estão na conversa."""
+
+
+async def coach_tip(dialogue: list[dict]) -> dict:
+    """One realtime tip from recent dialogue ([{speaker, text}])."""
+    lines = "\n".join(
+        f"{(d.get('speaker') or 'Participante')}: {d.get('text') or ''}" for d in dialogue[-14:]
+    )
+    raw = await _llm_chat([
+        {"role": "system", "content": COACH_LIVE_SYSTEM},
+        {"role": "user", "content": f"Conversa recente da call:\n{lines[:6000]}\n\nGere a dica para a última fala do prospect."},
+    ], max_tokens=500)
+    data = parse_json_object(raw)
+    return {
+        "objecao": str(data.get("objecao") or "")[:80],
+        "leitura": str(data.get("leitura") or "")[:400],
+        "argumentos": _str_list(data.get("argumentos"))[:3],
+        "pergunta_sugerida": str(data.get("pergunta_sugerida") or "")[:300],
+        "raw": "" if data else raw[:1000],
+    }

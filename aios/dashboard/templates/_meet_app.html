@@ -78,6 +78,12 @@
   #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
   #panelTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
   .pane{flex:1;overflow:auto;padding:12px;min-height:0}
+  .coach-tip{border:1px solid var(--accent-border);background:var(--accent-subtle);border-radius:var(--radius-sm);padding:.65rem .75rem;margin-bottom:.6rem}
+  .coach-tip .obj{display:inline-block;font-size:.6875rem;font-weight:650;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.3rem}
+  .coach-tip .leitura{font-size:.8125rem;color:var(--text-secondary);line-height:1.5;margin-bottom:.4rem}
+  .coach-tip .arg{display:block;width:100%;text-align:left;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-xs);padding:.45rem .6rem;margin:.3rem 0;font-size:.8125rem;line-height:1.45;cursor:pointer}
+  .coach-tip .arg:hover{border-color:var(--accent-border)}
+  .coach-tip .perg{font-size:.8125rem;font-style:italic;color:var(--text-secondary);margin-top:.35rem}
   .pane.hidden{display:none}
   .msg{margin-bottom:12px}
   .msg .meta{font-size:.75rem;color:var(--text-tertiary)}
@@ -176,7 +182,9 @@
       <section id="peoplePane" class="pane hidden"></section>
       <section id="transcriptPane" class="pane"></section>
       <section id="agentPane" class="pane hidden">
-        <div id="agentChatList"></div>
+        <div class="coach-h" style="font-size:.6875rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-tertiary);margin:.2rem 0 .5rem">Coach ao vivo</div>
+        <div id="coachTipsList"><p class="muted">Escutando o prospect… argumentos aparecem aqui em tempo real.</p></div>
+        <div id="agentChatList" style="margin-top:.8rem"></div>
         <div id="agentSummary" class="muted" style="margin-top:14px">O resumo aparece aqui ao fim da reunião.</div>
         <form id="agentForm" style="display:flex;gap:8px;margin-top:14px">
           <input id="agentInput" class="input" type="text" maxlength="2000" placeholder="Pergunte ao Agente AIOS…" autocomplete="off" style="flex:1">
@@ -576,6 +584,26 @@ $('btnCoachLive').addEventListener('click', async () => {
 });
 if (cfg.inDashboard) { const cb = document.getElementById('coachLiveBox'); if (cb) cb.classList.remove('hidden'); }
 
+let lastTipTs = '';
+function renderCoachTips(tips){
+  const newest = tips[0];
+  if (!newest || newest.ts === lastTipTs) return;
+  lastTipTs = newest.ts || '';
+  const box = $('coachTipsList'); box.replaceChildren();
+  tips.slice(0, 3).forEach((tip) => {
+    const card = el('div', 'coach-tip');
+    if (tip.objecao) card.appendChild(el('span', 'obj', tip.objecao));
+    if (tip.leitura) card.appendChild(el('div', 'leitura', tip.leitura));
+    (tip.argumentos || []).forEach((arg) => {
+      const b = el('button', 'arg', arg); b.type = 'button'; b.title = 'Copiar argumento';
+      b.addEventListener('click', async () => { await copyText(arg); b.textContent = 'Copiado — ' + arg; setTimeout(() => { b.textContent = arg; }, 1200); });
+      card.appendChild(b);
+    });
+    if (tip.pergunta_sugerida) card.appendChild(el('div', 'perg', 'Pergunta: ' + tip.pergunta_sugerida));
+    box.appendChild(card);
+  });
+}
+
 /* ---------- transcript poll ---------- */
 function startTranscriptPoll() {
   const poll = async () => {
@@ -593,6 +621,7 @@ function startTranscriptPoll() {
         wrap.appendChild(el('div', 'body', s.text || ''));
         box.appendChild(wrap); box.scrollTop = box.scrollHeight;
       });
+      if (Array.isArray(d.coach_tips) && d.coach_tips.length) renderCoachTips(d.coach_tips);
       if (d.summary && !state.summaryShown) {
         state.summaryShown = true;
         const box = $('agentSummary');

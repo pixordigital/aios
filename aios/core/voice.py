@@ -132,7 +132,6 @@ async def transcribe_audio(audio: bytes, channel_config: dict | None = None, lan
     """STT via whisper self-hosted (ou OpenAI fallback)."""
     cfg = voice_config(channel_config)
     base = cfg["stt_url"]
-    key = settings.openai_api_key or settings.openrouter_api_key
     mime = "audio/wav" if filename.endswith(".wav") else "audio/mpeg"
     try:
         async with httpx.AsyncClient(timeout=120) as client:
@@ -150,17 +149,23 @@ async def transcribe_audio(audio: bytes, channel_config: dict | None = None, lan
                         pass
                     return {"ok": True, "text": _text, "provider": "selfhosted"}
                 return {"ok": False, "error": r.text[:300], "status": r.status_code}
-            if not key:
-                return {"ok": False, "error": "sem stt_url nem openai key"}
+            # Fallback chain: OpenAI diretos, senão OpenRouter (whisper-1 via
+            # /audio/transcriptions funciona com a chave OpenRouter existente).
+            if settings.openai_api_key:
+                fb_key, fb_url, fb_provider = settings.openai_api_key, "https://api.openai.com/v1/audio/transcriptions", "openai"
+            elif settings.openrouter_api_key:
+                fb_key, fb_url, fb_provider = settings.openrouter_api_key, "https://openrouter.ai/api/v1/audio/transcriptions", "openrouter"
+            else:
+                return {"ok": False, "error": "sem stt_url, openai key nem openrouter key"}
             files = {"file": (filename, audio, mime), "model": (None, "whisper-1"), "language": (None, language)}
-            r = await client.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": f"Bearer {key}"}, files=files)
+            r = await client.post(fb_url, headers={"Authorization": f"Bearer {fb_key}"}, files=files)
             if r.status_code == 200:
                 _text2 = r.json().get("text", "")
                 try:
-                    logger.info("stt ok provider=openai text=%s", _redact_pii(_text2))
+                    logger.info("stt ok provider=%s text=%s", fb_provider, _redact_pii(_text2))
                 except Exception:
                     pass
-                return {"ok": True, "text": _text2, "provider": "openai"}
+                return {"ok": True, "text": _text2, "provider": fb_provider}
             return {"ok": False, "error": r.text[:300], "status": r.status_code}
     except Exception as e:
         logger.exception("stt failed")

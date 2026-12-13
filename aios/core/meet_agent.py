@@ -25,6 +25,7 @@ SILENCE_FLUSH_SECONDS = 1.5
 PEAK_THRESHOLD = 300  # int16 amplitude; below = silence/backup-noise only
 
 _running: dict[str, asyncio.Task] = {}
+_coach_state: dict[str, dict] = {}
 _speak_queues: dict[str, asyncio.Queue] = {}
 
 
@@ -56,7 +57,7 @@ def _peak(data: bytes) -> int:
     return max((abs(x) for x in a), default=0)
 
 
-async def _flush_segment(session_id: str, org_id: str, speaker_name: str, speaker_identity: str, pcm: bytes) -> None:
+async def _flush_segment(session_id: str, org_id: str, speaker_name: str, speaker_identity: str, pcm: bytes, room_name: str = "", is_prospect: bool = False) -> None:
     if not pcm:
         return
     try:
@@ -79,6 +80,9 @@ async def _flush_segment(session_id: str, org_id: str, speaker_name: str, speake
                 text=text[:4000], seg_at=_utcnow_naive(),
             ))
             await sess.commit()
+        if is_prospect and room_name:
+            st = _coach_state.setdefault(room_name, {"dirty_words": 0, "last_run": 0.0})
+            st["dirty_words"] = int(st.get("dirty_words") or 0) + len(text.split())
     except Exception:
         logger.warning("meet_agent: flush falhou sala=%s speaker=%s", session_id, speaker_name, exc_info=True)
 
@@ -88,6 +92,14 @@ async def _consume_participant(room_name: str, session_id: str, org_id: str, par
 
     name = (getattr(participant, "name", "") or getattr(participant, "identity", "") or "Participante")[:255]
     identity = getattr(participant, "identity", "") or ""
+    _role = ""
+    try:
+        import json as _json
+
+        _role = str((_json.loads(getattr(participant, "metadata", "") or "{}") or {}).get("role") or "")
+    except Exception:
+        _role = ""
+    is_prospect = _role != "member"
     buf = bytearray()
     last_voice: float | None = None
     loop = asyncio.get_running_loop()
@@ -101,16 +113,63 @@ async def _consume_participant(room_name: str, session_id: str, org_id: str, par
                 buf.extend(data)
                 last_voice = now
                 if len(buf) >= int(CHUNK_SECONDS * 16000 * 2):
-                    await _flush_segment(session_id, org_id, name, identity, bytes(buf))
+                    await _flush_segment(session_id, org_id, name, identity, bytes(buf), room_name=room_name, is_prospect=is_prospect)
                     buf.clear()
             elif buf and last_voice is not None and now - last_voice >= SILENCE_FLUSH_SECONDS:
-                await _flush_segment(session_id, org_id, name, identity, bytes(buf))
+                await _flush_segment(session_id, org_id, name, identity, bytes(buf), room_name=room_name, is_prospect=is_prospect)
                 buf.clear()
     except Exception:
         logger.warning("meet_agent: consume falhou sala=%s speaker=%s", room_name, name, exc_info=True)
     finally:
         if buf:
-            await _flush_segment(session_id, org_id, name, identity, bytes(buf))
+            await _flush_segment(session_id, org_id, name, identity, bytes(buf), room_name=room_name, is_prospect=is_prospect)
+
+
+async def _coach_loop(room_name: str, org_id: str, done: asyncio.Event) -> None:
+    """Realtime coach: when prospect speech accumulates, analyze + push tip."""
+    from aios.core.coach import coach_enabled_for, coach_tip
+
+    state = _coach_state.setdefault(room_name, {"dirty_words": 0, "last_run": 0.0})
+    loop = asyncio.get_running_loop()
+    while not done.is_set():
+        await asyncio.sleep(3)
+        if int(state.get("dirty_words") or 0) < 20 or loop.time() - float(state.get("last_run") or 0) < 20:
+            continue
+        state["dirty_words"] = 0
+        state["last_run"] = loop.time()
+        try:
+            from sqlalchemy import select
+
+            from aios.core.meet import _utcnow_naive
+            from aios.db.engine import async_session
+            from aios.db.models import MeetingSession, MeetingTranscriptSegment, Organization
+
+            async with async_session() as sess:
+                org = await sess.get(Organization, org_id)
+                if not coach_enabled_for(org):
+                    continue
+                session = (await sess.execute(
+                    select(MeetingSession).where(MeetingSession.room_name == room_name)
+                )).scalars().first()
+                if session is None:
+                    continue
+                segs = (await sess.execute(
+                    select(MeetingTranscriptSegment)
+                    .where(MeetingTranscriptSegment.session_id == session.id)
+                    .order_by(MeetingTranscriptSegment.seg_at.desc(), MeetingTranscriptSegment.id.desc())
+                    .limit(14)
+                )).scalars().all()
+                dialogue = [{"speaker": s.speaker_name, "text": s.text} for s in reversed(segs)]
+                tip = await coach_tip(dialogue)
+                if not tip.get("argumentos") and not tip.get("objecao"):
+                    continue
+                tip["ts"] = _utcnow_naive().isoformat()
+                extra = dict(session.extra_data or {})
+                extra["coach_tips"] = ([tip] + list(extra.get("coach_tips") or []))[:5]
+                session.extra_data = extra
+                await sess.commit()
+        except Exception:
+            logger.warning("meet_agent: coach loop falhou sala=%s", room_name, exc_info=True)
 
 
 async def _run_bot(room_name: str, org_id: str) -> None:
@@ -156,6 +215,7 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     room.on("disconnected", lambda *a: done.set())
     watcher: asyncio.Task | None = None
     speak_task: asyncio.Task | None = None
+    coach_task: asyncio.Task | None = None
     try:
         token = mint_token(room_name, "bot:aios-agent", "Agente AIOS", "agent", org_id)
         await room.connect(internal_url, token)
@@ -183,6 +243,7 @@ async def _run_bot(room_name: str, org_id: str) -> None:
             speak_task = asyncio.create_task(_speak_loop(_queue, _voice_src))
         except Exception:
             logger.warning("meet_agent: voice track falhou sala=%s", room_name, exc_info=True)
+        coach_task = asyncio.create_task(_coach_loop(room_name, org_id, done))
         # Tracks published before we joined arrive via remote_participants snapshot.
         for participant in list(room.remote_participants.values()):
             for pub in participant.track_publications.values():
@@ -224,6 +285,9 @@ async def _run_bot(room_name: str, org_id: str) -> None:
             watcher.cancel()
         if speak_task is not None:
             speak_task.cancel()
+        if coach_task is not None:
+            coach_task.cancel()
+        _coach_state.pop(room_name, None)
         _speak_queues.pop(room_name, None)
         try:
             await room.disconnect()
