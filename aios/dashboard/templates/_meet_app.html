@@ -1,6 +1,6 @@
 <style>
   /* AIOS design tokens — mirrors aios/dashboard/templates/base.html */
-  :root{
+  #meetApp{
     --bg:#08090b; --bg-raised:#0c0e12; --bg-elevated:#111419; --bg-hover:#171b22; --bg-active:#1d222a;
     --border:#1e232b; --border-hover:#2c333d;
     --text:#eef1f5; --text-secondary:#a3abb6; --text-tertiary:#7d8794;
@@ -10,138 +10,138 @@
     --ring:0 0 0 3px rgba(0,229,160,0.16);
     --shadow-sm:0 1px 2px rgba(0,0,0,0.4); --shadow-md:0 12px 32px rgba(0,0,0,0.38);
   }
-  button{cursor:pointer;font:inherit}
-  .hidden{display:none!important}
-  .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-  .card{background:linear-gradient(180deg,rgba(255,255,255,0.028),rgba(255,255,255,0) 140px),var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;box-shadow:var(--shadow-sm)}
-  .narrow{width:min(640px,100%)}
-  .card h1{font-size:1.375rem;font-weight:700;letter-spacing:-0.02em;margin:0 0 6px}
-  .muted{color:var(--text-secondary);font-size:.8125rem;line-height:1.5}
-  .chip{display:inline-flex;gap:6px;align-items:center;background:var(--bg-raised);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:.6875rem;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);margin:8px 0 14px}
-  .chip .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
-  label{display:block;font-size:.75rem;font-weight:500;color:var(--text-secondary);margin:14px 0 .4rem}
-  .input{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
-  .input::placeholder{color:var(--text-tertiary)}
-  .input:hover:not(:disabled){border-color:var(--border-hover)}
-  .input:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
-  input[type=text]{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none}
-  input[type=text]::placeholder{color:var(--text-tertiary)}
-  input[type=text]:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
-  #previewVideo{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit:cover;filter:brightness(1.18) contrast(1.06) saturate(1.08);margin-top:16px;border:1px solid var(--border)}
-  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.375rem;padding:.5rem .9rem;border-radius:var(--radius-sm);font-size:.8125rem;font-weight:550;border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s,color .15s,filter .15s;text-decoration:none;line-height:1;min-height:2.125rem}
-  .btn:disabled{opacity:.5;cursor:not-allowed}
-  .btn-primary{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16)}
-  .btn-primary:hover{filter:brightness(1.06)}
-  .btn-ghost{background:var(--bg-elevated);color:var(--text-secondary);border-color:var(--border)}
-  .btn-ghost:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
-  .btn-danger{border:1px solid var(--red-border);color:var(--red);background:transparent;border-radius:var(--radius-sm);padding:.5rem .9rem;font-size:.8125rem;font-weight:550;cursor:pointer;min-height:2.125rem}
-  .btn-danger:hover{background:var(--red-subtle);border-color:var(--red)}
-  .join{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;border-radius:var(--radius-sm);padding:.8rem 1.6rem;font-weight:650;font-size:.9375rem;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);border:0}
-  .join:hover{filter:brightness(1.06)}
-  .join:disabled{opacity:.5;cursor:default}
-  .bigbtn{width:100%;padding:.85rem;border-radius:var(--radius-sm);background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;font-size:.9375rem;border:0;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);min-height:2.75rem}
-  .bigbtn:hover{filter:brightness(1.06)}
-  .bigbtn:disabled{opacity:.5}
-  .ghostbtn{width:100%;padding:.75rem;border-radius:var(--radius-sm);background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border);min-height:2.75rem}
-  .ghostbtn:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
-  .roundbtn{width:48px;height:48px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
-  .roundbtn.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
-  .err{background:var(--red-subtle);border:1px solid var(--red-border);color:#fda4a4;border-radius:var(--radius-sm);padding:10px 12px;font-size:.8125rem;margin-top:14px}
-  #callWrap{display:flex;flex-direction:column;height:100vh}
-  header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg-raised)}
-  header .title{font-weight:650;letter-spacing:-0.01em}
-  .timer{color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-size:.8125rem}
-  .rec{color:var(--red);font-size:.75rem;display:inline-flex;gap:6px;align-items:center}
-  .rec i{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
-  main{flex:1;display:flex;min-height:0}
-  #stage{flex:1;display:flex;flex-direction:column;min-width:0}
-  #tiles{flex:1;display:grid;gap:12px;padding:16px;align-content:center;overflow:auto}
-  #tiles[data-n="1"]{grid-template-columns:minmax(0,720px);justify-content:center}
-  #tiles[data-n="2"]{grid-template-columns:1fr 1fr}
-  #tiles[data-n="3"],#tiles[data-n="4"]{grid-template-columns:1fr 1fr}
-  #tiles[data-n="5"],#tiles[data-n="6"]{grid-template-columns:repeat(3,1fr)}
-  #tiles[data-n="7"],#tiles[data-n="8"]{grid-template-columns:repeat(3,1fr)}
-  .tile{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:2px solid transparent}
-  .tile.speaking{border-color:var(--accent)}
-  .tile.share-spot{grid-column:1/-1}
-  .tile.share-spot video{object-fit:contain}
-  .tile video{width:100%;height:100%;object-fit:cover}
-  .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
-  .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
-  #controls{display:flex;gap:10px;justify-content:center;padding:12px;border-top:1px solid var(--border);flex-wrap:wrap;background:var(--bg-raised)}
-  .ctl{width:52px;height:52px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
-  .ctl.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
-  .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:64px}
-  .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
-  #panel{width:360px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;background:var(--bg-raised)}
-  #panelTabs{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--border)}
-  #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
-  #panelTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
-  .pane{flex:1;overflow:auto;padding:12px;min-height:0}
-  .coach-tip{border:1px solid var(--accent-border);background:var(--accent-subtle);border-radius:var(--radius-sm);padding:.65rem .75rem;margin-bottom:.6rem}
-  .coach-tip .obj{display:inline-block;font-size:.6875rem;font-weight:650;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.3rem}
-  .coach-tip .leitura{font-size:.8125rem;color:var(--text-secondary);line-height:1.5;margin-bottom:.4rem}
-  .coach-tip .arg{display:block;width:100%;text-align:left;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-xs);padding:.45rem .6rem;margin:.3rem 0;font-size:.8125rem;line-height:1.45;cursor:pointer}
-  .coach-tip .arg:hover{border-color:var(--accent-border)}
-  .coach-tip .perg{font-size:.8125rem;font-style:italic;color:var(--text-secondary);margin-top:.35rem}
-  .pane.hidden{display:none}
-  .msg{margin-bottom:12px}
-  .msg .meta{font-size:.75rem;color:var(--text-tertiary)}
-  .msg .body{font-size:.875rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-  #agentSummary{white-space:pre-wrap;font-size:.875rem;line-height:1.55}
-  #chatForm{display:flex;gap:8px;padding:10px;border-top:1px solid var(--border)}
-  #chatForm button{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;border-radius:var(--radius-sm);padding:0 16px;border:0}
-  @media (max-width:640px){ .center{align-items:flex-start;padding-top:28px} }
+  #meetApp button{cursor:pointer;font:inherit}
+  #meetApp .hidden{display:none!important}
+  #meetApp .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  #meetApp .card{background:linear-gradient(180deg,rgba(255,255,255,0.028),rgba(255,255,255,0) 140px),var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;box-shadow:var(--shadow-sm)}
+  #meetApp .narrow{width:min(640px,100%)}
+  #meetApp .card h1{font-size:1.375rem;font-weight:700;letter-spacing:-0.02em;margin:0 0 6px}
+  #meetApp .muted{color:var(--text-secondary);font-size:.8125rem;line-height:1.5}
+  #meetApp .chip{display:inline-flex;gap:6px;align-items:center;background:var(--bg-raised);border:1px solid var(--border);border-radius:999px;padding:4px 12px;font-size:.6875rem;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);margin:8px 0 14px}
+  #meetApp .chip .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  #meetApp label{display:block;font-size:.75rem;font-weight:500;color:var(--text-secondary);margin:14px 0 .4rem}
+  #meetApp .input{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
+  #meetApp .input::placeholder{color:var(--text-tertiary)}
+  #meetApp .input:hover:not(:disabled){border-color:var(--border-hover)}
+  #meetApp .input:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
+  #meetApp input[type=text]{width:100%;background:#0a0c0f;border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .7rem;color:var(--text);font-size:16px;font-family:inherit;min-height:2.75rem;outline:none}
+  #meetApp input[type=text]::placeholder{color:var(--text-tertiary)}
+  #meetApp input[type=text]:focus{border-color:var(--accent);box-shadow:var(--ring);background:var(--bg)}
+  #meetApp #previewVideo{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;object-fit:cover;filter:brightness(1.18) contrast(1.06) saturate(1.08);margin-top:16px;border:1px solid var(--border)}
+  #meetApp .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #meetApp .btn{display:inline-flex;align-items:center;justify-content:center;gap:.375rem;padding:.5rem .9rem;border-radius:var(--radius-sm);font-size:.8125rem;font-weight:550;border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s,color .15s,filter .15s;text-decoration:none;line-height:1;min-height:2.125rem}
+  #meetApp .btn:disabled{opacity:.5;cursor:not-allowed}
+  #meetApp .btn-primary{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16)}
+  #meetApp .btn-primary:hover{filter:brightness(1.06)}
+  #meetApp .btn-ghost{background:var(--bg-elevated);color:var(--text-secondary);border-color:var(--border)}
+  #meetApp .btn-ghost:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
+  #meetApp .btn-danger{border:1px solid var(--red-border);color:var(--red);background:transparent;border-radius:var(--radius-sm);padding:.5rem .9rem;font-size:.8125rem;font-weight:550;cursor:pointer;min-height:2.125rem}
+  #meetApp .btn-danger:hover{background:var(--red-subtle);border-color:var(--red)}
+  #meetApp .join{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;border-radius:var(--radius-sm);padding:.8rem 1.6rem;font-weight:650;font-size:.9375rem;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);border:0}
+  #meetApp .join:hover{filter:brightness(1.06)}
+  #meetApp .join:disabled{opacity:.5;cursor:default}
+  #meetApp .bigbtn{width:100%;padding:.85rem;border-radius:var(--radius-sm);background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;font-size:.9375rem;border:0;box-shadow:0 1px 0 rgba(255,255,255,0.3) inset,0 4px 14px rgba(0,229,160,0.16);min-height:2.75rem}
+  #meetApp .bigbtn:hover{filter:brightness(1.06)}
+  #meetApp .bigbtn:disabled{opacity:.5}
+  #meetApp .ghostbtn{width:100%;padding:.75rem;border-radius:var(--radius-sm);background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border);min-height:2.75rem}
+  #meetApp .ghostbtn:hover{background:var(--bg-hover);border-color:var(--border-hover);color:var(--text)}
+  #meetApp .roundbtn{width:48px;height:48px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+  #meetApp .roundbtn.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
+  #meetApp .err{background:var(--red-subtle);border:1px solid var(--red-border);color:#fda4a4;border-radius:var(--radius-sm);padding:10px 12px;font-size:.8125rem;margin-top:14px}
+  #meetApp #callWrap{display:flex;flex-direction:column;height:100vh}
+  #meetApp header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--bg-raised)}
+  #meetApp header .title{font-weight:650;letter-spacing:-0.01em}
+  #meetApp .timer{color:var(--text-tertiary);font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-size:.8125rem}
+  #meetApp .rec{color:var(--red);font-size:.75rem;display:inline-flex;gap:6px;align-items:center}
+  #meetApp .rec i{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
+  #meetApp main{flex:1;display:flex;min-height:0}
+  #meetApp #stage{flex:1;display:flex;flex-direction:column;min-width:0}
+  #meetApp #tiles{flex:1;display:grid;gap:12px;padding:16px;align-content:center;overflow:auto}
+  #meetApp #tiles[data-n="1"]{grid-template-columns:minmax(0,720px);justify-content:center}
+  #meetApp #tiles[data-n="2"]{grid-template-columns:1fr 1fr}
+  #meetApp #tiles[data-n="3"],#meetApp #tiles[data-n="4"]{grid-template-columns:1fr 1fr}
+  #meetApp #tiles[data-n="5"],#meetApp #tiles[data-n="6"]{grid-template-columns:repeat(3,1fr)}
+  #meetApp #tiles[data-n="7"],#meetApp #tiles[data-n="8"]{grid-template-columns:repeat(3,1fr)}
+  #meetApp .tile{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:2px solid transparent}
+  #meetApp .tile.speaking{border-color:var(--accent)}
+  #meetApp .tile.share-spot{grid-column:1/-1}
+  #meetApp .tile.share-spot video{object-fit:contain}
+  #meetApp .tile video{width:100%;height:100%;object-fit:cover}
+  #meetApp .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
+  #meetApp .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
+  #meetApp #controls{display:flex;gap:10px;justify-content:center;padding:12px;border-top:1px solid var(--border);flex-wrap:wrap;background:var(--bg-raised)}
+  #meetApp .ctl{width:52px;height:52px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+  #meetApp .ctl.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
+  #meetApp .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:64px}
+  #meetApp .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
+  #meetApp #panel{width:360px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;background:var(--bg-raised)}
+  #meetApp #panelTabs{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--border)}
+  #meetApp #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
+  #meetApp #panelTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
+  #meetApp .pane{flex:1;overflow:auto;padding:12px;min-height:0}
+  #meetApp .coach-tip{border:1px solid var(--accent-border);background:var(--accent-subtle);border-radius:var(--radius-sm);padding:.65rem .75rem;margin-bottom:.6rem}
+  #meetApp .coach-tip .obj{display:inline-block;font-size:.6875rem;font-weight:650;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.3rem}
+  #meetApp .coach-tip .leitura{font-size:.8125rem;color:var(--text-secondary);line-height:1.5;margin-bottom:.4rem}
+  #meetApp .coach-tip .arg{display:block;width:100%;text-align:left;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-xs);padding:.45rem .6rem;margin:.3rem 0;font-size:.8125rem;line-height:1.45;cursor:pointer}
+  #meetApp .coach-tip .arg:hover{border-color:var(--accent-border)}
+  #meetApp .coach-tip .perg{font-size:.8125rem;font-style:italic;color:var(--text-secondary);margin-top:.35rem}
+  #meetApp .pane.hidden{display:none}
+  #meetApp .msg{margin-bottom:12px}
+  #meetApp .msg .meta{font-size:.75rem;color:var(--text-tertiary)}
+  #meetApp .msg .body{font-size:.875rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  #meetApp #agentSummary{white-space:pre-wrap;font-size:.875rem;line-height:1.55}
+  #meetApp #chatForm{display:flex;gap:8px;padding:10px;border-top:1px solid var(--border)}
+  #meetApp #chatForm button{background:linear-gradient(180deg,#2af0b5,#00d492);color:#04130e;font-weight:650;border-radius:var(--radius-sm);padding:0 16px;border:0}
+  @media (max-width:640px){ #meetApp .center{align-items:flex-start;padding-top:28px} }
   @media (max-width:900px){
-    main{flex-direction:column}
-    #panel{width:100%;border-left:0;border-top:1px solid var(--border);max-height:38vh}
-    #tiles[data-n="2"],#tiles[data-n="3"],#tiles[data-n="4"],#tiles[data-n="5"],#tiles[data-n="6"],#tiles[data-n="7"],#tiles[data-n="8"]{grid-template-columns:1fr 1fr}
+    #meetApp main{flex-direction:column}
+    #meetApp #panel{width:100%;border-left:0;border-top:1px solid var(--border);max-height:38vh}
+    #meetApp #tiles[data-n="2"],#meetApp #tiles[data-n="3"],#meetApp #tiles[data-n="4"],#meetApp #tiles[data-n="5"],#meetApp #tiles[data-n="6"],#meetApp #tiles[data-n="7"],#meetApp #tiles[data-n="8"]{grid-template-columns:1fr 1fr}
   }
 
   #meetApp.dash #callWrap{height:calc(100dvh - 105px)}
   #meetApp.dash .center{min-height:0;align-items:flex-start;justify-content:flex-start;padding:0}
   @media (max-width:900px){ #meetApp.dash #callWrap{height:calc(100dvh - 175px)} }
   /* Background panel */
-  #ctlBg{background:var(--bg-elevated);color:var(--text);border:1px solid var(--border)}
-  #ctlBg.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
-  #bgPanel{position:fixed;top:0;right:0;bottom:0;width:360px;background:var(--bg-raised);border-left:1px solid var(--border);z-index:100;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease}
-  #bgPanel.open{transform:translateX(0)}
-  #bgPanel header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
-  #bgPanel header h3{font-size:.875rem;font-weight:600}
-  #bgPanel .close{width:36px;height:36px;border-radius:50%;background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border);display:flex;align-items:center;justify-content:center}
-  #bgTabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--border);overflow-x:auto}
-  #bgTabs button{flex:0 0 auto;padding:6px 12px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.75rem;border:1px solid transparent;white-space:nowrap}
-  #bgTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
-  #bgContent{flex:1;overflow:auto;padding:12px}
-  .bg-section{margin-bottom:16px}
-  .bg-section h4{font-size:.6875rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary);margin:0 0 8px}
-  .bg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .bg-option{aspect-ratio:16/9;border-radius:var(--radius-xs);border:2px solid transparent;background:#000;cursor:pointer;position:relative;overflow:hidden;padding:0;font:inherit}
-  .bg-option img{width:100%;height:100%;object-fit:cover;display:block}
-  .bg-option.selected{border-color:var(--accent)}
-  .bg-option:focus-visible,.bg-blur-tile:focus-visible,.bg-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .bg-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-  .bg-blur-tile{padding:10px 6px;border-radius:var(--radius-xs);border:2px solid var(--border);background:var(--bg-elevated);color:var(--text-tertiary);font-size:.75rem;font-weight:550;cursor:pointer}
-  .bg-blur-tile.selected{border-color:var(--accent);background:var(--accent-subtle);color:var(--text)}
-  .bg-swatches{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-  .bg-swatch{width:32px;height:32px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
-  .bg-swatch.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg-raised),0 0 0 4px var(--accent)}
-  .bg-option .check{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#04130e;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0}
-  .bg-option.selected .check{opacity:1}
-  .bg-sliders{display:flex;flex-direction:column;gap:12px}
-  .bg-slider{display:flex;flex-direction:column;gap:6px}
-  .bg-slider label{font-size:.75rem;color:var(--text-secondary);margin:0}
-  .bg-slider input[type=range]{width:100%;accent-color:var(--accent)}
-  .bg-slider .val{font-size:.6875rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace}
-  .bg-upload{display:flex;flex-direction:column;gap:8px}
-  .bg-upload input[type=file]{width:100%}
-  .bg-upload .preview{width:100%;aspect-ratio:16/9;border-radius:var(--radius-xs);background:#111;border:1px solid var(--border);object-fit:cover;display:none}
-  .bg-upload .preview.show{display:block}
-  .color-picker{display:flex;gap:8px;align-items:center}
-  .color-picker input[type=color]{width:40px;height:40px;border-radius:var(--radius-xs);border:1px solid var(--border);background:none;cursor:pointer}
-  .color-picker input[type=text]{flex:1}
-  @media (max-width:640px){ #bgPanel{width:100vw;max-width:100%} .bg-grid{grid-template-columns:repeat(4,1fr)} }
+  #meetApp #ctlBg{background:var(--bg-elevated);color:var(--text);border:1px solid var(--border)}
+  #meetApp #ctlBg.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
+  #meetApp #bgPanel{position:fixed;top:0;right:0;bottom:0;width:360px;background:var(--bg-raised);border-left:1px solid var(--border);z-index:100;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease}
+  #meetApp #bgPanel.open{transform:translateX(0)}
+  #meetApp #bgPanel header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border)}
+  #meetApp #bgPanel header h3{font-size:.875rem;font-weight:600}
+  #meetApp #bgPanel .close{width:36px;height:36px;border-radius:50%;background:var(--bg-elevated);color:var(--text-secondary);border:1px solid var(--border);display:flex;align-items:center;justify-content:center}
+  #meetApp #bgTabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--border);overflow-x:auto}
+  #meetApp #bgTabs button{flex:0 0 auto;padding:6px 12px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.75rem;border:1px solid transparent;white-space:nowrap}
+  #meetApp #bgTabs button.on{background:var(--bg-active);color:var(--text);border-color:var(--border)}
+  #meetApp #bgContent{flex:1;overflow:auto;padding:12px}
+  #meetApp .bg-section{margin-bottom:16px}
+  #meetApp .bg-section h4{font-size:.6875rem;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--text-tertiary);margin:0 0 8px}
+  #meetApp .bg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  #meetApp .bg-option{aspect-ratio:16/9;border-radius:var(--radius-xs);border:2px solid transparent;background:#000;cursor:pointer;position:relative;overflow:hidden;padding:0;font:inherit}
+  #meetApp .bg-option img{width:100%;height:100%;object-fit:cover;display:block}
+  #meetApp .bg-option.selected{border-color:var(--accent)}
+  #meetApp .bg-option:focus-visible,#meetApp .bg-blur-tile:focus-visible,#meetApp .bg-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #meetApp .bg-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  #meetApp .bg-blur-tile{padding:10px 6px;border-radius:var(--radius-xs);border:2px solid var(--border);background:var(--bg-elevated);color:var(--text-tertiary);font-size:.75rem;font-weight:550;cursor:pointer}
+  #meetApp .bg-blur-tile.selected{border-color:var(--accent);background:var(--accent-subtle);color:var(--text)}
+  #meetApp .bg-swatches{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  #meetApp .bg-swatch{width:32px;height:32px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
+  #meetApp .bg-swatch.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg-raised),0 0 0 4px var(--accent)}
+  #meetApp .bg-option .check{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#04130e;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0}
+  #meetApp .bg-option.selected .check{opacity:1}
+  #meetApp .bg-sliders{display:flex;flex-direction:column;gap:12px}
+  #meetApp .bg-slider{display:flex;flex-direction:column;gap:6px}
+  #meetApp .bg-slider label{font-size:.75rem;color:var(--text-secondary);margin:0}
+  #meetApp .bg-slider input[type=range]{width:100%;accent-color:var(--accent)}
+  #meetApp .bg-slider .val{font-size:.6875rem;color:var(--text-tertiary);font-family:'JetBrains Mono',monospace}
+  #meetApp .bg-upload{display:flex;flex-direction:column;gap:8px}
+  #meetApp .bg-upload input[type=file]{width:100%}
+  #meetApp .bg-upload .preview{width:100%;aspect-ratio:16/9;border-radius:var(--radius-xs);background:#111;border:1px solid var(--border);object-fit:cover;display:none}
+  #meetApp .bg-upload .preview.show{display:block}
+  #meetApp .color-picker{display:flex;gap:8px;align-items:center}
+  #meetApp .color-picker input[type=color]{width:40px;height:40px;border-radius:var(--radius-xs);border:1px solid var(--border);background:none;cursor:pointer}
+  #meetApp .color-picker input[type=text]{flex:1}
+  @media (max-width:640px){ #meetApp #bgPanel{width:100vw;max-width:100%} #meetApp .bg-grid{grid-template-columns:repeat(4,1fr)} }
   /* Landscape / short-height windows: overlay panel, compact chrome, tiles fill height */
   @media (orientation:landscape) and (max-height:540px){
     #meetApp #callWrap{height:100dvh;overflow:hidden;--meet-ctl-h:53px}
