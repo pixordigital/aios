@@ -410,3 +410,69 @@ async def test_background_settings_roundtrip(test_db_session, test_org):
     other = meet_core.mint_token("aios-bg1", "u:2", "Other", "member", "other-org")
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": other})
     assert r.status_code == 404, r.text
+
+
+def test_dashboard_meeting_url_uses_public_base():
+    assert meet_core.dashboard_meeting_url("aios-room1") == "https://aios.test/dashboard/meet/aios-room1"
+
+
+@pytest.mark.asyncio
+async def test_links_visibility_pixor_only_and_org_default(test_db_session, test_org):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.main import app
+
+    fake_user = SimpleNamespace(id="u-test", email="t@t.test", name="Tester", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+
+        # non-pixor org asking for dashboard silently gets a public guest link
+        r = client.post("/api/meet/links", json={"title": "X", "visibility": "dashboard"})
+        assert r.status_code == 200, r.text
+        link = r.json()["link"]
+        assert "/dashboard/meet/" not in link
+        assert "/meet/" in link and "?t=" in link
+
+        # pixor org asking for dashboard gets the login-required dashboard URL, same room
+        test_org.slug = "pixor"
+        await test_db_session.commit()
+        r = client.post("/api/meet/links", json={"title": "X", "visibility": "dashboard"})
+        assert r.status_code == 200, r.text
+        link = r.json()["link"]
+        room = r.json()["room"]
+        assert link == f"https://aios.test/dashboard/meet/{room}"
+        assert await meet_core.get_session(test_db_session, room) is not None
+
+        # omitted visibility reads the org default (dashboard for pixor)
+        test_org.extra_data = {"plan": "pro", "secrets": {"meet_default_link_visibility": "dashboard"}}
+        await test_db_session.commit()
+        r = client.post("/api/meet/links", json={"title": "X"})
+        assert r.status_code == 200, r.text
+        assert "/dashboard/meet/" in r.json()["link"]
+
+        # explicit public still wins over the org default
+        r = client.post("/api/meet/links", json={"title": "X", "visibility": "public"})
+        assert r.status_code == 200, r.text
+        assert "/dashboard/meet/" not in r.json()["link"] and "?t=" in r.json()["link"]
+
+        # org default dashboard is ignored for non-pixor orgs
+        test_org.slug = "test-org"
+        await test_db_session.commit()
+        r = client.post("/api/meet/links", json={"title": "X"})
+        assert r.status_code == 200, r.text
+        assert "/dashboard/meet/" not in r.json()["link"] and "?t=" in r.json()["link"]
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
