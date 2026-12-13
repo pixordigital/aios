@@ -329,10 +329,10 @@ class BackgroundManager {
   }
 
   async init() {
-    await this.loadSettings();
-    await this.loadCustomImages();
     this.renderStockGrid();
     this.bindUI();
+    this.loadCustomImages();
+    await this.loadSettings();
     this.setupMediaPipe();
   }
 
@@ -720,7 +720,6 @@ class BackgroundManager {
         // Update local preview
         renderLocalTile();
         if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
-    initBackgroundManager();
       }
     } catch (e) {
       console.error('Background track replacement failed:', e);
@@ -979,6 +978,7 @@ $('btnJoin').addEventListener('click', async () => {
     renderLocalTile();
     if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
     renderPeople();
+    initBackgroundManager();
     if (state.role === 'member') { const cb2 = document.getElementById('coachLiveBox'); if (cb2) cb2.classList.remove('hidden'); }
     state.startedAt = Date.now();
     state.timer = setInterval(() => {
