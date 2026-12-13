@@ -394,6 +394,8 @@ async def test_meet_status_shape_no_token_leak(test_org, test_session, fake_http
 
 @pytest.mark.asyncio
 async def test_unified_aios_unconfigured_fails_clean(test_org, test_session, monkeypatch):
+    test_org.slug = "pixor"
+    await test_session.commit()
     from aios.core.meet import create_meeting_unified
 
     monkeypatch.setattr(settings, "livekit_url", "")
@@ -410,6 +412,8 @@ async def test_unified_aios_unconfigured_fails_clean(test_org, test_session, mon
 
 @pytest.mark.asyncio
 async def test_unified_google_without_creds_fails_clean(test_org, test_session, fake_http):
+    test_org.slug = "pixor"
+    await test_session.commit()
     from aios.core.meet import create_meeting_unified
 
     await _seed_org(test_org)
@@ -427,6 +431,8 @@ async def test_unified_google_without_creds_fails_clean(test_org, test_session, 
 
 @pytest.mark.asyncio
 async def test_unified_google_success_includes_dial_in(test_org, test_session, fake_http):
+    test_org.slug = "pixor"
+    await test_session.commit()
     from aios.core.meet import create_meeting_unified
 
     await _seed_org(test_org, provider="google_meet", access="tok", expiry=_future_expiry())
@@ -455,6 +461,8 @@ async def test_unified_google_success_includes_dial_in(test_org, test_session, f
 
 @pytest.mark.asyncio
 async def test_unified_capability_flags_per_provider(test_org, test_session, monkeypatch):
+    test_org.slug = "pixor"
+    await test_session.commit()
     from aios.core.meet import create_meeting_unified
 
     # jitsi: native-only, joinable in browser on jitsi, never inside AIOS

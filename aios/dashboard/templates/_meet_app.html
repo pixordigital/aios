@@ -376,6 +376,16 @@ async function linkForRoom(room){
   if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
   return d.link;
 }
+if (cfg.inDashboard && !cfg.linkChoice) {
+  const nb = $('btnNew');
+  if (nb) {
+    nb.classList.add('hidden');
+    const hint = document.createElement('p');
+    hint.className = 'muted';
+    hint.textContent = 'Sua organização entra nas reuniões pelo link enviado pelo assistente da Pixor — peça sua videochamada pelo chat do site.';
+    nb.before(hint);
+  }
+}
 if (cfg.linkChoice) {
   const row = $('linkTypeRow');
   if (row) {

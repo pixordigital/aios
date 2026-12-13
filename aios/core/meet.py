@@ -312,10 +312,28 @@ def _meeting_result(provider: str, url: str = "", room: str = "", dial_in_text: 
     }
 
 
+async def org_can_create_meet_links(db, org_id: str) -> bool:
+    """Only the pixor org creates meeting links (public guest or dashboard).
+
+    Every other org books through pixor's personal assistant
+    (request_owner_time) and joins AIOS Meet via the guest link minted
+    when the owner accepts — they never mint links themselves.
+    """
+    try:
+        from aios.db.models import Organization, is_pixor_slug
+
+        org = await db.get(Organization, str(org_id))
+        return bool(org and is_pixor_slug(org.slug))
+    except Exception:
+        return False
+
+
 async def _create_link_normalized(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "", existing_url: str = "", start_at: datetime | None = None, timezone_name: str = "America/Sao_Paulo") -> dict:
     if existing_url:
         dial = zoom_dialin_text(existing_url) if "zoom" in existing_url else ""
         return _meeting_result("custom", url=existing_url, dial_in_text=dial)
+    if not await org_can_create_meet_links(db, org_id):
+        return _meeting_result("pixor_only")
     provider = (provider or "").strip().lower()
     if provider and provider != "aios_meet":
         from datetime import timedelta

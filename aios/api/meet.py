@@ -83,6 +83,8 @@ async def _gate_and_session(db, org_id: str, room: str):
     """Minutes + one-live-room gate, then get-or-create. HTTPException on deny."""
     if not meet_core.configured():
         raise HTTPException(503, "AIOS Meet não configurado (LiveKit indisponível)")
+    if not await meet_core.org_can_create_meet_links(db, org_id):
+        raise HTTPException(403, "Apenas a organização Pixor cria links de reunião. Outras organizações pedem a videochamada ao assistente da Pixor e entram pelo link AIOS Meet enviado na confirmação.")
     await meet_core.expire_stale_live(db, org_id)
     allowed, reason = await meet_core.check_meeting_allowed(db, org_id)
     if not allowed:
@@ -119,6 +121,8 @@ async def create_room(
     db: DatabaseBackend = Depends(get_db_backend),
 ):
     """Instant meeting: mint a room name + scheduled session."""
+    if not await meet_core.org_can_create_meet_links(db, org_id):
+        raise HTTPException(403, "Apenas a organização Pixor cria links de reunião. Outras organizações pedem a videochamada ao assistente da Pixor e entram pelo link AIOS Meet enviado na confirmação.")
     room = meet_core.new_room_name()
     session = await _gate_and_session(db, org_id, room)
     await db.commit()
@@ -227,6 +231,8 @@ async def create_link(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    if not await meet_core.org_can_create_meet_links(db, org_id):
+        raise HTTPException(403, "Apenas a organização Pixor cria links de reunião. Outras organizações pedem a videochamada ao assistente da Pixor e entram pelo link AIOS Meet enviado na confirmação.")
     await meet_core.expire_stale_live(db, org_id)
     allowed, reason = await meet_core.check_meeting_allowed(db, org_id)
     if not allowed:
@@ -555,6 +561,8 @@ async def share_link(room: str, request: Request, db: DatabaseBackend = Depends(
             org_id = str(user.org_id) if user else None
     if not org_id:
         raise HTTPException(401, "Token de reunião inválido")
+    if not await meet_core.org_can_create_meet_links(db, org_id):
+        raise HTTPException(403, "Apenas a organização Pixor cria links de reunião. Outras organizações pedem a videochamada ao assistente da Pixor e entram pelo link AIOS Meet enviado na confirmação.")
     session = await meet_core.get_session(db, room)
     if session is None or str(session.org_id) != str(org_id):
         raise HTTPException(404, "Reunião não encontrada")
