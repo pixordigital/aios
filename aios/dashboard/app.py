@@ -430,6 +430,15 @@ async def _render(name: str, request: Request, **kw) -> str:
                 _org = await db.get(Organization, str(active_org_id))
                 voice_enabled = bool(_org and is_pixor_slug(_org.slug))
     assistant_enabled = voice_enabled
+    coach_enabled = True
+    if active_org_id:
+        try:
+            from aios.core.coach import coach_enabled_for as _coach_on
+            async with db_session() as db:
+                _org_c = await db.get(Organization, str(active_org_id))
+                coach_enabled = _coach_on(_org_c)
+        except Exception:
+            coach_enabled = True
     if "agent_templates" not in kw:
         kw["agent_templates"] = TEMPLATES
     view_mode = getattr(request, "cookies", {}).get(VIEW_MODE_COOKIE, "simple")
@@ -445,6 +454,7 @@ async def _render(name: str, request: Request, **kw) -> str:
         "active_org_id": active_org_id,
         "voice_enabled": voice_enabled,
         "assistant_enabled": assistant_enabled,
+        "coach_enabled": coach_enabled,
         "show_org_switcher": show_org_switcher,
         **kw,
     })

@@ -399,6 +399,23 @@ async def post_meeting(session_id: str) -> None:
             await sess.commit()
             logger.info("meet_agent: resumo sala=%s tarefas=%d", room_name, created)
 
+            try:
+                from aios.core.coach import analyze_transcript, coach_enabled_for
+                from aios.db.models import CoachReport, Organization as _Org
+
+                org_row = await sess.get(_Org, org_id)
+                if coach_enabled_for(org_row):
+                    analysis = await analyze_transcript(transcript, title)
+                    sess.add(CoachReport(
+                        org_id=org_id, title=title[:255], source_type="meet_session",
+                        source_ref=room_name, score=analysis.get("score_geral"),
+                        analysis=analysis, created_by="meet-bot",
+                        extra_data={"auto": True, "session_id": session_id},
+                    ))
+                    await sess.commit()
+            except Exception:
+                logger.warning("meet_agent: coach auto-analysis falhou sala=%s", room_name, exc_info=True)
+
         try:
             from aios.core.owner_notify import deliver_owner
 

@@ -175,6 +175,7 @@
     <a id="pop-meetlink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Entrar na reunião</a>
     <span class="text-sm" id="pop-meeturl" style="word-break:break-all"></span>
     <button type="button" class="btn btn-ghost btn-sm" id="pop-meetgen" style="display:none">🎥 Gerar link AIOS Meet</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="pop-meet-ics" style="display:none">Baixar .ics</button>
   </div>
   <div class="row" id="pop-series-choice" style="display:none;align-items:center;gap:.4rem">
     <span class="text-sm">Evento recorrente:</span>
@@ -444,7 +445,7 @@ function openPop(x,y){
 function closePop(){pop.classList.remove('open');editingId=null;editingOccStart=null;editingRecurring=false;resetSeriesChoice();}
 function setTimes(s,e){document.getElementById('pop-start').value=localInput(s);document.getElementById('pop-end').value=localInput(e);}
 function openNew(start,end,x,y){
-  editingId=null;editingOccStart=null;editingRecurring=false;resetSeriesChoice();popTitle.textContent='Novo evento';
+  editingId=null;editingOccStart=null;editingRecurring=false;resetSeriesChoice();window.__popEv=null;popTitle.textContent='Novo evento';
   document.getElementById('pop-delete').style.display='none';
   document.getElementById('pop-name').value='';
   document.getElementById('pop-kind').value='meeting';
@@ -462,7 +463,7 @@ function openNew(start,end,x,y){
 function openForEvent(id,occIso){
   var e=pickEntry(id,occIso);
   if(!e)return;
-  editingId=id;popTitle.textContent='Editar evento';
+  editingId=id;popTitle.textContent='Editar evento';window.__popEv=e;
   editingOccStart=(!e.exception_of_id&&evStart(e))?evStart(e).toISOString():null;
   editingRecurring=!!e.recurrence;resetSeriesChoice();
   document.getElementById('pop-delete').style.display='';
@@ -477,11 +478,13 @@ function openForEvent(id,occIso){
     document.getElementById('pop-meetlink').style.display='';
     document.getElementById('pop-meeturl').textContent=e.meeting_url;
     document.getElementById('pop-meetgen').style.display='none';
+    document.getElementById('pop-meet-ics').style.display='';
   } else {
     meetRow.style.display='flex';
     document.getElementById('pop-meetlink').style.display='none';
     document.getElementById('pop-meeturl').textContent='';
     document.getElementById('pop-meetgen').style.display='';
+    document.getElementById('pop-meet-ics').style.display='none';
   }
   var rem=(e.reminder_offsets_min&&e.reminder_offsets_min[0])||'';
   document.getElementById('pop-rem').value=rem?String(rem):'';
@@ -496,6 +499,20 @@ function openForEvent(id,occIso){
   var s=evStart(e),en=evEnd(e);if(s)setTimes(s,en||new Date(s.getTime()+3600000));
   openPop(window.innerWidth/2-170,120);
 }
+document.getElementById('pop-meet-ics').addEventListener('click',function(){
+  var e=window.__popEv||{};var url=e.meeting_url||document.getElementById('pop-meetlink').href||'';
+  function z(d){return d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');}
+  var s=new Date(document.getElementById('pop-start').value),en=new Date(document.getElementById('pop-end').value);
+  if(isNaN(s)||isNaN(en)){alert('Datas inválidas');return;}
+  var title=(document.getElementById('pop-name').value||e.title||'Reunião').replace(/\n/g,' ');
+  var ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AIOS//Meet//PT','BEGIN:VEVENT',
+    'UID:'+Math.random().toString(36).slice(2)+'@aios','DTSTAMP:'+z(new Date()),
+    'DTSTART:'+z(s),'DTEND:'+z(en),'SUMMARY:'+title,
+    'LOCATION:'+url,'DESCRIPTION:Entrar na reunião: '+url,'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));
+  a.download='aios-meeting.ics';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+});
 document.getElementById('pop-close').addEventListener('click',closePop);
 document.getElementById('pop-meetgen').addEventListener('click',function(){
   if(!editingId)return;

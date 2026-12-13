@@ -105,6 +105,7 @@
       </div>
       <div style="display:flex;gap:8px">
         <a id="activeJoin" href="#" class="btn btn-primary">Entrar</a>
+        <button id="activeCopy" class="btn btn-ghost" type="button">Copiar link</button>
         <button id="activeClose" class="btn-danger" type="button">Encerrar</button>
       </div>
     </div>
@@ -139,6 +140,7 @@
       <button id="btnCam" class="roundbtn off" title="Câmera (Ctrl+E)" aria-label="Câmera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/></svg></button>
       <button id="btnJoin" class="join">Entrar agora →</button>
     </div>
+    <button id="btnCopyPreview" class="btn btn-ghost btn-sm" type="button" style="margin-top:.6rem">Copiar link da reunião</button>
     <div id="previewErr" class="err hidden"></div>
   </div>
 </div>
@@ -150,6 +152,7 @@
     <span class="rec"><i></i>Transcrevendo</span>
     <span class="timer" id="timer">00:00</span>
     <span class="muted" id="pCount"></span>
+    <button id="btnShareLink" class="btn btn-ghost btn-sm" type="button" title="Copiar link da reunião">Copiar link</button>
   </header>
   <main>
     <section id="stage">
@@ -180,6 +183,10 @@
           <button type="submit" class="btn btn-primary" style="min-height:2.75rem">Enviar</button>
         </form>
       </section>
+      <section id="coachLiveBox" class="hidden" style="padding:0 12px 12px">
+        <button id="btnCoachLive" class="btn btn-ghost" type="button" style="width:100%">Analisar esta call até aqui</button>
+        <div id="coachLiveResult" class="muted" style="margin-top:.5rem"></div>
+      </section>
       <form id="chatForm">
         <input id="chatInput" type="text" maxlength="500" placeholder="Mensagem para todos…" autocomplete="off">
         <button type="submit">Enviar</button>
@@ -194,12 +201,26 @@ import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/stati
 const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
-const state = {room: null, lkToken: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false};
+const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false};
 if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const sb = $('ctlShare'); if (sb) { sb.disabled = true; sb.title = 'Compartilhar tela disponível no computador'; sb.style.opacity = '.45'; } }
 
 function showErr(id, text){ const el = $(id); el.textContent = text; el.classList.remove('hidden'); }
 function hideErr(id){ $(id).classList.add('hidden'); }
 function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); return true; }
+  catch(_){
+    const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta);
+    ta.select(); try { document.execCommand('copy'); } catch(__) {}
+    ta.remove(); return true;
+  }
+}
+async function fetchShareLink(){
+  const r = await fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/share-link', {method: 'POST', headers: {'x-meet-token': state.lkToken}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+  return d.link;
+}
 
 /* ---------- landing ---------- */
 if (!cfg.room) {
@@ -227,6 +248,17 @@ if (!cfg.room) {
       $('activeCard').classList.remove('hidden');
     }
   }).catch(() => {});
+  $('activeCopy').addEventListener('click', async () => {
+    const room = $('activeClose').dataset.room; if (!room) return;
+    try {
+      const r = await fetch('/api/meet/' + encodeURIComponent(room) + '/share-link', {method: 'POST'});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+      await copyText(d.link);
+      const btn = $('activeCopy'); const old = btn.textContent; btn.textContent = 'Copiado!';
+      setTimeout(() => { btn.textContent = old; }, 1800);
+    } catch (e) { showErr('landingErr', 'Não foi possível copiar: ' + e.message); }
+  });
   $('activeClose').addEventListener('click', async () => {
     const room = $('activeClose').dataset.room; if (!room) return;
     $('activeClose').disabled = true;
@@ -345,6 +377,7 @@ $('btnJoin').addEventListener('click', async () => {
   try {
     const d = await fetchToken(state.name);
     state.lkToken = d.token;
+    state.role = d.role || '';
     const room = new Room({adaptiveStream: true, dynascale: true});
     state.room = room;
     room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
@@ -399,6 +432,7 @@ $('btnJoin').addEventListener('click', async () => {
     renderLocalTile();
     if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
     renderPeople();
+    if (state.role === 'member') { const cb2 = document.getElementById('coachLiveBox'); if (cb2) cb2.classList.remove('hidden'); }
     state.startedAt = Date.now();
     state.timer = setInterval(() => {
       const s = Math.floor((Date.now() - state.startedAt) / 1000);
@@ -407,6 +441,19 @@ $('btnJoin').addEventListener('click', async () => {
     startTranscriptPoll();
   } catch (e) {
     showErr('previewErr', e.message); $('btnJoin').disabled = false;
+  }
+});
+
+$('btnShareLink').addEventListener('click', async () => {
+  const btn = $('btnShareLink');
+  try {
+    const link = state.lkToken ? await fetchShareLink() : location.href;
+    await copyText(link);
+    const old = btn.textContent; btn.textContent = 'Copiado!';
+    setTimeout(() => { btn.textContent = old; }, 1800);
+  } catch (_) {
+    btn.textContent = 'Erro ao copiar';
+    setTimeout(() => { btn.textContent = 'Copiar link'; }, 1800);
   }
 });
 
@@ -508,6 +555,27 @@ async function pollAgentChat() {
   } catch (_) {}
 }
 
+$('btnCoachLive').addEventListener('click', async () => {
+  const btn = $('btnCoachLive'), out = $('coachLiveResult');
+  btn.disabled = true; out.textContent = 'Coach analisando a call…';
+  try {
+    const r = await fetch('/api/coach/analyze-live', {method: 'POST', headers: {'Content-Type': 'application/json', 'x-meet-token': state.lkToken}, body: JSON.stringify({session_room: cfg.room})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    const a = d.analysis || {};
+    out.replaceChildren();
+    const head = document.createElement('div');
+    head.appendChild(el('b', null, 'Nota da call: ' + (d.score == null ? '–' : Number(d.score).toFixed(1)) + ' / 10'));
+    out.appendChild(head);
+    ((a.proximos_passos) || []).slice(0, 5).forEach((s) => { out.appendChild(el('div', null, '• ' + s)); });
+    const link = el('a', null, 'Ver análise completa no Coach');
+    link.href = '/dashboard/coach'; link.target = '_blank'; link.rel = 'noopener';
+    out.appendChild(link);
+  } catch (e) { out.textContent = 'Erro: ' + e.message; }
+  btn.disabled = false;
+});
+if (cfg.inDashboard) { const cb = document.getElementById('coachLiveBox'); if (cb) cb.classList.remove('hidden'); }
+
 /* ---------- transcript poll ---------- */
 function startTranscriptPoll() {
   const poll = async () => {
@@ -535,6 +603,13 @@ function startTranscriptPoll() {
   poll();
   state.pollTimer = setInterval(() => { poll(); pollAgentChat(); }, 2500);
 }
+
+$('btnCopyPreview').addEventListener('click', async () => {
+  const btn = $('btnCopyPreview');
+  await copyText(location.href);
+  const old = btn.textContent; btn.textContent = 'Copiado!';
+  setTimeout(() => { btn.textContent = old; }, 1800);
+});
 
 initPreview();
 </script>

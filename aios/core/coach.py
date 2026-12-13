@@ -20,6 +20,14 @@ MODEL = "openai/gpt-4o-mini"
 PASS_SCORE = 8.0
 
 
+def coach_enabled_for(org) -> bool:
+    """Org toggle (extra_data.sales_coach_enabled, default on)."""
+    if org is None:
+        return True
+    extra = org.extra_data if isinstance(getattr(org, "extra_data", None), dict) else {}
+    return str(extra.get("sales_coach_enabled", "1")) != "0"
+
+
 async def _llm_chat(messages: list[dict], max_tokens: int = 1500) -> str:
     from aios.core.providers import OpenRouterProvider
 
