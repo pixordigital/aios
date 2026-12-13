@@ -192,3 +192,40 @@ async def test_api_occurrence_patch_reschedule_delete(auth_client):
     assert "2030-01-21T11:00:00Z" not in starts
     assert titles["2030-01-22T11:00:00Z"] == "Semanal API"
     assert titles["2030-01-28T11:00:00Z"] == "Semanal API"
+
+
+async def test_event_type_slug_globally_unique(test_session, test_org, second_org):
+    await svc.create_event_type(test_session, test_org.id, slug="call-30", title="Call")
+    await test_session.commit()
+    with pytest.raises(ValueError, match="globally"):
+        await svc.create_event_type(test_session, second_org.id, slug="call-30", title="Other Org Call")
+    await test_session.rollback()
+
+
+async def test_exception_reminder_fallback_to_sent_series_offsets(test_session, test_org, test_user):
+    from aios.db.models import EventReminder
+
+    ev = await svc.create_event(
+        test_session, test_org.id, title="Semanal",
+        start_at=datetime(2030, 1, 7, 11, tzinfo=UTC),
+        end_at=datetime(2030, 1, 7, 12, tzinfo=UTC),
+        owner_user_id=test_user.id,
+        recurrence={"freq": "weekly", "interval": 1, "count": 4, "until": None},
+        reminder_offsets_min=(1440,), channels=("slack",),
+    )
+    # Simulate series reminder already fired (sent) — _infer sees no future rows.
+    rows = (await test_session.execute(
+        select(EventReminder).where(EventReminder.event_id == ev.id))).scalars().all()
+    assert rows, "series reminder expected"
+    for r in rows:
+        r.sent_at = datetime(2030, 1, 6, 11)
+    await test_session.commit()
+
+    exc = await svc.update_event(
+        test_session, test_org.id, ev.id,
+        occurrence_start=OCC[1].replace(tzinfo=UTC), title="Especial")
+    await test_session.commit()
+    exc_rows = (await test_session.execute(
+        select(EventReminder).where(EventReminder.event_id == exc.id))).scalars().all()
+    offsets = sorted({int((exc.start_at - r.remind_at).total_seconds() // 60) for r in exc_rows})
+    assert offsets == [1440]

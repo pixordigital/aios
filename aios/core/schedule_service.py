@@ -348,7 +348,17 @@ async def _make_exception(db, org_id, series, occurrence_start, *, overrides=Non
         if reminder_offsets is None or reminder_channels is None:
             inf_offsets, inf_channels = await _infer_reminder_cfg(db, series, _now())
             if reminder_offsets is None:
-                reminder_offsets = inf_offsets
+                # _infer only sees future unsent series reminders; when those
+                # already fired, fall back to historical offsets instead of
+                # silently defaulting to (60,).
+                _any_rows = (await db.execute(
+                    select(EventReminder).where(EventReminder.event_id == series.id)
+                )).scalars().all()
+                _any_offsets = sorted({
+                    int((_utc_naive(series.start_at) - _utc_naive(r.remind_at)).total_seconds() // 60)
+                    for r in _any_rows
+                })
+                reminder_offsets = inf_offsets if inf_offsets != (60,) else (tuple(_any_offsets) if _any_offsets else inf_offsets)
             if reminder_channels is None:
                 reminder_channels = inf_channels
         await _rebuild_reminders(db, exc, reminder_offsets, reminder_channels)
@@ -881,6 +891,15 @@ async def create_event_type(db: AsyncSession, org_id, *, slug, title,
     existing = await get_event_type(db, org_id, str(slug).strip())
     if existing is not None:
         raise ValueError(f"slug taken: {slug}")
+    # Public booking slugs resolve globally (/book/{slug}); a slug used by
+    # another org would shadow this one (first-row-wins), so enforce global
+    # uniqueness at creation.
+    slug_norm = str(slug).strip()
+    taken = (await db.execute(
+        select(ScheduleEventType.id).where(ScheduleEventType.slug == slug_norm)
+    )).scalars().first()
+    if taken is not None:
+        raise ValueError(f"slug taken globally: {slug} (public booking slug must be unique across orgs)")
     et = ScheduleEventType(
         org_id=org_id, owner_user_id=owner_user_id or "", owner_agent_id=owner_agent_id or "",
         slug=str(slug).strip(), title=str(title).strip(), description=description or "",
