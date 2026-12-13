@@ -605,7 +605,7 @@ class BackgroundManager {
       return;
     }
     this.segmentation = new window.SelfieSegmentation({
-      locateFile: (file) => `/static/mediapipe/selfie_segmentation/${file}`,
+      locateFile: (file) => `/static/mediapipe/selfie_segmentation/${file}?v=2`,
     });
     this.segmentation.setOptions({
       modelSelection: 1, // 0=general, 1=landscape (better for upper body)
