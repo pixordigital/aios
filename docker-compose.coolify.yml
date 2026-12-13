@@ -114,6 +114,56 @@ services:
   # Scheduling is native (aios.core.schedule_service); Google Calendar
   # and Cal.com retired — no external calendar service to deploy.
 
+  # AIOS Meet: self-hosted LiveKit (signaling+media+TURN builtin, 1 room at a
+  # time on this CX33). Browser wss rides Traefik PathPrefix /livekit; RTC/TURN
+  # UDP publish directly with use_external_ip. Keys via Coolify envs shared
+  # with app (AIOS_LIVEKIT_API_KEY/SECRET must match app's AIOS_LIVEKIT_*).
+  livekit:
+    image: livekit/livekit-server:latest  # verified 1.14.0 at build time
+    networks:
+      - coolify
+    ports:
+      - "7881:7881"
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "50000-50100:50000-50100/udp"
+      - "50200-50300:50200-50300/udp"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50100
+          use_external_ip: true
+        turn:
+          enabled: true
+          udp_port: 3478
+          domain: ${LIVEKIT_TURN_DOMAIN:-178.105.181.38}
+          relay_range_start: 50200
+          relay_range_end: 50300
+        keys:
+          ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in Coolify}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in Coolify}
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in Coolify}
+          urls:
+            - http://app:8777/api/meet/webhooks
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.aios-livekit.entryPoints=https"
+      - "traefik.http.routers.aios-livekit.rule=Host(`178.105.181.38`) && PathPrefix(`/livekit`)"
+      - "traefik.http.routers.aios-livekit.priority=10"
+      - "traefik.http.routers.aios-livekit.tls=true"
+      - "traefik.http.middlewares.aios-livekit-strip.stripprefix.prefixes=/livekit"
+      - "traefik.http.routers.aios-livekit.middlewares=aios-livekit-strip@docker"
+      - "traefik.http.services.aios-livekit.loadbalancer.server.port=7880"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+        reservations: { cpus: "0.1", memory: 128M }
+    logging: *default-logging
+
   app:
     build: .
     ports:
@@ -154,6 +204,10 @@ services:
       AIOS_EVOLUTION_SERVER_URL: ${EVOLUTION_SERVER_URL:-http://evolution:8080}
       AIOS_OPENROUTER_API_KEY: ${AIOS_OPENROUTER_API_KEY:-}
       AIOS_OPENAI_API_KEY: ${AIOS_OPENAI_API_KEY:-}
+      # AIOS Meet (LiveKit): URL is browser-facing wss via Traefik /livekit.
+      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178.105.181.38/livekit}
+      AIOS_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      AIOS_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       AIOS_ANTHROPIC_API_KEY: ${AIOS_ANTHROPIC_API_KEY:-}
       AIOS_STORAGE_BACKEND: ${AIOS_STORAGE_BACKEND:-local}
       AIOS_S3_BUCKET: ${AIOS_S3_BUCKET:-}
@@ -224,6 +278,10 @@ services:
       AIOS_DATABASE_URL: ${AIOS_SUPABASE_DATABASE_URL:?Set AIOS_SUPABASE_DATABASE_URL in Coolify (Supabase DSN)}
       AIOS_REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in Coolify}@redis:6379/0"
       AIOS_JWT_SECRET: ${AIOS_JWT_SECRET}
+      # AIOS Meet bot keys (server-side connect reuses app's LiveKit pair).
+      AIOS_LIVEKIT_URL: ${AIOS_LIVEKIT_URL:-wss://178.105.181.38/livekit}
+      AIOS_LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      AIOS_LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       AIOS_LOG_FORMAT: "json"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel:4318"
       # ARVO integration: off by default; deploy both peers together; keys via Coolify env.

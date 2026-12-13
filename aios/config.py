@@ -132,6 +132,11 @@ class Settings(BaseSettings):
     smtp_from_email: str = ""
     google_client_id: str = ""
     google_client_secret: str = ""
+    # AIOS Meet (self-hosted LiveKit). Empty key/secret = aios_meet provider
+    # fails closed in resolve_meeting_url (never raises, falls back clean).
+    livekit_url: str = ""  # browser-facing signaling URL (wss://...)
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
     github_client_id: str = ""
     github_client_secret: str = ""
     sentry_dsn: str = ""
@@ -362,6 +367,7 @@ PLANS: dict[str, dict[str, Any]] = {
         "sla_minutes": 15,
         "channels": ["web"],
         "max_evolution_instances": 0,
+        "max_meeting_minutes_month": 60,
     },
     "starter": {
         "name": "Starter",
@@ -373,6 +379,7 @@ PLANS: dict[str, dict[str, Any]] = {
         "sla_minutes": 10,
         "channels": ["web", "evolution"],
         "max_evolution_instances": 1,
+        "max_meeting_minutes_month": 300,
     },
     "pro": {
         "name": "Pro",
@@ -384,6 +391,7 @@ PLANS: dict[str, dict[str, Any]] = {
         "sla_minutes": 5,
         "channels": ["web", "evolution", "email", "slack", "telegram", "voice"],
         "max_evolution_instances": 3,
+        "max_meeting_minutes_month": 1500,
     },
     "enterprise": {
         "name": "Enterprise",
@@ -395,6 +403,7 @@ PLANS: dict[str, dict[str, Any]] = {
         "sla_minutes": 2,
         "channels": "__all__",
         "max_evolution_instances": 10,
+        "max_meeting_minutes_month": 6000,
     },
     "unlimited": {
         "name": "Ilimitado",
@@ -406,6 +415,7 @@ PLANS: dict[str, dict[str, Any]] = {
         "sla_minutes": 1,
         "channels": "__all__",
         "max_evolution_instances": 999999,
+        "max_meeting_minutes_month": 999999,
     },
 }
 

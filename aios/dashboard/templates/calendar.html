@@ -170,6 +170,11 @@
     </select></label></div>
     <div><label>A cada (nº) <input class="input" type="number" id="pop-rec-int" value="1" min="1" max="30" style="margin-top:.3rem;width:4.5rem;display:inline-block"> · até (vezes) <input class="input" type="number" id="pop-rec-count" min="1" max="500" placeholder="∞" style="margin-top:.3rem;width:5rem;display:inline-block"></label></div>
   </div>
+  <div class="row" id="pop-meetrow" style="display:none;align-items:center;gap:.4rem">
+    <span class="text-sm">🎥</span>
+    <a id="pop-meetlink" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Entrar na reunião</a>
+    <span class="text-sm" id="pop-meeturl" style="word-break:break-all"></span>
+  </div>
   <div class="row" id="pop-series-choice" style="display:none;align-items:center;gap:.4rem">
     <span class="text-sm">Evento recorrente:</span>
     <button type="button" class="btn btn-ghost btn-sm" id="pop-only-occ">Só esta ocorrência</button>
@@ -443,6 +448,7 @@ function openNew(start,end,x,y){
   document.getElementById('pop-cal').value='Pessoal';
   document.getElementById('pop-rem').value='60';
   document.getElementById('pop-loc').value='';
+  document.getElementById('pop-meetrow').style.display='none';
   document.getElementById('pop-allday').checked=false;
   var att=document.getElementById('pop-attendees');att.value='';att.disabled=false;att.title='';
   document.getElementById('pop-rec-freq').value='';
@@ -461,6 +467,12 @@ function openForEvent(id,occIso){
   document.getElementById('pop-kind').value=e.kind||'meeting';
   document.getElementById('pop-cal').value=e.calendar_name||'Pessoal';
   document.getElementById('pop-loc').value=e.location||'';
+  var meetRow=document.getElementById('pop-meetrow');
+  if(e.meeting_url){
+    meetRow.style.display='flex';
+    document.getElementById('pop-meetlink').href=e.meeting_url;
+    document.getElementById('pop-meeturl').textContent=e.meeting_url;
+  } else { meetRow.style.display='none'; }
   var rem=(e.reminder_offsets_min&&e.reminder_offsets_min[0])||'';
   document.getElementById('pop-rem').value=rem?String(rem):'';
   document.getElementById('pop-allday').checked=!!e.all_day;

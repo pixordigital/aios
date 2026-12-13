@@ -1,0 +1,153 @@
+"""AIOS Meet core: LiveKit tokens, signed guest links, provider wiring, minutes gate.
+
+No LiveKit server needed — tokens/webhooks are JWTs verified locally with the
+shared secret. Live server connect is covered by the manual docker smoke.
+"""
+
+import hashlib
+import time
+from datetime import timedelta
+
+import pytest
+
+from aios.config import settings
+from aios.core import meet as meet_core
+from aios.core.meet_link import resolve_meeting_url
+from aios.db.models import MeetingSession
+
+KEY = "APItestkey"
+SECRET = "testsecret_testsecret_testsecret_1234"
+
+
+@pytest.fixture(autouse=True)
+def _lk_settings(monkeypatch):
+    monkeypatch.setattr(settings, "livekit_url", "wss://lk.test")
+    monkeypatch.setattr(settings, "livekit_api_key", KEY)
+    monkeypatch.setattr(settings, "livekit_api_secret", SECRET)
+    monkeypatch.setattr(settings, "public_base_url", "https://aios.test")
+    monkeypatch.setattr(settings, "jwt_secret", "test-jwt-secret")
+
+
+def test_token_roundtrip_claims():
+    tok = meet_core.mint_token("aios-room1", "u:user1", "Ana", "member", "org1")
+    payload = meet_core.decode_token(tok)
+    assert payload is not None
+    assert payload["iss"] == KEY
+    assert payload["sub"] == "u:user1"
+    assert payload["video"]["room"] == "aios-room1"
+    assert payload["video"]["roomJoin"] is True
+    assert payload["video"]["canPublish"] is True
+    assert meet_core.metadata_of(payload) == {"org_id": "org1", "role": "member", "name": "Ana"}
+
+
+def test_token_viewer_cannot_publish_and_tamper_fails():
+    tok = meet_core.mint_token("r", "v:1", "V", "viewer", "o1")
+    assert meet_core.decode_token(tok)["video"]["canPublish"] is False
+    assert meet_core.decode_token(tok[:-3] + "bad") is None
+
+
+def test_guest_token_roundtrip_and_room_binding():
+    exp = int(time.time()) + 3600
+    tok = meet_core.make_guest_token("org1", "aios-room1", exp)
+    assert meet_core.verify_guest_token(tok, "aios-room1") == ("org1", exp)
+    assert meet_core.verify_guest_token(tok, "aios-other") is None
+
+
+def test_guest_token_expired_and_tampered_fail():
+    tok = meet_core.make_guest_token("org1", "aios-room1", int(time.time()) - 10)
+    assert meet_core.verify_guest_token(tok, "aios-room1") is None
+    good = meet_core.make_guest_token("org1", "aios-room1", int(time.time()) + 3600)
+    assert meet_core.verify_guest_token(good[:-1] + ("0" if good[-1] != "0" else "1"), "aios-room1") is None
+
+
+def test_webhook_verify_sha256():
+    import jwt as pyjwt
+
+    body = b'{"event":"room_finished","room":{"name":"aios-room1"}}'
+    claims = {
+        "iss": KEY, "sub": "", "iat": int(time.time()), "exp": int(time.time()) + 600,
+        "sha256": hashlib.sha256(body).hexdigest(), "jti": "x",
+    }
+    auth = pyjwt.encode(claims, SECRET, algorithm="HS256")
+    assert meet_core.verify_webhook(body, auth) is not None
+    assert meet_core.verify_webhook(body + b" ", auth) is None
+    assert meet_core.verify_webhook(body, "garbage") is None
+
+
+@pytest.mark.asyncio
+async def test_create_aios_meeting_url_creates_session(test_db_session, test_org):
+    url, provider = await meet_core.create_aios_meeting_url(
+        test_db_session, str(test_org.id), summary="Reunião cliente"
+    )
+    assert provider == "aios_meet"
+    assert url.startswith("https://aios.test/meet/aios-")
+    assert "?t=" in url
+    room = url.split("/meet/")[1].split("?")[0]
+    sess = await meet_core.get_session(test_db_session, room)
+    assert sess is not None
+    assert str(sess.org_id) == str(test_org.id)
+    assert sess.title == "Reunião cliente"
+    assert sess.status == "scheduled"
+    # guest token embedded in the URL verifies for that room/org
+    token = url.split("?t=")[1]
+    verified = meet_core.verify_guest_token(token, room)
+    assert verified is not None and verified[0] == str(test_org.id)
+
+
+@pytest.mark.asyncio
+async def test_create_aios_meeting_url_unconfigured_fails_clean(test_db_session, test_org, monkeypatch):
+    monkeypatch.setattr(settings, "livekit_api_secret", "")
+    url, provider = await meet_core.create_aios_meeting_url(test_db_session, str(test_org.id), summary="x")
+    assert (url, provider) == ("", "aios_meet_failed")
+
+
+@pytest.mark.asyncio
+async def test_resolve_meeting_url_aios_provider(test_db_session, test_org):
+    if not isinstance(test_org.extra_data, dict):
+        test_org.extra_data = {}
+    test_org.extra_data["meeting_provider"] = "aios_meet"
+    test_org.extra_data["secrets"] = {"meeting_provider": "aios_meet"}
+    await test_db_session.commit()
+    from datetime import datetime, timezone
+
+    start = datetime.now(timezone.utc)
+    url, provider = await resolve_meeting_url(
+        test_db_session, str(test_org.id), existing_url="", summary="Demo",
+        start_at=start, end_at=start + timedelta(minutes=30),
+    )
+    assert provider == "aios_meet"
+    assert url.startswith("https://aios.test/meet/aios-")
+    # existing URL still wins over any provider
+    url2, provider2 = await resolve_meeting_url(
+        test_db_session, str(test_org.id), existing_url="https://zoom.example/x", summary="Demo",
+        start_at=start, end_at=start + timedelta(minutes=30),
+    )
+    assert (url2, provider2) == ("https://zoom.example/x", "custom")
+
+
+@pytest.mark.asyncio
+async def test_minutes_gate_blocks_when_month_exhausted(test_db_session, test_org):
+    allowed, _ = await meet_core.check_meeting_allowed(test_db_session, str(test_org.id))
+    assert allowed is True  # pro = 1500 min/month, nothing used yet
+    now = meet_core._utcnow_naive()
+    test_db_session.add(MeetingSession(
+        org_id=str(test_org.id), room_name="aios-old1", title="old", status="ended",
+        started_at=now - timedelta(hours=2), ended_at=now - timedelta(hours=1),
+        duration_seconds=1500 * 60,
+    ))
+    await test_db_session.commit()
+    allowed, reason = await meet_core.check_meeting_allowed(test_db_session, str(test_org.id))
+    assert allowed is False
+    assert "Limite mensal" in reason
+
+
+@pytest.mark.asyncio
+async def test_one_live_room_per_org(test_db_session, test_org):
+    now = meet_core._utcnow_naive()
+    test_db_session.add(MeetingSession(
+        org_id=str(test_org.id), room_name="aios-live1", title="live", status="live",
+        started_at=now,
+    ))
+    await test_db_session.commit()
+    assert await meet_core.org_has_live_session(test_db_session, str(test_org.id)) is True
+    assert await meet_core.org_has_live_session(test_db_session, str(test_org.id), exclude_room="aios-live1") is False
