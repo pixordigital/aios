@@ -90,6 +90,16 @@
           <a class="btn btn-ghost btn-sm" href="/api/auth/google/meet/disconnect">Desconectar Google</a>
         </div>
       </div>
+      {% if is_pixor_org or voice_enabled %}
+      <div style="margin-top:0.75rem;max-width:280px">
+        <label>Tipo de link padrão</label>
+        <select name="meet_default_link_visibility" class="input">
+          <option value="public" {% if secrets.meet_default_link_visibility != 'dashboard' %}selected{% endif %}>Público</option>
+          <option value="dashboard" {% if secrets.meet_default_link_visibility == 'dashboard' %}selected{% endif %}>Dashboard</option>
+        </select>
+        <p class="text-xs text-tertiary" style="margin-top:0.25rem">Público: convidado entra sem login. Dashboard: exige login (só AIOS Meet).</p>
+      </div>
+      {% endif %}
       <div style="margin-top:0.75rem;max-width:280px">
         <label>Coach de Vendas (análise + simulador)</label>
         <select name="sales_coach_enabled" class="input">

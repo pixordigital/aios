@@ -234,6 +234,11 @@ async def create_aios_meeting_url(db, org_id: str, *, summary: str = "", end_at:
         return "", "aios_meet_failed"
 
 
+def dashboard_meeting_url(room: str) -> str:
+    """Login-required dashboard URL for an existing room (pixor-gated by callers)."""
+    return f"{public_base()}/dashboard/meet/{room}"
+
+
 # --- metering / plan gate ------------------------------------------------------
 
 def mint_room_guest_link(org_id: str, room: str, ttl_seconds: int = 12 * 3600) -> str:
