@@ -104,9 +104,9 @@ async def probe_agent(agent, timeout: float | None = None) -> dict:
     runtime = AgentRuntime(agent)
     model = (agent.llm_config or {}).get("model", "openai/gpt-4o")
     started = time.monotonic()
-    try:
+    async def _chat_once():
         async with _PROBE_SLOTS:
-            response = await asyncio.wait_for(
+            return await asyncio.wait_for(
                 runtime.llm.chat_retry(
                     messages=[
                         {"role": "system", "content": agent.system_prompt},
@@ -118,12 +118,26 @@ async def probe_agent(agent, timeout: float | None = None) -> dict:
                 ),
                 timeout=timeout,
             )
+
+    try:
+        response = await _chat_once()
     except asyncio.TimeoutError:
         raise AgentNotReady(f"provider did not answer within {timeout:g}s")
     except Exception as exc:  # provider errors are the point of the probe
         raise AgentNotReady(f"provider call failed: {_clean(exc)}")
 
     content = (response or {}).get("content") or ""
+    if not content.strip():
+        # Free/rate-limited providers intermittently return empty content
+        # with HTTP 200 — one retry before declaring the agent not ready.
+        await asyncio.sleep(1)
+        try:
+            response = await _chat_once()
+        except asyncio.TimeoutError:
+            raise AgentNotReady(f"provider did not answer within {timeout:g}s")
+        except Exception as exc:
+            raise AgentNotReady(f"provider call failed: {_clean(exc)}")
+        content = (response or {}).get("content") or ""
     if not content.strip():
         raise AgentNotReady("provider returned an empty response")
 
