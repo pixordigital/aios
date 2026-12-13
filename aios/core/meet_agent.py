@@ -146,6 +146,17 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     try:
         token = mint_token(room_name, "bot:aios-agent", "Agente AIOS", "agent", org_id)
         await room.connect(internal_url, token)
+        try:
+            from aios.core.meet import _utcnow_naive
+
+            async with async_session() as sess:
+                session = await get_or_create_session(sess, org_id, room_name)
+                if not session.started_at:
+                    session.started_at = _utcnow_naive()
+                    session.status = "live"
+                    await sess.commit()
+        except Exception:
+            logger.warning("meet_agent: stamp started_at falhou sala=%s", room_name, exc_info=True)
         # Tracks published before we joined arrive via remote_participants snapshot.
         for participant in list(room.remote_participants.values()):
             for pub in participant.track_publications.values():
