@@ -64,6 +64,7 @@
   #tiles[data-n="7"],#tiles[data-n="8"]{grid-template-columns:repeat(3,1fr)}
   .tile{position:relative;background:#000;border-radius:var(--radius);overflow:hidden;aspect-ratio:16/9;border:2px solid transparent}
   .tile.speaking{border-color:var(--accent)}
+  .tile.share-spot{grid-column:1/-1}
   .tile video{width:100%;height:100%;object-fit:cover}
   .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
   .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
@@ -194,6 +195,7 @@ const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
 const state = {room: null, lkToken: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false};
+if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const sb = $('ctlShare'); if (sb) { sb.disabled = true; sb.title = 'Compartilhar tela disponível no computador'; sb.style.opacity = '.45'; } }
 
 function showErr(id, text){ const el = $(id); el.textContent = text; el.classList.remove('hidden'); }
 function hideErr(id){ $(id).classList.add('hidden'); }
@@ -346,7 +348,13 @@ $('btnJoin').addEventListener('click', async () => {
     const room = new Room({adaptiveStream: true, dynascale: true});
     state.room = room;
     room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
-      if (track.kind === Track.Kind.Video) attachTrack(participant.identity, participant.name || participant.identity, false, track);
+      if (track.kind === Track.Kind.Video) {
+        attachTrack(participant.identity, participant.name || participant.identity, false, track);
+        if (publication && publication.source === Track.Source.ScreenShare) {
+          const lt = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
+          if (lt) lt.classList.add('share-spot');
+        }
+      }
     });
     room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
       const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
@@ -407,13 +415,25 @@ $('ctlShare').addEventListener('click', async () => {
   try {
     if (state.shareTrack) {
       await state.room.localParticipant.unpublishTrack(state.shareTrack);
-      state.shareTrack.stop(); state.shareTrack = null; $('ctlShare').classList.remove('active'); return;
+      state.shareTrack.stop(); state.shareTrack = null; $('ctlShare').classList.remove('active');
+      const lst = document.querySelector('.tile[data-id="local-share"]'); if (lst) lst.remove();
+      refreshTileCount();
+      return;
     }
     const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
     state.shareTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
     await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share'});
     $('ctlShare').classList.add('active');
-    state.shareTrack.onended = () => { state.shareTrack = null; $('ctlShare').classList.remove('active'); };
+    const shareTile = tileFor('local-share', 'Sua tela', true);
+    shareTile.classList.add('share-spot');
+    state.shareTrack.attach(shareTile._video);
+    shareTile._video.classList.remove('hidden');
+    shareTile._avatar.classList.add('hidden');
+    state.shareTrack.onended = () => {
+      state.shareTrack = null; $('ctlShare').classList.remove('active');
+      const lt2 = document.querySelector('.tile[data-id="local-share"]'); if (lt2) lt2.remove();
+      refreshTileCount();
+    };
   } catch (_) {}
 });
 $('ctlLeave').addEventListener('click', async () => {

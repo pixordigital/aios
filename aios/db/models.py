@@ -1830,3 +1830,30 @@ class MeetingTranscriptSegment(Base, TimestampMixin, OrgScopedMixin):
     speaker_identity: Mapped[str] = mapped_column(String(255), default="")
     text: Mapped[str] = mapped_column(Text, default="")
     seg_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # naive UTC, segment time
+
+
+class CoachReport(Base, TimestampMixin, OrgScopedMixin):
+    """Sales-call coaching analysis (score + objections + next steps)."""
+    __tablename__ = "coach_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(255), default="")
+    source_type: Mapped[str] = mapped_column(String(20), default="text")  # text|meet_session
+    source_ref: Mapped[str] = mapped_column(String(120), default="")  # meet room_name when meet_session
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    analysis: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(36), default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class CoachDrill(Base, TimestampMixin, OrgScopedMixin):
+    """Objection simulation drill (AI prospect) with final grade."""
+    __tablename__ = "coach_drills"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    objection_type: Mapped[str] = mapped_column(String(30), default="preco")
+    persona_name: Mapped[str] = mapped_column(String(120), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active", index=True)  # active|done
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    feedback: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(String(36), default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)

@@ -8277,6 +8277,12 @@ async def meet_dash_room(request: Request, room: str):
     )
 
 
+@router.get("/coach", response_class=HTMLResponse)
+async def coach_page(request: Request):
+    """Sales Coach — análise de calls + simulação de objeções."""
+    return await _render("coach.html", request, title="Coach de Vendas")
+
+
 # ─── Assistente pessoal (bubble) ───
 # Conversation has no user_id/title/channel_type columns (channel +
 # external_id instead, aios/db/models.py:192ff); the owner lives in

@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .coach-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
+  @media (max-width:980px){.coach-grid{grid-template-columns:1fr}}
+  .coach-title{font-size:1.05rem;font-weight:650;letter-spacing:-.02em;margin:0 0 .25rem}
+  .coach-sub{color:var(--text-tertiary);font-size:.8125rem;margin:0 0 1rem}
+  .coach-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}
+  .coach-row .grow{flex:1;min-width:12rem}
+  .coach-score{font-family:'JetBrains Mono',monospace;font-size:2rem;font-weight:600;letter-spacing:-.03em}
+  .coach-score small{font-size:.8125rem;color:var(--text-tertiary)}
+  .dim{display:flex;align-items:center;gap:.6rem;margin:.35rem 0;font-size:.8125rem}
+  .dim .nm{width:7.5rem;color:var(--text-secondary)}
+  .dim .bar{flex:1;height:6px;border-radius:99px;background:var(--bg);overflow:hidden}
+  .dim .fill{height:100%;background:linear-gradient(180deg,#2af0b5,#00d492);border-radius:99px}
+  .dim .vl{font-family:'JetBrains Mono',monospace;width:2rem;text-align:right}
+  .coach-list{margin:.4rem 0;padding-left:1.1rem;font-size:.8125rem;line-height:1.55}
+  .coach-h{font-size:.6875rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text-tertiary);margin:1rem 0 .3rem}
+  .drill-chat{display:flex;flex-direction:column;gap:.6rem;max-height:340px;overflow-y:auto;padding:.4rem 0}
+  .drill-msg{max-width:85%;padding:.55rem .8rem;border-radius:12px;font-size:.875rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+  .drill-msg.prospect{background:var(--bg);border:1px solid var(--border);border-radius:12px 12px 12px 4px;align-self:flex-start}
+  .drill-msg.seller{background:var(--accent-subtle);border:1px solid var(--accent-border);border-radius:12px 12px 4px 12px;align-self:flex-end}
+  .drill-msg .who{display:block;font-size:.6875rem;color:var(--text-tertiary);margin-bottom:.2rem;text-transform:uppercase;letter-spacing:.06em}
+  .gate{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .7rem;border-radius:999px;font-size:.75rem;font-weight:650}
+  .gate.ok{background:var(--accent-subtle);border:1px solid var(--accent-border);color:var(--accent)}
+  .gate.no{background:var(--red-subtle);border:1px solid var(--red-border);color:var(--red)}
+  .hist-item{padding:.5rem .2rem;border-bottom:1px solid var(--border);cursor:pointer;font-size:.8125rem}
+  .hist-item:hover{color:var(--accent)}
+  .hist-item .when{color:var(--text-tertiary);font-size:.75rem}
+</style>
+
+<div class="coach-grid">
+  <div class="card">
+    <p class="coach-title">Analisar call</p>
+    <p class="coach-sub">Cole a transcrição (ou escolha uma reunião gravada) e receba nota, objeções detectadas, erros e próximos passos.</p>
+    <label for="sessSel">Reunião gravada (com transcrição)</label>
+    <select id="sessSel" class="input" style="margin-bottom:.8rem"><option value="">— colar texto manualmente —</option></select>
+    <label for="anTitle">Título</label>
+    <input id="anTitle" class="input" type="text" placeholder="Ex.: Demo cliente varejo">
+    <label for="anText">Transcrição</label>
+    <textarea id="anText" class="input" rows="9" placeholder="Cole a transcrição da call aqui…"></textarea>
+    <div style="display:flex;gap:.5rem;align-items:center;margin-top:.8rem">
+      <button id="btnAnalyze" class="btn btn-primary">Analisar call</button>
+      <span id="anStatus" class="text-sm text-tertiary"></span>
+    </div>
+    <div id="anResult" class="hidden">
+      <p class="coach-h">Nota geral</p>
+      <div class="coach-score" id="anScore">–</div>
+      <div id="anDims"></div>
+      <p class="coach-h">Objeções detectadas</p><ul class="coach-list" id="anObj"></ul>
+      <p class="coach-h">Acertos</p><ul class="coach-list" id="anWins"></ul>
+      <p class="coach-h">Erros</p><ul class="coach-list" id="anErrs"></ul>
+      <p class="coach-h">Próximos passos</p><ul class="coach-list" id="anNext"></ul>
+    </div>
+    <p class="coach-h">Análises recentes</p>
+    <div id="histList"><p class="text-sm text-tertiary">Nenhuma ainda.</p></div>
+  </div>
+
+  <div class="card">
+    <p class="coach-title">Simulador de objeções</p>
+    <p class="coach-sub">Treine contra um prospect de IA. Nota ≥ 8 libera para calls reais — abaixo disso, treine mais.</p>
+    <div class="coach-row">
+      <div class="grow">
+        <label for="drillType">Tipo de objeção</label>
+        <select id="drillType" class="input">
+          <option value="preco">Preço / ROI</option>
+          <option value="timing">Timing ("não é o momento")</option>
+          <option value="concorrente">Já usa concorrente</option>
+          <option value="pensar">Vou pensar / avaliar</option>
+          <option value="sem_objecao">Prospect receptivo</option>
+        </select>
+      </div>
+      <button id="btnStartDrill" class="btn btn-primary">Iniciar treino</button>
+    </div>
+    <div id="drillBox" class="hidden">
+      <div class="drill-chat" id="drillChat"></div>
+      <form id="drillForm" style="display:flex;gap:.5rem;margin-top:.8rem">
+        <input id="drillInput" class="input" type="text" maxlength="4000" placeholder="Sua resposta ao prospect…" autocomplete="off" style="flex:1">
+        <button class="btn btn-primary" type="submit">Enviar</button>
+      </form>
+      <div style="display:flex;gap:.5rem;align-items:center;margin-top:.8rem">
+        <button id="btnFinish" class="btn btn-ghost" type="button">Encerrar e avaliar</button>
+        <span id="drillStatus" class="text-sm text-tertiary"></span>
+      </div>
+      <div id="drillResult" class="hidden">
+        <p class="coach-h">Avaliação do coach</p>
+        <div style="display:flex;gap:.8rem;align-items:center">
+          <span class="coach-score" id="drillScore">–</span>
+          <span id="drillGate"></span>
+        </div>
+        <p class="coach-h">Pontos fortes</p><ul class="coach-list" id="drillWins"></ul>
+        <p class="coach-h">Ajustar</p><ul class="coach-list" id="drillFix"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  function el(tag, cls, text){ var n=document.createElement(tag); if(cls) n.className=cls; if(text!=null) n.textContent=text; return n; }
+  function listInto(id, items, emptyText){
+    var ul=document.getElementById(id); ul.replaceChildren();
+    (items||[]).forEach(function(x){ ul.appendChild(el('li', null, typeof x==='string'?x:JSON.stringify(x))); });
+    if(!items || !items.length) ul.appendChild(el('li', null, emptyText||'—'));
+  }
+  async function api(path, opts){
+    opts=opts||{}; opts.credentials='same-origin';
+    if(opts.body && typeof opts.body==='object'){ opts.headers=Object.assign({'Content-Type':'application/json'}, opts.headers||{}); opts.body=JSON.stringify(opts.body); }
+    var r=await fetch(path, opts), data=null;
+    try{ data=await r.json(); }catch(e){}
+    if(!r.ok){ var err=new Error((data&&data.detail&&typeof data.detail==='string')?data.detail:('HTTP '+r.status)); throw err; }
+    return data;
+  }
+
+  /* -------- analyze -------- */
+  var reports = [];
+  function renderReport(rep){
+    var a = rep.analysis || {};
+    document.getElementById('anResult').classList.remove('hidden');
+    var sc = document.getElementById('anScore');
+    sc.replaceChildren(document.createTextNode(rep.score==null?'–':Number(rep.score).toFixed(1)), el('small', null, ' / 10'));
+    var dims = document.getElementById('anDims'); dims.replaceChildren();
+    var labels = {abertura:'Abertura', qualificacao:'Qualificação', objecoes:'Objeções', fechamento:'Fechamento', proximos_passos:'Próx. passos'};
+    Object.keys(labels).forEach(function(k){
+      var v = (a.scores||{})[k];
+      var row = el('div','dim');
+      row.appendChild(el('span','nm',labels[k]));
+      var bar = el('div','bar'), fill = el('div','fill');
+      fill.style.width = (v==null?0:Math.max(0,Math.min(100, Number(v)*10))) + '%';
+      bar.appendChild(fill); row.appendChild(bar);
+      row.appendChild(el('span','vl', v==null?'–':Number(v).toFixed(1)));
+      dims.appendChild(row);
+    });
+    var objUl = document.getElementById('anObj'); objUl.replaceChildren();
+    ((a.objecoes_detectadas)||[]).forEach(function(o){
+      var li = el('li');
+      li.appendChild(el('b', null, (o.tipo||'obj') + ' — '));
+      li.appendChild(document.createTextNode((o.como_tratou?('['+o.como_tratou+'] '):'') + (o.melhoria||'')));
+      objUl.appendChild(li);
+    });
+    if(!((a.objecoes_detectadas)||[]).length) objUl.appendChild(el('li', null, 'Nenhuma objeção detectada.'));
+    listInto('anWins', a.acertos, '—');
+    listInto('anErrs', a.erros, '—');
+    listInto('anNext', a.proximos_passos, '—');
+  }
+  function renderHistory(){
+    var box = document.getElementById('histList'); box.replaceChildren();
+    if(!reports.length){ box.appendChild(el('p','text-sm text-tertiary','Nenhuma ainda.')); return; }
+    reports.forEach(function(rp){
+      var d = el('div','hist-item');
+      d.appendChild(document.createTextNode((rp.title||'Call') + ' — '));
+      d.appendChild(el('span','when', (rp.score==null?'sem nota':('nota '+Number(rp.score).toFixed(1))) + ' · ' + (rp.created_at||'').slice(0,16).replace('T',' ')));
+      d.addEventListener('click', function(){ renderReport(rp); });
+      box.appendChild(d);
+    });
+  }
+  async function loadHistory(){
+    try { var d = await api('/api/coach/reports'); reports = d.reports||[]; renderHistory(); } catch(e){}
+  }
+  async function loadSessions(){
+    try {
+      var d = await api('/api/coach/sessions');
+      var sel = document.getElementById('sessSel');
+      (d.sessions||[]).forEach(function(s){
+        if(!s.segments) return;
+        var o = el('option', null, (s.title||s.room) + ' (' + s.segments + ' trechos)');
+        o.value = s.room; sel.appendChild(o);
+      });
+    } catch(e){}
+  }
+  document.getElementById('sessSel').addEventListener('change', function(){
+    document.getElementById('anText').value = '';
+    document.getElementById('anText').placeholder = this.value ? 'Transcrição virá da reunião selecionada.' : 'Cole a transcrição da call aqui…';
+  });
+  document.getElementById('btnAnalyze').addEventListener('click', async function(){
+    var btn=this, st=document.getElementById('anStatus');
+    btn.disabled=true; st.textContent='Analisando…';
+    try {
+      var rep = await api('/api/coach/analyze', {method:'POST', body:{
+        title: document.getElementById('anTitle').value.trim(),
+        transcript: document.getElementById('anText').value,
+        session_room: document.getElementById('sessSel').value,
+      }});
+      renderReport(rep); reports.unshift(rep); renderHistory();
+      st.textContent='Próximos passos viraram tarefas.';
+    } catch(e){ st.textContent='Erro: '+e.message; }
+    btn.disabled=false;
+  });
+
+  /* -------- drill -------- */
+  var drillId = null;
+  function addMsg(role, content, name){
+    var box = document.getElementById('drillChat');
+    var wrap = el('div', 'drill-msg ' + (role==='user'?'seller':'prospect'));
+    wrap.appendChild(el('span','who', role==='user'?'Você':(name||'Prospect')));
+    wrap.appendChild(document.createTextNode(content||''));
+    box.appendChild(wrap); box.scrollTop = box.scrollHeight;
+  }
+  function renderDrill(d){
+    var box = document.getElementById('drillChat'); box.replaceChildren();
+    (d.messages||[]).forEach(function(m){ addMsg(m.role, m.content, d.persona_name); });
+    if (d.status === 'done') {
+      document.getElementById('drillResult').classList.remove('hidden');
+      var sc = document.getElementById('drillScore');
+      sc.replaceChildren(document.createTextNode(d.score==null?'–':Number(d.score).toFixed(1)), el('small', null, ' / 10'));
+      var gate = document.getElementById('drillGate');
+      var ok = (d.feedback||{}).liberado;
+      gate.className = 'gate ' + (ok?'ok':'no');
+      gate.textContent = ok ? 'Liberado para calls (≥ 8)' : 'Abaixo de 8 — treine mais';
+      listInto('drillWins', (d.feedback||{}).pontos_fortes, '—');
+      listInto('drillFix', (d.feedback||{}).ajustes, '—');
+    }
+  }
+  document.getElementById('btnStartDrill').addEventListener('click', async function(){
+    var btn=this, st=document.getElementById('drillStatus');
+    btn.disabled=true; st.textContent='Criando prospect…';
+    try {
+      var d = await api('/api/coach/drills', {method:'POST', body:{objection_type: document.getElementById('drillType').value}});
+      drillId = d.id;
+      document.getElementById('drillBox').classList.remove('hidden');
+      document.getElementById('drillResult').classList.add('hidden');
+      renderDrill(d); st.textContent='';
+    } catch(e){ st.textContent='Erro: '+e.message; }
+    btn.disabled=false;
+  });
+  document.getElementById('drillForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    if(!drillId) return;
+    var inp = document.getElementById('drillInput');
+    var text = inp.value.trim(); if(!text) return;
+    inp.value='';
+    var st=document.getElementById('drillStatus'); st.textContent='Prospect pensando…';
+    try {
+      var d = await api('/api/coach/drills/'+encodeURIComponent(drillId)+'/message', {method:'POST', body:{content:text}});
+      renderDrill(d); st.textContent='';
+    } catch(err){ st.textContent='Erro: '+err.message; }
+  });
+  document.getElementById('btnFinish').addEventListener('click', async function(){
+    if(!drillId) return;
+    var btn=this, st=document.getElementById('drillStatus');
+    btn.disabled=true; st.textContent='Coach avaliando…';
+    try {
+      var d = await api('/api/coach/drills/'+encodeURIComponent(drillId)+'/finish', {method:'POST'});
+      renderDrill(d); st.textContent='Treino encerrado.';
+    } catch(e){ st.textContent='Erro: '+e.message; }
+    btn.disabled=false;
+  });
+
+  loadHistory(); loadSessions();
+})();
+</script>
+{% endblock %}
