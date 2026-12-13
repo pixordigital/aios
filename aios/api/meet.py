@@ -12,6 +12,7 @@ import logging
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote, urlencode
 from uuid import uuid4
 
@@ -26,7 +27,16 @@ from sqlalchemy import select
 
 from aios.core import meet as meet_core
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Agent, Conversation, MeetingSession, MeetingTranscriptSegment, Message, User
+from aios.db.models import (
+    Agent,
+    Conversation,
+    MeetingSession,
+    MeetingTranscriptSegment,
+    Message,
+    Organization,
+    User,
+    is_pixor_slug,
+)
 
 from .deps import get_current_user, get_org_id
 
@@ -58,6 +68,7 @@ class LinkRequest(BaseModel):
     title: str = Field(default="", max_length=255)
     event_id: str = Field(default="", max_length=80)
     provider: str = Field(default="", max_length=30)
+    visibility: Literal["public", "dashboard"] = "public"
 
 
 class ChatAgentRequest(BaseModel):
@@ -220,6 +231,22 @@ async def create_link(
     allowed, reason = await meet_core.check_meeting_allowed(db, org_id)
     if not allowed:
         raise HTTPException(403, reason)
+    # Dashboard links are pixor-org only; every other org silently stays public.
+    org = await db.get(Organization, org_id)
+    is_pixor = bool(org and is_pixor_slug(org.slug))
+    visibility = body.visibility
+    if "visibility" not in body.model_fields_set and org is not None:
+        from aios.core.org_settings import get_org_secret
+
+        extra = org.extra_data if isinstance(org.extra_data, dict) else {}
+        org_default = (
+            get_org_secret(extra, "meet_default_link_visibility")
+            or str(extra.get("meet_default_link_visibility") or "")
+        ).strip().lower()
+        if org_default in ("public", "dashboard"):
+            visibility = org_default
+    if not is_pixor:
+        visibility = "public"
     title = body.title
     end_at = None
     if body.event_id:
@@ -236,8 +263,16 @@ async def create_link(
     )
     if not url:
         raise HTTPException(503, "AIOS Meet não configurado (LiveKit indisponível)")
+    effective_visibility = "public"
+    if visibility == "dashboard" and is_pixor and provider == "aios_meet" and room:
+        url = meet_core.dashboard_meeting_url(room)
+        effective_visibility = "dashboard"
+        if body.event_id:
+            from aios.core.schedule_service import update_event
+
+            await update_event(db, org_id, body.event_id, meeting_url=url)
     await db.commit()
-    return {"ok": True, "link": url, "room": room, "event_id": body.event_id, "provider": provider}
+    return {"ok": True, "link": url, "room": room, "event_id": body.event_id, "provider": provider, "visibility": effective_visibility}
 
 
 # --- active meeting (landing card + manual close) ------------------------------

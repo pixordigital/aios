@@ -27,6 +27,7 @@ ALLOWED_KEYS = {
     "whatsapp_app_secret",
     "calendar_webhook_url",
     "meeting_provider",
+    "meet_default_link_visibility",
     "google_meet_access_token",
     "google_meet_refresh_token",
     "google_meet_token_expiry",

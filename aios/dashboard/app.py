@@ -453,6 +453,7 @@ async def _render(name: str, request: Request, **kw) -> str:
         "orgs": orgs,
         "active_org_id": active_org_id,
         "voice_enabled": voice_enabled,
+        "is_pixor_org": voice_enabled,
         "assistant_enabled": assistant_enabled,
         "coach_enabled": coach_enabled,
         "show_org_switcher": show_org_switcher,
