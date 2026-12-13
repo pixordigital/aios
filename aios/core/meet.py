@@ -111,6 +111,7 @@ def mint_token(room: str, identity: str, name: str, role: str, org_id: str) -> s
             "canUpdateOwnMetadata": True,
         },
         "metadata": json.dumps({"org_id": org_id, "role": role, "name": name}, ensure_ascii=False),
+        "name": name,
     }
     return pyjwt.encode(claims, secret, algorithm="HS256")
 

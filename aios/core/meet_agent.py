@@ -65,6 +65,8 @@ async def _flush_segment(session_id: str, org_id: str, speaker_name: str, speake
         res = await transcribe_audio(_wav_bytes(pcm), language="pt", filename="audio.wav")
         text = (res.get("text") or "").strip() if res.get("ok") else ""
         if not text:
+            if not res.get("ok"):
+                logger.warning("meet_agent: transcribe falhou speaker=%s err=%s", speaker_name, str(res.get("error"))[:200])
             return
         from aios.db.engine import async_session
         from aios.db.models import MeetingTranscriptSegment
@@ -125,8 +127,15 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     consumers: set[asyncio.Task] = set()
     done = asyncio.Event()
     room = Room()
+    saw_human = {"v": False}
+
+    def _mark_human(participant=None):
+        if participant is None or (getattr(participant, "identity", "") or "") != "bot:aios-agent":
+            saw_human["v"] = True
 
     def _on_track_subscribed(track, publication, participant):
+        logger.info("meet_agent: track %s kind=%s participant=%s", type(track).__name__, getattr(track, "kind", None), getattr(participant, "identity", ""))
+        _mark_human(participant)
         if not isinstance(track, RemoteAudioTrack):
             return
 
@@ -142,7 +151,9 @@ async def _run_bot(room_name: str, org_id: str) -> None:
         asyncio.create_task(_spawn())
 
     room.on("track_subscribed", _on_track_subscribed)
+    room.on("participant_connected", lambda p: _mark_human(p))
     room.on("disconnected", lambda *a: done.set())
+    watcher: asyncio.Task | None = None
     try:
         token = mint_token(room_name, "bot:aios-agent", "Agente AIOS", "agent", org_id)
         await room.connect(internal_url, token)
@@ -162,18 +173,45 @@ async def _run_bot(room_name: str, org_id: str) -> None:
             for pub in participant.track_publications.values():
                 if pub.track is not None and isinstance(pub.track, RemoteAudioTrack):
                     _on_track_subscribed(pub.track, pub, participant)
+
+        async def _watch_empty():
+            empty_since = None
+            loop = asyncio.get_running_loop()
+            while not done.is_set():
+                await asyncio.sleep(2)
+                humans = [p for p in room.remote_participants.values() if p.identity != "bot:aios-agent"]
+                if humans:
+                    saw_human["v"] = True
+                    empty_since = None
+                    continue
+                if saw_human["v"]:
+                    if empty_since is None:
+                        empty_since = loop.time()
+                    elif loop.time() - empty_since >= 5:
+                        done.set()
+                        return
+
+        watcher = asyncio.create_task(_watch_empty())
         await asyncio.wait_for(done.wait(), timeout=4 * 3600)
     except asyncio.TimeoutError:
         logger.info("meet_agent: sala %s timeout 4h, desconectando bot", room_name)
     except Exception:
         logger.warning("meet_agent: bot falhou sala=%s", room_name, exc_info=True)
     finally:
-        for t in list(consumers):
-            t.cancel()
+        if watcher is not None:
+            watcher.cancel()
         try:
             await room.disconnect()
         except Exception:
             pass
+        if consumers:
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*list(consumers), return_exceptions=True), timeout=20
+                )
+            except asyncio.TimeoutError:
+                for t in list(consumers):
+                    t.cancel()
         # Webhook delivery to the app is best-effort (IP/self-signed topology);
         # the bot is always present, so it finalizes the session itself.
         # post_meeting is idempotent (summary guard), safe if webhook also fires.
