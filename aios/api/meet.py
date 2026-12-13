@@ -57,6 +57,7 @@ class GuestTokenRequest(BaseModel):
 class LinkRequest(BaseModel):
     title: str = Field(default="", max_length=255)
     event_id: str = Field(default="", max_length=80)
+    provider: str = Field(default="", max_length=30)
 
 
 class ChatAgentRequest(BaseModel):
@@ -230,7 +231,8 @@ async def create_link(
         title = title or (ev.title or "")
         end_at = ev.end_at
     url, room, provider = await meet_core.create_link_for_event(
-        db, org_id, title=title, event_id=body.event_id or None, end_at=end_at
+        db, org_id, title=title, event_id=body.event_id or None, end_at=end_at,
+        provider=body.provider,
     )
     if not url:
         raise HTTPException(503, "AIOS Meet não configurado (LiveKit indisponível)")

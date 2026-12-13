@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 class MeetCreateLinkInput(BaseModel):
     title: str = Field(default="", description="Título da reunião (instantânea ou fallback)")
     event_id: str = Field(default="", description="ID de evento existente para anexar o link (opcional)")
+    provider: str = Field(default="aios_meet", description="aios_meet|google_meet|zoom (padrão: aios_meet)")
 
 
 class MeetCreateLinkTool(BaseTool):
@@ -29,7 +30,7 @@ class MeetCreateLinkTool(BaseTool):
     )
     input_model = MeetCreateLinkInput
 
-    async def run(self, title: str = "", event_id: str = "", **kwargs) -> dict:
+    async def run(self, title: str = "", event_id: str = "", provider: str = "aios_meet", **kwargs) -> dict:
         org_id = _org_of(self)
         if not org_id:
             return {"ok": False, "error": "org não resolvida para o agente"}
@@ -47,7 +48,8 @@ class MeetCreateLinkTool(BaseTool):
                     ev_title = ev_title or (ev.title or "")
                     end_at = ev.end_at
                 url, room, provider = await meet_core.create_link_for_event(
-                    db, str(org_id), title=ev_title, event_id=event_id or None, end_at=end_at
+                    db, str(org_id), title=ev_title, event_id=event_id or None, end_at=end_at,
+                    provider=provider,
                 )
                 if not url:
                     return {"ok": False, "error": "AIOS Meet não configurado ou limite do plano atingido", "provider": provider}

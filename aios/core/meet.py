@@ -245,12 +245,29 @@ def mint_room_guest_link(org_id: str, room: str, ttl_seconds: int = 12 * 3600) -
     return f"{base}/meet/{room}?t={token}"
 
 
-async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None) -> tuple[str, str, str]:
+async def create_link_for_event(db, org_id: str, *, title: str = "", event_id: str | None = None, end_at: datetime | None = None, provider: str = "") -> tuple[str, str, str]:
     """(url, room, provider). With event_id: links session + writes meeting_url.
 
     Shared by the member API (POST /api/meet/links) and the meet_create_link
     agent tool. Flush-only; caller commits.
     """
+    provider = (provider or "").strip().lower()
+    if provider and provider != "aios_meet":
+        from datetime import timedelta
+
+        from aios.core.meet_link import resolve_meeting_url
+
+        _end = end_at or (_utcnow_naive() + timedelta(minutes=30))
+        _start = _end - timedelta(minutes=30)
+        url, used = await resolve_meeting_url(
+            db, org_id, summary=title, start_at=_start, end_at=_end,
+            provider_override=provider,
+        )
+        if url and event_id:
+            from aios.core.schedule_service import update_event
+
+            await update_event(db, org_id, event_id, meeting_url=url)
+        return url, "", used
     url, provider = await create_aios_meeting_url(db, org_id, summary=title, end_at=end_at)
     if not url:
         return "", "", provider

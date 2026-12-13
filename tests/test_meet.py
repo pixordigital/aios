@@ -359,3 +359,29 @@ async def test_zoom_provider_unconfigured_fails_clean(test_db_session, test_org,
         start_at=start, end_at=start + timedelta(minutes=30),
     )
     assert (url, provider) == ("", "zoom_failed")
+
+
+@pytest.mark.asyncio
+async def test_provider_override_wins_over_org_setting(test_db_session, test_org, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setattr(settings, "zoom_account_id", "")
+    monkeypatch.setattr(settings, "zoom_client_id", "")
+    monkeypatch.setattr(settings, "zoom_client_secret", "")
+    if not isinstance(test_org.extra_data, dict):
+        test_org.extra_data = {}
+    test_org.extra_data["secrets"] = {"meeting_provider": "aios_meet"}
+    await test_db_session.commit()
+    start = datetime.now(timezone.utc)
+    # org default is aios_meet, but per-event override zoom (unconfigured) wins
+    url, provider = await resolve_meeting_url(
+        test_db_session, str(test_org.id), existing_url="", summary="Z",
+        start_at=start, end_at=start + timedelta(minutes=30), provider_override="zoom",
+    )
+    assert (url, provider) == ("", "zoom_failed")
+    # google override unconfigured (no tokens) fails clean too
+    url, provider = await resolve_meeting_url(
+        test_db_session, str(test_org.id), existing_url="", summary="G",
+        start_at=start, end_at=start + timedelta(minutes=30), provider_override="google_meet",
+    )
+    assert (url, provider) == ("", "google_meet_failed")
