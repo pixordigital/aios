@@ -78,7 +78,8 @@
         <div style="flex:1;min-width:180px">
           <label>Link da reunião</label>
           <select name="meeting_provider" class="input">
-            <option value="none" {% if secrets.meeting_provider != 'google_meet' and secrets.meeting_provider != 'jitsi' %}selected{% endif %}>Nenhum</option>
+            <option value="none" {% if secrets.meeting_provider != 'google_meet' and secrets.meeting_provider != 'jitsi' and secrets.meeting_provider != 'aios_meet' %}selected{% endif %}>Nenhum</option>
+            <option value="aios_meet" {% if secrets.meeting_provider == 'aios_meet' %}selected{% endif %}>AIOS Meet (LiveKit)</option>
             <option value="google_meet" {% if secrets.meeting_provider == 'google_meet' %}selected{% endif %}>Google Meet</option>
             <option value="jitsi" {% if secrets.meeting_provider == 'jitsi' %}selected{% endif %}>Jitsi</option>
           </select>
@@ -91,7 +92,7 @@
       {% if secrets.google_meet_email %}<p class="text-xs" style="color:var(--green);margin-top:0.5rem">Google Meet conectado como <b>{{ secrets.google_meet_email }}</b></p>{% endif %}
       {% if request.query_params.get('meet_connected') %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green);margin-top:0.5rem">Google conectado</span>{% endif %}
       {% if request.query_params.get('meet_disconnected') %}<span class="badge" style="margin-top:0.5rem">Google desconectado</span>{% endif %}
-      <p class="text-xs text-tertiary" style="margin-top:0.5rem">Google Meet exige conectar a conta Google acima (redirect <code>/api/auth/google/meet/callback</code> no Google Cloud Console). Salve após trocar o provedor.</p>
+      <p class="text-xs text-tertiary" style="margin-top:0.5rem">AIOS Meet usa o LiveKit do próprio servidor (sem conta externa; agente transcreve e resume). Google Meet exige conectar a conta Google acima (redirect <code>/api/auth/google/meet/callback</code> no Google Cloud Console). Salve após trocar o provedor.</p>
     </div>
 
     <div class="card" style="border-left:3px solid var(--amber)">

@@ -1803,3 +1803,30 @@ class ScheduleRequest(Base, TimestampMixin, OrgScopedMixin):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decision_note: Mapped[str] = mapped_column(Text, default="")
     extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class MeetingSession(Base, TimestampMixin, OrgScopedMixin):
+    """One AIOS Meet room lifecycle (LiveKit room_name is the join key)."""
+    __tablename__ = "meeting_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    room_name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    calendar_event_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(20), default="scheduled", index=True)  # scheduled|live|ended
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    extra_data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class MeetingTranscriptSegment(Base, TimestampMixin, OrgScopedMixin):
+    __tablename__ = "meeting_transcript_segments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    session_id: Mapped[str] = mapped_column(ForeignKey("meeting_sessions.id", ondelete="CASCADE"), index=True)
+    speaker_name: Mapped[str] = mapped_column(String(255), default="")
+    speaker_identity: Mapped[str] = mapped_column(String(255), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    seg_at: Mapped[datetime] = mapped_column(DateTime, index=True)  # naive UTC, segment time

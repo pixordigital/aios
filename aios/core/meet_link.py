@@ -274,7 +274,7 @@ async def resolve_meeting_url(
     """(url, provider_used). Existing URL always wins; never raises.
 
     provider_used: "custom" | "google_meet" | "google_meet_failed" |
-    "jitsi" | "none".
+    "aios_meet" | "aios_meet_failed" | "jitsi" | "none".
     """
     if existing_url:
         return existing_url, "custom"
@@ -293,6 +293,14 @@ async def resolve_meeting_url(
         except MeetLinkError:
             logger.warning("meet_link: google_meet falhou para org %s", org_id)
             return "", "google_meet_failed"
+    if provider == "aios_meet":
+        try:
+            from aios.core.meet import create_aios_meeting_url
+
+            return await create_aios_meeting_url(db, org_id, summary=summary, end_at=end_at)
+        except Exception:
+            logger.warning("meet_link: aios_meet falhou para org %s", org_id)
+            return "", "aios_meet_failed"
     if provider == "jitsi":
         return f"https://meet.jit.si/aios-{uuid4().hex[:16]}", "jitsi"
     return "", "none"

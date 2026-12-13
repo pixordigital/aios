@@ -128,18 +128,19 @@ async def _openai_compat_tts(text: str, cfg: dict, voice: str = "") -> dict:
         return {"ok": False, "error": str(e)}
 
 
-async def transcribe_audio(audio: bytes, channel_config: dict | None = None, language: str = "pt") -> dict:
+async def transcribe_audio(audio: bytes, channel_config: dict | None = None, language: str = "pt", filename: str = "audio.mp3") -> dict:
     """STT via whisper self-hosted (ou OpenAI fallback)."""
     cfg = voice_config(channel_config)
     base = cfg["stt_url"]
     key = settings.openai_api_key or settings.openrouter_api_key
+    mime = "audio/wav" if filename.endswith(".wav") else "audio/mpeg"
     try:
         async with httpx.AsyncClient(timeout=120) as client:
             if base:
-                files: dict[str, Any] = {"file": ("audio.mp3", audio, "audio/mpeg"), "model": (None, "whisper-1"), "language": (None, language)}
+                files: dict[str, Any] = {"file": (filename, audio, mime), "model": (None, "whisper-1"), "language": (None, language)}
                 r = await client.post(f"{base}/v1/audio/transcriptions", files=files)
                 if r.status_code == 404:
-                    r = await client.post(f"{base}/asr?language={language}&output=json", files={"audio_file": ("audio.mp3", audio, "audio/mpeg")})
+                    r = await client.post(f"{base}/asr?language={language}&output=json", files={"audio_file": (filename, audio, mime)})
                 if r.status_code == 200:
                     j = r.json() if "json" in r.headers.get("content-type", "") else {"text": r.text}
                     _text = j.get("text", "") if isinstance(j, dict) else str(j)
@@ -151,7 +152,7 @@ async def transcribe_audio(audio: bytes, channel_config: dict | None = None, lan
                 return {"ok": False, "error": r.text[:300], "status": r.status_code}
             if not key:
                 return {"ok": False, "error": "sem stt_url nem openai key"}
-            files = {"file": ("audio.mp3", audio, "audio/mpeg"), "model": (None, "whisper-1"), "language": (None, language)}
+            files = {"file": (filename, audio, mime), "model": (None, "whisper-1"), "language": (None, language)}
             r = await client.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": f"Bearer {key}"}, files=files)
             if r.status_code == 200:
                 _text2 = r.json().get("text", "")
