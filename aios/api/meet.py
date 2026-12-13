@@ -224,6 +224,77 @@ async def transcript(
 
 # --- instant / scheduled links (owner + agent paths) --------------------------
 
+class BookPixorRequest(BaseModel):
+    start_iso: str = Field(min_length=10, max_length=40)
+    duration_min: int = Field(default=30, ge=15, le=120)
+    client_name: str = Field(default="", max_length=120)
+
+
+@router.post("/book-pixor")
+async def book_pixor_meeting(
+    body: BookPixorRequest,
+    user: User = Depends(get_current_user),
+    org_id: str = Depends(get_org_id),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    """Non-pixor orgs book a video call WITH the pixor owner via his PA.
+
+    Availability is checked against the owner's calendar first: busy
+    returns alternatives without creating anything; free creates a pending
+    request the owner accepts (event + AIOS Meet link minted in pixor org,
+    confirmation delivered to the requester's dashboard assistant thread).
+    """
+    if await meet_core.org_can_create_meet_links(db, org_id):
+        raise HTTPException(403, "Sua organização já cria links diretamente em Nova reunião.")
+    from sqlalchemy import select as _sel
+
+    from aios.db.models import Organization as _Org
+
+    pixor = (await db.execute(_sel(_Org).where(_Org.slug == "pixor"))).scalars().first()
+    if pixor is None:
+        raise HTTPException(503, "Agenda da Pixor indisponível no momento")
+    raw = (body.start_iso or "").strip()
+    try:
+        start = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(422, "Data/hora inválida")
+    if start.tzinfo is None:
+        from zoneinfo import ZoneInfo
+
+        start = start.replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+    req_org = await db.get(_Org, str(org_id))
+    org_label = (req_org.name if req_org else "") or str(org_id)
+    from aios.tools.schedule_requests import RequestOwnerTimeTool
+
+    tool = RequestOwnerTimeTool()
+    tool._org_id = str(pixor.id)
+    tool._actor_user_id = str(user.id)
+    tool._agent_id = "meet-book-pixor"
+    res = await tool.run(
+        reason=f"Videochamada pedida pela organização {org_label} via AIOS Meet",
+        decision_needed="Confirmar videochamada com o cliente da organização parceira",
+        duration_min=body.duration_min,
+        proposed_start_iso=start.isoformat(),
+        meeting=True,
+        client_name=(body.client_name or "").strip() or (user.email or ""),
+    )
+    if not res.get("ok"):
+        return {"ok": False, "free": res.get("free"), "alternatives": res.get("alternatives") or [], "error": res.get("error") or "não foi possível registrar o pedido"}
+    try:
+        from aios.db.models import ScheduleRequest
+
+        rq = await db.get(ScheduleRequest, res["request_id"])
+        if rq:
+            extra = dict(rq.extra_data or {})
+            extra["client_org_id"] = str(org_id)
+            extra["client_user_id"] = str(user.id)
+            rq.extra_data = extra
+            await db.commit()
+    except Exception:
+        logger.debug("book-pixor stamp failed", exc_info=True)
+    return {"ok": True, "request_id": res["request_id"], "proposed_start": res.get("proposed_start"), "duplicate": bool(res.get("duplicate"))}
+
+
 @router.post("/links")
 async def create_link(
     body: LinkRequest,
@@ -608,8 +679,8 @@ async def webhooks(request: Request):
     return {"ok": True}
 
 
-async def _link_choice_for(request: Request) -> bool:
-    """Pixor-org signed-in users may pick public vs dashboard link in the UI."""
+async def _org_pixor_status(request: Request) -> bool | None:
+    """True=cookie user org is pixor, False=other org member, None=guest."""
     try:
         from aios.api.auth import _verify_jwt_token
         from aios.db.engine import async_session
@@ -618,28 +689,28 @@ async def _link_choice_for(request: Request) -> bool:
         tok = request.cookies.get("aios_token") or ""
         payload = _verify_jwt_token(tok) if tok else None
         if not payload or payload.get("type") != "access":
-            return False
+            return None
         async with async_session() as db:
             user = await db.get(User, payload.get("sub") or "")
             if not user:
-                return False
+                return None
             org = await db.get(Organization, str(user.org_id))
-            return bool(org and is_pixor_slug(org.slug))
+            return bool(org and is_pixor_slug(org.slug)) if org else None
     except Exception:
-        return False
+        return None
 
 
 @page_router.get("/meet", response_class=HTMLResponse)
 async def meet_landing_page(request: Request):
     tpl = _env.get_template("meet_page.html")
-    html = tpl.render(room="", guest_t="", event_id="", google_enabled=meet_core.google_configured(), link_choice=await _link_choice_for(request))
+    html = tpl.render(room="", guest_t="", event_id="", google_enabled=meet_core.google_configured(), link_choice=(await _org_pixor_status(request)) is True, book_pixor=(await _org_pixor_status(request)) is False)
     return HTMLResponse(html, headers=_NO_ROBOTS)
 
 
 @page_router.get("/meet/{room}", response_class=HTMLResponse)
 async def meet_page(room: str, request: Request):
     tpl = _env.get_template("meet_page.html")
-    html = tpl.render(room=room, guest_t=request.query_params.get("t", ""), event_id=request.query_params.get("event", ""), google_enabled=meet_core.google_configured(), link_choice=await _link_choice_for(request))
+    html = tpl.render(room=room, guest_t=request.query_params.get("t", ""), event_id=request.query_params.get("event", ""), google_enabled=meet_core.google_configured(), link_choice=(await _org_pixor_status(request)) is True, book_pixor=(await _org_pixor_status(request)) is False)
     return HTMLResponse(html, headers=_NO_ROBOTS)
 
 

@@ -451,6 +451,53 @@ async def _notify_client_meeting(org_id: str, out: dict) -> bool:
     landed and the PA echoes the link to the owner meanwhile.
     """
     extra = out.get("extra_data") or {}
+    link = out.get("meeting_url") or ""
+    text = (
+        f"✅ Reunião confirmada para {_iso(out.get('proposed_start'))}"
+        f" (até {_iso(out.get('proposed_end'))})."
+    )
+    if link:
+        text += f"\nEntre pelo link: {link}"
+    else:
+        text += "\nO link da videochamada chega aqui antes do horário."
+    client_org = str(extra.get("client_org_id") or "")
+    client_user = str(extra.get("client_user_id") or "")
+    if client_org and client_org != org_id and client_user:
+        # Requester is a member of another org: confirm inside THEIR
+        # dashboard assistant thread (same bubble the PA answers in).
+        try:
+            from sqlalchemy import select
+
+            from aios.db.engine import async_session
+            from aios.db.models import Agent as _Agent, Conversation as _Conv, Message as _Msg
+
+            async with async_session() as db:
+                agent = (await db.execute(select(_Agent).where(
+                    _Agent.org_id == client_org,
+                    _Agent.agent_type == "personal_assistant",
+                    _Agent.status == "active",
+                ))).scalars().first()
+                if agent is None:
+                    return False
+                conv = (await db.execute(select(_Conv).where(
+                    _Conv.org_id == client_org,
+                    _Conv.agent_id == agent.id,
+                    _Conv.external_id == f"user:{client_user}",
+                ))).scalars().first()
+                if conv is None:
+                    conv = _Conv(
+                        org_id=client_org, agent_id=agent.id, channel="dashboard",
+                        external_id=f"user:{client_user}",
+                        extra_data={"source": "assistant_bubble", "owner_user_id": client_user},
+                    )
+                    db.add(conv)
+                    await db.flush()
+                db.add(_Msg(conversation_id=conv.id, role="assistant", content=text, org_id=client_org))
+                await db.commit()
+                return True
+        except Exception:
+            logger.debug("client meeting notify (cross-org) failed org=%s", org_id, exc_info=True)
+            return False
     external_id = (extra.get("client_external_id") or "").strip()
     if not external_id or external_id == (out.get("owner_user_id") or ""):
         return False
@@ -471,15 +518,6 @@ async def _notify_client_meeting(org_id: str, out: dict) -> bool:
             )).scalars().first()
         if conv is None:
             return False
-        link = out.get("meeting_url") or ""
-        text = (
-            f"✅ Reunião confirmada para {_iso(out.get('proposed_start'))}"
-            f" (até {_iso(out.get('proposed_end'))})."
-        )
-        if link:
-            text += f"\nEntre pelo link: {link}"
-        else:
-            text += "\nO link da videochamada chega aqui antes do horário."
         from aios.core.delivery import deliver_message
 
         await deliver_message(
