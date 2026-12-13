@@ -310,6 +310,7 @@ const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camT
 /* ---------- BackgroundManager ---------- */
 class BackgroundManager {
   constructor() {
+    window.__bg = this;
     this.segmentation = null;
     this.canvas = null;
     this.ctx = null;
@@ -617,6 +618,8 @@ class BackgroundManager {
 
   onSegmentationResults(results) {
     if (!this.ctx || !this.canvas) return;
+    this._nRes = (this._nRes || 0) + 1;
+    if (this._nRes <= 3) console.debug('bg results frame', this._nRes, 'img:', results.image && results.image.width + 'x' + results.image.height, 'mask:', results.segmentationMask && results.segmentationMask.width + 'x' + results.segmentationMask.height, 'type:', this.currentBg.type);
     const {segmentationMask, image} = results;
     this.segmentationMask = segmentationMask; // Store for compositing
     // Draw original image
@@ -718,7 +721,7 @@ class BackgroundManager {
         if (this.segmentation && this.sourceVideo.readyState >= 2) {
           await this.segmentation.send({image: this.sourceVideo});
         }
-      } catch (_) {}
+      } catch (e) { if (!this._sendErrLogged) { this._sendErrLogged = true; console.warn('bg send failed:', e && e.message); } }
       this.frameRequestId = requestAnimationFrame(processFrame);
     };
     processFrame();
