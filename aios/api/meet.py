@@ -25,7 +25,7 @@ from sqlalchemy import select
 
 from aios.core import meet as meet_core
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Agent, Conversation, MeetingTranscriptSegment, Message, User
+from aios.db.models import Agent, Conversation, MeetingSession, MeetingTranscriptSegment, Message, User
 
 from .deps import get_current_user, get_org_id
 
@@ -64,6 +64,7 @@ async def _gate_and_session(db, org_id: str, room: str):
     """Minutes + one-live-room gate, then get-or-create. HTTPException on deny."""
     if not meet_core.configured():
         raise HTTPException(503, "AIOS Meet não configurado (LiveKit indisponível)")
+    await meet_core.expire_stale_live(db, org_id)
     allowed, reason = await meet_core.check_meeting_allowed(db, org_id)
     if not allowed:
         raise HTTPException(403, reason)
@@ -194,6 +195,7 @@ async def create_link(
     org_id: str = Depends(get_org_id),
     db: DatabaseBackend = Depends(get_db_backend),
 ):
+    await meet_core.expire_stale_live(db, org_id)
     allowed, reason = await meet_core.check_meeting_allowed(db, org_id)
     if not allowed:
         raise HTTPException(403, reason)
@@ -214,6 +216,51 @@ async def create_link(
         raise HTTPException(503, "AIOS Meet não configurado (LiveKit indisponível)")
     await db.commit()
     return {"ok": True, "link": url, "room": room, "event_id": body.event_id, "provider": provider}
+
+
+# --- active meeting (landing card + manual close) ------------------------------
+
+@router.get("/active")
+async def active_meeting(
+    user: User = Depends(get_current_user),
+    org_id: str = Depends(get_org_id),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    await meet_core.expire_stale_live(db, org_id)
+    await db.commit()
+    session = (await db.execute(
+        select(MeetingSession).where(
+            MeetingSession.org_id == org_id, MeetingSession.status == "live",
+        ).order_by(MeetingSession.started_at.desc()).limit(1)
+    )).scalars().first()
+    if session is None:
+        return {"room": None}
+    return {
+        "room": session.room_name,
+        "title": session.title or "",
+        "started_at": session.started_at.isoformat() if session.started_at else "",
+    }
+
+
+@router.post("/{room}/close")
+async def close_meeting(
+    room: str,
+    user: User = Depends(get_current_user),
+    org_id: str = Depends(get_org_id),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    session = await meet_core.get_session(db, room)
+    if session is None or str(session.org_id) != str(org_id):
+        raise HTTPException(404, "Reunião não encontrada")
+    await meet_core.delete_room(room)
+    if session.status != "ended":
+        now = meet_core._utcnow_naive()
+        start = session.started_at or now
+        session.status = "ended"
+        session.ended_at = now
+        session.duration_seconds = max(0, int((now - start).total_seconds()))
+    await db.commit()
+    return {"ok": True, "room": room}
 
 
 # --- Google identity for guests (display name/email only; no org access) ------

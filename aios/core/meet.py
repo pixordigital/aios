@@ -308,3 +308,67 @@ async def org_has_live_session(db, org_id: str, exclude_room: str = "") -> bool:
         ).limit(1)
     )).scalars().first()
     return row is not None
+
+
+STALE_LIVE_HOURS = 6
+
+
+async def expire_stale_live(db, org_id: str, max_hours: int = STALE_LIVE_HOURS) -> int:
+    """End sessions stuck 'live' (bot died with an app restart mid-meeting).
+
+    Flush-only, best-effort: returns how many were ended, never raises.
+    """
+    try:
+        from datetime import timedelta
+
+        from aios.db.models import MeetingSession
+
+        cutoff = _utcnow_naive() - timedelta(hours=max_hours)
+        rows = (await db.execute(
+            select(MeetingSession).where(
+                MeetingSession.org_id == org_id, MeetingSession.status == "live",
+                MeetingSession.started_at < cutoff,
+            )
+        )).scalars().all()
+        now = _utcnow_naive()
+        for sess in rows:
+            start = sess.started_at or now
+            sess.status = "ended"
+            sess.ended_at = now
+            sess.duration_seconds = max(0, int((now - start).total_seconds()))
+        if rows:
+            await db.flush()
+        return len(rows)
+    except Exception:
+        logger.warning("meet: expire_stale_live falhou org=%s", org_id, exc_info=True)
+        return 0
+
+
+async def delete_room(room: str) -> bool:
+    """Delete a LiveKit room via Twirp (internal URL, signed JWT). Best-effort."""
+    try:
+        import httpx
+        import jwt as pyjwt
+
+        from aios.config import settings
+
+        internal = (settings.livekit_internal_url or settings.livekit_url or "").replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
+        if not internal or not settings.livekit_api_secret:
+            return False
+        body = json.dumps({"room": room}).encode()
+        now = int(time.time())
+        claims = {
+            "iss": settings.livekit_api_key, "sub": "", "iat": now, "exp": now + 300,
+            "sha256": hashlib.sha256(body).hexdigest(), "jti": uuid4().hex,
+            "video": {"roomAdmin": True, "roomCreate": True, "roomList": True, "roomJoin": True},
+        }
+        tok = pyjwt.encode(claims, settings.livekit_api_secret, algorithm="HS256")
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                f"{internal}/twirp/livekit.RoomService/DeleteRoom", content=body,
+                headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+            )
+        return resp.status_code < 300 or resp.status_code == 404
+    except Exception:
+        logger.warning("meet: delete_room falhou sala=%s", room, exc_info=True)
+        return False
