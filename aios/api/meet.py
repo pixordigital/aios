@@ -18,6 +18,7 @@ from uuid import uuid4
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from jinja2 import ChoiceLoader as _ChoiceLoader
 from jinja2 import Environment as _JinjaEnv
 from jinja2 import FileSystemLoader as _JinjaLoader
 from pydantic import BaseModel, Field
@@ -34,7 +35,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/meet", tags=["meet"])
 page_router = APIRouter(tags=["meet-page"])
 
-_env = _JinjaEnv(loader=_JinjaLoader(str(Path(__file__).resolve().parent.parent / "templates")), autoescape=True)
+_env = _JinjaEnv(
+    loader=_ChoiceLoader([
+        _JinjaLoader(str(Path(__file__).resolve().parent.parent / "templates")),
+        _JinjaLoader(str(Path(__file__).resolve().parent.parent / "dashboard" / "templates")),
+    ]),
+    autoescape=True,
+)
 _NO_ROBOTS = {"X-Robots-Tag": "noindex, nofollow"}
 
 
