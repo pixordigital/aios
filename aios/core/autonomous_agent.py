@@ -39,7 +39,7 @@ _GREETING_MENU_PT = (
     "Responda com o número ou me conte o que você precisa."
 )
 _GREETING_MENU_EN = (
-    "Hi! Good to have you here. I'm Pixor's virtual assistant. "
+    "Hey! Good to have you here. I'm Pixor's virtual assistant. "
     "Tell me a little about your business — what are you looking for, or where does your company need the most help today?\n\n"
     "1️⃣ I want to explore the solution\n"
     "2️⃣ I'm already a customer and need help (support)\n"

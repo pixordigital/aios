@@ -138,7 +138,7 @@ _GREETING_PHRASES = (
     "bom dia", "boa tarde", "boa noite", "good morning", "good afternoon",
     "good evening", "good night", "buenos dias", "buenas tardes", "buenas noches",
     "como voce esta", "tudo bem", "como vai", "how are you",
-    "hello", "hey", "oi", "ola", "opa", "eae", "e ai", "salve", "hi", "hola",
+    "hello", "hey", "heyy", "heyyy", "oi", "ola", "opa", "eae", "e ai", "salve", "hi", "hola",
 )
 _GREETING_FILLER = {
     "tudo", "bem", "como", "vai", "how", "are", "you", "there", "e", "ai",

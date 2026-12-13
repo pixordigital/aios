@@ -378,7 +378,7 @@ async def test_pure_greeting_short_circuits_without_llm():
     pt = await auto.run("conv-1", "Oi", None)
     assert pt.startswith("Oi! Que bom ter você aqui.") and "Responda com o número" in pt
     en = await auto.run("conv-1", "hello", None)
-    assert en.startswith("Hi!") and "Reply with the number" in en
+    assert en.startswith("Hey!") and "Reply with the number" in en
     assert calls == []
 
     # Greeting + task is NOT pure: normal trial path runs.
@@ -760,3 +760,22 @@ def test_telegram_greeting_openings_match_homepage_assistant():
     assert _GREETING_MENU_PT.endswith("Responda com o número ou me conte o que você precisa.")
     assert _GREETING_MENU_EN.endswith("Reply with the number or tell me what you need.")
     assert _GREETING_MENU_ES.endswith("Responde con el número o dime qué necesitas.")
+
+
+@pytest.mark.asyncio
+async def test_hey_returns_canonical_english_menu():
+    """'Hey' (and variants) are first-class EN greetings: canonical EN menu
+    with the Hey opening, LLM not called (owner ask 2026-12-13)."""
+    from aios.core.autonomous_agent import _GREETING_MENU_EN, AutonomousAgent
+
+    conv = _Conv()
+    conv.channel = "telegram"
+    fake_db = _FallbackDB(conv, "")
+    auto = AutonomousAgent(_Agent())
+    auto.runtime = _HitlRuntime("LLM MUST NOT RUN")
+
+    result = await auto.run("conv-1", "Hey", fake_db)
+
+    assert result == _GREETING_MENU_EN
+    assert result.startswith("Hey! Good to have you here.")
+    assert auto.runtime.calls == []
