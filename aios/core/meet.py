@@ -169,9 +169,11 @@ def decode_token(token: str) -> dict | None:
 def verify_webhook(body: bytes, auth_header: str) -> dict | None:
     payload = decode_token((auth_header or "").removeprefix("Bearer ").strip())
     if not payload:
+        logger.warning("meet: webhook auth decode falhou (header vazio/expirado/assinatura)")
         return None
     expected = hashlib.sha256(body or b"").hexdigest()
     if not hmac.compare_digest(str(payload.get("sha256", "")), expected):
+        logger.warning("meet: webhook sha256 mismatch (iss=%s)", payload.get("iss"))
         return None
     return payload
 
