@@ -950,7 +950,8 @@ async def create_schedule_request(db: AsyncSession, org_id, *, owner_user_id,
                                   requesting_agent_id="", requesting_team_id="",
                                   reason, decision_needed, materials="",
                                   duration_min=30, urgency="normal",
-                                  deadline_at=None) -> ScheduleRequest:
+                                  deadline_at=None, proposed_start=None,
+                                  extra_data=None) -> ScheduleRequest:
     missing = []
     if not str(reason or "").strip():
         missing.append("reason")
@@ -965,13 +966,17 @@ async def create_schedule_request(db: AsyncSession, org_id, *, owner_user_id,
         raise ValueError("duration_min must be between 1 and 480")
     now = _now()
     deadline = _utc_naive(deadline_at) if deadline_at is not None else None
-    slots = await next_free_slots(db, org_id, dur, now, owner_user_id=owner_user_id, count=1)
-    if slots:
-        proposed_start = slots[0]
-    elif deadline is not None:
-        proposed_start = deadline
+    pinned = _utc_naive(proposed_start) if proposed_start is not None else None
+    if pinned is not None:
+        proposed_start = pinned
     else:
-        proposed_start = _tomorrow_9am_utc()
+        slots = await next_free_slots(db, org_id, dur, now, owner_user_id=owner_user_id, count=1)
+        if slots:
+            proposed_start = slots[0]
+        elif deadline is not None:
+            proposed_start = deadline
+        else:
+            proposed_start = _tomorrow_9am_utc()
     proposed_end = proposed_start + timedelta(minutes=dur)
     horizon = now + timedelta(hours=4 if urgency == "blocker" else 24)
     expires_at = min(deadline, horizon) if deadline is not None else horizon
@@ -983,7 +988,8 @@ async def create_schedule_request(db: AsyncSession, org_id, *, owner_user_id,
         materials=materials or "", duration_min=dur, urgency=urgency or "normal",
         status="proposed", proposed_start=proposed_start, proposed_end=proposed_end,
         counter_count=0, event_id=None, deadline_at=deadline,
-        expires_at=expires_at, decided_at=None, decision_note="", extra_data={},
+        expires_at=expires_at, decided_at=None, decision_note="",
+        extra_data=dict(extra_data or {}),
     )
     db.add(req)
     await db.flush()
@@ -1072,6 +1078,21 @@ async def decide_schedule_request(db: AsyncSession, org_id, request_id, *, decis
         created_by=owner_user_id or req.owner_user_id,
         reminder_offsets_min=(), channels=(),
     )
+    # Meeting-type requests (client video meeting via PA flow) get an AIOS
+    # Meet link on the event. Best-effort: unconfigured LiveKit must never
+    # block the owner's accept.
+    extra = dict(req.extra_data or {})
+    if extra.get("meeting"):
+        try:
+            from aios.core.meet import create_link_for_event
+
+            url, _room, _prov = await create_link_for_event(
+                db, org_id, title=title, event_id=event.id, end_at=end)
+            if url:
+                extra["meeting_url"] = url
+        except Exception:
+            pass
+    req.extra_data = extra
     req.status = "accepted"
     req.decision_note = note or ""
     req.decided_at = now
