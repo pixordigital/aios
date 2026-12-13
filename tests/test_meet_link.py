@@ -388,3 +388,111 @@ async def test_meet_status_shape_no_token_leak(test_org, test_session, fake_http
     assert st["email"] == "owner@pixor.com"
     assert st["expires_at"]
     assert "tok-secret" not in str(st) and "ref-secret" not in str(st)
+
+
+# ── create_meeting_unified (normalized facade) ──
+
+@pytest.mark.asyncio
+async def test_unified_aios_unconfigured_fails_clean(test_org, test_session, monkeypatch):
+    from aios.core.meet import create_meeting_unified
+
+    monkeypatch.setattr(settings, "livekit_url", "")
+    monkeypatch.setattr(settings, "livekit_api_key", "")
+    monkeypatch.setattr(settings, "livekit_api_secret", "")
+    monkeypatch.setattr(settings, "public_base_url", "")
+    monkeypatch.setattr(settings, "app_url", "")
+    res = await create_meeting_unified(test_session, str(test_org.id), title="x", provider="aios_meet")
+    assert res["url"] == "" and res["provider"] == "aios_meet_failed"
+    assert res["room"] == "" and res["dial_in_text"] == ""
+    assert res["can_join_in_aios"] is False and res["native_only"] is False
+    assert res["expires_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_unified_google_without_creds_fails_clean(test_org, test_session, fake_http):
+    from aios.core.meet import create_meeting_unified
+
+    await _seed_org(test_org)
+    await test_session.commit()
+    fake_http.handler = lambda m, u, k: pytest.fail("sem credenciais não chama Google")
+    res = await create_meeting_unified(
+        test_session, str(test_org.id), title="x", provider="google_meet",
+        start_at=START, end_at=END,
+    )
+    assert res["url"] == "" and res["provider"] == "google_meet_failed"
+    assert res["room"] == "" and res["dial_in_text"] == ""
+    assert res["native_only"] is True and res["can_join_in_aios"] is False
+    assert res["expires_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_unified_google_success_includes_dial_in(test_org, test_session, fake_http):
+    from aios.core.meet import create_meeting_unified
+
+    await _seed_org(test_org, provider="google_meet", access="tok", expiry=_future_expiry())
+    await test_session.commit()
+
+    def handler(method, url, kwargs):
+        if method == "POST":
+            return FakeResponse(200, {
+                "id": "temp9", "hangoutLink": MEET_LINK,
+                "conferenceData": {"entryPoints": [
+                    {"entryPointType": "PHONE", "uri": "tel:+1-415-655-0000", "accessCode": "9876543210"},
+                ]},
+            })
+        return FakeResponse(204, {})
+
+    fake_http.handler = handler
+    res = await create_meeting_unified(
+        test_session, str(test_org.id), title="x", provider="google_meet",
+        start_at=START, end_at=END,
+    )
+    assert res["url"] == MEET_LINK and res["provider"] == "google_meet"
+    assert res["room"] == "" and res["expires_at"] is None
+    assert "+1-415-655-0000" in res["dial_in_text"] and "9876543210" in res["dial_in_text"]
+    assert res["native_only"] is True and res["can_join_in_aios"] is False
+
+
+@pytest.mark.asyncio
+async def test_unified_capability_flags_per_provider(test_org, test_session, monkeypatch):
+    from aios.core.meet import create_meeting_unified
+
+    # jitsi: native-only, joinable in browser on jitsi, never inside AIOS
+    res = await create_meeting_unified(test_session, str(test_org.id), title="x", provider="jitsi", end_at=END)
+    assert res["provider"] == "jitsi" and res["url"].startswith("https://meet.jit.si/aios-")
+    assert res["native_only"] is True and res["can_join_in_aios"] is False
+    assert res["room"] == "" and res["dial_in_text"] == "" and res["expires_at"] is None
+
+    # zoom unconfigured: fail-clean, still flagged native-only
+    monkeypatch.setattr(settings, "zoom_account_id", "")
+    monkeypatch.setattr(settings, "zoom_client_id", "")
+    monkeypatch.setattr(settings, "zoom_client_secret", "")
+    res = await create_meeting_unified(test_session, str(test_org.id), title="x", provider="zoom", end_at=END)
+    assert res["url"] == "" and res["provider"] == "zoom_failed"
+    assert res["native_only"] is True and res["can_join_in_aios"] is False
+
+    # aios_meet configured: the only provider joinable inside AIOS
+    monkeypatch.setattr(settings, "livekit_url", "wss://lk.test")
+    monkeypatch.setattr(settings, "livekit_api_key", "APItestkey")
+    monkeypatch.setattr(settings, "livekit_api_secret", "testsecret_testsecret_testsecret_1234")
+    monkeypatch.setattr(settings, "public_base_url", "https://aios.test")
+    monkeypatch.setattr(settings, "jwt_secret", "test-jwt-secret")
+    res = await create_meeting_unified(test_session, str(test_org.id), title="x", provider="aios_meet", end_at=END)
+    assert res["provider"] == "aios_meet" and res["room"] in res["url"]
+    assert res["can_join_in_aios"] is True and res["native_only"] is False
+    assert res["dial_in_text"] == "" and res["expires_at"]
+
+
+@pytest.mark.asyncio
+async def test_unified_existing_url_wins(test_org, test_session, fake_http):
+    from aios.core.meet import create_meeting_unified
+
+    fake_http.handler = lambda m, u, k: pytest.fail("existing URL não chama provider")
+    res = await create_meeting_unified(
+        test_session, str(test_org.id), title="x", provider="google_meet",
+        existing_url="https://zoom.us/j/81234567890", start_at=START, end_at=END,
+    )
+    assert res["url"] == "https://zoom.us/j/81234567890" and res["provider"] == "custom"
+    assert res["room"] == "" and res["expires_at"] is None
+    assert "81234567890" in res["dial_in_text"]
+    assert res["native_only"] is True and res["can_join_in_aios"] is False
