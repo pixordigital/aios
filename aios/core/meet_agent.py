@@ -160,6 +160,25 @@ async def _run_bot(room_name: str, org_id: str) -> None:
             await room.disconnect()
         except Exception:
             pass
+        # Webhook delivery to the app is best-effort (IP/self-signed topology);
+        # the bot is always present, so it finalizes the session itself.
+        # post_meeting is idempotent (summary guard), safe if webhook also fires.
+        try:
+            from aios.core.meet import _utcnow_naive, get_or_create_session
+
+            async with async_session() as sess:
+                session = await get_or_create_session(sess, org_id, room_name)
+                if session.status != "ended":
+                    now = _utcnow_naive()
+                    session.status = "ended"
+                    session.ended_at = now
+                    start = session.started_at or now
+                    session.duration_seconds = max(0, int((now - start).total_seconds()))
+                    await sess.commit()
+                sid = session.id
+            asyncio.create_task(post_meeting(sid))
+        except Exception:
+            logger.warning("meet_agent: finalize falhou sala=%s", room_name, exc_info=True)
 
 
 # --- post-meeting summary ------------------------------------------------------
