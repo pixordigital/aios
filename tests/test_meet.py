@@ -168,6 +168,8 @@ def test_google_state_roundtrip_and_domain_separation():
 
 @pytest.mark.asyncio
 async def test_create_link_for_event_writes_meeting_url(test_db_session, test_org):
+    test_org.slug = "pixor"
+    await test_db_session.commit()
     from aios.core.schedule_service import create_event
     from datetime import datetime, timezone
 
@@ -301,6 +303,8 @@ async def test_active_and_close_endpoints(test_db_session, test_org, monkeypatch
 
 @pytest.mark.asyncio
 async def test_share_link_and_analyze_live_member_only(test_db_session, test_org, monkeypatch):
+    test_org.slug = "pixor"
+    await test_db_session.commit()
     from datetime import timedelta
 
     from fastapi.testclient import TestClient
@@ -438,12 +442,15 @@ async def test_links_visibility_pixor_only_and_org_default(test_db_session, test
     try:
         client = TestClient(app, raise_server_exceptions=False)
 
-        # non-pixor org asking for dashboard silently gets a public guest link
+        # non-pixor org cannot create links at all (either type) nor rooms:
+        # they book through pixor's assistant and join via the AIOS guest link
         r = client.post("/api/meet/links", json={"title": "X", "visibility": "dashboard"})
-        assert r.status_code == 200, r.text
-        link = r.json()["link"]
-        assert "/dashboard/meet/" not in link
-        assert "/meet/" in link and "?t=" in link
+        assert r.status_code == 403, r.text
+        assert "Pixor" in r.json()["detail"]
+        r = client.post("/api/meet/links", json={"title": "X", "visibility": "public"})
+        assert r.status_code == 403, r.text
+        r = client.post("/api/meet/rooms", json={})
+        assert r.status_code == 403, r.text
 
         # pixor org asking for dashboard gets the login-required dashboard URL, same room
         test_org.slug = "pixor"
@@ -467,12 +474,11 @@ async def test_links_visibility_pixor_only_and_org_default(test_db_session, test
         assert r.status_code == 200, r.text
         assert "/dashboard/meet/" not in r.json()["link"] and "?t=" in r.json()["link"]
 
-        # org default dashboard is ignored for non-pixor orgs
+        # back to non-pixor: creation blocked even with dashboard org default
         test_org.slug = "test-org"
         await test_db_session.commit()
         r = client.post("/api/meet/links", json={"title": "X"})
-        assert r.status_code == 200, r.text
-        assert "/dashboard/meet/" not in r.json()["link"] and "?t=" in r.json()["link"]
+        assert r.status_code == 403, r.text
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)

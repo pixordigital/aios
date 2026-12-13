@@ -51,6 +51,8 @@ class MeetCreateLinkTool(BaseTool):
                     db, str(org_id), title=ev_title, event_id=event_id or None, end_at=end_at,
                     provider=provider,
                 )
+                if provider == "pixor_only":
+                    return {"ok": False, "error": "Apenas a organização Pixor cria links de reunião. Para uma videochamada com o dono da Pixor, use request_owner_time (reunião via assistente).", "provider": provider}
                 if not url:
                     return {"ok": False, "error": "AIOS Meet não configurado ou limite do plano atingido", "provider": provider}
                 await db.commit()
