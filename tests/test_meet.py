@@ -151,3 +151,52 @@ async def test_one_live_room_per_org(test_db_session, test_org):
     await test_db_session.commit()
     assert await meet_core.org_has_live_session(test_db_session, str(test_org.id)) is True
     assert await meet_core.org_has_live_session(test_db_session, str(test_org.id), exclude_room="aios-live1") is False
+
+
+def test_google_state_roundtrip_and_domain_separation():
+    exp = int(time.time()) + 600
+    state = meet_core.make_google_state("aios-room1", "org1", exp)
+    assert meet_core.verify_google_state(state, "aios-room1") == "org1"
+    assert meet_core.verify_google_state(state, "aios-other") is None
+    # guest token must NOT pass as google state and vice versa
+    guest = meet_core.make_guest_token("org1", "aios-room1", exp)
+    assert meet_core.verify_google_state(guest, "aios-room1") is None
+    assert meet_core.verify_guest_token(state, "aios-room1") is None
+    expired = meet_core.make_google_state("aios-room1", "org1", int(time.time()) - 5)
+    assert meet_core.verify_google_state(expired, "aios-room1") is None
+
+
+@pytest.mark.asyncio
+async def test_create_link_for_event_writes_meeting_url(test_db_session, test_org):
+    from aios.core.schedule_service import create_event
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    ev = await create_event(
+        test_db_session, str(test_org.id), owner_user_id="", title="Call sem convidado",
+        start_at=now + timedelta(hours=2), end_at=now + timedelta(hours=3),
+    )
+    await test_db_session.commit()
+    url, room, provider = await meet_core.create_link_for_event(
+        test_db_session, str(test_org.id), title=ev.title, event_id=ev.id, end_at=ev.end_at
+    )
+    await test_db_session.commit()
+    assert provider == "aios_meet" and room in url
+    sess = await meet_core.get_session(test_db_session, room)
+    assert sess is not None and str(sess.calendar_event_id) == str(ev.id)
+    await test_db_session.refresh(ev)
+    assert ev.meeting_url == url
+
+
+def test_meet_tool_registered_and_secretary_template():
+    from aios.tools.meet import MeetCreateLinkTool
+    from aios.tools.registry import TOOL_REGISTRY
+
+    assert TOOL_REGISTRY["meet_create_link"]["code_reference"] == "aios.tools.meet.MeetCreateLinkTool"
+    assert MeetCreateLinkTool.name == "meet_create_link"
+    from aios.core.tools import _ALLOWED_MODULES, _TOOL_NON_IDEMPOTENT
+    from aios.templates import TEMPLATES
+
+    assert "aios.tools.meet" in _ALLOWED_MODULES
+    assert "meet_create_link" in _TOOL_NON_IDEMPOTENT
+    assert "meet_create_link" in TEMPLATES["personal_assistant"]["tools"]

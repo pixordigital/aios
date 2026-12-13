@@ -102,6 +102,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "calendar_cancel_event": ActionClass.EXTERNAL_COMMITMENT,
     "cal_booking": ActionClass.EXTERNAL_COMMITMENT,
     "personal_task_create": ActionClass.REVERSIBLE_INTERNAL,
+    "meet_create_link": ActionClass.REVERSIBLE_INTERNAL,
     "personal_task_complete": ActionClass.REVERSIBLE_INTERNAL,
     "personal_task_snooze": ActionClass.REVERSIBLE_INTERNAL,
     "personal_task_update": ActionClass.REVERSIBLE_INTERNAL,

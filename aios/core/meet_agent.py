@@ -25,6 +25,7 @@ SILENCE_FLUSH_SECONDS = 1.5
 PEAK_THRESHOLD = 300  # int16 amplitude; below = silence/backup-noise only
 
 _running: dict[str, asyncio.Task] = {}
+_speak_queues: dict[str, asyncio.Queue] = {}
 
 
 async def ensure_bot(room: str, org_id: str) -> None:
@@ -154,6 +155,7 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     room.on("participant_connected", lambda p: _mark_human(p))
     room.on("disconnected", lambda *a: done.set())
     watcher: asyncio.Task | None = None
+    speak_task: asyncio.Task | None = None
     try:
         token = mint_token(room_name, "bot:aios-agent", "Agente AIOS", "agent", org_id)
         await room.connect(internal_url, token)
@@ -168,6 +170,19 @@ async def _run_bot(room_name: str, org_id: str) -> None:
                     await sess.commit()
         except Exception:
             logger.warning("meet_agent: stamp started_at falhou sala=%s", room_name, exc_info=True)
+        try:
+            from livekit.rtc import AudioSource, LocalAudioTrack
+
+            _voice_src = AudioSource(sample_rate=16000, num_channels=1)
+            _voice_track = LocalAudioTrack.create_audio_track("aios-voice", _voice_src)
+            _pub = room.localParticipant.publish_track(_voice_track)
+            if asyncio.iscoroutine(_pub):
+                await _pub
+            _queue: asyncio.Queue = asyncio.Queue()
+            _speak_queues[room_name] = _queue
+            speak_task = asyncio.create_task(_speak_loop(_queue, _voice_src))
+        except Exception:
+            logger.warning("meet_agent: voice track falhou sala=%s", room_name, exc_info=True)
         # Tracks published before we joined arrive via remote_participants snapshot.
         for participant in list(room.remote_participants.values()):
             for pub in participant.track_publications.values():
@@ -200,6 +215,9 @@ async def _run_bot(room_name: str, org_id: str) -> None:
     finally:
         if watcher is not None:
             watcher.cancel()
+        if speak_task is not None:
+            speak_task.cancel()
+        _speak_queues.pop(room_name, None)
         try:
             await room.disconnect()
         except Exception:
@@ -231,6 +249,75 @@ async def _run_bot(room_name: str, org_id: str) -> None:
             asyncio.create_task(post_meeting(sid))
         except Exception:
             logger.warning("meet_agent: finalize falhou sala=%s", room_name, exc_info=True)
+
+
+# --- agent voice replies (best-effort; text reply always lands in panel) ------
+
+async def _speak_loop(queue: asyncio.Queue, source) -> None:
+    from array import array as _array
+
+    while True:
+        text = await queue.get()
+        try:
+            import base64 as _b64
+
+            import miniaudio
+
+            from aios.core.voice import synthesize
+
+            res = await synthesize(text[:800])
+            if not res.get("ok") or not res.get("audio_base64"):
+                logger.warning("meet_agent: tts falhou err=%s", str(res.get("error"))[:160])
+                continue
+            raw = _b64.b64decode(res["audio_base64"])
+            decoded = miniaudio.decode(
+                raw, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1, sample_rate=16000
+            )
+            pcm = decoded.samples.tobytes()
+            from livekit.rtc import AudioFrame
+
+            frame_bytes = 1600 * 2
+            for off in range(0, len(pcm) - frame_bytes + 1, frame_bytes):
+                fr = AudioFrame.create(16000, 1, 1600)
+                fr.data[:] = _array("h", pcm[off:off + frame_bytes])
+                await source.capture_frame(fr)
+                await asyncio.sleep(0.095)
+        except Exception:
+            logger.warning("meet_agent: speak falhou", exc_info=True)
+
+
+async def speak_when_ready(room_name: str, conversation_id: str, after_msg_id: str) -> None:
+    """Poll the meet conversation for the assistant reply, then queue TTS."""
+    queue = _speak_queues.get(room_name)
+    if queue is None:
+        return
+    try:
+        from aios.db.engine import async_session
+        from aios.db.models import Message
+        from sqlalchemy import select
+
+        async with async_session() as sess:
+            user_msg = await sess.get(Message, after_msg_id)
+            if user_msg is None:
+                return
+            after_ts = user_msg.created_at
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 120
+        while loop.time() < deadline:
+            async with async_session() as sess:
+                reply = (await sess.execute(
+                    select(Message).where(
+                        Message.conversation_id == conversation_id,
+                        Message.role == "assistant",
+                        Message.created_at > after_ts,
+                    ).order_by(Message.created_at.asc()).limit(1)
+                )).scalars().first()
+                if reply is not None and (reply.content or "").strip():
+                    await queue.put(reply.content.strip())
+                    return
+            await asyncio.sleep(2)
+    except Exception:
+        logger.warning("meet_agent: speak_when_ready falhou sala=%s", room_name, exc_info=True)
 
 
 # --- post-meeting summary ------------------------------------------------------
