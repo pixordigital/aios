@@ -209,7 +209,6 @@ async function initPreview() {
     state.camTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
     state.micTrack = stream.getAudioTracks()[0] ? new LocalAudioTrack(stream.getAudioTracks()[0]) : null;
     $('previewVideo').srcObject = stream;
-    if (state.camTrack) state.camTrack.enabled = false;
     if (state.micTrack) state.micTrack.enabled = true;
     syncToggleButtons();
   } catch (e) {
@@ -289,6 +288,7 @@ function renderPeople() {
   const rows = [];
   if (room.localParticipant) rows.push({name: room.localParticipant.name || state.name || 'Você', id: room.localParticipant.identity});
   room.remoteParticipants.forEach((p) => rows.push({name: p.name || p.identity, id: p.identity}));
+  $('pCount').textContent = rows.length ? ('👥 ' + rows.length) : '';
   rows.forEach((r) => { const d = el('div', 'msg'); d.appendChild(el('div', 'body', r.name)); box.appendChild(d); });
 }
 
