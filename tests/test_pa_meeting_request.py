@@ -143,3 +143,56 @@ def test_pa_template_wires_meeting_flow():
     assert "meeting=True" in prompt
     assert "proposed_start_iso" in prompt
     assert "AIOS Meet" in prompt
+
+
+@pytest.mark.asyncio
+async def test_duplicate_meeting_request_returns_existing(test_org, test_session):
+    from aios.db.models import ScheduleRequest
+    from sqlalchemy import func, select
+
+    owner = await _owner(test_org, test_session, email="pa-dup@example.com")
+    slot = _future_slot(days=4, hour=10)
+    tool = _client_agent_tool()
+    tool._org_id = test_org.id
+
+    async def _ask():
+        return await tool.run(
+            reason="cliente quer reunião", decision_needed="confirmar",
+            duration_min=30, proposed_start_iso=slot.isoformat(),
+            meeting=True, client_name="Cliente X",
+        )
+
+    first = await _ask()
+    assert first["ok"] is True and not first.get("duplicate"), first
+    second = await _ask()
+    assert second["ok"] is True and second.get("duplicate") is True, second
+    assert second["request_id"] == first["request_id"]
+    n = (await test_session.execute(
+        select(func.count()).select_from(ScheduleRequest).where(ScheduleRequest.org_id == test_org.id)
+    )).scalar_one()
+    assert n == 1
+
+
+@pytest.mark.asyncio
+async def test_meeting_request_daily_cap_per_client(test_org, test_session):
+    from aios.core import schedule_service as svc
+
+    owner = await _owner(test_org, test_session, email="pa-cap@example.com")
+    base = _future_slot(days=5, hour=9)
+    for i in range(5):
+        await svc.create_schedule_request(
+            test_session, test_org.id, owner_user_id=owner.id,
+            reason="spam", decision_needed="confirmar", duration_min=30,
+            proposed_start=base + timedelta(hours=i),
+            extra_data={"meeting": True, "client_external_id": GUEST_ID},
+        )
+    await test_session.commit()
+
+    tool = _client_agent_tool()
+    tool._org_id = test_org.id
+    res = await tool.run(
+        reason="cliente quer reunião", decision_needed="confirmar",
+        duration_min=30, proposed_start_iso=(base + timedelta(hours=9)).isoformat(),
+        meeting=True, client_name="Cliente X",
+    )
+    assert res["ok"] is False and "limite" in res["error"], res

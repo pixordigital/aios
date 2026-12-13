@@ -185,6 +185,7 @@ class RequestOwnerTimeTool(BaseTool):
 
         explicit = (owner_user_id or "").strip() or (getattr(self, "_owner_user_id", "") or "")
         req = None
+        _duplicate = False
         busy: dict | None = None
         extra_data: dict = {}
         try:
@@ -220,7 +221,49 @@ class RequestOwnerTimeTool(BaseTool):
                         extra_data["client_external_id"] = actor
                     if (client_name or "").strip():
                         extra_data["client_name"] = (client_name or "").strip()[:120]
-                if busy is None:
+                if busy is None and meeting and pinned_start is not None and extra_data.get("client_external_id"):
+                    # Anti-spam bounds for guest-originated meeting requests:
+                    # same client + same slot already pending -> return it;
+                    # >5 meeting requests from same client in 24h -> refuse.
+                    from datetime import datetime as _dt
+
+                    from sqlalchemy import select as _select
+
+                    from aios.db.models import ScheduleRequest as _SR
+
+                    _actor = extra_data["client_external_id"]
+                    _pend = (await db.execute(
+                        _select(_SR).where(
+                            _SR.org_id == org_id,
+                            _SR.status.in_(["pending", "proposed"]),
+                            _SR.proposed_start == pinned_start,
+                        )
+                    )).scalars().all()
+                    for _old in _pend:
+                        if ((_old.extra_data or {}).get("client_external_id") or "") == _actor:
+                            req = _old
+                            _duplicate = True
+                            break
+                    if req is None:
+                        _since = _dt.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+                        _recent = (await db.execute(
+                            _select(_SR).where(
+                                _SR.org_id == org_id,
+                                _SR.created_at >= _since,
+                            )
+                        )).scalars().all()
+                        _mine = sum(
+                            1 for _r in _recent
+                            if ((_r.extra_data or {}).get("client_external_id") or "") == _actor
+                            and (_r.extra_data or {}).get("meeting")
+                        )
+                        if _mine >= 5:
+                            return {
+                                "ok": False,
+                                "error": "limite de pedidos de reunião por cliente atingido (tente amanhã)",
+                                "proposed_start": _iso(pinned_start),
+                            }
+                if busy is None and req is None:
                     req = await schedule_service.create_schedule_request(
                         db, org_id,
                         owner_user_id=owner_id,
@@ -257,6 +300,7 @@ class RequestOwnerTimeTool(BaseTool):
             "notified": False,
             "meeting": bool((out.get("extra_data") or {}).get("meeting")),
             "free": True,
+            "duplicate": _duplicate,
         }
         if urgency == "blocker":
             # Best-effort only: a failed ping must not lose the request.
