@@ -169,7 +169,8 @@
     <p class="muted" style="margin-top:2px">Sem conta e sem instalar nada — entre pelo navegador.</p>
     <div><span class="chip"><span class="dot"></span> Agente AIOS presente · transcrição ativada</span></div>
     <label for="nameInput">Seu nome</label>
-    <input id="nameInput" type="text" maxlength="120" placeholder="Seu nome">
+    <input id="nameInput" type="text" maxlength="120" placeholder="Seu nome" aria-describedby="nameHint">
+    <div id="nameHint" class="err hidden" role="alert">Digite seu nome para entrar na reunião.</div>
     <div id="googleBlock" class="hidden" style="margin-top:14px">
       <a id="btnGoogle" href="#" class="ghostbtn" style="display:block;text-align:center;text-decoration:none;margin-top:0">Entrar com Google</a>
       <p class="muted" style="text-align:center;margin:8px 0 0">ou continue como convidado abaixo</p>
@@ -872,14 +873,20 @@ if (!cfg.room) {
 }
 
 /* ---------- preview ---------- */
+const MEET_NAME_KEY = 'aios-meet-name';
+function rememberedName() { try { return (localStorage.getItem(MEET_NAME_KEY) || '').trim().slice(0, 120); } catch (_) { return ''; } }
+function showNameHint() { $('nameHint').classList.remove('hidden'); $('nameInput').setAttribute('aria-invalid', 'true'); }
+function hideNameHint() { const h = $('nameHint'); if (h) h.classList.add('hidden'); $('nameInput').removeAttribute('aria-invalid'); }
 async function initPreview() {
   if (!cfg.room) return;
   $('preview').classList.remove('hidden');
   $('previewRoom').textContent = 'Sala ' + cfg.room;
   const qp = new URLSearchParams(location.search);
-  if (qp.get('name')) $('nameInput').value = qp.get('name').slice(0, 120);
+  const qpName = (qp.get('name') || '').trim().slice(0, 120);
+  if (qpName) $('nameInput').value = qpName;
+  else { const saved = rememberedName(); if (saved) $('nameInput').value = saved; }
   if (qp.get('error') === 'google') showErr('previewErr', 'Falha no login com Google — tente de novo ou entre como convidado.');
-  if (!cfg.guestT && !qp.get('name')) { fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/me-name').then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.name) $('nameInput').value = d.name; }).catch(() => {}); }
+  if (!cfg.guestT && !qpName) { fetch('/api/meet/' + encodeURIComponent(cfg.room) + '/me-name').then((r) => r.ok ? r.json() : null).then((d) => { if (d && d.name) $('nameInput').value = String(d.name).trim().slice(0, 120); }).catch(() => {}); }
   if (cfg.googleEnabled && !cfg.inDashboard) {
     $('googleBlock').classList.remove('hidden');
     $('btnGoogle').href = '/api/meet/' + encodeURIComponent(cfg.room) + '/google/login' + (cfg.guestT ? ('?t=' + encodeURIComponent(cfg.guestT)) : '');
@@ -977,8 +984,12 @@ function renderPeople() {
 }
 
 $('btnJoin').addEventListener('click', async () => {
-  hideErr('previewErr'); $('btnJoin').disabled = true;
-  state.name = $('nameInput').value.trim().slice(0, 120) || 'Convidado';
+  hideErr('previewErr');
+  const entered = $('nameInput').value.trim().slice(0, 120);
+  if (cfg.guestT && !entered) { showNameHint(); $('nameInput').focus(); return; }
+  hideNameHint();
+  $('btnJoin').disabled = true;
+  state.name = entered || 'Convidado';
   try {
     const d = await fetchToken(state.name);
     state.lkToken = d.token;
@@ -1027,6 +1038,7 @@ $('btnJoin').addEventListener('click', async () => {
       location.reload();
     });
     await room.connect(d.ws_url, d.token);
+    if (entered) { try { localStorage.setItem(MEET_NAME_KEY, entered); } catch (_) {} }
     setTimeout(() => { try { sessionStorage.setItem('aios-meet-reloads', '0'); } catch (_) {} }, 15000);
     window.__AIOS_MEET_ROOM__ = room;
     if (state.micTrack) await room.localParticipant.publishTrack(state.micTrack, {name: 'mic'});
@@ -1049,6 +1061,10 @@ $('btnJoin').addEventListener('click', async () => {
     showErr('previewErr', e.message); $('btnJoin').disabled = false;
   }
 });
+$('nameInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !$('btnJoin').disabled) { e.preventDefault(); $('btnJoin').click(); }
+});
+$('nameInput').addEventListener('input', () => { if ($('nameInput').value.trim()) hideNameHint(); });
 
 $('btnShareLink').addEventListener('click', async () => {
   const btn = $('btnShareLink');
