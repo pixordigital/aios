@@ -678,7 +678,9 @@ class BackgroundManager {
     const st = videoTrack.getSettings ? videoTrack.getSettings() : {};
     const vw = videoTrack.width || st.width || 1280;
     const vh = videoTrack.height || st.height || 720;
-    this.canvas = new OffscreenCanvas(vw, vh);
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = vw;
+    this.canvas.height = vh;
     this.ctx = this.canvas.getContext('2d');
 
     // MediaPipe needs a drawable source, not a raw track: play it in a hidden video
@@ -700,8 +702,8 @@ class BackgroundManager {
     };
     processFrame();
 
-    // Replace track
-    this.outputStream = this.canvas.convertToStream({frameRate: 30});
+    // Replace track (OffscreenCanvas.convertToStream unavailable in some Chromes)
+    this.outputStream = this.canvas.captureStream(30);
     const newVideoTrack = this.outputStream.getVideoTracks()[0];
     return newVideoTrack;
   }
