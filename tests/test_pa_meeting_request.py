@@ -196,3 +196,38 @@ async def test_meeting_request_daily_cap_per_client(test_org, test_session):
         meeting=True, client_name="Cliente X",
     )
     assert res["ok"] is False and "limite" in res["error"], res
+
+
+@pytest.mark.asyncio
+async def test_duplicate_meeting_request_tz_aware_slot(test_org, test_session):
+    """Agent may send ISO with offset (-03:00); stored rows are UTC-naive.
+    Dedupe must still match (prod asyncpg rejects aware==naive compares)."""
+    from aios.db.models import ScheduleRequest
+    from sqlalchemy import func, select
+
+    owner = await _owner(test_org, test_session, email="pa-tz@example.com")
+    slot = _future_slot(days=6, hour=15)  # naive UTC
+    tool = _client_agent_tool()
+    tool._org_id = test_org.id
+
+    first = await tool.run(
+        reason="cliente quer reunião", decision_needed="confirmar",
+        duration_min=30, proposed_start_iso=slot.isoformat(),
+        meeting=True, client_name="Cliente X",
+    )
+    assert first["ok"] is True, first
+    from datetime import timezone as _tz
+
+    aware_iso = slot.replace(tzinfo=UTC).astimezone(_tz(timedelta(hours=-3))).isoformat()
+    assert aware_iso.endswith("-03:00")
+    second = await tool.run(
+        reason="cliente quer reunião", decision_needed="confirmar",
+        duration_min=30, proposed_start_iso=aware_iso,
+        meeting=True, client_name="Cliente X",
+    )
+    assert second["ok"] is True and second.get("duplicate") is True, second
+    assert second["request_id"] == first["request_id"]
+    n = (await test_session.execute(
+        select(func.count()).select_from(ScheduleRequest).where(ScheduleRequest.org_id == test_org.id)
+    )).scalar_one()
+    assert n == 1

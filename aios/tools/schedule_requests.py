@@ -235,11 +235,16 @@ class RequestOwnerTimeTool(BaseTool):
                     from aios.db.models import ScheduleRequest as _SR
 
                     _actor = extra_data["client_external_id"]
+                    _pinned_naive = (
+                        pinned_start.astimezone(timezone.utc).replace(tzinfo=None)
+                        if pinned_start.tzinfo is not None
+                        else pinned_start
+                    )
                     _pend = (await db.execute(
                         _select(_SR).where(
                             _SR.org_id == org_id,
                             _SR.status.in_(["pending", "proposed"]),
-                            _SR.proposed_start == pinned_start,
+                            _SR.proposed_start == _pinned_naive,
                         )
                     )).scalars().all()
                     for _old in _pend:
