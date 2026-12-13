@@ -164,6 +164,10 @@ def _reply_meta(agent_or_team) -> dict:
 # (notify_human/send_whatsapp pending approvals stall the reply) or leak.
 PUBLIC_ALLOW = {
     "read_skill", "web_search", "current_datetime",
+    # Meeting requests from the website: creates a PENDING request only
+    # (owner decides later via PA triage), availability result carries
+    # free/busy + alternative times, never event titles or owner data.
+    "request_owner_time",
 }
 
 

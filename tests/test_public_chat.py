@@ -352,6 +352,8 @@ def test_public_allowlist():
     rt = SimpleNamespace(_allowed_tools="__all__")
     _apply_public_allowlist(rt, {"source": "public_web"})
     assert rt._allowed_tools == PUBLIC_ALLOW
+    # meeting requests from website guests must reach the tool (pending-only)
+    assert "request_owner_time" in PUBLIC_ALLOW
 
     rt2 = SimpleNamespace(_allowed_tools="__all__")
     _apply_public_allowlist(rt2, {"source": "whatsapp"})
