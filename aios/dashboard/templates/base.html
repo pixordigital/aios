@@ -646,6 +646,7 @@ window.aiosI18n.register({
 {%- elif name == 'file' -%}<path stroke-linejoin="round" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 3v5h5M9 13h6M9 17h6"/>
 {%- elif name == 'template' -%}<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v10.5"/>
 {%- elif name == 'clock' -%}<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5V12l3 2"/>
+{%- elif name == 'calendar' -%}<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>
 {%- elif name == 'target' -%}<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/>
 {%- elif name == 'flask' -%}<path stroke-linecap="round" stroke-linejoin="round" d="M9.5 3h5M10.5 3v5.5L5 18.5A2 2 0 0 0 6.8 21.5h10.4a2 2 0 0 0 1.8-3L13.5 8.5V3"/><path d="M7.8 15h8.4"/>
 {%- elif name == 'code' -%}<path stroke-linecap="round" stroke-linejoin="round" d="m8 8-4.5 4L8 16M16 8l4.5 4L16 16"/>
@@ -698,6 +699,7 @@ window.aiosI18n.register({
             <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}"{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %} aria-current="page"{% endif %} title="Início"><span class="ic-tile">{{ icon('home') }}</span><span class="nav-text">Início</span></a>
             <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/simple/inbox') %} aria-current="page"{% endif %} title="Atendimento WhatsApp"><span class="ic-tile">{{ icon('chat') }}</span><span class="nav-text">Atendimento WhatsApp</span></a>
             <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/simple/assistants') %} aria-current="page"{% endif %} title="Meus Atendentes"><span class="ic-tile">{{ icon('bot') }}</span><span class="nav-text">Meus Atendentes</span></a>
+            {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/calendar') %} aria-current="page"{% endif %} title="Agenda"><span class="ic-tile">{{ icon('calendar') }}</span><span class="nav-text">Agenda</span></a>{% endif %}
         </div>
         <div class="nav-group">
             <div class="nav-group-label">Conteúdo</div>
@@ -718,6 +720,7 @@ window.aiosI18n.register({
             <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}"{% if request.url.path == '/dashboard' %} aria-current="page"{% endif %} title="Dashboard"><span class="ic-tile">{{ icon('grid') }}</span><span class="nav-text">Dashboard</span></a>
             <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/conversations') %} aria-current="page"{% endif %} title="Conversas"><span class="ic-tile">{{ icon('chat') }}</span><span class="nav-text">Conversas</span></a>
             <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/agents') %} aria-current="page"{% endif %} title="Agentes"><span class="ic-tile">{{ icon('bot') }}</span><span class="nav-text">Agentes</span></a>
+            {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}"{% if request.url.path.startswith('/dashboard/calendar') %} aria-current="page"{% endif %} title="Agenda"><span class="ic-tile">{{ icon('calendar') }}</span><span class="nav-text">Agenda</span></a>{% endif %}
         </div>
         <div class="nav-group">
             <div class="nav-group-label">Comercial</div>
@@ -792,6 +795,7 @@ window.aiosI18n.register({
         {% if view_mode == 'simple' %}
         <a href="/dashboard" class="{% if request.url.path == '/dashboard' or request.url.path == '/dashboard/' %}active{% endif %}">{{ icon('home') }}<span class="label">Início</span></a>
         <a href="/dashboard/simple/assistants" class="{% if request.url.path.startswith('/dashboard/simple/assistants') %}active{% endif %}">{{ icon('bot') }}<span class="label">Atendentes</span></a>
+        {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}">{{ icon('calendar') }}<span class="label">Agenda</span></a>{% endif %}
         <a href="/dashboard/simple/inbox" class="{% if request.url.path.startswith('/dashboard/simple/inbox') %}active{% endif %}">{{ icon('chat') }}<span class="label">Atendimento</span></a>
         <a href="/dashboard/simple/knowledge" class="{% if request.url.path.startswith('/dashboard/simple/knowledge') %}active{% endif %}">{{ icon('book') }}<span class="label">Conhecimento</span></a>
         <a href="/dashboard/whatsapp" class="{% if request.url.path.startswith('/dashboard/whatsapp') %}active{% endif %}">{{ icon('phone') }}<span class="label">WhatsApp</span></a>
@@ -800,6 +804,7 @@ window.aiosI18n.register({
         <a href="/dashboard" class="{% if request.url.path == '/dashboard' %}active{% endif %}">{{ icon('grid') }}<span class="label">Início</span></a>
         <a href="/dashboard/lojista" class="{% if request.url.path.startswith('/dashboard/lojista') %}active{% endif %}">{{ icon('spark') }}<span class="label">Começar</span></a>
         <a href="/dashboard/agents" class="{% if request.url.path.startswith('/dashboard/agents') %}active{% endif %}">{{ icon('bot') }}<span class="label">Agentes</span></a>
+        {% if assistant_enabled %}<a href="/dashboard/calendar" class="{% if request.url.path.startswith('/dashboard/calendar') %}active{% endif %}">{{ icon('calendar') }}<span class="label">Agenda</span></a>{% endif %}
         {% if voice_enabled %}<a href="/dashboard/voice" class="{% if request.url.path.startswith('/dashboard/voice') %}active{% endif %}">{{ icon('mic') }}<span class="label">Voz</span></a>{% endif %}
         <a href="/dashboard/conversations" class="{% if request.url.path.startswith('/dashboard/conversations') %}active{% endif %}">{{ icon('chat') }}<span class="label">Conversas</span></a>
         <a href="/dashboard/channels" class="{% if request.url.path.startswith('/dashboard/channels') %}active{% endif %}">{{ icon('repeat') }}<span class="label">Canais</span></a>
@@ -1166,7 +1171,7 @@ window.aiosI18n.register({
     .assistant-bubble-btn{position:fixed;right:1.25rem;bottom:1.25rem;width:56px;height:56px;border-radius:50%;background:var(--accent);color:#04130e;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:999;box-shadow:var(--shadow-md)}
     .assistant-bubble-btn:hover{background:var(--accent-hover)}
     .assistant-bubble-btn svg{width:26px;height:26px}
-    .assistant-panel{position:fixed;right:1.25rem;bottom:calc(1.25rem + 68px);width:min(380px,92vw);height:min(560px,75vh);background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);z-index:999;display:none;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-lg)}
+    .assistant-panel{position:fixed;right:1.25rem;bottom:calc(1.25rem + 68px);width:min(380px,calc(100vw - 2.5rem));height:min(560px,75vh);background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);z-index:999;display:none;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-lg)}
     .assistant-panel.open{display:flex}
     .assistant-panel-head{display:flex;align-items:center;justify-content:space-between;padding:.8rem 1rem;border-bottom:1px solid var(--border);font-weight:700}
     .assistant-panel-close{background:transparent;border:0;color:var(--text-secondary);cursor:pointer;font-size:1rem;min-width:44px;min-height:44px}
