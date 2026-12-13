@@ -295,6 +295,30 @@ async def book_pixor_meeting(
     return {"ok": True, "request_id": res["request_id"], "proposed_start": res.get("proposed_start"), "duplicate": bool(res.get("duplicate"))}
 
 
+@router.get("/book-pixor/{request_id}/status")
+async def book_pixor_status(
+    request_id: str,
+    user: User = Depends(get_current_user),
+    org_id: str = Depends(get_org_id),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    """Requester polls their pixor booking: pending -> accepted (+link)."""
+    from aios.db.models import ScheduleRequest
+
+    req = await db.get(ScheduleRequest, request_id)
+    if req is None:
+        raise HTTPException(404, "Pedido não encontrado")
+    extra = req.extra_data or {}
+    is_owner_side = await meet_core.org_can_create_meet_links(db, org_id)
+    if not is_owner_side and str(extra.get("client_user_id") or "") != str(user.id):
+        raise HTTPException(404, "Pedido não encontrado")
+    return {
+        "status": req.status,
+        "proposed_start": req.proposed_start.isoformat() if req.proposed_start else None,
+        "meeting_url": extra.get("meeting_url") or "",
+    }
+
+
 @router.post("/links")
 async def create_link(
     body: LinkRequest,
