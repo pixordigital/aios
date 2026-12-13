@@ -101,6 +101,42 @@
       {% if request.query_params.get('meet_connected') %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green);margin-top:0.5rem">Google conectado</span>{% endif %}
       {% if request.query_params.get('meet_disconnected') %}<span class="badge" style="margin-top:0.5rem">Google desconectado</span>{% endif %}
       <p class="text-xs text-tertiary" style="margin-top:0.5rem">AIOS Meet usa o LiveKit do próprio servidor (sem conta externa; agente transcreve e resume). Zoom exige envs AIOS_ZOOM_ACCOUNT_ID/CLIENT_ID/CLIENT_SECRET (app Server-to-Server) no servidor. Google Meet exige conectar a conta Google acima (redirect <code>/api/auth/google/meet/callback</code> no Google Cloud Console). Salve após trocar o provedor.</p>
+      <div style="margin-top:1rem;max-width:560px">
+        <label>Fundo da reunião (padrão)</label>
+        <select name="meet_bg_type" class="input">
+          <option value="none" {% if secrets.meet_bg_type == 'none' or not secrets.meet_bg_type %}selected{% endif %}>Nenhum (padrão)</option>
+          <option value="blur" {% if secrets.meet_bg_type == 'blur' %}selected{% endif %}>Desfoque</option>
+          <option value="color" {% if secrets.meet_bg_type == 'color' %}selected{% endif %}>Cor sólida</option>
+          <option value="stock" {% if secrets.meet_bg_type == 'stock' %}selected{% endif %}>Imagem do catálogo</option>
+          <option value="custom" {% if secrets.meet_bg_type == 'custom' %}selected{% endif %}>Imagem própria (upload)</option>
+        </select>
+      </div>
+      <div id="bgBlurOpts" style="margin-top:.5rem;max-width:560px;display:none">
+        <label>Intensidade do desfoque</label>
+        <input type="range" name="meet_bg_blur" min="0" max="30" step="1" value="{{ secrets.meet_bg_blur or '12' }}" class="input" style="padding:.25rem 0">
+        <span class="text-xs text-tertiary" id="bgBlurVal">{{ secrets.meet_bg_blur or '12' }}px</span>
+      </div>
+      <div id="bgColorOpts" style="margin-top:.5rem;max-width:560px;display:none">
+        <label>Cor de fundo (hex)</label>
+        <input type="text" name="meet_bg_color" value="{{ secrets.meet_bg_color or '#08090b' }}" placeholder="#08090b" class="input" pattern="#[0-9a-fA-F]{6}" maxlength="7">
+      </div>
+      <div id="bgStockOpts" style="margin-top:.5rem;max-width:560px;display:none">
+        <label>Imagem do catálogo</label>
+        <select name="meet_bg_stock" class="input">
+          <option value="">-- Escolher --</option>
+          <option value="office1" {% if secrets.meet_bg_stock == 'office1' %}selected{% endif %}>Escritório neutro 1</option>
+          <option value="office2" {% if secrets.meet_bg_stock == 'office2' %}selected{% endif %}>Escritório neutro 2</option>
+          <option value="nature1" {% if secrets.meet_bg_stock == 'nature1' %}selected{% endif %}>Natureza 1</option>
+          <option value="nature2" {% if secrets.meet_bg_stock == 'nature2' %}selected{% endif %}>Natureza 2</option>
+          <option value="abstract1" {% if secrets.meet_bg_stock == 'abstract1' %}selected{% endif %}>Abstrato 1</option>
+          <option value="abstract2" {% if secrets.meet_bg_stock == 'abstract2' %}selected{% endif %}>Abstrato 2</option>
+        </select>
+      </div>
+      <div id="bgCustomOpts" style="margin-top:.5rem;max-width:560px;display:none">
+        <label>Upload de imagem (máx 5MB, redimensionada a 1280x720)</label>
+        <input type="file" name="meet_bg_custom" accept="image/*" class="input" style="padding:.25rem 0">
+        <p class="text-xs text-tertiary" style="margin-top:.25rem">Armazenado localmente no navegador (máx 30 por usuário).</p>
+      </div>
     </div>
 
     <div class="card" style="border-left:3px solid var(--amber)">
@@ -251,6 +287,23 @@ async function toggleWorkday(el){
   }catch(e){}
   location.href='/dashboard/settings?workday='+(el.checked?'1':'0');
 }
+function showBgOpts(){
+  const v = document.querySelector('select[name="meet_bg_type"]').value;
+  ['bgBlurOpts','bgColorOpts','bgStockOpts','bgCustomOpts'].forEach(id => {
+    document.getElementById(id).style.display = 'none';
+  });
+  if(v==='blur') document.getElementById('bgBlurOpts').style.display = 'block';
+  if(v==='color') document.getElementById('bgColorOpts').style.display = 'block';
+  if(v==='stock') document.getElementById('bgStockOpts').style.display = 'block';
+  if(v==='custom') document.getElementById('bgCustomOpts').style.display = 'block';
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelector('select[name="meet_bg_type"]').addEventListener('change', showBgOpts);
+  showBgOpts();
+  document.getElementById('bgBlurOpts').querySelector('input').addEventListener('input', function(){
+    document.getElementById('bgBlurVal').textContent = this.value + 'px';
+  });
+});
 async function testKey(provider){
   const el=document.getElementById('test-'+provider);
   el.textContent=t('testando...'); el.style.color='var(--text-tertiary)';

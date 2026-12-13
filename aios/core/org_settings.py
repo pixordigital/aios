@@ -32,6 +32,11 @@ ALLOWED_KEYS = {
     "google_meet_token_expiry",
     "google_meet_email",
     "sales_coach_enabled",
+    "meet_bg_type",
+    "meet_bg_blur",
+    "meet_bg_color",
+    "meet_bg_image",
+    "meet_bg_stock",
 }
 
 PROVIDER_KEY_MAP = {

@@ -385,3 +385,28 @@ async def test_provider_override_wins_over_org_setting(test_db_session, test_org
         start_at=start, end_at=start + timedelta(minutes=30), provider_override="google_meet",
     )
     assert (url, provider) == ("", "google_meet_failed")
+
+
+@pytest.mark.asyncio
+async def test_background_settings_roundtrip(test_db_session, test_org):
+    from fastapi.testclient import TestClient
+
+    from aios.main import app
+
+    await meet_core.get_or_create_session(test_db_session, str(test_org.id), "aios-bg1", title="BgLab")
+    await test_db_session.commit()
+    client = TestClient(app, raise_server_exceptions=False)
+    tok = meet_core.mint_token("aios-bg1", "u:1", "Owner", "member", str(test_org.id))
+    r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"bg_type": "none", "blur": 12, "color": "#08090b", "stock": ""}
+
+    r = client.post("/api/meet/aios-bg1/background", headers={"x-meet-token": tok},
+                    json={"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1"})
+    assert r.status_code == 200, r.text
+    r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
+    assert r.json() == {"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1"}
+
+    other = meet_core.mint_token("aios-bg1", "u:2", "Other", "member", "other-org")
+    r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": other})
+    assert r.status_code == 404, r.text

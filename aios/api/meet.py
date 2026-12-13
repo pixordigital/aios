@@ -577,3 +577,49 @@ async def meet_page(room: str, request: Request):
     tpl = _env.get_template("meet_page.html")
     html = tpl.render(room=room, guest_t=request.query_params.get("t", ""), event_id=request.query_params.get("event", ""), google_enabled=meet_core.google_configured())
     return HTMLResponse(html, headers=_NO_ROBOTS)
+
+
+class MeetBgRequest(BaseModel):
+    bg_type: str = Field(default="none", pattern="^(none|blur|color|stock|custom)$")
+    blur: int = Field(default=12, ge=0, le=30)
+    color: str = Field(default="#08090b", pattern="#[0-9a-fA-F]{6}")
+    stock: str = Field(default="", max_length=32)
+
+
+@router.get("/{room}/background")
+async def get_meet_background(room: str, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Get background settings for a meeting room (org defaults + session override)."""
+    meta = _lk_auth(request)
+    session = await meet_core.get_session(db, room)
+    _session_for_room_or_404(session, meta)
+    org_id = str(session.org_id)
+    from aios.db.models import Organization
+    org = await db.get(Organization, org_id)
+    extra = org.extra_data if org else {}
+    return {
+        "bg_type": extra.get("meet_bg_type", "none"),
+        "blur": int(extra.get("meet_bg_blur", "12") or "12"),
+        "color": extra.get("meet_bg_color", "#08090b") or "#08090b",
+        "stock": extra.get("meet_bg_stock", "") or "",
+    }
+
+
+@router.post("/{room}/background")
+async def set_meet_background(room: str, body: MeetBgRequest, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Save background settings for a meeting room (persists to org)."""
+    meta = _lk_auth(request)
+    session = await meet_core.get_session(db, room)
+    _session_for_room_or_404(session, meta)
+    org_id = str(session.org_id)
+    from aios.db.models import Organization
+    org = await db.get(Organization, org_id)
+    if not org:
+        raise HTTPException(404, "Organização não encontrada")
+    extra = dict(org.extra_data or {})
+    extra["meet_bg_type"] = body.bg_type
+    extra["meet_bg_blur"] = str(body.blur)
+    extra["meet_bg_color"] = body.color
+    extra["meet_bg_stock"] = body.stock
+    org.extra_data = extra
+    await db.commit()
+    return {"ok": True}
