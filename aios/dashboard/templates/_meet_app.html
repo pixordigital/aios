@@ -625,48 +625,61 @@ class BackgroundManager {
     this.applyBackgroundToCanvas();
   }
 
+  copyCanvas(src) {
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  }
+
+  bgImageFor(src) {
+    if (!this._bgImg || this._bgImg.src !== src) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const rec = {src, img, loaded: false};
+      img.onload = () => { rec.loaded = true; };
+      img.src = src;
+      this._bgImg = rec;
+    }
+    return this._bgImg.loaded ? this._bgImg.img : null;
+  }
+
   applyBackgroundToCanvas() {
     const {type, blur, color, stock, custom} = this.currentBg;
     if (type === 'none') return;
 
     const w = this.canvas.width, h = this.canvas.height;
     const mask = this.segmentationMask;
+    if (!mask) return;
+    const original = this.copyCanvas(this.canvas);
 
+    // Background layer
     if (type === 'blur') {
-      // Create blurred version of original
-      const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = w; tempCanvas.height = h;
-      const tempCtx = tempCanvas.getContext('2d');
-      tempCtx.filter = 'blur(' + blur + 'px)';
-      tempCtx.drawImage(this.ctx.canvas, 0, 0);
-      // Composite: keep person from original, background from blurred
-      this.ctx.globalCompositeOperation = 'destination-out';
-      this.ctx.drawImage(mask, 0, 0, w, h);
-      this.ctx.globalCompositeOperation = 'source-over';
-      this.ctx.drawImage(tempCanvas, 0, 0);
+      const t = document.createElement('canvas');
+      t.width = w; t.height = h;
+      const tc = t.getContext('2d');
+      tc.filter = 'blur(' + blur + 'px)';
+      tc.drawImage(original, 0, 0);
+      this.ctx.drawImage(t, 0, 0);
     } else if (type === 'color') {
-      this.ctx.globalCompositeOperation = 'destination-over';
       this.ctx.fillStyle = color;
       this.ctx.fillRect(0, 0, w, h);
-      this.ctx.globalCompositeOperation = 'source-over';
     } else if (type === 'stock' && this.stockImages[stock]) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        this.ctx.globalCompositeOperation = 'destination-over';
-        this.ctx.drawImage(img, 0, 0, w, h);
-        this.ctx.globalCompositeOperation = 'source-over';
-      };
-      img.src = this.stockImages[stock];
+      const img = this.bgImageFor(this.stockImages[stock]);
+      if (img) this.ctx.drawImage(img, 0, 0, w, h);
     } else if (type === 'custom' && custom) {
-      const img = new Image();
-      img.onload = () => {
-        this.ctx.globalCompositeOperation = 'destination-over';
-        this.ctx.drawImage(img, 0, 0, w, h);
-        this.ctx.globalCompositeOperation = 'source-over';
-      };
-      img.src = custom;
+      const img = this.bgImageFor(custom);
+      if (img) this.ctx.drawImage(img, 0, 0, w, h);
+    } else {
+      return;
     }
+
+    // Person layer: original kept only where mask is opaque (MediaPipe mask: white = person)
+    const p = this.copyCanvas(original);
+    const pc = p.getContext('2d');
+    pc.globalCompositeOperation = 'destination-in';
+    pc.drawImage(mask, 0, 0, w, h);
+    this.ctx.drawImage(p, 0, 0);
   }
 
   async startProcessing(videoTrack) {
@@ -689,6 +702,14 @@ class BackgroundManager {
     this.sourceVideo.playsInline = true;
     this.sourceVideo.srcObject = new MediaStream([videoTrack]);
     try { await this.sourceVideo.play(); } catch (_) {}
+    await Promise.race([
+      new Promise((res) => {
+        if (this.sourceVideo.readyState >= 2) res();
+        else this.sourceVideo.addEventListener('loadeddata', res, {once: true});
+      }),
+      new Promise((res) => setTimeout(res, 1500)),
+    ]);
+    console.debug('bg sourceVideo readyState', this.sourceVideo.readyState, vw + 'x' + vh);
 
     // Process frames
     const processFrame = async () => {
