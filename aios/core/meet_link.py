@@ -302,6 +302,7 @@ async def resolve_meeting_url(
     start_at: datetime,
     end_at: datetime,
     timezone_name: str = "America/Sao_Paulo",
+    provider_override: str = "",
 ) -> tuple[str, str]:
     """(url, provider_used). Existing URL always wins; never raises.
 
@@ -311,11 +312,28 @@ async def resolve_meeting_url(
     """
     if existing_url:
         return existing_url, "custom"
+    if provider_override:
+        provider = provider_override.strip().lower()
+        org = await _load_org(db, org_id)
+        return await _resolve_with_provider(
+            db, org_id, org, provider, summary=summary,
+            start_at=start_at, end_at=end_at, timezone_name=timezone_name,
+        )
     org = await _load_org(db, org_id)
     if org is None:
         return "", "none"
     extra = org.extra_data if isinstance(org.extra_data, dict) else {}
     provider = (get_org_secret(extra, "meeting_provider") or "none").strip().lower()
+    return await _resolve_with_provider(
+        db, org_id, org, provider, summary=summary,
+        start_at=start_at, end_at=end_at, timezone_name=timezone_name,
+    )
+
+
+async def _resolve_with_provider(db, org_id, org, provider: str, *, summary: str = "", start_at=None, end_at=None, timezone_name: str = "America/Sao_Paulo") -> tuple[str, str]:
+    """Provider dispatch shared by org-default and per-event override paths."""
+    if org is None:
+        return "", "none"
     if provider == "google_meet":
         try:
             link = await create_google_meet_link(
