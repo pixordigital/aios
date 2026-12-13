@@ -171,3 +171,24 @@ async def test_bubble_markup_only_for_pixor(auth_client, test_db_session, test_u
         page = await auth_client.get("/dashboard/calendar")
         assert page.status_code == 200
         assert "assistant-bubble-btn" not in page.text
+
+
+async def test_status_finds_custom_coerced_secretary(auth_client, test_db_session):
+    """Regression: dashboard form save coerces agent_type to 'custom' when the
+    type is missing from AGENT_TYPES. The bubble must still find the
+    secretary via its template flags in extra_data."""
+    org, user = await _pixor_user(test_db_session, email="pixor-bubble-custom@example.com")
+    agent = Agent(
+        org_id=org.id,
+        name="Assistente pessoal",
+        agent_type="custom",
+        status="active",
+        llm_config={"model": "openai/gpt-4o"},
+        extra_data={"auto_rag": True, "owner_only": True, "pixor_only": True},
+    )
+    test_db_session.add(agent)
+    await test_db_session.commit()
+    async with _cookie(auth_client, user):
+        r = await auth_client.get("/dashboard/assistant/status")
+        assert r.status_code == 200
+        assert r.json() == {"enabled": True, "has_agent": True}

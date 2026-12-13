@@ -253,6 +253,7 @@ def _agent_type_label(value: str) -> str:
     """Human-readable label for an agent type DB value."""
     LABELS = {
         "custom": "Personalizado",
+        "personal_assistant": "Assistente Pessoal",
         "orchestrator": "Orquestrador",
         "manager": "Gerente",
         "sdr": "SDR",
@@ -1905,7 +1906,7 @@ async def agent_canvas(request: Request):
 
 # ─── Agent CRUD ───
 
-AGENT_TYPES = ["custom", "orchestrator", "manager", "manager_sales", "manager_dev", "manager_red", "manager_blue", "manager_data", "sdr", "lead_finder", "closer", "support", "data_analyst", "data_scientist", "deal_auditor", "pricing_guardian", "evidence_compiler", "performance_watcher", "human_auditor", "media_manager", "market_intelligence", "content_strategist", "content_producer", "car_dealership_us_lead_capture", "car_dealership_us_lead_follow_up"]
+AGENT_TYPES = ["custom", "orchestrator", "manager", "manager_sales", "manager_dev", "manager_red", "manager_blue", "manager_data", "sdr", "lead_finder", "closer", "support", "data_analyst", "data_scientist", "deal_auditor", "pricing_guardian", "evidence_compiler", "performance_watcher", "human_auditor", "media_manager", "market_intelligence", "content_strategist", "content_producer", "personal_assistant", "car_dealership_us_lead_capture", "car_dealership_us_lead_follow_up"]
 ROUTING_STRATEGIES = ["supervisor", "round_robin", "broadcast", "semantic"]
 
 
@@ -8265,11 +8266,25 @@ async def calendar_page(request: Request):
 # extra_data.owner_user_id and external_id anchors one thread per user.
 
 async def _find_assistant_agent(db, org_id: str):
-    return (await db.execute(
+    typed = (await db.execute(
         select(Agent)
         .where(Agent.org_id == org_id, Agent.agent_type == "personal_assistant", Agent.status == "active")
         .order_by(Agent.created_at.asc())
     )).scalars().first()
+    if typed is not None:
+        return typed
+    # Dashboard saves can coerce agent_type to "custom" (form type list);
+    # fall back to the template flags stamped in extra_data by apply_template.
+    actives = (await db.execute(
+        select(Agent)
+        .where(Agent.org_id == org_id, Agent.status == "active")
+        .order_by(Agent.created_at.asc())
+    )).scalars().all()
+    for a in actives:
+        extra = a.extra_data or {}
+        if extra.get("owner_only") and extra.get("pixor_only"):
+            return a
+    return None
 
 
 async def _assistant_conversation(db, org_id: str, user_id: str, create: bool = False):
