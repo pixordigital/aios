@@ -689,9 +689,9 @@ class BackgroundManager {
     if (!this.segmentation || this.isProcessing) return;
     this.isProcessing = true;
 
-    // Create offscreen canvas (track.width can be undefined on some devices)
-    this.originalStreamTrack = videoTrack;
-    const st = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    // Clone: LiveKit stops the original track on unpublish, which would starve the pipeline
+    this.originalStreamTrack = videoTrack.clone();
+    const st = this.originalStreamTrack.getSettings ? this.originalStreamTrack.getSettings() : {};
     const vw = videoTrack.width || st.width || 1280;
     const vh = videoTrack.height || st.height || 720;
     this.canvas = document.createElement('canvas');
@@ -703,7 +703,7 @@ class BackgroundManager {
     this.sourceVideo = document.createElement('video');
     this.sourceVideo.muted = true;
     this.sourceVideo.playsInline = true;
-    this.sourceVideo.srcObject = new MediaStream([videoTrack]);
+    this.sourceVideo.srcObject = new MediaStream([this.originalStreamTrack]);
     try { await this.sourceVideo.play(); } catch (_) {}
     await Promise.race([
       new Promise((res) => {
