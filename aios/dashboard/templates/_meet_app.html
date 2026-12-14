@@ -1225,16 +1225,18 @@ async function sharePlatformHint(){
   const ua = navigator.userAgent || '';
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (isIOS) return {text: 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador para apresentar.'};
+  // No Android browser ships getDisplayMedia (Chrome/Firefox/Samsung/WebView: MDN "No support").
+  // The native shell (APK) is the only way to share from Android — polyfill installs there.
+  const isAndroidMobile = /\bAndroid\b/.test(ua) && /\bMobile\b/.test(ua);
   let isBrave = /Brave/i.test(ua);
   try { if (!isBrave && navigator.brave && navigator.brave.isBrave) isBrave = await navigator.brave.isBrave(); } catch (_) {}
-  if (isBrave) {
-    const intent = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
+  if (isAndroidMobile || isBrave) {
     return {
-      text: 'O Brave neste celular não tem compartilhar tela.',
-      html: 'O Brave neste celular não tem compartilhar tela. <a href="' + intent + '" style="color:var(--accent);font-weight:700">Abrir esta reunião no Chrome</a> para apresentar.',
+      text: 'Compartilhar tela não funciona no navegador do celular.',
+      html: 'Nenhum navegador Android tem compartilhar tela. <a href="https://github.com/pixordigital/aios/releases/tag/android-spike-1" style="color:var(--accent);font-weight:700">Baixar o app AIOS Meet para Android</a> ou use o computador.',
     };
   }
-  return {text: 'Compartilhar tela não está disponível neste navegador — use o Chrome no computador ou Android.'};
+  return {text: 'Compartilhar tela não está disponível neste navegador — use o Chrome no computador.'};
 }
 let _shareMsgTimer = null;
 function showShareMsg(text, html){
