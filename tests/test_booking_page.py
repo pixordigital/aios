@@ -191,3 +191,101 @@ async def test_booked_slot_naive_utc_roundtrip(book_client, seeded_event_type):
     booked = await _book(book_client, slot_utc)
     assert booked.status_code == 200, booked.text
     assert booked.json()["start_iso"] == slot_utc
+
+
+async def _pixor_org(test_db_session):
+    from aios.db.models import Organization, OrganizationMembership, User
+
+    org = Organization(name="Pixor", slug="pixor")
+    test_db_session.add(org)
+    await test_db_session.commit()
+    await test_db_session.refresh(org)
+    owner = User(email="owner@pixor.test", hashed_password="x", org_id=org.id, role="admin")
+    test_db_session.add(owner)
+    await test_db_session.commit()
+    await test_db_session.refresh(owner)
+    test_db_session.add(OrganizationMembership(user_id=owner.id, org_id=org.id, role="owner"))
+    await test_db_session.commit()
+    return org, owner
+
+
+def _next_weekday(days_ahead=2):
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    d = today + timedelta(days=days_ahead)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+@pytest.mark.asyncio
+async def test_pixor_booking_page_seeds_type_and_pending_flow(book_client, test_db_session, monkeypatch):
+    from aios.core import meet as meet_core
+    from aios.core import schedule_service as svc
+    from aios.db.models import ScheduleRequest
+    from sqlalchemy import select
+
+    pixor, owner = await _pixor_org(test_db_session)
+    client = book_client
+
+    # Cal-style page auto-seeds the pixor event type on first visit
+    resp = await client.get("/book/pixor-videochamada")
+    assert resp.status_code == 200, resp.text
+    assert "Enviar pedido" in resp.text
+
+    day = _next_weekday()
+    resp = await client.get(f"/book/pixor-videochamada/slots?date={day.isoformat()}&tz=UTC")
+    assert resp.status_code == 200, resp.text
+    slots = resp.json()["slots"]
+    assert slots, resp.text
+    slot_iso = slots[0]["start_iso_utc"]
+
+    # Submit -> pending request through PA (no direct event)
+    resp = await client.post("/book/pixor-videochamada", json={
+        "name": "Cliente Teste", "email": "cliente@teste.com",
+        "start_iso": slot_iso, "timezone": "UTC",
+    })
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["ok"] is True and body["pending"] is True, body
+    req = (await test_db_session.execute(
+        select(ScheduleRequest).where(ScheduleRequest.id == body["request_id"])
+    )).scalars().first()
+    assert req is not None and str(req.org_id) == str(pixor.id)
+    assert (req.extra_data or {}).get("meeting") is True
+    assert (req.extra_data or {}).get("client_email") == "cliente@teste.com"
+    n_events = (await test_db_session.execute(
+        select(CalendarEvent).where(CalendarEvent.org_id == str(pixor.id))
+    )).scalars().all()
+    assert n_events == []
+
+    # Pending request reserves the slot: no longer offered, direct re-submit busy
+    resp = await client.get(f"/book/pixor-videochamada/slots?date={day.isoformat()}&tz=UTC")
+    offered = [s["start_iso_utc"] for s in resp.json()["slots"]]
+    assert slot_iso not in offered
+    resp = await client.post("/book/pixor-videochamada", json={
+        "name": "Outro Cliente", "email": "outro@teste.com",
+        "start_iso": slot_iso, "timezone": "UTC",
+    })
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["ok"] is False and resp.json()["free"] is False, resp.json()
+    assert resp.json()["alternatives"]
+
+    # Status token: proposed before accept
+    resp = await client.get(body["status_url"])
+    assert resp.json()["status"] == "proposed", resp.text
+
+    # Owner accepts via PA decide path -> event + AIOS link, status flips
+    async def _fake_link(db, org_id, **kw):
+        return ("https://aios.test/meet/room-1?t=fake", "room-1", "aios_meet")
+
+    monkeypatch.setattr(meet_core, "create_link_for_event", _fake_link)
+    decided = await svc.decide_schedule_request(
+        test_db_session, str(pixor.id), body["request_id"], decision="accept",
+        owner_user_id=str(owner.id),
+    )
+    await test_db_session.commit()
+    assert decided.status == "accepted"
+
+    resp = await client.get(body["status_url"])
+    data = resp.json()
+    assert data["status"] == "accepted" and data["meeting_url"] == "https://aios.test/meet/room-1?t=fake", data

@@ -87,7 +87,7 @@
       <input id="phone" maxlength="30" autocomplete="tel">
       <label for="notes">Observações (opcional)</label>
       <textarea id="notes" rows="3" maxlength="2000"></textarea>
-      <button class="cta" id="submit-btn" type="submit" disabled>Confirmar agendamento</button>
+      <button class="cta" id="submit-btn" type="submit" disabled>{% if via_assistant %}Enviar pedido{% else %}Confirmar agendamento{% endif %}</button>
       <div class="err" id="err"></div>
       <div class="ok" id="ok"></div>
     </form>
@@ -169,6 +169,13 @@ document.getElementById("book-form").addEventListener("submit", async (ev) => {
     }),
   });
   const data = await r.json().catch(() => ({}));
+  if (r.ok && data && data.ok === false && data.free === false) {
+    const fmt = (a) => new Date(a).toLocaleString("pt-BR", {timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+    errEl.textContent = "Horário ocupado. Alternativas: " + (data.alternatives || []).map(fmt).join(" · ");
+    const active = document.querySelector("#days button.active");
+    if (active) loadSlots(active.dataset.date);
+    return;
+  }
   if (!r.ok) {
     errEl.textContent = typeof data.detail === "string" ? data.detail : "Não foi possível agendar. Tente outro horário.";
     const active = document.querySelector("#days button.active");
@@ -176,6 +183,23 @@ document.getElementById("book-form").addEventListener("submit", async (ev) => {
     return;
   }
   document.getElementById("book-form").style.display = "none";
+  if (data.pending && data.status_url) {
+    okEl.innerHTML = "Pedido enviado! O assistente pessoal do dono verifica a agenda e confirma — vou te mostrar o link aqui assim que for aceito.";
+    const poll = async (n) => {
+      try {
+        const sr = await fetch(data.status_url);
+        const sd = await sr.json().catch(() => ({}));
+        if (sr.ok && sd.status === "accepted" && sd.meeting_url) {
+          okEl.innerHTML = `Confirmado! Entre pelo link: <a href="${sd.meeting_url}">${sd.meeting_url}</a>`;
+          return;
+        }
+        if (sr.ok && sd.status === "declined") { okEl.textContent = "O dono não pôde aceitar este horário. Escolha outro e envie de novo."; return; }
+      } catch (_) {}
+      if (n > 0) setTimeout(() => poll(n - 1), 20000);
+    };
+    setTimeout(() => poll(30), 20000);
+    return;
+  }
   const link = location.origin + data.manage_url;
   okEl.innerHTML = `Agendamento confirmado! Se precisar remarcar ou cancelar, use este link privado: <a href="${link}">${link}</a>`;
 });
