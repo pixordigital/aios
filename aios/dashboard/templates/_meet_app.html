@@ -441,7 +441,11 @@ const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camT
 let _nativeCaptureInstalled = false;
 function installNativeCapturePolyfill() {
   if (_nativeCaptureInstalled) return;
-  const native = window.AIOSNativeCapture;
+  let native = window.AIOSNativeCapture;
+  if (!native && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AiosNativeCapture) {
+    const p = window.Capacitor.Plugins.AiosNativeCapture;
+    native = {start: () => p.start(), stop: () => p.stop()};
+  }
   if (!native) return;
   _nativeCaptureInstalled = true;
   if (!navigator.mediaDevices || navigator.mediaDevices.getDisplayMedia) return;
