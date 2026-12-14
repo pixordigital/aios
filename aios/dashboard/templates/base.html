@@ -99,6 +99,8 @@
         @media (min-width: 768px) {
             .sidebar { display: flex !important; }
             .sidebar.collapsed { display: flex !important; }
+            /* Collapsed rail: main fills every freed pixel, drop the 1560px cap. */
+            .sidebar.collapsed ~ .main { max-width: none; }
         }
         .sidebar-head { padding: 1.15rem 1.15rem 0.85rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
         .sidebar-head .logo-wrap { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1; }

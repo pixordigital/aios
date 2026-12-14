@@ -95,6 +95,8 @@ def test_native_behaviour_wiring():
     assert "aios-pwa-install-dismissed') === '1'" not in base
     assert "display-mode: standalone" in base
     assert "overscroll-behavior-y: none" in base
+    # Collapsed rail (desktop): main drops the 1560px cap and fills the width.
+    assert ".sidebar.collapsed ~ .main { max-width: none; }" in base
 
 
 def test_deploy_traps_guarded():
