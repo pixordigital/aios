@@ -674,11 +674,10 @@ async def touch_demand(db, cnpj_raiz) -> bool:
     ).scalar_one_or_none()
     if empresa is None:
         return False
+    # Demand only reorders the claim queue; it must never move next_refresh_at.
+    # Enrich calls touch at the end of every run — pulling the date forward here
+    # would override record_crawl_result backoff and loop the refresh job.
     empresa.demand_count = (empresa.demand_count or 0) + 1
-    candidate = _now() + timedelta(minutes=5)
-    empresa.next_refresh_at = (
-        candidate if empresa.next_refresh_at is None else min(empresa.next_refresh_at, candidate)
-    )
     await db.commit()
     return True
 
