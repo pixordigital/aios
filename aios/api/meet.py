@@ -773,6 +773,9 @@ class MeetBgRequest(BaseModel):
     blur: int = Field(default=12, ge=0, le=30)
     color: str = Field(default="#08090b", pattern="#[0-9a-fA-F]{6}")
     stock: str = Field(default="", max_length=32)
+    touchup: int = Field(default=0, ge=0, le=10)
+    light: int = Field(default=0, ge=-50, le=50)
+    fx_preset: str = Field(default="none", pattern="^(none|warm|cool|mono)$")
 
 
 @router.get("/{room}/background")
@@ -790,6 +793,9 @@ async def get_meet_background(room: str, request: Request, db: DatabaseBackend =
         "blur": int(extra.get("meet_bg_blur", "12") or "12"),
         "color": extra.get("meet_bg_color", "#08090b") or "#08090b",
         "stock": extra.get("meet_bg_stock", "") or "",
+        "touchup": int(extra.get("meet_fx_touchup", "0") or "0"),
+        "light": int(extra.get("meet_fx_light", "0") or "0"),
+        "fx_preset": extra.get("meet_fx_preset", "none") or "none",
     }
 
 
@@ -809,6 +815,9 @@ async def set_meet_background(room: str, body: MeetBgRequest, request: Request, 
     extra["meet_bg_blur"] = str(body.blur)
     extra["meet_bg_color"] = body.color
     extra["meet_bg_stock"] = body.stock
+    extra["meet_fx_touchup"] = str(body.touchup)
+    extra["meet_fx_light"] = str(body.light)
+    extra["meet_fx_preset"] = body.fx_preset
     org.extra_data = extra
     await db.commit()
     return {"ok": True}
