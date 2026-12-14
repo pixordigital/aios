@@ -1489,7 +1489,7 @@ $('ctlShare').addEventListener('click', async () => {
     const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
     mediaTrack = stream.getVideoTracks()[0];
     state.shareTrack = new LocalVideoTrack(mediaTrack);
-    await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share'});
+    await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share', source: Track.Source.ScreenShare});
   } catch (e) {
     // Picker cancelled/denied (AbortError/NotAllowedError) = silent no-op. Also drop half-published track so re-share works.
     if (state.shareTrack) { try { state.shareTrack.stop(); } catch (_) {} state.shareTrack = null; }
