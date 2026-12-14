@@ -8,7 +8,51 @@
   <div style="display:flex;gap:0.5rem">
     <a class="btn btn-ghost btn-sm" href="/dashboard/leads/export?{{ request.url.query }}">Exportar CSV</a>
     <a class="btn btn-ghost btn-sm" href="/dashboard/agents/new?type=lead_finder">+ Prospector</a>
+    <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('prospect-form-card').style.display='block'">＋ Nova Prospecção</button>
   </div>
+</div>
+
+{% if prospect == 'started' %}
+<div class="card mb-4 text-sm">Prospecção iniciada{% if batch %} — lote <b>{{ batch }}</b>{% endif %}. O Orchestrator está pesquisando e salvando neste lote; a lista atualiza ao recarregar.</div>
+{% elif prospect == 'error-no-orchestrator' %}
+<div class="card mb-4 text-sm" style="color:var(--red)">Nenhum agente Orchestrator ativo nesta organização — prospecção não iniciada.</div>
+{% elif prospect == 'error-invalid' %}
+<div class="card mb-4 text-sm" style="color:var(--red)">Dados inválidos — escolha uma área/CNAE e uma UF válida.</div>
+{% endif %}
+
+<div class="card mb-4" id="prospect-form-card" style="display:none">
+  <form method="POST" action="/dashboard/leads/prospect" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end">
+    <div><label>Área</label>
+      <select class="input" name="area">
+        {% for key, label, codes in areas %}<option value="{{ key }}">{{ label }} ({{ codes }})</option>{% endfor %}
+      </select>
+    </div>
+    <div style="width:130px"><label>ou CNAE</label><input class="input" name="cnae" placeholder="4120-4/00"></div>
+    <div><label>UF</label>
+      <select class="input" name="uf" id="prospect-uf" onchange="filterMunicipioPresets()">
+        {% for u in ufs %}<option value="{{ u }}" {% if u == 'PB' %}selected{% endif %}>{{ u }}</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>Município (atalho)</label>
+      <select class="input" name="municipio_preset" id="prospect-municipio-preset">
+        <option value="">Todos na UF</option>
+        {% for name, suf in municipio_presets %}<option value="{{ name }}" data-uf="{{ suf }}">{{ name }} ({{ suf }})</option>{% endfor %}
+      </select>
+    </div>
+    <div><label>ou digite o município</label><input class="input" name="municipio" placeholder="ex: Campina Grande"></div>
+    <div><label>Porte</label>
+      <select class="input" name="porte">
+        <option value="">Todos</option>
+        <option value="MICRO EMPRESA">Micro</option>
+        <option value="EMPRESA DE PEQUENO PORTE">Pequeno porte (EPP)</option>
+        <option value="DEMAIS">Demais</option>
+      </select>
+    </div>
+    <div style="width:80px"><label>Qtd</label><input class="input" type="number" name="qty" min="1" max="20" value="20"></div>
+    <div style="flex:2;min-width:180px"><label>Sinais / exclusões</label><input class="input" name="notes" placeholder="ex: lançamentos recentes; sem imobiliárias"></div>
+    <button class="btn btn-primary btn-sm" type="submit">Iniciar prospecção</button>
+  </form>
+  <p class="text-xs text-tertiary" style="margin-top:0.5rem">Prioridade: Paraíba (João Pessoa, Cabedelo); PE e RN também. O Orchestrator executa a skill Prospector e salva no lote — nada é contatado sem sua revisão.</p>
 </div>
 
 <div class="grid-4 mb-4">
@@ -94,7 +138,7 @@
             <td style="padding:0.5rem">{{ ex.get('location', '—') }}</td>
             <td style="padding:0.5rem">
               {% if d.lead_email %}<div class="font-mono text-xs">{{ d.lead_email }}</div>{% endif %}
-              {% if d.lead_phone %}<div class="font-mono text-xs">{{ d.lead_phone }}</div>{% endif %}
+              {% if d.lead_phone %}<div class="font-mono text-xs">{{ d.lead_phone }}{% if 'wa.me' in (ex.get('notes') or '') or 'whatsapp' in (ex.get('notes') or '')|lower %} <span class="badge" style="font-size:0.65rem;color:var(--green)">WhatsApp</span>{% endif %}</div>{% endif %}
               {% if not d.lead_email and not d.lead_phone %}<span class="text-xs text-tertiary">a descobrir</span>{% endif %}
             </td>
             <td style="padding:0.5rem"><span class="badge" style="min-width:36px">{{ d.score }}</span></td>
@@ -115,6 +159,14 @@
 </div>
 
 <script>
+function filterMunicipioPresets() {
+  const uf = document.getElementById('prospect-uf').value;
+  document.querySelectorAll('#prospect-municipio-preset option[data-uf]').forEach(o => {
+    o.hidden = o.dataset.uf !== uf;
+    if (o.hidden && o.selected) o.selected = false;
+  });
+}
+filterMunicipioPresets();
 function bulkAction(kind) {
   const ids = [...document.querySelectorAll('.lead-check:checked')].map(c => c.value);
   if (!ids.length) { alert('Selecione pelo menos um lead.'); return; }

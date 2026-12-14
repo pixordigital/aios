@@ -124,6 +124,8 @@ class BrContato(Base):
     source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     confidence: Mapped[str] = mapped_column(String(30), default="")
     pattern: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    whatsapp: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    whatsapp_business: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
@@ -429,6 +431,8 @@ async def _upsert_contato(db, cnpj_raiz, item, now, suppr, existing_map=None):
             source_url=(str(item["source_url"])[:1000] if item.get("source_url") else None),
             confidence=str(item.get("confidence") or ""),
             pattern=(str(item["pattern"])[:60] if item.get("pattern") else None),
+            whatsapp=item.get("whatsapp") if isinstance(item.get("whatsapp"), bool) else None,
+            whatsapp_business=item.get("whatsapp_business") if isinstance(item.get("whatsapp_business"), bool) else None,
             status="suppressed" if is_suppressed else "active",
             first_seen_at=now,
             last_seen_at=now,
@@ -445,6 +449,10 @@ async def _upsert_contato(db, cnpj_raiz, item, now, suppr, existing_map=None):
             if v:
                 setattr(existing, field, str(v))
         existing.confidence = new_conf
+    if isinstance(item.get("whatsapp"), bool):
+        existing.whatsapp = item["whatsapp"]
+    if isinstance(item.get("whatsapp_business"), bool):
+        existing.whatsapp_business = item["whatsapp_business"]
     if existing.pessoa_id is None and item.get("pessoa_id"):
         existing.pessoa_id = item["pessoa_id"]
     if existing.domain is None and domain:

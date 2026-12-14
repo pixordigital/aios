@@ -767,6 +767,91 @@ def _company_out(row) -> dict:
     }
 
 
+def _wa_items(payload):
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        for k in ("response", "data", "numbers", "results"):
+            v = payload.get(k)
+            if isinstance(v, list):
+                return v
+        if any(k in payload for k in ("exists", "isBusiness", "number", "remoteJid")):
+            return [payload]
+    return []
+
+
+def _parse_wa_response(payload, wanted: dict) -> dict:
+    """Evolution /chat/whatsappNumbers payload -> {valor_canonico: (exists, is_business|None)}."""
+    by_key: dict[str, str] = {}
+    for valor in wanted:
+        d = _digits(valor)
+        by_key[d] = valor
+        if len(d) > 11:
+            by_key[d[-11:]] = valor
+    out: dict[str, tuple[bool, bool | None]] = {}
+    for it in _wa_items(payload):
+        if not isinstance(it, dict):
+            continue
+        num = _digits(it.get("number") or it.get("remoteJid") or it.get("jid") or "")
+        valor = by_key.get(num) or (by_key.get(num[-11:]) if len(num) > 11 else None)
+        if valor is None:
+            continue
+        exists = it.get("exists", it.get("isExists", it.get("onWhatsApp")))
+        if not isinstance(exists, bool):
+            continue
+        biz = it.get("isBusiness", it.get("is_business", it.get("business")))
+        out[valor] = (exists, biz if isinstance(biz, bool) else None)
+    return out
+
+
+async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dict:
+    """WhatsApp existence/business via the caller org's Evolution instance.
+    Returns {} when no connection configured or unreachable (caller labels unknown)."""
+    wanted: dict[str, str] = {}
+    for c in phones or []:
+        d = _digits(c.get("valor", ""))
+        if len(d) >= 12 and c["valor"] not in wanted and len(wanted) < 10:
+            wanted[c["valor"]] = d
+    if not wanted or time.monotonic() > deadline - 2:
+        return {}
+    try:
+        from aios.db.models import ChannelConnection
+
+        conn = (
+            await db.execute(
+                select(ChannelConnection).where(
+                    ChannelConnection.org_id == org_id,
+                    ChannelConnection.channel_type == "evolution",
+                    ChannelConnection.is_active.is_(True),
+                )
+            )
+        ).scalars().first()
+    except Exception:
+        return {}
+    if conn is None:
+        return {}
+    cfg = getattr(conn, "config", None) or {}
+    if not isinstance(cfg, dict):
+        return {}
+    instance = str(cfg.get("instance") or "").strip()
+    api_key = str(cfg.get("api_key") or "").strip()
+    server_url = str(cfg.get("server_url") or "http://evolution:8080").rstrip("/")
+    if not instance or not api_key:
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            resp = await client.post(
+                f"{server_url}/chat/whatsappNumbers/{instance}",
+                headers={"apikey": api_key, "Content-Type": "application/json"},
+                json={"numbers": list(wanted.values())},
+            )
+            if resp.status_code not in (200, 201):
+                return {}
+            return _parse_wa_response(resp.json(), wanted)
+    except Exception:
+        return {}
+
+
 def _contato_out(c) -> dict:
     confidence = _get(c, "confidence")
     out = {
@@ -779,6 +864,14 @@ def _contato_out(c) -> dict:
     }
     if _get(c, "pattern"):
         out["pattern"] = _get(c, "pattern")
+    wa = c.get("whatsapp") if isinstance(c, dict) else getattr(c, "whatsapp", None)
+    biz = c.get("whatsapp_business") if isinstance(c, dict) else getattr(c, "whatsapp_business", None)
+    if isinstance(wa, bool) or isinstance(biz, bool):
+        out["whatsapp"] = wa if isinstance(wa, bool) else None
+        out["whatsapp_business"] = biz if isinstance(biz, bool) else None
+        out["whatsapp_label"] = (
+            "business" if wa and biz else "active" if wa else "not_found" if wa is False else "unknown"
+        )
     return out
 
 
@@ -1115,7 +1208,8 @@ class BrEnrichTool(BaseTool):
             contatos: list[dict] = []
 
             def _add(tipo, valor, source, source_url, confidence="public_found",
-                     pattern="", person_name="", person_role="", pessoa_id=None):
+                     pattern="", person_name="", person_role="", pessoa_id=None,
+                     whatsapp=None, whatsapp_business=None):
                 valor_c = _canonical(br, tipo, valor)
                 if not valor_c:
                     return
@@ -1125,6 +1219,8 @@ class BrEnrichTool(BaseTool):
                     "person_name": person_name or "", "person_role": person_role or "",
                     "domain": _domain_of(valor_c) if tipo == "email" else "",
                     "pessoa_id": pessoa_id,
+                    "whatsapp": whatsapp if isinstance(whatsapp, bool) else None,
+                    "whatsapp_business": whatsapp_business if isinstance(whatsapp_business, bool) else None,
                 })
 
             if norm.get("email_receita"):
@@ -1160,7 +1256,8 @@ class BrEnrichTool(BaseTool):
                      person_name=rec.get("person_name", ""), person_role=rec.get("person_role", ""),
                      pessoa_id=pessoa_id_by_norm.get(_norm_name(socio["nome"])) if socio else None)
             for ph in public_phones:
-                _add(ph["tipo"], ph["valor"], "site", ph.get("source_url", ""))
+                _add(ph["tipo"], ph["valor"], "site", ph.get("source_url", ""),
+                     whatsapp=True if ph.get("tipo") == "whatsapp" else None)
 
             # pattern learning from socio<->email pairs (incl. JSON-LD identities)
             pairs = [{"person_name": r["person_name"], "email": r["email"]}
@@ -1227,6 +1324,16 @@ class BrEnrichTool(BaseTool):
                 cur = deduped.get(key)
                 if cur is None or rank.get(c["confidence"], 0) > rank.get(cur["confidence"], 0):
                     deduped[key] = c
+            # WhatsApp verification via caller org's Evolution (batched, <=10 numbers).
+            _phone_contatos = [c for c in deduped.values() if c["tipo"] in ("phone", "whatsapp")]
+            if _phone_contatos:
+                _wa = await _wa_check(db, org_id, _phone_contatos, deadline)
+                for _c in _phone_contatos:
+                    _hit = _wa.get(_c["valor"])
+                    if _hit:
+                        _c["whatsapp"], _c["whatsapp_business"] = _hit
+                if not _wa:
+                    warnings.append("whatsapp_unverified")
             crawl_ok = crawl_status in ("ok", "no_site")
             final_website = crawl.get("website") or website or None
             await _record(br, db, raiz, list(deduped.values()),

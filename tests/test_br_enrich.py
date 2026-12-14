@@ -685,3 +685,59 @@ class TestTemplatePin:
         assert tail.index("br_search") < tail.index("br_enrich") < tail.index("lead_save")
         assert "inferred_verified" in prompt
         assert "NUNCA apresente" in prompt
+
+
+class TestWhatsAppParse:
+    def test_parse_list_exists_business(self):
+        from aios.tools.br_enrich import _parse_wa_response
+
+        payload = [
+            {"number": "5511999998888", "exists": True, "isBusiness": True},
+            {"number": "5511888887777", "exists": True, "isBusiness": False},
+            {"number": "5511777776666", "exists": False},
+        ]
+        wanted = {"5511999998888": "5511999998888", "5511888887777": "5511888887777", "5511777776666": "5511777776666"}
+        out = _parse_wa_response(payload, wanted)
+        assert out["5511999998888"] == (True, True)
+        assert out["5511888887777"] == (True, False)
+        assert out["5511777776666"] == (False, None)
+
+    def test_parse_wrapped_and_suffix_and_junk(self):
+        from aios.tools.br_enrich import _parse_wa_response
+
+        payload = {"response": [{"remoteJid": "11999998888@s.whatsapp.net", "exists": True, "isBusiness": True}, "junk", {"number": "5511000000000", "exists": "yes"}]}
+        out = _parse_wa_response(payload, {"5511999998888": "x", "5511000000000": "y"})
+        assert out == {"5511999998888": (True, True)}
+
+    def test_contato_out_whatsapp_labels(self):
+        from types import SimpleNamespace
+
+        from aios.tools.br_enrich import _contato_out
+
+        base = dict(tipo="phone", valor="5511999998888", person_name="", person_role="", confidence="public_found", source_url="https://x", pattern=None)
+        assert _contato_out(SimpleNamespace(**base, whatsapp=True, whatsapp_business=True))["whatsapp_label"] == "business"
+        assert _contato_out(SimpleNamespace(**base, whatsapp=True, whatsapp_business=False))["whatsapp_label"] == "active"
+        assert _contato_out(SimpleNamespace(**base, whatsapp=False, whatsapp_business=None))["whatsapp_label"] == "not_found"
+        assert "whatsapp_label" not in _contato_out(SimpleNamespace(**base, whatsapp=None, whatsapp_business=None))
+
+
+class TestProspectMessage:
+    def test_pb_default_presets(self):
+        from aios.dashboard.app import _prospect_message
+
+        batch, text = _prospect_message(area="construtoras", uf="PB", municipio="João Pessoa", qty=10)
+        assert batch.startswith("construtoras-pb-")
+        assert "4120-4/00" in text and "João Pessoa" in text and "lote pronto para revisão" in text
+
+    def test_cnae_override_and_clamp(self):
+        from aios.dashboard.app import _prospect_message
+
+        batch, text = _prospect_message(cnae="8610-1/01", uf="rn", municipio="Natal", qty=99)
+        assert batch.startswith("8610101-rn-")
+        assert "até 20 leads" in text
+
+    def test_invalid(self):
+        from aios.dashboard.app import _prospect_message
+
+        assert _prospect_message(area="nope", uf="PB") == ("", "")
+        assert _prospect_message(area="hospitais", uf="XX") == ("", "")
