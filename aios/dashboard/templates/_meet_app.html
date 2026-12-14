@@ -1399,6 +1399,12 @@ $('btnJoin').addEventListener('click', async () => {
           attachTrack(participant.identity, participant.name || participant.identity, false, camPub.track);
           return;
         }
+        // Camera may be dynascale-paused while sharing: keep the video element
+        // visible and re-enable so the camera resubscribes and re-attaches.
+        if (camPub && camPub.setEnabled) { try { camPub.setEnabled(true); } catch (_) {} }
+        t._video.classList.remove('hidden');
+        t._avatar.classList.add('hidden');
+        return;
       }
       if (track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
     });
