@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AIOS Meet</string>
+    <color name="aios_bg">#FF08090B</color>
+    <color name="aios_surface">#FF111419</color>
+    <color name="aios_accent">#FF00E5A0</color>
+    <style name="Theme.AIOSMeet" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/aios_bg</item>
+        <item name="android:statusBarColor">@color/aios_bg</item>
+        <item name="android:navigationBarColor">@color/aios_bg</item>
+    </style>
+</resources>

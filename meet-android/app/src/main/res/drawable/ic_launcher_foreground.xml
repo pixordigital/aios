@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Video camera glyph: body + lens, AIOS accent on transparent (adaptive bg shows through) -->
+    <path
+        android:fillColor="#00E5A0"
+        android:pathData="M30,34 L58,34 A8,8 0 0 1 66,42 L66,66 A8,8 0 0 1 58,74 L30,74 A8,8 0 0 1 22,66 L22,42 A8,8 0 0 1 30,34 Z M66,46 L88,32 L88,76 L66,62 Z" />
+</vector>
