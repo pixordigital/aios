@@ -931,6 +931,46 @@ def _verify_manage_token(org_id: str, slug: str, token: str) -> str | None:
     return event_id
 
 
+async def _ensure_pixor_booking_type(db):
+    """Cal-style public page for pixor: type created on first use."""
+    from aios.db.models import Organization as _Org
+    from aios.db.models import OrganizationMembership as _Mem
+
+    pixor = (await db.execute(_select(_Org).where(_Org.slug == "pixor"))).scalars().first()
+    if pixor is None:
+        return None
+    existing = await _resolve_event_type(db, "pixor-videochamada")
+    if existing is not None:
+        return existing
+    rows = (await db.execute(_select(_Mem).where(_Mem.org_id == str(pixor.id)).order_by(_Mem.created_at))).scalars().all()
+    owner_id = ""
+    for _role in ("owner", "founder", "admin"):
+        for _r in rows:
+            if (_r.role or "").lower() == _role:
+                owner_id = _r.user_id or ""
+                break
+        if owner_id:
+            break
+    svc = _svc()
+    et = await svc.create_event_type(
+        db, str(pixor.id), slug="pixor-videochamada", title="Videochamada com a Pixor",
+        owner_user_id=owner_id, duration_min=30, timezone="America/Sao_Paulo",
+        location="AIOS Meet — link enviado após a confirmação",
+        description="Escolha um horário: seu pedido passa pelo assistente pessoal do dono, que verifica a agenda e confirma com o link da videochamada. Nenhum horário é confirmado duas vezes.",
+    )
+    et.extra_data = {"via_assistant": True}
+    await db.commit()
+    await db.refresh(et)
+    return et
+
+
+async def _resolve_booking_type(db, slug: str):
+    et = await _resolve_event_type(db, slug)
+    if et is None and slug == "pixor-videochamada":
+        et = await _ensure_pixor_booking_type(db)
+    return et
+
+
 async def _resolve_event_type(db, slug: str):
     if not slug or len(slug) > 80:
         return None
@@ -1029,7 +1069,7 @@ def _render_booking(**kw) -> _HTMLResponse:
 @_limiter.limit("60/minute")
 async def public_booking_page(slug: str, request: _Request,
                               db: DatabaseBackend = Depends(get_db_backend)):
-    event_type = await _resolve_event_type(db, slug)
+    event_type = await _resolve_booking_type(db, slug)
     if event_type is None:
         raise HTTPException(404, "not found")
     return _render_booking(
@@ -1038,6 +1078,7 @@ async def public_booking_page(slug: str, request: _Request,
         duration_min=int(event_type.duration_min or 30),
         location=event_type.location or "",
         days=_booking_days(event_type),
+        via_assistant=bool((event_type.extra_data or {}).get("via_assistant")),
     )
 
 
@@ -1046,7 +1087,7 @@ async def public_booking_page(slug: str, request: _Request,
 async def public_booking_slots(slug: str, request: _Request,
                                date_q: str = Query(..., alias="date"), tz: str = "UTC",
                                db: DatabaseBackend = Depends(get_db_backend)):
-    event_type = await _resolve_event_type(db, slug)
+    event_type = await _resolve_booking_type(db, slug)
     if event_type is None:
         raise HTTPException(404, "not found")
     try:
@@ -1060,7 +1101,7 @@ async def public_booking_slots(slug: str, request: _Request,
 @_limiter.limit("30/minute")
 async def public_booking_submit(slug: str, body: BookingIn, request: _Request,
                                 db: DatabaseBackend = Depends(get_db_backend)):
-    event_type = await _resolve_event_type(db, slug)
+    event_type = await _resolve_booking_type(db, slug)
     if event_type is None:
         raise HTTPException(404, "not found")
     name = (body.name or "").strip()
@@ -1076,6 +1117,8 @@ async def public_booking_submit(slug: str, body: BookingIn, request: _Request,
     start = _parse_dt(body.start_iso)
     if start is None:
         raise HTTPException(422, "invalid start_iso")
+    if (event_type.extra_data or {}).get("via_assistant"):
+        return await _submit_via_assistant(db, event_type, slug, name, email, body, start)
     await _check_bookable(db, event_type, start)
     svc = _svc()
     title = f"{event_type.title} — {name}"[:255]
@@ -1108,6 +1151,67 @@ async def public_booking_submit(slug: str, body: BookingIn, request: _Request,
     )
     return {"ok": True, "event_id": event.id, "manage_token": token,
             "manage_url": manage_url, "start_iso": start.isoformat() + "Z"}
+
+
+async def _submit_via_assistant(db, event_type, slug, name, email, body, start):
+    """PA-gated booking: availability re-checked (incl. pending requests),
+    then a PENDING request for the owner's assistant — never a direct event."""
+    svc = _svc()
+    org_id = event_type.org_id
+    owner = getattr(event_type, "owner_user_id", "") or None
+    dur = int(getattr(event_type, "duration_min", 30) or 30)
+    end = start + timedelta(minutes=dur)
+    chk = await svc.is_free(db, org_id, start, end, owner_user_id=owner)
+    from aios.db.models import ScheduleRequest as _SR
+
+    pend = (await db.execute(_select(_SR).where(
+        _SR.org_id == org_id,
+        _SR.status.in_(["proposed", "pending", "countered"]),
+        _SR.proposed_start < end,
+        _SR.proposed_end > start,
+    ))).scalars().all()
+    pend = [r for r in pend if (r.extra_data or {}).get("meeting")]
+    if pend or not chk.get("free", True):
+        alts = await svc.next_free_slots(db, org_id, dur, start, owner_user_id=owner, count=3)
+        return {"ok": False, "free": False, "alternatives": [
+            (a.isoformat() + "+00:00") if getattr(a, "tzinfo", None) is None else a.isoformat()
+            for a in (alts or [])
+        ]}
+    req = await svc.create_schedule_request(
+        db, org_id, owner_user_id=owner or "",
+        reason=f"Videochamada (página pública) — {name}",
+        decision_needed="Confirmar videochamada com o cliente",
+        materials=(body.notes or "").strip(), duration_min=dur, urgency="normal",
+        proposed_start=start,
+        extra_data={"meeting": True, "client_name": name, "client_email": email,
+                    "client_tz": body.timezone or "UTC", "source": "booking_page"},
+    )
+    await db.commit()
+    token = _manage_token(org_id, slug, req.id)
+    return {"ok": True, "pending": True, "request_id": req.id,
+            "status_token": token, "status_url": f"/book/{slug}/status/{token}"}
+
+
+@public_booking_router.get("/book/{slug}/status/{token}")
+@_limiter.limit("120/minute")
+async def public_booking_status(slug: str, token: str, request: _Request,
+                                db: DatabaseBackend = Depends(get_db_backend)):
+    event_type = await _resolve_booking_type(db, slug)
+    if event_type is None:
+        raise HTTPException(404, "not found")
+    req_id = _verify_manage_token(event_type.org_id, slug, token)
+    if not req_id:
+        raise HTTPException(404, "not found")
+    from aios.db.models import ScheduleRequest as _SR
+
+    req = await db.get(_SR, req_id)
+    if req is None or str(req.org_id) != str(event_type.org_id):
+        raise HTTPException(404, "not found")
+    return {
+        "status": req.status,
+        "meeting_url": (req.extra_data or {}).get("meeting_url") or "",
+        "proposed_start": req.proposed_start.isoformat() if req.proposed_start else None,
+    }
 
 
 @public_booking_router.get("/book/{slug}/manage/{token}", response_class=_HTMLResponse)

@@ -748,6 +748,29 @@ async def slots_for_event_type(db: AsyncSession, event_type, day_date) -> list[d
     owner = _get(event_type, "owner_user_id") or None
     busy = await _busy_detailed(db, org_id, win_s - buf_b - timedelta(days=1),
                                 win_e + buf_a + timedelta(days=1), owner_user_id=owner)
+    # Pending PA-routed meeting requests reserve their slot: a second
+    # client must not be offered a slot already requested (Cal-style).
+    try:
+        from aios.db.models import ScheduleRequest as _SR
+
+        _pends = (await db.execute(select(_SR).where(
+            _SR.org_id == org_id,
+            _SR.status.in_(["proposed", "pending", "countered"]),
+            _SR.proposed_start < win_e + buf_a,
+            _SR.proposed_end > win_s - buf_b,
+        ))).scalars().all()
+        for _r in _pends:
+            if not (_r.extra_data or {}).get("meeting"):
+                continue
+            if owner is not None and str(_r.owner_user_id or "") != str(owner):
+                continue
+            _rs = _r.proposed_start
+            _re = _r.proposed_end or (_rs + timedelta(minutes=int(_r.duration_min or 30)))
+            if _rs and _re:
+                busy.append({"title": "Pedido pendente", "start": _rs, "end": _re,
+                             "source": "request", "source_id": _r.id, "kind": "meeting"})
+    except Exception:
+        logger.debug("pending-request busy lookup failed", exc_info=True)
     out = []
     cand = win_s
     while cand + dur <= win_e:

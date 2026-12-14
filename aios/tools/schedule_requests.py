@@ -441,6 +441,26 @@ async def _alternatives(org_id: str, owner: str | None, duration_min: int = 30, 
     return out
 
 
+async def _notify_client_email(org_id: str, extra: dict, text: str) -> bool:
+    email = (extra.get("client_email") or "").strip()
+    if not email:
+        return False
+    try:
+        import asyncio
+
+        from aios.tools.send_email import SendEmailTool
+
+        tool = SendEmailTool()
+        tool._org_id = org_id
+        await asyncio.wait_for(
+            tool.run(to=email, subject="Reunião confirmada — Pixor", body=text), timeout=10,
+        )
+        return True
+    except Exception:
+        logger.debug("client meeting email notify failed", exc_info=True)
+        return False
+
+
 async def _notify_client_meeting(org_id: str, out: dict) -> bool:
     """Best-effort confirmation to the client conversation on accept.
 
@@ -478,7 +498,7 @@ async def _notify_client_meeting(org_id: str, out: dict) -> bool:
                     _Agent.status == "active",
                 ))).scalars().first()
                 if agent is None:
-                    return False
+                    return await _notify_client_email(org_id, extra, text)
                 conv = (await db.execute(select(_Conv).where(
                     _Conv.org_id == client_org,
                     _Conv.agent_id == agent.id,
@@ -497,10 +517,10 @@ async def _notify_client_meeting(org_id: str, out: dict) -> bool:
                 return True
         except Exception:
             logger.debug("client meeting notify (cross-org) failed org=%s", org_id, exc_info=True)
-            return False
+            return await _notify_client_email(org_id, extra, text)
     external_id = (extra.get("client_external_id") or "").strip()
     if not external_id or external_id == (out.get("owner_user_id") or ""):
-        return False
+        return await _notify_client_email(org_id, extra, text)
     try:
         from sqlalchemy import select
 
@@ -517,7 +537,7 @@ async def _notify_client_meeting(org_id: str, out: dict) -> bool:
                 .order_by(Conversation.created_at.desc())
             )).scalars().first()
         if conv is None:
-            return False
+            return await _notify_client_email(org_id, extra, text)
         from aios.core.delivery import deliver_message
 
         await deliver_message(
