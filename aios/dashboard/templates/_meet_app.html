@@ -169,6 +169,15 @@
   #meetApp .link-type-btn span{display:block;font-size:.6875rem;font-weight:400;color:var(--text-tertiary);margin-top:2px}
   #meetApp .link-type-btn.on{border-color:var(--accent);color:var(--text);background:var(--accent-subtle);box-shadow:var(--ring)}
   #meetApp .link-type-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* Book-with-pixor Cal-style picker */
+  #meetApp .book-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+  #meetApp .book-day{flex:0 0 auto;scroll-snap-align:start;padding:.45rem .6rem;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-raised);color:var(--text-secondary);font-size:.75rem;font-weight:600;text-align:center;line-height:1.25}
+  #meetApp .book-day span{display:block;font-size:.625rem;font-weight:400;color:var(--text-tertiary);text-transform:uppercase}
+  #meetApp .book-day.on{border-color:var(--accent);color:var(--text);background:var(--accent-subtle)}
+  #meetApp .book-slots{display:flex;flex-wrap:wrap;gap:6px;min-height:38px;margin-top:4px}
+  #meetApp .book-slot{padding:.4rem .65rem;border-radius:var(--radius-xs);border:1px solid var(--border);background:var(--bg-raised);color:var(--text-secondary);font-size:.8125rem;font-weight:600}
+  #meetApp .book-slot.on{border-color:var(--accent);color:var(--text);background:var(--accent-subtle);box-shadow:var(--ring)}
+  #meetApp .book-day:focus-visible,#meetApp .book-slot:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
 <div id="landing" class="center hidden" style="flex-direction:column">
   <div id="activeCard" class="card narrow hidden" style="margin-bottom:16px">
@@ -195,13 +204,13 @@
     <div id="bookPixorBox" class="hidden" style="margin-top:10px">
       <button id="btnBookPixor" class="ghostbtn" type="button" style="display:block;width:100%">Agendar reunião com a Pixor</button>
       <div id="bookPixorForm" class="hidden" style="margin-top:10px">
-        <label for="bookWhen">Data e hora (horário de Brasília)</label>
-        <input id="bookWhen" type="datetime-local" class="input">
+        <label>Dia (horário de Brasília)</label>
+        <div class="book-days" id="bookDays" role="radiogroup" aria-label="Dia da reunião"></div>
+        <label>Horário</label>
+        <div class="book-slots" id="bookSlots"><span class="muted">Escolha um dia…</span></div>
         <label for="bookName">Seu nome</label>
         <input id="bookName" type="text" maxlength="120" class="input" placeholder="Seu nome">
-        <label for="bookDur">Duração</label>
-        <select id="bookDur" class="input"><option value="30">30 min</option><option value="60">60 min</option></select>
-        <button id="bookSend" class="btn btn-primary" type="button" style="margin-top:8px;width:100%">Enviar pedido</button>
+        <button id="bookSend" class="btn btn-primary" type="button" style="margin-top:8px;width:100%" disabled>Enviar pedido</button>
         <div id="bookResult" class="muted" style="margin-top:8px" role="status"></div>
       </div>
     </div>
@@ -393,13 +402,58 @@ if (cfg.bookPixor) {
   const bbox = $('bookPixorBox');
   if (bbox) {
     bbox.classList.remove('hidden');
+    let selectedSlot = null;
+    let selectedDay = null;
+    const fmtHM = (iso) => new Date(iso).toLocaleTimeString('pt-BR', {timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'});
+    const loadSlots = async (day) => {
+      selectedDay = day; selectedSlot = null; $('bookSend').disabled = true;
+      const box = $('bookSlots');
+      box.innerHTML = '<span class="muted">Carregando…</span>';
+      try {
+        const r = await fetch('/api/meet/book-pixor/slots?date=' + encodeURIComponent(day));
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+        box.innerHTML = '';
+        if (!d.slots.length) { box.innerHTML = '<span class="muted">Sem horários neste dia.</span>'; return; }
+        for (const iso of d.slots) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'book-slot'; b.textContent = fmtHM(iso);
+          b.addEventListener('click', () => {
+            box.querySelectorAll('.book-slot').forEach((x) => x.classList.remove('on'));
+            b.classList.add('on'); selectedSlot = iso; $('bookSend').disabled = false;
+          });
+          box.appendChild(b);
+        }
+      } catch (e) { box.innerHTML = ''; $('bookResult').textContent = 'Erro: ' + e.message; }
+    };
+    const buildDays = () => {
+      const wrap = $('bookDays');
+      const baseIso = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'});
+      const base = new Date(baseIso + 'T12:00:00Z');
+      for (let i = 0; i < 14; i++) {
+        const d = new Date(base.getTime() + i * 86400000);
+        if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+        const iso = d.toISOString().slice(0, 10);
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'book-day'; b.dataset.date = iso;
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+        b.innerHTML = '<span>' + d.toLocaleDateString('pt-BR', {timeZone: 'America/Sao_Paulo', weekday: 'short'}).replace('.', '') + '</span>' + d.toLocaleDateString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit'});
+        b.addEventListener('click', () => {
+          wrap.querySelectorAll('.book-day').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
+          b.classList.add('on'); b.setAttribute('aria-checked', 'true');
+          loadSlots(iso);
+        });
+        wrap.appendChild(b);
+      }
+    };
+    buildDays();
     $('btnBookPixor').addEventListener('click', () => $('bookPixorForm').classList.toggle('hidden'));
     $('bookSend').addEventListener('click', async () => {
-      const when = $('bookWhen').value; const out = $('bookResult'); const btn = $('bookSend');
-      if (!when) { out.textContent = 'Escolha a data e o horário.'; return; }
+      const out = $('bookResult'); const btn = $('bookSend');
+      if (!selectedSlot) { out.textContent = 'Escolha um horário livre.'; return; }
       btn.disabled = true; out.textContent = 'Verificando a agenda do dono…';
       try {
-        const r = await fetch('/api/meet/book-pixor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({start_iso: when, duration_min: parseInt($('bookDur').value, 10) || 30, client_name: $('bookName').value.trim()})});
+        const r = await fetch('/api/meet/book-pixor', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({start_iso: selectedSlot, duration_min: 30, client_name: $('bookName').value.trim()})});
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
         if (d.ok) {
@@ -418,7 +472,10 @@ if (cfg.bookPixor) {
           };
           setTimeout(() => poll(8), 15000);
         }
-        else if (d.free === false && (d.alternatives || []).length) out.textContent = 'Horário ocupado. Alternativas: ' + d.alternatives.map((a) => new Date(a).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})).join(' · ');
+        else if (d.free === false && (d.alternatives || []).length) {
+          out.textContent = 'Horário ocupado. Alternativas: ' + d.alternatives.map((a) => new Date(a).toLocaleString('pt-BR', {timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})).join(' · ');
+          if (selectedDay) loadSlots(selectedDay);
+        }
         else out.textContent = d.error || 'Não foi possível registrar o pedido.';
       } catch (e) { out.textContent = 'Erro: ' + e.message; }
       btn.disabled = false;

@@ -17,7 +17,7 @@ from urllib.parse import quote, urlencode
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jinja2 import ChoiceLoader as _ChoiceLoader
 from jinja2 import Environment as _JinjaEnv
@@ -293,6 +293,28 @@ async def book_pixor_meeting(
     except Exception:
         logger.debug("book-pixor stamp failed", exc_info=True)
     return {"ok": True, "request_id": res["request_id"], "proposed_start": res.get("proposed_start"), "duplicate": bool(res.get("duplicate"))}
+
+
+@router.get("/book-pixor/slots")
+async def book_pixor_slots(
+    date_q: str = Query(..., alias="date"),
+    user: User = Depends(get_current_user),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    """Free pixor-owner slots for one day (Cal-style picker data)."""
+    from datetime import date as _date
+
+    try:
+        day = _date.fromisoformat(date_q[:10])
+    except Exception:
+        raise HTTPException(422, "Data inválida")
+    from aios.api.schedule import _ensure_pixor_booking_type, _slots_payload
+
+    et = await _ensure_pixor_booking_type(db)
+    if et is None:
+        raise HTTPException(503, "Agenda da Pixor indisponível no momento")
+    slots = await _slots_payload(db, et, day, "America/Sao_Paulo")
+    return {"slots": [s["start_iso_utc"] for s in slots], "date": day.isoformat()}
 
 
 @router.get("/book-pixor/{request_id}/status")

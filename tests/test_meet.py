@@ -678,3 +678,39 @@ async def test_book_pixor_status_owner_requester_stranger(test_db_session, test_
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)
+
+
+@pytest.mark.asyncio
+async def test_book_pixor_slots_endpoint(test_db_session, test_org):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.main import app
+
+    await _pixor_org_with_owner(test_db_session)
+    fake_user = SimpleNamespace(id="u-other", email="c@other.test", name="Cliente", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        r = client.get("/api/meet/book-pixor/slots?date=2026-12-21")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["date"] == "2026-12-21"
+        assert isinstance(body["slots"], list) and body["slots"], body
+        # 2026-12-21 is a Monday; first slot 08:00 BRT = 11:00Z
+        assert body["slots"][0].endswith("11:00:00Z"), body["slots"][:3]
+        r = client.get("/api/meet/book-pixor/slots?date=not-a-date")
+        assert r.status_code == 422, r.text
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)
