@@ -371,7 +371,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(tiles, key = { it.id }) { tile ->
-                VideoTile(tile, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
+                VideoTile(tile, room.lkObjects.eglBase, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -400,9 +400,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
 }
 
 @Composable
-private fun VideoTile(tile: TileUi, modifier: Modifier = Modifier) {
-    val egl = remember { EglBase.create() }
-    DisposableEffect(Unit) { onDispose { try { egl.release() } catch (_: Exception) {} } }
+private fun VideoTile(tile: TileUi, egl: EglBase, modifier: Modifier = Modifier) {
     Box(modifier) {
         val track = tile.track
         if (track != null) {
