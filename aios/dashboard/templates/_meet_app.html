@@ -447,9 +447,8 @@ function installNativeCapturePolyfill() {
     native = {start: () => p.start(), stop: () => p.stop()};
   }
   if (!native) return;
-  _nativeCaptureInstalled = true;
   if (!navigator.mediaDevices || navigator.mediaDevices.getDisplayMedia) return;
-  navigator.mediaDevices.getDisplayMedia = async () => {
+  const polyfill = async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 1280; canvas.height = 720;
     const ctx = canvas.getContext('2d');
@@ -477,6 +476,10 @@ function installNativeCapturePolyfill() {
     await window.AIOSNativeCapture.start();
     return stream;
   };
+  try {
+    navigator.mediaDevices.getDisplayMedia = polyfill;
+    _nativeCaptureInstalled = true;
+  } catch (_) {}
 }
 installNativeCapturePolyfill();
 
