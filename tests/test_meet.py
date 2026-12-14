@@ -714,3 +714,50 @@ async def test_book_pixor_slots_endpoint(test_db_session, test_org):
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_org_id, None)
+
+
+@pytest.mark.asyncio
+async def test_book_pixor_stamps_client_email_and_notes(test_db_session, test_org):
+    from datetime import UTC, datetime, timedelta, timezone
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from aios.api.deps import get_current_user, get_org_id
+    from aios.db.models import ScheduleRequest
+    from aios.main import app
+    from sqlalchemy import select
+
+    pixor, _owner = await _pixor_org_with_owner(test_db_session)
+    fake_user = SimpleNamespace(id="u-mail", email="c@other.test", name="Cliente", org_id=str(test_org.id))
+
+    async def _fake_user():
+        return fake_user
+
+    async def _fake_org():
+        return str(test_org.id)
+
+    app.dependency_overrides[get_current_user] = _fake_user
+    app.dependency_overrides[get_org_id] = _fake_org
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        start = (datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7)).replace(hour=15, minute=0, second=0, microsecond=0)
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": start.replace(tzinfo=UTC).isoformat(),
+            "duration_min": 30, "client_name": "Cliente X",
+            "client_email": "cliente@empresa.com", "notes": "quero demo",
+        })
+        assert r.status_code == 200 and r.json()["ok"] is True, r.text
+        req = (await test_db_session.execute(
+            select(ScheduleRequest).where(ScheduleRequest.id == r.json()["request_id"])
+        )).scalars().first()
+        assert (req.extra_data or {}).get("client_email") == "cliente@empresa.com"
+        assert "quero demo" in (req.materials or "")
+        r = client.post("/api/meet/book-pixor", json={
+            "start_iso": (start + timedelta(days=1)).replace(tzinfo=UTC).isoformat(),
+            "client_email": "sem-arroba",
+        })
+        assert r.status_code == 422, r.text
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_org_id, None)

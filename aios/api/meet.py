@@ -228,6 +228,8 @@ class BookPixorRequest(BaseModel):
     start_iso: str = Field(min_length=10, max_length=40)
     duration_min: int = Field(default=30, ge=15, le=120)
     client_name: str = Field(default="", max_length=120)
+    client_email: str = Field(default="", max_length=254)
+    notes: str = Field(default="", max_length=2000)
 
 
 @router.post("/book-pixor")
@@ -262,6 +264,9 @@ async def book_pixor_meeting(
         from zoneinfo import ZoneInfo
 
         start = start.replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+    client_email = (body.client_email or "").strip()
+    if client_email and "@" not in client_email:
+        raise HTTPException(422, "E-mail inválido")
     req_org = await db.get(_Org, str(org_id))
     org_label = (req_org.name if req_org else "") or str(org_id)
     from aios.tools.schedule_requests import RequestOwnerTimeTool
@@ -277,6 +282,7 @@ async def book_pixor_meeting(
         proposed_start_iso=start.isoformat(),
         meeting=True,
         client_name=(body.client_name or "").strip() or (user.email or ""),
+        materials=(body.notes or "").strip(),
     )
     if not res.get("ok"):
         return {"ok": False, "free": res.get("free"), "alternatives": res.get("alternatives") or [], "error": res.get("error") or "não foi possível registrar o pedido"}
@@ -288,6 +294,8 @@ async def book_pixor_meeting(
             extra = dict(rq.extra_data or {})
             extra["client_org_id"] = str(org_id)
             extra["client_user_id"] = str(user.id)
+            if client_email:
+                extra["client_email"] = client_email
             rq.extra_data = extra
             await db.commit()
     except Exception:
