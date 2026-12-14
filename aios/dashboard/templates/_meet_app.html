@@ -1464,9 +1464,9 @@ $('btnJoin').addEventListener('click', async () => {
     const d = await fetchToken(state.name);
     state.lkToken = d.token;
     state.role = d.role || '';
-    const room = new Room({adaptiveStream: true, dynascale: true});
-    state.room = room;
-    room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+    let room;
+    const attachRoomHandlers = (r) => {
+    r.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
       if (track.kind === Track.Kind.Video) {
         attachTrack(participant.identity, participant.name || participant.identity, false, track);
         if (publication && publication.source === Track.Source.ScreenShare) {
@@ -1475,7 +1475,7 @@ $('btnJoin').addEventListener('click', async () => {
         }
       }
     });
-    room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
+    r.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
       const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
       if (!t) return;
       if (publication && publication.source === Track.Source.ScreenShare) {
@@ -1495,24 +1495,24 @@ $('btnJoin').addEventListener('click', async () => {
       }
       if (track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
     });
-    room.on(RoomEvent.ParticipantConnected, () => renderPeople());
-    room.on(RoomEvent.ParticipantDisconnected, (p) => {
+    r.on(RoomEvent.ParticipantConnected, () => renderPeople());
+    r.on(RoomEvent.ParticipantDisconnected, (p) => {
       const t = document.querySelector('.tile[data-id="' + CSS.escape(p.identity) + '"]');
       if (t) t.remove();
       refreshTileCount(); renderPeople();
     });
-    room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+    r.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
       document.querySelectorAll('.tile.speaking').forEach((t) => t.classList.remove('speaking'));
       speakers.forEach((s) => { const t = document.querySelector('.tile[data-id="' + CSS.escape(s.identity) + '"]'); if (t) t.classList.add('speaking'); });
     });
-    room.on(RoomEvent.DataReceived, (payload, participant) => {
+    r.on(RoomEvent.DataReceived, (payload, participant) => {
       try {
         const m = JSON.parse(new TextDecoder().decode(payload));
         if (m && m.type === 'chat') appendChat(m.from || 'Participante', m.text || '');
         else if (m && m.type === 'raise' && participant) setHandBadge(participant.identity, !!m.on);
       } catch (_) {}
     });
-    room.on(RoomEvent.Disconnected, () => {
+    r.on(RoomEvent.Disconnected, () => {
       const key = 'aios-meet-reloads';
       const n = parseInt(sessionStorage.getItem(key) || '0', 10);
       if (n >= 2) {
@@ -1524,7 +1524,29 @@ $('btnJoin').addEventListener('click', async () => {
       sessionStorage.setItem(key, String(n + 1));
       location.reload();
     });
-    await room.connect(d.ws_url, d.token);
+    };
+    let _d = d;
+    let _lastErr = null;
+    const _attempts = [{}, {}, {rtcConfig: {iceTransportPolicy: 'relay'}}];
+    for (let _ai = 0; _ai < _attempts.length; _ai++) {
+      if (_ai > 0) {
+        await new Promise((res) => setTimeout(res, 1000 * _ai));
+        try { _d = await fetchToken(state.name); state.lkToken = _d.token; state.role = _d.role || state.role; } catch (_) {}
+      }
+      room = new Room({adaptiveStream: true, dynascale: true});
+      state.room = room;
+      attachRoomHandlers(room);
+      try {
+        await room.connect(_d.ws_url, _d.token, _attempts[_ai]);
+        _lastErr = null;
+        break;
+      } catch (e) {
+        _lastErr = e;
+        try { await room.disconnect(); } catch (_) {}
+        if (_ai < _attempts.length - 1) showErr('previewErr', 'Conexão falhou — tentando de novo…');
+      }
+    }
+    if (_lastErr) throw _lastErr;
     if (entered) { try { localStorage.setItem(MEET_NAME_KEY, entered); } catch (_) {} }
     setTimeout(() => { try { sessionStorage.setItem('aios-meet-reloads', '0'); } catch (_) {} }, 15000);
     window.__AIOS_MEET_ROOM__ = room;
