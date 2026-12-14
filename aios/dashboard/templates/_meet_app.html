@@ -483,6 +483,13 @@ function installNativeCapturePolyfill() {
 }
 installNativeCapturePolyfill();
 
+if (cfg.inDashboard) {
+  const bb = document.getElementById('assistant-bubble-btn');
+  if (bb) bb.style.display = 'none';
+  const bp = document.getElementById('assistant-panel');
+  if (bp) bp.style.display = 'none';
+}
+
 const LINK_TYPE_KEY = 'aios-meet-link-type';
 function meetLinkChoice(){
   if (!cfg.linkChoice) return 'public';
@@ -1341,6 +1348,7 @@ async function initPreview() {
     $('previewVideo').srcObject = stream;
     syncToggleButtons();
   } catch (e) {
+    $('previewVideo').style.display = 'none';
     showErr('previewErr', 'Sem acesso à câmera/microfone — você pode entrar assim mesmo.');
   }
 }
