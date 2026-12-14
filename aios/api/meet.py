@@ -805,6 +805,10 @@ async def set_meet_background(room: str, body: MeetBgRequest, request: Request, 
     meta = _lk_auth(request)
     session = await meet_core.get_session(db, room)
     _session_for_room_or_404(session, meta)
+    if str(meta.get("role") or "") != "member":
+        # Guests may preview effects locally this session, but only members
+        # persist org defaults (a guest must not repaint everyone's camera).
+        return {"ok": True}
     org_id = str(session.org_id)
     from aios.db.models import Organization
     org = await db.get(Organization, org_id)

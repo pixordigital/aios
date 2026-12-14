@@ -411,6 +411,14 @@ async def test_background_settings_roundtrip(test_db_session, test_org):
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
     assert r.json() == {"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1", "touchup": 6, "light": -20, "fx_preset": "warm"}
 
+    # guest tokens ack but must NOT persist org defaults over the member's
+    guest = meet_core.mint_token("aios-bg1", "g:1", "Guest", "guest", str(test_org.id))
+    r = client.post("/api/meet/aios-bg1/background", headers={"x-meet-token": guest},
+                    json={"bg_type": "color", "blur": 5, "color": "#ff0000", "stock": "", "touchup": 9, "light": 40, "fx_preset": "mono"})
+    assert r.status_code == 200, r.text
+    r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
+    assert r.json() == {"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1", "touchup": 6, "light": -20, "fx_preset": "warm"}
+
     other = meet_core.mint_token("aios-bg1", "u:2", "Other", "member", "other-org")
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": other})
     assert r.status_code == 404, r.text
