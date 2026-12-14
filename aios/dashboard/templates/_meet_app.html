@@ -1172,19 +1172,28 @@ async function initBackgroundManager() {
     }
   }
 }
-function shareUnsupportedMsg(){
+async function sharePlatformHint(){
   const ua = navigator.userAgent || '';
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (isIOS) return 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador para apresentar.';
-  if (/Brave/i.test(ua)) return 'O Brave neste celular não tem compartilhar tela. Abra a reunião no Chrome ou no computador para apresentar.';
-  return 'Compartilhar tela não está disponível neste navegador — use o Chrome no computador ou Android.';
+  if (isIOS) return {text: 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador para apresentar.'};
+  let isBrave = /Brave/i.test(ua);
+  try { if (!isBrave && navigator.brave && navigator.brave.isBrave) isBrave = await navigator.brave.isBrave(); } catch (_) {}
+  if (isBrave) {
+    const intent = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
+    return {
+      text: 'O Brave neste celular não tem compartilhar tela.',
+      html: 'O Brave neste celular não tem compartilhar tela. <a href="' + intent + '" style="color:var(--accent);font-weight:700">Abrir esta reunião no Chrome</a> para apresentar.',
+    };
+  }
+  return {text: 'Compartilhar tela não está disponível neste navegador — use o Chrome no computador ou Android.'};
 }
 let _shareMsgTimer = null;
-function showShareMsg(text){
+function showShareMsg(text, html){
   const el = $('shareMsg'); if (!el) return;
-  el.textContent = text; el.classList.remove('hidden');
+  if (html) el.innerHTML = html; else el.textContent = text;
+  el.classList.remove('hidden');
   if (_shareMsgTimer) clearTimeout(_shareMsgTimer);
-  _shareMsgTimer = setTimeout(() => el.classList.add('hidden'), 7000);
+  _shareMsgTimer = setTimeout(() => el.classList.add('hidden'), 9000);
 }
 if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
   const sb = $('ctlShare');
@@ -1489,7 +1498,7 @@ async function stopShare() {
 }
 $('ctlShare').addEventListener('click', async () => {
   if (state.shareTrack) { await stopShare(); return; }
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { showShareMsg(shareUnsupportedMsg()); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const h = await sharePlatformHint(); showShareMsg(h.text, h.html); return; }
   let mediaTrack = null;
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
