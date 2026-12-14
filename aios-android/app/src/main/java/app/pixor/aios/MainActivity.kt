@@ -13,8 +13,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
@@ -25,7 +25,7 @@ import androidx.core.content.ContextCompat
  *  - screen capture via MediaProjection (window.AIOSNativeCapture shim,
  *    consumed by the Meet page's installNativeCapturePolyfill)
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     companion object {
         const val BASE = "https://178-105-181-38.sslip.io"
@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
 
     private var chromeClient: MeetChromeClient? = null
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == CAPTURE_REQUEST) chromeClient?.onPermResult(grantResults)
     }
