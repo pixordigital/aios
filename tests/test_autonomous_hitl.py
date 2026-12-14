@@ -779,3 +779,102 @@ async def test_hey_returns_canonical_english_menu():
     assert result == _GREETING_MENU_EN
     assert result.startswith("Hey! Good to have you here.")
     assert auto.runtime.calls == []
+
+
+def test_detect_reply_language_mes_que_vem_is_portuguese():
+    """Prod bug 2026-12-14: PT timeline answer 'mês que vem' scored Spanish
+    via lone ambiguous 'que' and flipped the reply language mid-flow."""
+    from aios.core.autonomous_agent import _detect_reply_language
+
+    assert _detect_reply_language("mês que vem") == "Portuguese"
+    assert _detect_reply_language("no mês que vem") == "Portuguese"
+    assert _detect_reply_language("el mes que viene") == "Spanish"
+    assert _detect_reply_language("la semana que viene") == "Spanish"
+    assert _detect_reply_language("next month") == "English" or _detect_reply_language("next month") is None
+
+
+class _LangDB(_FallbackDB):
+    """Fake DB whose scalars().all() returns per-role contents (newest first)."""
+
+    def __init__(self, conv, user_contents, assistant_contents=()):
+        super().__init__(conv, "")
+        self._user = list(user_contents)
+        self._assistant = list(assistant_contents)
+
+    async def execute(self, stmt):
+        params = list(stmt.compile().params.values())
+        user_contents, assistant_contents = self._user, self._assistant
+
+        class _Scalars:
+            def first(self):
+                return ""
+
+            def all(self):
+                if "user" in params:
+                    return user_contents
+                if "assistant" in params:
+                    return assistant_contents
+                return []
+
+        class _Result:
+            def scalars(self):
+                return _Scalars()
+
+        return _Result()
+
+
+@pytest.mark.asyncio
+async def test_weak_message_keeps_conversation_language():
+    """Ambiguous short turn ('que tal') must not flip a PT conversation to
+    Spanish: established conversation language wins over a weak guess."""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    conv = _Conv()
+    conv.channel = "telegram"
+    fake_db = _LangDB(
+        conv,
+        user_contents=["que tal", "quero saber o preço do plano"],
+        assistant_contents=["Perfeito, posso te ajudar com os preços do plano hoje."],
+    )
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Boa, me conta sua principal dor hoje?")
+    auto.runtime = runtime
+
+    await auto.run("conv-1", "que tal", fake_db)
+
+    assert "[Customer language: Portuguese" in runtime.calls[0][1]
+
+
+@pytest.mark.asyncio
+async def test_sdr_skill_stays_injected_during_qualification(monkeypatch):
+    """Timeline answer turns later in the flow (no menu this turn) must
+    still carry the SDR methodology skill so BANT/lead_score criteria hold."""
+    from types import SimpleNamespace
+
+    from aios.core.autonomous_agent import AutonomousAgent
+    from aios.core.skills import skill_store
+
+    conv = _Conv()
+    conv.channel = "telegram"
+    fake_db = _LangDB(
+        conv,
+        user_contents=["mês que vem", "Quero conhecer a solução"],
+        assistant_contents=["Qual seu prazo ideal para começar?"],
+    )
+
+    async def _fake_list(agent_id="", org_id="", limit=50, **kw):
+        return [SimpleNamespace(id="sk1", name="role:sdr", content="SDR critéria: lead_score>=60 vira SQL")]
+
+    monkeypatch.setattr(skill_store, "list", _fake_list)
+
+    auto = AutonomousAgent(_Agent())
+    runtime = _HitlRuntime("Combinado, anoto o prazo e sigo: quem mais usa a ferramenta?")
+    auto.runtime = runtime
+
+    result = await auto.run("conv-1", "mês que vem", fake_db)
+
+    augmented = runtime.calls[0][1]
+    assert "[SKILL: sdr]" in augmented
+    assert "lead_score>=60" in augmented
+    assert "[Customer language: Portuguese" in augmented
+    assert result.startswith("Combinado")
