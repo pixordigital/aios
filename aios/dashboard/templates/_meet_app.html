@@ -433,6 +433,48 @@ const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
 const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null};
+/* Native shell capture bridge (Android MediaProjection plugin):
+   shell injects window.AIOSNativeCapture {start():Promise<void>, stop():Promise<void>},
+   pushes frames as data URLs via window.__aiosNativeFrame(dataUrl), and signals
+   system stop via window.__aiosNativeStop(). When present and the browser has
+   no getDisplayMedia (e.g. Brave Android), polyfill it from a canvas. */
+let _nativeCaptureInstalled = false;
+function installNativeCapturePolyfill() {
+  if (_nativeCaptureInstalled) return;
+  const native = window.AIOSNativeCapture;
+  if (!native) return;
+  _nativeCaptureInstalled = true;
+  if (!navigator.mediaDevices || navigator.mediaDevices.getDisplayMedia) return;
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280; canvas.height = 720;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const img = new Image();
+    let stopped = false;
+    window.__aiosNativeFrame = (dataUrl) => {
+      if (stopped) return;
+      img.onload = () => { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+      img.src = dataUrl;
+    };
+    const stream = canvas.captureStream(12);
+    const vt = stream.getVideoTracks()[0];
+    window.__aiosNativeStop = () => {
+      if (stopped) return;
+      stopped = true;
+      try { vt.dispatchEvent(new Event('ended')); } catch (_) {}
+      try { vt.stop(); } catch (_) {}
+    };
+    const origStop = vt.stop.bind(vt);
+    vt.stop = () => {
+      if (!stopped) { stopped = true; try { window.AIOSNativeCapture.stop(); } catch (_) {} }
+      origStop();
+    };
+    await window.AIOSNativeCapture.start();
+    return stream;
+  };
+}
+installNativeCapturePolyfill();
 
 const LINK_TYPE_KEY = 'aios-meet-link-type';
 function meetLinkChoice(){
@@ -1498,6 +1540,7 @@ async function stopShare() {
 }
 $('ctlShare').addEventListener('click', async () => {
   if (state.shareTrack) { await stopShare(); return; }
+  installNativeCapturePolyfill();
   if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const h = await sharePlatformHint(); showShareMsg(h.text, h.html); return; }
   let mediaTrack = null;
   try {
