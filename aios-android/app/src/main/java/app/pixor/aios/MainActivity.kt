@@ -193,9 +193,9 @@ class MainActivity : ComponentActivity() {
         // instead of backgrounding — capture/render keep running in the mini window.
         if (CaptureBus.capturing) {
             try {
-                enterPictureInPictureMode(
-                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build(),
-                )
+                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+                if (android.os.Build.VERSION.SDK_INT >= 31) params.setAutoEnterEnabled(true)
+                enterPictureInPictureMode(params.build())
             } catch (_: Exception) {}
         }
     }

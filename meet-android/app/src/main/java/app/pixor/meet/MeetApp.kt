@@ -374,6 +374,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
         } catch (e: Exception) {
             err = "Falha ao conectar: ${e.message?.take(160)}"
         }
+        MeetForeground.active = true
         while (true) {
             val (t, s) = snapshot()
             tiles = t
@@ -382,22 +383,10 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
         }
     }
     DisposableEffect(Unit) {
-        onDispose { try { room.disconnect() } catch (_: Exception) {} }
-    }
-    val sharingState = androidx.compose.runtime.rememberUpdatedState(sharing)
-    DisposableEffect(Unit) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && sharingState.value) {
-                try {
-                    (ctx as Activity).enterPictureInPictureMode(
-                        PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build(),
-                    )
-                } catch (_: Exception) {}
-            }
+        onDispose {
+            MeetForeground.active = false
+            try { room.disconnect() } catch (_: Exception) {}
         }
-        val owner = ctx as androidx.lifecycle.LifecycleOwner
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
