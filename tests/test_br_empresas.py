@@ -396,6 +396,29 @@ def test_migration_upgrade_downgrade_sqlite(tmp_path):
     engine.dispose()
 
 
+def test_migration_mb4_whatsapp_cols_sqlite(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "_br_migration4", VERSIONS / "mb4d5e6f7a8b9_br_whatsapp.py"
+    )
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.down_revision == "mb3d4e5f6a7b8"
+
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'brmig4.db'}")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE br_contatos (id VARCHAR PRIMARY KEY)"))
+        ctx = MigrationContext.configure(conn, opts={"render_as_batch": True})
+        with Operations.context(ctx):
+            migration.upgrade()
+            migration.upgrade()  # idempotent
+            cols = {c["name"] for c in sa.inspect(conn).get_columns("br_contatos")}
+            assert {"whatsapp", "whatsapp_business"} <= cols
+            migration.downgrade()
+            cols = {c["name"] for c in sa.inspect(conn).get_columns("br_contatos")}
+            assert not ({"whatsapp", "whatsapp_business"} & cols)
+    engine.dispose()
+
+
 async def test_run_receita_import_resume_after_partial(test_session, tmp_path):
     _write_parquet(
         tmp_path, "empresas.parquet",

@@ -6237,9 +6237,60 @@ def _lead_filter(rows, q="", status="", batch="", industry="", min_score=0):
                                         industry=industry, min_score=min_score)]
 
 
+_BR_UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"]
+_BR_AREA_LABELS = {
+    "construtoras": "Construtoras", "incorporadoras": "Incorporadoras", "hospitais": "Hospitais",
+    "clinicas_medicas": "Clínicas médicas", "odontologicas": "Clínicas odontológicas",
+    "laboratorios": "Laboratórios/Imagem", "advocacia": "Escritórios de advocacia",
+    "contabilidade": "Escritórios de contabilidade", "arquitetura": "Arquitetura", "engenharia": "Engenharia",
+}
+_BR_MUNICIPIO_PRESETS = [("João Pessoa", "PB"), ("Cabedelo", "PB"), ("Recife", "PE"), ("Natal", "RN")]
+
+
+def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20, notes=""):
+    """(batch, agent instruction) for the Nova Prospecção form. Empty batch = invalid."""
+    import re as _re
+
+    uf = (uf or "PB").strip().upper()
+    if uf not in _BR_UFS:
+        return "", ""
+    qty = max(1, min(20, int(qty or 20)))
+    cnae = (cnae or "").strip()
+    codes = ""
+    label = ""
+    slug = ""
+    if _re.sub(r"\D", "", cnae) and len(_re.sub(r"\D", "", cnae)) >= 2:
+        label, codes, slug = f"CNAE {cnae}", cnae, _re.sub(r"\D", "", cnae)[:7]
+    else:
+        try:
+            from aios.core.br_empresas import CNAE_PRESETS
+        except Exception:
+            CNAE_PRESETS = {}
+        if area not in CNAE_PRESETS:
+            return "", ""
+        codes = ", ".join(CNAE_PRESETS[area])
+        label = _BR_AREA_LABELS.get(area, area)
+        slug = area
+    batch = f"{_re.sub(r'[^a-z0-9]+', '-', slug.lower()).strip('-')}-{uf.lower()}-{datetime.now().strftime('%Y%m%d-%H%M')}"
+    text = (
+        "Execute a skill Prospector de Leads (leia com read_skill se precisar) para uma nova prospecção.\n"
+        f"Lote (batch): {batch}\n"
+        f"Área/setor: {label} (CNAE {codes})\n"
+        f"UF: {uf}" + (f"\nMunicípio: {municipio.strip()}" if (municipio or "").strip() else "\nMunicípio: todos na UF") + "\n"
+        f"Porte: {porte or 'todos'}\n"
+        f"Quantidade: até {qty} leads\n"
+        + (f"Observações/sinais/exclusões: {notes.strip()}\n" if (notes or "").strip() else "")
+        + "Use br_search se disponível, senão web_search; confirme com http_get; enriqueça com br_enrich se disponível; "
+        "salve cada lead com lead_save usando este batch. Verifique status WhatsApp dos telefones quando disponível "
+        "(active/business/not_found/unknown) e registre na evidência. Não contate ninguém.\n"
+        "Ao final, termine exatamente com: lote pronto para revisão"
+    )
+    return batch, text
+
+
 @router.get("/leads", response_class=HTMLResponse)
 async def leads_page(request: Request, q: str = "", status: str = "",
-                     batch: str = "", industry: str = "", min_score: int = 0):
+                     batch: str = "", industry: str = "", min_score: int = 0, prospect: str = ""):
     org_id = await _org_filter(request)
     async with db_session() as db:
         rows = (await db.execute(_lead_rows_sync(org_id))).scalars().all()
@@ -6253,11 +6304,17 @@ async def leads_page(request: Request, q: str = "", status: str = "",
         counts[s] = counts.get(s, 0) + 1
     batches = sorted({(d.extra_data or {}).get("batch", "") for d in rows} - {""})
     industries = sorted({(d.extra_data or {}).get("industry", "") for d in rows} - {""})
+    try:
+        from aios.core.br_empresas import CNAE_PRESETS as _PRESETS
+    except Exception:
+        _PRESETS = {}
+    areas = [(k, _BR_AREA_LABELS.get(k, k), ", ".join(v)) for k, v in _PRESETS.items()]
     return await _render(
         "leads.html", request, title="Leads — Prospecção",
         leads=leads, counts=counts, batches=batches, industries=industries,
         agents=agents, q=q, status=status, batch=batch, industry=industry,
-        min_score=min_score, total=len(rows),
+        min_score=min_score, total=len(rows), prospect=prospect,
+        areas=areas, ufs=_BR_UFS, municipio_presets=_BR_MUNICIPIO_PRESETS,
     )
 
 
@@ -6346,6 +6403,48 @@ async def leads_export(request: Request, q: str = "", status: str = "",
         io.BytesIO(out.getvalue().encode()), media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+@router.post("/leads/prospect")
+async def leads_prospect(request: Request, area: str = Form(""), cnae: str = Form(""),
+                         uf: str = Form("PB"), municipio_preset: str = Form(""),
+                         municipio: str = Form(""), porte: str = Form(""),
+                         qty: int = Form(20), notes: str = Form("")):
+    org_id = await _org_filter(request)
+    batch, text = _prospect_message(area, cnae, uf, municipio or municipio_preset, porte, qty, notes)
+    if not batch:
+        return RedirectResponse("/dashboard/leads?prospect=error-invalid", status_code=303)
+    from aios.db.models import Agent as _Ag, Conversation, Message
+
+    async with db_session() as db:
+        orch = (
+            await db.execute(
+                select(_Ag).where(
+                    _Ag.org_id == org_id, _Ag.agent_type == "orchestrator", _Ag.status != "archived"
+                ).order_by(_Ag.created_at).limit(1)
+            )
+        ).scalars().first()
+        if orch is None:
+            return RedirectResponse("/dashboard/leads?prospect=error-no-orchestrator", status_code=303)
+        conv = Conversation(org_id=org_id, agent_id=orch.id, channel="web", external_id=f"leads-prospect:{batch}")
+        db.add(conv)
+        await db.flush()
+        msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
+        db.add(msg)
+        await db.commit()
+        await db.refresh(msg)
+    from aios.core.dead_letter import write_dlq
+    from aios.tasks.queue import enqueue_task
+
+    turn = {"message_id": msg.id, "conversation_id": conv.id, "text": text,
+            "org_id": org_id, "user_id": getattr(request.state, "user_id", "") or ""}
+    job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}")
+    if job is None:
+        await write_dlq(direction="outbound", channel_type="api",
+                        job_name="aios.tasks.jobs.conversation_turn_job",
+                        payload={"args": [turn], "kwargs": {}}, error="enqueue failed: redis unavailable",
+                        org_id=org_id, conversation_id=conv.id)
+    return RedirectResponse(f"/dashboard/leads?batch={batch}&prospect=started", status_code=303)
 
 
 @router.get("/crm", response_class=HTMLResponse)
