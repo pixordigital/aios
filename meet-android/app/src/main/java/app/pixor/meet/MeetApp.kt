@@ -351,6 +351,18 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
             Text("${tiles.map { it.id }.distinct().size} participante(s)", color = Muted, fontSize = 13.sp)
         }
         if (err.isNotEmpty()) Text(err, color = Danger, modifier = Modifier.padding(top = 8.dp))
+        if (sharing) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).background(Surface).padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Você está compartilhando sua tela", color = Accent, fontSize = 13.sp)
+                OutlinedButton(onClick = {
+                    scope.launch { try { room.localParticipant.setScreenShareEnabled(false) } catch (_: Exception) {} }
+                }) { Text("Parar") }
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f).padding(top = 10.dp),

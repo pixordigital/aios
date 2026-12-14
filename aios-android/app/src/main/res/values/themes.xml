@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AIOS</string>
+    <color name="aios_bg">#FF08090B</color>
+    <style name="Theme.AIOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/aios_bg</item>
+        <item name="android:statusBarColor">@color/aios_bg</item>
+        <item name="android:navigationBarColor">@color/aios_bg</item>
+    </style>
+</resources>
