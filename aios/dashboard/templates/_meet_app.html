@@ -293,6 +293,7 @@
         <button id="ctlMic" class="ctl" title="Microfone (Ctrl+D)" aria-label="Microfone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></button>
         <button id="ctlCam" class="ctl off" title="Câmera (Ctrl+E)" aria-label="Câmera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/></svg></button>
         <button id="ctlBg" class="ctl" title="Fundo e efeitos" aria-label="Fundo e efeitos"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+        <button id="ctlPip" class="ctl hidden" title="Miniplayer (PiP) — ver-se enquanto compartilha" aria-label="Miniplayer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg></button>
         <button id="ctlShare" class="ctl" title="Compartilhar tela" aria-label="Compartilhar tela"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
         <button id="ctlRaise" class="ctl" title="Levantar a mão" aria-label="Levantar a mão" aria-pressed="false"><span style="font-size:20px;line-height:1">✋</span></button>
         <button id="ctlCaptions" class="ctl" title="Legendas (transcrição)" aria-label="Legendas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.5a2.2 2.2 0 1 0 0 3M17.5 10.5a2.2 2.2 0 1 0 0 3"/></svg></button>
@@ -1585,6 +1586,24 @@ $('ctlCaptions').addEventListener('click', () => {
   $('panel').classList.remove('hidden');
   const tab = document.querySelector('#panelTabs button[data-pane="transcriptPane"]');
   if (tab) tab.click();
+});
+if ('documentPictureInPicture' in window) $('ctlPip').classList.remove('hidden');
+$('ctlPip').addEventListener('click', async () => {
+  try {
+    if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return; }
+    if (!('documentPictureInPicture' in window)) return;
+    const tile = document.querySelector('.tile[data-id="local"]');
+    const vid = tile && tile._video;
+    if (!vid || !vid.srcObject) return;
+    const pipWin = await documentPictureInPicture.requestWindow({width: 320, height: 180});
+    const v = pipWin.document.createElement('video');
+    v.autoplay = true; v.playsInline = true; v.muted = true;
+    v.srcObject = vid.srcObject;
+    v.style.cssText = 'width:100%;height:100%;object-fit:cover;background:#000';
+    pipWin.document.body.style.margin = '0';
+    pipWin.document.body.appendChild(v);
+    pipWin.addEventListener('pagehide', () => { try { v.srcObject = null; } catch (_) {} });
+  } catch (_) {}
 });
 async function stopShare() {
   const t = state.shareTrack; if (!t) return;
