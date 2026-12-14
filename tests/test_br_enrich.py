@@ -1,0 +1,687 @@
+"""BR prospecting tools (br_search/br_enrich): pure helpers, crawl extraction,
+SMTP labelling matrix, and DB flows against the aios.core.br_empresas contract.
+
+The real module is owned by a parallel workstream; when it is not importable
+this file installs a contract-faithful stub (same field names/functions) so
+the tool flows run for real against SQLite. No live network: _fetch_receita,
+_crawl_site and _smtp_probe are monkeypatched at module level.
+"""
+
+import hashlib
+import sys
+import types
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import Date, DateTime, JSON, Boolean, String, select
+
+from aios.db.engine import Base, async_session
+from aios.db.models import Organization
+
+try:
+    import aios.core.br_empresas as br
+except Exception:  # contract stub (parallel agent owns the real module)
+    from sqlalchemy.orm import Mapped, mapped_column
+
+    def _uuid() -> str:
+        import uuid
+
+        return str(uuid.uuid4())
+
+    class _StubEmpresa(Base):
+        __tablename__ = "br_empresas"
+
+        cnpj_raiz: Mapped[str] = mapped_column(String(8), primary_key=True)
+        razao_social: Mapped[str] = mapped_column(String(255), default="")
+        nome_fantasia: Mapped[str] = mapped_column(String(255), default="")
+        porte: Mapped[str] = mapped_column(String(60), default="")
+        situacao: Mapped[str] = mapped_column(String(60), default="")
+        situacao_codigo: Mapped[str] = mapped_column(String(10), default="")
+        is_active: Mapped[bool] = mapped_column(Boolean, default=False)
+        uf: Mapped[str] = mapped_column(String(2), default="")
+        municipio: Mapped[str] = mapped_column(String(120), default="")
+        cnae_principal: Mapped[str] = mapped_column(String(20), default="")
+        cnaes_secundarios: Mapped[list] = mapped_column(JSON, default=list)
+        email_receita: Mapped[str] = mapped_column(String(255), default="")
+        telefone_receita: Mapped[str] = mapped_column(String(30), default="")
+        website: Mapped[str] = mapped_column(String(255), default="")
+        natureza_juridica: Mapped[str] = mapped_column(String(255), default="")
+        last_crawled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    class _StubPessoa(Base):
+        __tablename__ = "br_empresa_pessoas"
+
+        id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+        cnpj_raiz: Mapped[str] = mapped_column(String(8), index=True)
+        nome: Mapped[str] = mapped_column(String(255), default="")
+        nome_norm: Mapped[str] = mapped_column(String(255), default="")
+        qualificacao: Mapped[str] = mapped_column(String(120), default="")
+        qualificacao_codigo: Mapped[str] = mapped_column(String(20), default="")
+        tipo_pessoa: Mapped[str] = mapped_column(String(20), default="")
+        is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+        data_entrada: Mapped[object] = mapped_column(Date, nullable=True)
+
+    class _StubContato(Base):
+        __tablename__ = "br_contatos"
+
+        id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+        cnpj_raiz: Mapped[str] = mapped_column(String(8), index=True)
+        pessoa_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+        tipo: Mapped[str] = mapped_column(String(20), default="")
+        valor: Mapped[str] = mapped_column(String(255), default="")
+        person_name: Mapped[str] = mapped_column(String(255), default="")
+        person_role: Mapped[str] = mapped_column(String(120), default="")
+        domain: Mapped[str] = mapped_column(String(255), default="")
+        source: Mapped[str] = mapped_column(String(60), default="")
+        source_url: Mapped[str] = mapped_column(String(1024), default="")
+        confidence: Mapped[str] = mapped_column(String(30), default="")
+        pattern: Mapped[str] = mapped_column(String(60), default="")
+        status: Mapped[str] = mapped_column(String(40), default="")
+        first_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+        last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    _RANK = {"catchall": 1, "inferred_verified": 2, "public_found": 3}
+
+    async def _stub_canonical(tipo, valor):
+        return valor
+
+    def _canonical_contact(tipo, valor):
+        v = str(valor or "").strip()
+        return v.lower() if tipo == "email" else "".join(ch for ch in v if ch.isdigit())
+
+    def _suppression_hash(v):
+        return hashlib.sha256(str(v).encode()).hexdigest()
+
+    async def _org_suppressed_values(db, org_id):
+        if not org_id:
+            return {"email": set(), "phone": set(), "domain": set(), "cnpj": set()}
+        from aios.core.lia import SuppressionEntry
+
+        rows = (await db.execute(
+            select(SuppressionEntry).where(SuppressionEntry.org_id == org_id)
+        )).scalars().all()
+        out = {"email": set(), "phone": set(), "domain": set(), "cnpj": set()}
+        for r in rows:
+            if r.kind == "cnpj":
+                out["cnpj"].add("".join(ch for ch in r.value if ch.isdigit())[:8])
+            elif r.kind == "domain":
+                out["domain"].add(r.value.lower().removeprefix("@"))
+            elif r.kind == "phone":
+                out["phone"].add("".join(ch for ch in r.value if ch.isdigit()))
+            else:
+                out["email"].add(r.value.lower())
+        return out
+
+    async def _servable_contacts(db, cnpj_raiz=None, tipo=None, org_id=None, limit=500):
+        stmt = select(_StubContato).where(_StubContato.confidence != "catchall")
+        if cnpj_raiz:
+            stmt = stmt.where(_StubContato.cnpj_raiz == cnpj_raiz)
+        if tipo:
+            stmt = stmt.where(_StubContato.tipo == tipo)
+        rows = (await db.execute(stmt.limit(limit))).scalars().all()
+        suppr = await _org_suppressed_values(db, org_id)
+        return [r for r in rows if not (
+            (r.tipo == "email" and r.valor.lower() in suppr["email"])
+            or (r.domain and r.domain in suppr["domain"])
+            or (r.tipo in ("phone", "whatsapp") and r.valor in suppr["phone"])
+            or (r.cnpj_raiz in suppr["cnpj"])
+        )]
+
+    async def _record_crawl_result(db, cnpj_raiz, contatos=None, website=None, ok=False, now=None):
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        empresa = await db.get(_StubEmpresa, cnpj_raiz)
+        if empresa is not None:
+            if website:
+                empresa.website = website
+            if ok:
+                empresa.last_crawled_at = now
+        for c in contatos or []:
+            valor = _canonical_contact(c.get("tipo", ""), c.get("valor", ""))
+            existing = (await db.execute(select(_StubContato).where(
+                _StubContato.cnpj_raiz == cnpj_raiz,
+                _StubContato.tipo == c.get("tipo", ""),
+                _StubContato.valor == valor,
+            ))).scalars().first()
+            if existing is None:
+                db.add(_StubContato(cnpj_raiz=cnpj_raiz, tipo=c.get("tipo", ""), valor=valor,
+                                    first_seen_at=now, last_seen_at=now,
+                                    **{k: c.get(k, "") for k in
+                                       ("person_name", "person_role", "domain", "source",
+                                        "source_url", "confidence", "pattern", "pessoa_id")}))
+            else:
+                existing.last_seen_at = now
+                if _RANK.get(c.get("confidence", ""), 0) > _RANK.get(existing.confidence or "", 0):
+                    existing.confidence = c.get("confidence", existing.confidence)
+                for k in ("person_name", "person_role", "domain", "source_url", "pattern", "pessoa_id"):
+                    if c.get(k) and not getattr(existing, k):
+                        setattr(existing, k, c[k])
+        await db.flush()
+
+    async def _touch_demand(db, cnpj_raiz):
+        await db.flush()
+
+    br = types.ModuleType("aios.core.br_empresas")
+    br.BrEmpresa, br.BrEmpresaPessoa, br.BrContato = _StubEmpresa, _StubPessoa, _StubContato
+    br.CNAE_PRESETS = {
+        "atendimento medico": ("8640-2/",),
+        "construcao": ("4120-4/00",),
+    }
+    br.canonical_contact = _canonical_contact
+    br.suppression_hash = _suppression_hash
+    br.servable_contacts = _servable_contacts
+    br.record_crawl_result = _record_crawl_result
+    br.touch_demand = _touch_demand
+    sys.modules["aios.core.br_empresas"] = br
+
+
+import aios.tools.br_enrich as mod  # noqa: E402
+
+
+def _now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+async def _org(session, name="BR Org"):
+    org = Organization(name=name, slug=name.lower().replace(" ", "-"), extra_data={})
+    session.add(org)
+    await session.flush()
+    return org
+
+
+def _tool(cls, org_id=""):
+    t = cls()
+    t._org_id = org_id
+    return t
+
+
+async def _seed_empresa(session, raiz, **kw):
+    fields = {
+        "razao_social": f"EMPRESA {raiz} LTDA", "nome_fantasia": "", "porte": "DEMAIS",
+        "situacao": "ATIVA", "situacao_codigo": "02", "is_active": True, "uf": "SP",
+        "municipio": "São Paulo", "cnae_principal": "4120-4/00", "cnaes_secundarios": [],
+        "email_receita": "", "telefone_receita": "", "website": "", "last_crawled_at": None,
+    }
+    fields.update(kw)
+    row = br.BrEmpresa(cnpj_raiz=raiz, **fields)
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def _seed_contato(session, raiz, tipo, valor, **kw):
+    fields = {"person_name": "", "person_role": "", "domain": "", "source": "site",
+              "source_url": "https://empresa.com.br/contato",
+              "confidence": "public_found", "pattern": ""}
+    fields.update(kw)
+    row = br.BrContato(cnpj_raiz=raiz, tipo=tipo, valor=valor, **fields)
+    session.add(row)
+    await session.flush()
+    return row
+
+
+def _socio(nome, qual="Sócio"):
+    return {"nome": nome, "nome_norm": mod._norm_name(nome), "qualificacao": qual,
+            "qualificacao_codigo": "22", "tipo_pessoa": "PF", "is_admin": False,
+            "data_entrada": None}
+
+
+def _norm_receita(socios, **over):
+    base = {
+        "razao_social": "EMPRESA TESTE LTDA", "nome_fantasia": "Teste",
+        "porte": "MICRO EMPRESA", "situacao": "ATIVA", "situacao_codigo": "02",
+        "is_active": True, "uf": "SP", "municipio": "São Paulo",
+        "cnae_principal": "4120-4/00", "cnaes_secundarios": [],
+        "email_receita": "", "telefone_receita": "", "natureza_juridica": "206-2",
+        "_phones": [], "_cnpj14": "11222333000181", "socios": socios,
+    }
+    base.update(over)
+    return base
+
+
+_PAGE_HTML = """
+<html><body>
+<div><h3>João Silva</h3><p>Sócio-fundador</p>
+<a href="mailto:joao.silva@empresa.com.br">joao.silva@empresa.com.br</a></div>
+<div><h3>Maria Souza</h3><p>Sócia</p><span>maria.souza [at] empresa.com.br</span></div>
+<p>contato@empresa.com.br</p>
+<a href="https://wa.me/5511987654321?text=oi">WhatsApp</a>
+<a href="https://www.linkedin.com/company/empresa-teste">Empresa</a>
+<a href="https://www.linkedin.com/feed/">Feed</a>
+<script type="application/ld+json">
+{"@graph": [{"@type": "Person", "name": "Paula Dias", "jobTitle": "Diretora",
+ "email": "paula.dias@empresa.com.br"}]}
+</script>
+</body></html>
+"""
+
+
+# --- pure helpers ---------------------------------------------------------------
+
+class TestPureHelpers:
+    def test_digits_and_norm_cnae(self):
+        assert mod._digits("11.222.333/0001-81") == "11222333000181"
+        assert mod._norm_cnae("4120-4/00") == "4120400"
+        assert mod._norm_cnae("86400") == "86400"
+        assert mod._norm_cnae("86") == "86"
+        assert mod._norm_cnae("412040") is None  # 6 digits invalid
+        assert mod._norm_cnae("abc") is None
+
+    def test_fmt_cnae(self):
+        assert mod._fmt_cnae("4120400") == "4120-4/00"
+        assert mod._fmt_cnae("8640201") == "8640-2/01"
+
+    def test_name_score(self):
+        assert mod._name_score("João Silva", "joao silva") == 1.0
+        assert mod._name_score("João Silva", "SILVA, Joao") >= 0.8
+        assert mod._name_score("João Silva", "Maria Souza") < 0.8
+        assert mod._name_score("", "João") == 0.0
+
+    def test_apply_pattern_accents_and_suffix(self):
+        assert mod._apply_pattern("João Ávila", "first.last") == "joao.avila"
+        assert mod._apply_pattern("Carlos Silva Junior", "first.last") == "carlos.silva"
+        assert mod._apply_pattern("Carlos Silva Junior", "flast") == "csilva"
+        assert mod._apply_pattern("Carlos Silva Neto", "last.first") == "silva.carlos"
+        assert mod._apply_pattern("Madonna", "first.last") is None
+
+    def test_learn_two_persons(self):
+        learned = mod._learn_patterns([
+            {"person_name": "João Silva", "email": "joao.silva@empresa.com.br"},
+            {"person_name": "Maria Souza", "email": "maria.souza@empresa.com.br"},
+        ])
+        assert learned == {"empresa.com.br": [{"pattern": "first.last", "count": 2}]}
+
+    def test_learn_tie_none(self):
+        learned = mod._learn_patterns([
+            {"person_name": "João Silva", "email": "joao@empresa.com.br"},
+            {"person_name": "Maria Souza", "email": "maria@empresa.com.br"},
+            {"person_name": "Ana Lima", "email": "alima@empresa.com.br"},
+            {"person_name": "Bruno Reis", "email": "breis@empresa.com.br"},
+        ])
+        # 'first' and 'flast' each explain 2 distinctly -> tie learns nothing for first/flast,
+        # but a 2-count pattern exists ('flast'); tie rule: top count shared -> none.
+        assert learned.get("empresa.com.br") is None
+
+    def test_learn_single_pair(self):
+        learned = mod._learn_patterns([
+            {"person_name": "João Silva", "email": "jsilva@empresa.com.br"},
+        ])
+        assert learned["empresa.com.br"][0]["pattern"] == "flast"
+
+    def test_smtp_labels_matrix(self):
+        assert mod._smtp_labels(250, {"a@x.com": 250}) == {"a@x.com": "catchall"}
+        assert mod._smtp_labels(550, {"a@x.com": 250}) == {"a@x.com": "verified"}
+        assert mod._smtp_labels(550, {"a@x.com": 550}) == {"a@x.com": "dropped"}
+        assert mod._smtp_labels(None, {"a@x.com": 250}) == {"a@x.com": "inconclusive"}
+        assert mod._smtp_labels(450, {"a@x.com": 250}) == {"a@x.com": "inconclusive"}
+        assert mod._smtp_labels(550, {"a@x.com": None}) == {"a@x.com": "inconclusive"}
+
+    def test_normalize_receita(self):
+        norm = mod._normalize_receita({
+            "razao_social": "CONSTRUTORA TESTE LTDA", "nome_fantasia": "Teste",
+            "porte": "DEMAIS", "descricao_situacao_cadastral": "ATIVA",
+            "codigo_situacao_cadastral": 2, "uf": "sp", "municipio": "Campinas",
+            "cnae_fiscal": 4120400,
+            "cnaes_secundarios": [{"codigo": 4399901, "descricao": "x"}],
+            "email": "Contato@Teste.COM ", "ddd_telefone_1": "1932211000",
+            "ddd_telefone_2": "0000000000", "ddd_fax": "1932219999",
+            "natureza_juridica": "206-2",
+            "qsa": [{"nome_socio": "JOAO SILVA", "qualificacao_socio": "Sócio-Administrador",
+                     "codigo_qualificacao_socio": 49, "data_entrada_sociedade": "2020-01-15",
+                     "identificador_de_socio": "PF", "cnpj_cpf_do_socio": "***123456**"}],
+        }, "11222333000181")
+        assert norm["cnae_principal"] == "4120-4/00"
+        assert norm["cnaes_secundarios"] == ["4399-9/01"]
+        assert norm["situacao_codigo"] == "02" and norm["is_active"] is True
+        assert norm["telefone_receita"] == "551932211000"
+        assert norm["email_receita"] == "contato@teste.com"
+        socio = norm["socios"][0]
+        assert socio["nome"] == "JOAO SILVA" and socio["is_admin"] is True
+        assert "cnpj_cpf_do_socio" not in socio
+
+    def test_normalize_ei_pseudo_socio(self):
+        norm = mod._normalize_receita({
+            "razao_social": "MARIA TESTE ***123456**", "cnae_fiscal": 8299799,
+            "descricao_situacao_cadastral": "ATIVA",
+            "natureza_juridica": "213-5 Empresário Individual", "qsa": [],
+        }, "11222333000181")
+        assert norm["socios"][0]["nome"] == "MARIA TESTE"
+        assert norm["socios"][0]["qualificacao"] == "Empresário (Individual)"
+
+
+# --- extraction -------------------------------------------------------------------
+
+class TestExtract:
+    def test_extract_page(self):
+        socios = [_socio("João Silva"), _socio("Maria Souza")]
+        ext = mod._extract_page("https://empresa.com.br/contato", _PAGE_HTML, socios)
+        emails = {e["email"]: e for e in ext["emails"]}
+        assert "joao.silva@empresa.com.br" in emails
+        assert "maria.souza@empresa.com.br" in emails  # [at] deobfuscated
+        assert "contato@empresa.com.br" not in emails  # role localpart rejected
+        assert emails["joao.silva@empresa.com.br"]["person_name"] == "João Silva"
+        assert "paula.dias@empresa.com.br" in emails  # JSON-LD @graph
+        assert ext["phones"] == [{"tipo": "whatsapp", "valor": "5511987654321",
+                                   "source_url": "https://empresa.com.br/contato"}]
+        urls = [li["url"] for li in ext["linkedin"]]
+        assert urls == ["https://www.linkedin.com/company/empresa-teste"]  # feed excluded
+        assert {"name": "Paula Dias", "role": "Diretora"} in ext["jsonld_persons"]
+
+    async def test_robots_skip_count(self, monkeypatch):
+        monkeypatch.setattr(mod, "check_url", lambda url: None)
+        fetched: list[str] = []
+
+        async def fake_get(client, url):
+            fetched.append(url)
+            if url.endswith("/robots.txt"):
+                return {"status": 200, "body": "User-agent: *\nDisallow: /contato\n",
+                        "url": url, "content_type": "text/plain"}
+            if url.endswith("/sitemap.xml"):
+                return {"status": 404, "body": "", "url": url, "content_type": ""}
+            body = '<html><a href="/contato">Contato</a><a href="/sobre">Sobre</a></html>'
+            return {"status": 200, "body": body, "url": url, "content_type": "text/html"}
+
+        monkeypatch.setattr(mod, "_get", fake_get)
+        res = await mod._crawl_site("https://empresa.com.br", deadline=None)
+        assert res["status"] == "ok" and res["pages_fetched"] >= 1
+        assert res["pages_skipped_robots"] >= 1
+        assert not any(u.rstrip("/").endswith("/contato") for u in fetched)
+
+
+# --- br_search ----------------------------------------------------------------------
+
+@pytest.fixture
+def preset_cnae():
+    label, codes = next(iter(br.CNAE_PRESETS.items()))
+    code = codes[0]
+    principal = code + "01" if code.endswith("/") else code
+    return label, code, principal
+
+
+class TestBrSearch:
+    async def test_default_active_and_filters(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, _code, principal = preset_cnae
+        await _seed_empresa(test_session, "11111111", cnae_principal=principal, uf="SP")
+        await _seed_empresa(test_session, "22222222", cnae_principal=principal, uf="SP",
+                            is_active=False, situacao="BAIXADA")
+        await _seed_empresa(test_session, "33333333", cnae_principal=principal, uf="RJ")
+        await test_session.commit()
+        tool = _tool(mod.BrSearchTool, org.id)
+
+        res = await tool.run(area=label, uf="SP")
+        assert res["ok"] and res["count"] == 1
+        assert res["companies"][0]["cnpj_raiz"] == "11111111"
+
+        res_all = await tool.run(area=label, uf="SP", situacao="todas")
+        assert {c["cnpj_raiz"] for c in res_all["companies"]} == {"11111111", "22222222"}
+
+    async def test_unknown_area_lists_presets(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        await test_session.commit()
+        res = await _tool(mod.BrSearchTool, org.id).run(area="setor inexistente xyz")
+        assert res["ok"] is False and "área desconhecida" in res["error"]
+        assert preset_cnae[0] in res["error"]
+
+    async def test_secondary_cnae_on_off(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, code, principal = preset_cnae
+        await _seed_empresa(test_session, "44444444", cnae_principal="9999-9/99",
+                            cnaes_secundarios=[principal])
+        await test_session.commit()
+        tool = _tool(mod.BrSearchTool, org.id)
+        digits = mod._digits(principal)
+        off = await tool.run(cnae=[digits[:5]])
+        assert "44444444" not in {c["cnpj_raiz"] for c in off["companies"]}
+        on = await tool.run(cnae=[digits[:5]], include_secondary_cnae=True)
+        assert "44444444" in {c["cnpj_raiz"] for c in on["companies"]}
+
+    async def test_truncation_and_bad_inputs(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, _code, principal = preset_cnae
+        for raiz in ("55555555", "66666666", "77777777"):
+            await _seed_empresa(test_session, raiz, cnae_principal=principal)
+        await test_session.commit()
+        tool = _tool(mod.BrSearchTool, org.id)
+        res = await tool.run(area=label, limit=2)
+        assert res["count"] == 2 and res["truncated"] is True
+        assert (await tool.run())["ok"] is False  # neither area nor cnae
+        bad_cnae = await tool.run(cnae=["123456"])
+        assert bad_cnae["ok"] is False and "cnae inválido" in bad_cnae["error"]
+        bad_uf = await tool.run(area=label, uf="SPX")
+        assert bad_uf["ok"] is False and "uf inválida" in bad_uf["error"]
+
+    async def test_org_cnpj_suppression_excluded(self, test_session, preset_cnae):
+        from aios.core.lia import SuppressionEntry
+
+        org = await _org(test_session)
+        other = await _org(test_session, "Outra Org")
+        label, _code, principal = preset_cnae
+        await _seed_empresa(test_session, "88888888", cnae_principal=principal)
+        test_session.add(SuppressionEntry(org_id=org.id, kind="cnpj", value="88888888000199"))
+        await test_session.commit()
+        res = await _tool(mod.BrSearchTool, org.id).run(area=label)
+        assert "88888888" not in {c["cnpj_raiz"] for c in res["companies"]}
+        res_other = await _tool(mod.BrSearchTool, other.id).run(area=label)
+        assert "88888888" in {c["cnpj_raiz"] for c in res_other["companies"]}
+
+
+# --- br_enrich ------------------------------------------------------------------------
+
+def _patch_fetch(monkeypatch, norm):
+    async def fake_fetch(cnpj14):
+        return norm
+    monkeypatch.setattr(mod, "_fetch_receita", fake_fetch)
+
+
+def _patch_crawl(monkeypatch, html=_PAGE_HTML, status="ok"):
+    async def fake_crawl(website, deadline=None):
+        return {"status": status, "website": "https://empresa.com.br",
+                "pages": [{"url": "https://empresa.com.br/contato", "html": html}] if status == "ok" else [],
+                "pages_fetched": 1 if status == "ok" else 0, "pages_skipped_robots": 0}
+    monkeypatch.setattr(mod, "_crawl_site", fake_crawl)
+
+
+def _patch_smtp(monkeypatch, labels, calls=None):
+    async def fake_smtp(domain, emails):
+        if calls is not None:
+            calls.append((domain, list(emails)))
+        return {"labels": labels, "mx_missing": False}
+    monkeypatch.setattr(mod, "_smtp_probe", fake_smtp)
+
+
+class TestBrEnrich:
+    async def test_no_org_refusal(self):
+        assert (await _tool(mod.BrEnrichTool).run(cnpj="11222333000181"))["error"].startswith("sem org")
+        assert (await _tool(mod.BrSearchTool).run(area="x"))["error"].startswith("sem org")
+
+    async def test_invalid_cnpj(self, test_session):
+        org = await _org(test_session)
+        await test_session.commit()
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="123")
+        assert res["ok"] is False and "cnpj inválido" in res["error"]
+
+    async def test_raiz_only_without_row_errors(self, test_session):
+        org = await _org(test_session)
+        await test_session.commit()
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333")
+        assert res["ok"] is False and "14 dígitos" in res["error"]
+
+    async def test_cache_hit_zero_network(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333", last_crawled_at=_now())
+        await _seed_contato(test_session, "11222333", "email", "dono@empresa.com.br",
+                            person_name="João Silva", domain="empresa.com.br")
+        p = br.BrEmpresaPessoa(cnpj_raiz="11222333", nome="JOÃO SILVA",
+                               nome_norm="joao silva", qualificacao="Sócio")
+        test_session.add(p)
+        await test_session.commit()
+
+        async def boom(*a, **k):
+            raise AssertionError("rede não deveria ser chamada em cache hit")
+
+        monkeypatch.setattr(mod, "_fetch_receita", boom)
+        monkeypatch.setattr(mod, "_crawl_site", boom)
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11.222.333")
+        assert res["ok"] and res["cached"] is True
+        assert res["socios"][0]["nome"] == "JOÃO SILVA"
+        assert any(c["value"] == "dono@empresa.com.br" for c in res["contacts"])
+
+    async def test_404_error(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await test_session.commit()
+
+        async def not_found(cnpj14):
+            raise mod.ReceitaNotFound(cnpj14)
+
+        monkeypatch.setattr(mod, "_fetch_receita", not_found)
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"] is False and "não encontrado" in res["error"]
+
+    async def test_stale_cache_on_upstream_fail(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333",
+                            last_crawled_at=_now() - timedelta(days=200))
+        await test_session.commit()
+
+        async def down(cnpj14):
+            raise mod.ReceitaUnavailable(503)
+
+        monkeypatch.setattr(mod, "_fetch_receita", down)
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"] and res["cached"] is True
+        assert "receita_stale_cache" in res["warnings"]
+
+    async def test_full_flow_smtp_matrix(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333", website="https://empresa.com.br")
+        await test_session.commit()
+        socios = [_socio("João Silva"), _socio("Maria Souza"), _socio("Carlos Pereira"),
+                  _socio("Ana Lima"), _socio("Bruno Reis"), _socio("Paula Dias")]
+        _patch_fetch(monkeypatch, _norm_receita(socios))
+        _patch_crawl(monkeypatch)
+        calls: list = []
+        _patch_smtp(monkeypatch, {
+            "carlos.pereira@empresa.com.br": "verified",
+            "ana.lima@empresa.com.br": "catchall",
+            "bruno.reis@empresa.com.br": "dropped",
+        }, calls)
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"] and res["cached"] is False
+        by_value = {c["value"]: c for c in res["contacts"]}
+        assert by_value["joao.silva@empresa.com.br"]["confidence"] == "public_found"
+        assert by_value["carlos.pereira@empresa.com.br"]["confidence"] == "inferred_verified"
+        assert by_value["ana.lima@empresa.com.br"]["confidence"] == "catchall_risk"
+        assert "bruno.reis@empresa.com.br" not in by_value  # dropped
+        assert res["domain_patterns"]["empresa.com.br"][0]["pattern"] == "first.last"
+        # Paula Dias matched via JSON-LD identity -> not a probe candidate
+        probed = calls[0][1] if calls else []
+        assert "paula.dias@empresa.com.br" not in probed
+        assert len(res["socios"]) == 6
+
+    async def test_robots_blocked_socios_only(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333", website="https://empresa.com.br")
+        await test_session.commit()
+        _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")],
+                                                email_receita="contato@empresa.com.br"))
+        _patch_crawl(monkeypatch, status="robots_blocked")
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"] and res["socios"][0]["nome"] == "João Silva"
+        assert "robots_blocked" in res["warnings"]
+        assert any(c["value"] == "contato@empresa.com.br" for c in res["contacts"])
+
+    async def test_suppression_org_isolation(self, test_session, monkeypatch):
+        from aios.core.lia import SuppressionEntry
+
+        org_a = await _org(test_session, "Org A")
+        org_b = await _org(test_session, "Org B")
+        await _seed_empresa(test_session, "11222333", website="https://empresa.com.br")
+        test_session.add(SuppressionEntry(org_id=org_a.id, kind="domain", value="empresa.com.br"))
+        await test_session.commit()
+        socios = [_socio("João Silva"), _socio("Maria Souza"), _socio("Carlos Pereira")]
+        _patch_fetch(monkeypatch, _norm_receita(socios))
+        _patch_crawl(monkeypatch)
+        calls: list = []
+        _patch_smtp(monkeypatch, {"carlos.pereira@empresa.com.br": "verified"}, calls)
+
+        res_a = await _tool(mod.BrEnrichTool, org_a.id).run(cnpj="11222333000181")
+        assert res_a["ok"]
+        assert not any(c["value"].endswith("@empresa.com.br") for c in res_a["contacts"])
+        assert all("carlos.pereira@empresa.com.br" not in c[1] for c in calls)  # (a) pre-probe filter
+
+        res_b = await _tool(mod.BrEnrichTool, org_b.id).run(cnpj="11222333")  # cache hit p/ B
+        assert res_b["cached"] is True
+        assert any(c["value"] == "joao.silva@empresa.com.br" for c in res_b["contacts"])
+
+    async def test_confidence_upgrade_across_runs(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333", website="https://empresa.com.br")
+        await test_session.commit()
+        socios = [_socio("João Silva"), _socio("Maria Souza"), _socio("Carlos Pereira")]
+        _patch_fetch(monkeypatch, _norm_receita(socios))
+        _patch_crawl(monkeypatch)
+        _patch_smtp(monkeypatch, {"carlos.pereira@empresa.com.br": "verified"})
+        tool = _tool(mod.BrEnrichTool, org.id)
+        first = await tool.run(cnpj="11222333000181")
+        conf = {c["value"]: c["confidence"] for c in first["contacts"]}
+        assert conf["carlos.pereira@empresa.com.br"] == "inferred_verified"
+
+        html2 = _PAGE_HTML.replace(
+            "</body>", "<div><h3>Carlos Pereira</h3>"
+            '<a href="mailto:carlos.pereira@empresa.com.br">carlos.pereira@empresa.com.br</a></div></body>')
+        _patch_crawl(monkeypatch, html=html2)
+
+        async def no_probe(domain, emails):
+            raise AssertionError("probe não deveria rodar com todos pareados")
+
+        monkeypatch.setattr(mod, "_smtp_probe", no_probe)
+        second = await tool.run(cnpj="11222333000181", force=True)
+        conf2 = {c["value"]: c["confidence"] for c in second["contacts"]}
+        assert conf2["carlos.pereira@empresa.com.br"] == "public_found"
+
+    async def test_idempotent_two_runs(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(test_session, "11222333", website="https://empresa.com.br")
+        await test_session.commit()
+        socios = [_socio("João Silva"), _socio("Maria Souza"), _socio("Carlos Pereira")]
+        _patch_fetch(monkeypatch, _norm_receita(socios))
+        _patch_crawl(monkeypatch)
+        _patch_smtp(monkeypatch, {"carlos.pereira@empresa.com.br": "verified"})
+        tool = _tool(mod.BrEnrichTool, org.id)
+        first = await tool.run(cnpj="11222333000181")
+        assert first["ok"]
+
+        async with async_session() as s:
+            c1 = (await s.execute(select(br.BrContato).where(
+                br.BrContato.cnpj_raiz == "11222333"))).scalars().all()
+            p1 = (await s.execute(select(br.BrEmpresaPessoa).where(
+                br.BrEmpresaPessoa.cnpj_raiz == "11222333"))).scalars().all()
+
+        async def boom(*a, **k):
+            raise AssertionError("segunda run deveria ser cache hit")
+
+        monkeypatch.setattr(mod, "_fetch_receita", boom)
+        monkeypatch.setattr(mod, "_crawl_site", boom)
+        second = await tool.run(cnpj="11222333000181")
+        assert second["cached"] is True
+
+        async with async_session() as s:
+            c2 = (await s.execute(select(br.BrContato).where(
+                br.BrContato.cnpj_raiz == "11222333"))).scalars().all()
+            p2 = (await s.execute(select(br.BrEmpresaPessoa).where(
+                br.BrEmpresaPessoa.cnpj_raiz == "11222333"))).scalars().all()
+        assert len(c2) == len(c1) and len(p2) == len(p1) == 3
+
+
+class TestTemplatePin:
+    def test_lead_finder_has_br_tools_and_guardrail(self):
+        from aios.templates import TEMPLATES
+
+        t = TEMPLATES["lead_finder"]
+        assert "br_search" in t["tools"] and "br_enrich" in t["tools"]
+        prompt = t["system_prompt"]
+        fluxo = prompt.rindex("Fluxo BR")
+        tail = prompt[fluxo:]
+        assert tail.index("br_search") < tail.index("br_enrich") < tail.index("lead_save")
+        assert "inferred_verified" in prompt
+        assert "NUNCA apresente" in prompt

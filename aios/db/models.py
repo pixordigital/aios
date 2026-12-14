@@ -1418,6 +1418,7 @@ from aios.governance import capability_registry as _capabilities  # noqa: E402,F
 from aios.governance import innovation as _innovation  # noqa: E402,F401  (registers experiment tables)
 from aios.core import crm_intelligence as _crm_intel  # noqa: E402,F401  (registers CRM account tables)
 from aios.core import lia as _lia  # noqa: E402,F401  (registers LIA tables)
+from aios.core import br_empresas as _br_empresas  # noqa: E402,F401  (registers BR empresa tables)
 from aios.governance import knowledge as _knowledge  # noqa: E402,F401  (registers knowledge tables)
 
 

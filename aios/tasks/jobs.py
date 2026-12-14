@@ -3512,7 +3512,96 @@ async def channel_sync_job(ctx, channel_id: str, is_active: bool):
                 reset_rls_org_id(rls_token)
 
 
+async def br_receita_import_job(ctx, payload: dict | None = None):
+    """Monthly Receita CNPJ import (preset CNAEs). Chunked under the 300s job
+    timeout: run_receita_import persists a cursor and enqueues a continuation
+    while partial. Bounded by BR_RECEITA_DIR (parquet mirror, optional
+    per-competencia subdir named by referencia)."""
+    import os
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from aios.core.br_empresas import run_receita_import
+
+    payload = payload or {}
+    referencia = str(payload.get("referencia") or os.environ.get("BR_RECEITA_REFERENCIA") or datetime.now(timezone.utc).strftime("%Y-%m"))
+    base = Path(os.environ.get("BR_RECEITA_DIR", "/data/br-receita"))
+    parquet_dir = base / referencia if (base / referencia / "empresas.parquet").exists() else base
+    result = await run_receita_import(parquet_dir=parquet_dir, referencia=referencia, max_seconds=240)
+    if result.get("partial"):
+        from aios.tasks.queue import enqueue_job
+
+        await enqueue_job("br_receita_import_job", {"referencia": referencia})
+    return result
+
+
+async def br_archive_job(ctx, payload: dict | None = None):
+    """Weekly BR base maintenance: suppression sweep, stale archive, purge."""
+    from datetime import datetime, timezone
+
+    from aios.core.br_empresas import _now, archive_stale_contatos, purge_archived, sweep_crm_suppression
+    from aios.db.engine import async_session
+
+    if datetime.now(timezone.utc).weekday() != 6:  # Sundays only (daily cron, self-skips)
+        return {"skipped": True}
+    now = _now()
+    async with async_session() as db:
+        swept = await sweep_crm_suppression(db)
+        archived = 0
+        while True:
+            n = await archive_stale_contatos(db, now)
+            archived += n
+            if n < 5000:
+                break
+        purged = await purge_archived(db, now)
+    return {"swept": swept, "archived": archived, "purged": purged}
+
+
+def _cnpj_matriz(raiz: str) -> str:
+    """14-digit matriz CNPJ for an 8-digit root (mod-11 check digits)."""
+    base = (raiz or "")[:8].ljust(8, "0") + "0001"
+
+    def _dv(nums: str, weights: list[int]) -> str:
+        rest = sum(int(d) * w for d, w in zip(nums, weights)) % 11
+        return "0" if rest < 2 else str(11 - rest)
+
+    d1 = _dv(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    d2 = _dv(base + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return base + d1 + d2
+
+
+async def br_refresh_crawl_job(ctx, payload: dict | None = None):
+    """Claim due BR empresas and re-enrich via BrEnrichTool (global cache write;
+    org context only picks the oldest org for per-org suppression filtering of
+    the returned list). Limit 10 keeps worst case inside the 300s job timeout
+    (br_enrich self-caps ~20s/company)."""
+    from sqlalchemy import select
+
+    from aios.core.br_empresas import claim_due_empresas
+    from aios.db.engine import async_session
+    from aios.db.models import Organization
+    from aios.tools.br_enrich import BrEnrichTool
+
+    async with async_session() as db:
+        org_id = (
+            await db.execute(select(Organization.id).order_by(Organization.created_at).limit(1))
+        ).scalar_one_or_none()
+        if not org_id:
+            return {"skipped": "no_org"}
+        ids = await claim_due_empresas(db, worker_id="br_refresh", limit=10)
+    tool = BrEnrichTool()
+    tool._org_id = org_id
+    results = []
+    for raiz in ids:
+        r = await tool.run(_cnpj_matriz(raiz), force=True)
+        results.append({"raiz": raiz, "ok": r.get("ok"), "cached": r.get("cached")})
+    return {"claimed": len(ids), "results": results}
+
+
 FUNCTIONS = [
+    br_receita_import_job,
+    br_archive_job,
+    br_refresh_crawl_job,
     channel_sync_job,
     process_inbound,
     deliver_message,
