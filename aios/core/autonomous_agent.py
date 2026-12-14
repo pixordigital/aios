@@ -63,7 +63,8 @@ _LANG_WORDS = {
         "obrigado", "obrigada", "preco", "proposta", "cliente", "ajuda",
         "problema", "conta", "plano", "vendas", "comprar", "sim", "nao",
         "muito", "pra", "voce", "meu", "minha", "estou", "tem", "fazer",
-        "quando", "onde",
+        "quando", "onde", "como", "mes", "vem", "hoje", "amanha", "agora",
+        "sou", "tenho", "ja", "tambem", "depois", "entao", "semana",
     },
     "English": {
         "the", "i", "you", "my", "need", "want", "please", "thanks", "thank",
@@ -71,24 +72,34 @@ _LANG_WORDS = {
         "problem", "yes", "how", "what", "when", "can", "could", "would",
         "buy", "solution", "product", "learn",
     },
+    # "que"/"como" excluded here: both languages use them, and a lone "que"
+    # (e.g. PT "mês que vem") used to score Spanish-only and flip the reply
+    # language mid-conversation (prod 2026-12-14).
     "Spanish": {
         "el", "la", "los", "las", "un", "una", "yo", "mi", "necesito",
         "quiero", "gracias", "hola", "precio", "propuesta", "cuenta",
-        "soporte", "si", "como", "que", "cuando", "puedo", "comprar",
-        "solucion", "producto", "ayuda",
+        "soporte", "si", "cuando", "puedo", "comprar",
+        "solucion", "producto", "ayuda", "soy", "tengo", "viene", "hoy",
+        "manana", "ahora", "tambien", "buscas",
     },
 }
+
+
+def _language_scores(text: str):
+    """(scores, tokens) per language from stopword overlap."""
+    from aios.core.orchestrator import _normalize_chat_text
+
+    tokens = _normalize_chat_text(text).split()
+    scores = {lang: len(set(tokens) & words) for lang, words in _LANG_WORDS.items()}
+    return scores, tokens
 
 
 def _detect_reply_language(text: str) -> str | None:
     """Best-effort customer language from stopwords. Confident only:
     unique top score >=2, or a lone distinctive word in a short message."""
-    from aios.core.orchestrator import _normalize_chat_text
-
-    tokens = _normalize_chat_text(text).split()
+    scores, tokens = _language_scores(text)
     if not tokens:
         return None
-    scores = {lang: len(set(tokens) & words) for lang, words in _LANG_WORDS.items()}
     best = max(scores, key=scores.get)
     top = scores[best]
     winners = [lang for lang, s in scores.items() if s == top]
@@ -98,6 +109,45 @@ def _detect_reply_language(text: str) -> str | None:
         return best
     if top == 1 and len(tokens) <= 3:
         return best
+    return None
+
+
+async def _conversation_language(db, conversation_id: str) -> str | None:
+    """Established language of this conversation from recent turns.
+
+    User turns win (the customer's own words); assistant turns only fill
+    in when no user turn detects. Most recent detections break ties. This
+    continuity beats a weak 1-word guess on the current message — the
+    classic flip was PT "mês que vem" scoring Spanish via lone "que".
+    """
+    if db is None or not conversation_id:
+        return None
+    try:
+        from sqlalchemy import select
+
+        from aios.db.models import Message
+
+        for role in ("user", "assistant"):
+            rows = (
+                await db.execute(
+                    select(Message.content)
+                    .where(
+                        Message.conversation_id == conversation_id,
+                        Message.role == role,
+                    )
+                    .order_by(Message.created_at.desc())
+                    .limit(6)
+                )
+            ).scalars().all()
+            votes: list[str] = []
+            for content in rows:
+                lang = _detect_reply_language(str(content or ""))
+                if lang:
+                    votes.append(lang)
+            if votes:
+                return max(votes, key=votes.count)
+    except Exception:
+        return None
     return None
 
 
@@ -262,6 +312,7 @@ class AutonomousAgent:
         # the actual request; intent handling happens next turn.
         _orig_message = user_message
         _menu_lang: str | None = None
+        _menu_role: str | None = None
         try:
             from aios.core.orchestrator import (
                 MENU_MARKERS,
@@ -319,6 +370,7 @@ class AutonomousAgent:
                             if _marker in _low:
                                 _menu_lang = _mlang
                                 _role = _menu_choice_role(user_message, ["sdr", "support", "closer", "cs"])
+                                _menu_role = _role
                                 if _role:
                                     # Load the role skill (specialist playbook
                                     # stored as a published skill) so the single
@@ -390,9 +442,80 @@ class AutonomousAgent:
         except Exception:
             pass
 
-        # Reply in the customer's language (detected from their message;
-        # menu language is the fallback for bare choices like "2").
-        _reply_lang = _detect_reply_language(_orig_message) or _menu_lang
+        # Lead-qualification continuity: the SDR skill is injected on the
+        # menu-choice turn, but qualification spans many turns (pain →
+        # email → size → timeline → decision → budget). Without re-injection
+        # later turns drift off the methodology criteria (BANT/GPCT order,
+        # lead_score thresholds, stage mapping). While this conversation is
+        # in an SDR flow — menu choice this turn, an earlier SDR menu label,
+        # or an SDR-intent first message — keep the skill in context.
+        if _menu_role is None and db is not None and conversation_id:
+            try:
+                from sqlalchemy import select as _sel2
+
+                from aios.db.models import Message as _Msg2
+
+                _in_sdr_flow = False
+                try:
+                    from aios.core.orchestrator import _menu_choice_role as _mcr
+
+                    _in_sdr_flow = _mcr(_orig_message, ["sdr", "support", "closer", "cs"]) == "sdr"
+                except Exception:
+                    _in_sdr_flow = False
+                if not _in_sdr_flow:
+                    _sdr_labels = {
+                        "quero conhecer a solução",
+                        "i want to explore the solution",
+                        "quiero conocer la solución",
+                    }
+                    _recent_user = (
+                        await db.execute(
+                            _sel2(_Msg2.content)
+                            .where(
+                                _Msg2.conversation_id == conversation_id,
+                                _Msg2.role == "user",
+                            )
+                            .order_by(_Msg2.created_at.desc())
+                            .limit(6)
+                        )
+                    ).scalars().all()
+                    _in_sdr_flow = any(
+                        str(c or "").strip().lower() in _sdr_labels for c in _recent_user
+                    )
+                if _in_sdr_flow:
+                    from aios.core.skills import skill_store as _ss2
+
+                    _org2 = getattr(self.agent, "org_id", "") or ""
+                    for _s2 in await _ss2.list(
+                        agent_id=getattr(self.agent, "id", ""), org_id=_org2, limit=200
+                    ):
+                        if getattr(_s2, "name", "") == "role:sdr" and getattr(_s2, "content", ""):
+                            user_message = (
+                                "[qualification flow] Keep following the SDR methodology skill "
+                                "this turn — BANT/GPCT criteria, one question at a time, "
+                                "lead_score thresholds and stage mapping from the skill:\n\n"
+                                f"[SKILL: sdr]\n{_s2.content}\n\n"
+                                f"Their message: {user_message}"
+                            )
+                            break
+            except Exception:
+                pass
+
+        # Reply in the customer's language. A confident detection on this
+        # message wins; otherwise the conversation's established language
+        # beats a weak 1-word guess (PT "mês que vem" once flipped to ES);
+        # menu language is the last fallback for bare choices like "2".
+        _reply_lang = None
+        _scores, _toks = _language_scores(_orig_message)
+        if _toks:
+            _best = max(_scores, key=_scores.get)
+            _top = _scores[_best]
+            if _top >= 2 and sum(1 for s in _scores.values() if s == _top) == 1:
+                _reply_lang = _best
+        if _reply_lang is None:
+            _reply_lang = await _conversation_language(db, conversation_id)
+        if _reply_lang is None:
+            _reply_lang = _detect_reply_language(_orig_message) or _menu_lang
         if _reply_lang:
             user_message = (
                 f"[Customer language: {_reply_lang}. Always reply in {_reply_lang}.]\n{user_message}"
