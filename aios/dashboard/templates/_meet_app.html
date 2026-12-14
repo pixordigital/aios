@@ -69,11 +69,15 @@
   #meetApp .tile video{width:100%;height:100%;object-fit:cover}
   #meetApp .tile .who{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);padding:3px 10px;border-radius:999px;font-size:13px}
   #meetApp .tile .avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--accent);background:var(--bg-elevated)}
-  #meetApp #controls{display:flex;gap:10px;justify-content:center;padding:12px;border-top:1px solid var(--border);flex-wrap:wrap;background:var(--bg-raised)}
-  #meetApp .ctl{width:52px;height:52px;border-radius:50%;background:var(--bg-elevated);color:var(--text);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+  #meetApp #controls{display:flex;justify-content:center;padding:12px 16px 14px}
+  #meetApp #ctlBar{display:inline-flex;gap:8px;align-items:center;background:rgba(17,20,25,.92);border:1px solid var(--border);border-radius:999px;padding:6px 10px;box-shadow:var(--shadow-md);backdrop-filter:blur(8px)}
+  #meetApp .ctl{position:relative;width:44px;height:44px;border-radius:50%;background:var(--bg-active);color:var(--text);border:1px solid transparent;display:inline-flex;align-items:center;justify-content:center}
+  #meetApp .ctl:hover{background:var(--bg-hover)}
   #meetApp .ctl.off{background:var(--red-subtle);color:var(--red);border-color:var(--red-border)}
-  #meetApp .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:64px}
+  #meetApp .ctl.off::after{content:'';position:absolute;width:24px;height:2px;background:currentColor;border-radius:2px;transform:rotate(-45deg)}
+  #meetApp .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:auto;padding:0 18px;height:44px}
   #meetApp .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
+  #meetApp .hand-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:2px 8px;font-size:14px;line-height:1.2}
   #meetApp #panel{width:360px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;background:var(--bg-raised)}
   #meetApp #panelTabs{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--border)}
   #meetApp #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
@@ -285,14 +289,16 @@
   <main>
     <section id="stage">
       <div id="tiles" data-n="1"></div>
-      <div id="controls">
+      <div id="controls"><div id="ctlBar">
         <button id="ctlMic" class="ctl" title="Microfone (Ctrl+D)" aria-label="Microfone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></button>
         <button id="ctlCam" class="ctl off" title="Câmera (Ctrl+E)" aria-label="Câmera"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 10.5 6-3.5v10l-6-3.5"/><rect x="3" y="6.5" width="12" height="11" rx="2.5"/></svg></button>
         <button id="ctlBg" class="ctl" title="Fundo e efeitos" aria-label="Fundo e efeitos"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
         <button id="ctlShare" class="ctl" title="Compartilhar tela" aria-label="Compartilhar tela"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+        <button id="ctlRaise" class="ctl" title="Levantar a mão" aria-label="Levantar a mão" aria-pressed="false"><span style="font-size:20px;line-height:1">✋</span></button>
+        <button id="ctlCaptions" class="ctl" title="Legendas (transcrição)" aria-label="Legendas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.5a2.2 2.2 0 1 0 0 3M17.5 10.5a2.2 2.2 0 1 0 0 3"/></svg></button>
         <button id="ctlPanel" class="ctl active" title="Painel (chat, participantes, transcrição, agente)" aria-label="Painel"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg></button>
         <button id="ctlLeave" class="ctl leave" title="Sair" aria-label="Sair"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(135deg)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
-      </div>
+      </div></div>
     </section>
     <aside id="panel">
       <div id="panelTabs">
@@ -1124,16 +1130,21 @@ class BackgroundManager {
     console.debug('bg sourceVideo readyState', this.sourceVideo.readyState, vw + 'x' + vh);
 
     // Process frames
-    const processFrame = async () => {
-      if (!this.isProcessing) return;
+    // Interval (not RAF) keeps frames flowing when tab/app is backgrounded
+    // (e.g. user switches apps while sharing); RAF would freeze the canvas.
+    let inFlight = false;
+    const step = async () => {
+      if (!this.isProcessing || inFlight) return;
+      inFlight = true;
       try {
         if (this.segmentation && this.sourceVideo.readyState >= 2) {
           await this.segmentation.send({image: this.sourceVideo});
         }
       } catch (e) { if (!this._sendErrLogged) { this._sendErrLogged = true; console.warn('bg send failed:', e && e.message); } }
-      this.frameRequestId = requestAnimationFrame(processFrame);
+      finally { inFlight = false; }
     };
-    processFrame();
+    this.frameRequestId = setInterval(step, 50);
+    step();
 
     // Replace track (OffscreenCanvas.convertToStream unavailable in some Chromes)
     this.outputStream = this.canvas.captureStream(30);
@@ -1143,7 +1154,7 @@ class BackgroundManager {
 
   stopProcessing() {
     this.isProcessing = false;
-    if (this.frameRequestId) cancelAnimationFrame(this.frameRequestId);
+    if (this.frameRequestId) clearInterval(this.frameRequestId);
     if (this.outputStream) {
       this.outputStream.getTracks().forEach(t => t.stop());
       this.outputStream = null;
@@ -1493,10 +1504,11 @@ $('btnJoin').addEventListener('click', async () => {
       document.querySelectorAll('.tile.speaking').forEach((t) => t.classList.remove('speaking'));
       speakers.forEach((s) => { const t = document.querySelector('.tile[data-id="' + CSS.escape(s.identity) + '"]'); if (t) t.classList.add('speaking'); });
     });
-    room.on(RoomEvent.DataReceived, (payload) => {
+    room.on(RoomEvent.DataReceived, (payload, participant) => {
       try {
         const m = JSON.parse(new TextDecoder().decode(payload));
         if (m && m.type === 'chat') appendChat(m.from || 'Participante', m.text || '');
+        else if (m && m.type === 'raise' && participant) setHandBadge(participant.identity, !!m.on);
       } catch (_) {}
     });
     room.on(RoomEvent.Disconnected, () => {
@@ -1554,6 +1566,26 @@ $('btnShareLink').addEventListener('click', async () => {
 });
 
 /* ---------- share / leave / panel ---------- */
+function setHandBadge(identity, on){
+  const t = document.querySelector('.tile[data-id="' + CSS.escape(identity) + '"]');
+  if (!t) return;
+  let b = t.querySelector('.hand-badge');
+  if (on && !b) { b = el('span', 'hand-badge', '✋'); t.appendChild(b); }
+  if (b) b.style.display = on ? '' : 'none';
+}
+let _raised = false;
+$('ctlRaise').addEventListener('click', async () => {
+  _raised = !_raised;
+  $('ctlRaise').classList.toggle('active', _raised);
+  $('ctlRaise').setAttribute('aria-pressed', String(_raised));
+  setHandBadge('local', _raised);
+  try { await state.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({type: 'raise', on: _raised})), {reliable: true}); } catch (_) {}
+});
+$('ctlCaptions').addEventListener('click', () => {
+  $('panel').classList.remove('hidden');
+  const tab = document.querySelector('#panelTabs button[data-pane="transcriptPane"]');
+  if (tab) tab.click();
+});
 async function stopShare() {
   const t = state.shareTrack; if (!t) return;
   state.shareTrack = null; $('ctlShare')?.classList.remove('active');

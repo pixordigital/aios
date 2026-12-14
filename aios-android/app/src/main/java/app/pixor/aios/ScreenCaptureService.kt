@@ -146,10 +146,12 @@ class ScreenCaptureService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             r.surface, null, null,
         )
+        CaptureBus.capturing = true
     }
 
     private fun cleanup() {
         capturing = false
+        CaptureBus.capturing = false
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { reader?.close() } catch (_: Exception) {}
