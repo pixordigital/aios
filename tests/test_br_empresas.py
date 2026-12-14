@@ -203,27 +203,28 @@ async def test_record_crawl_failure_backoff_then_park(test_session):
 
 
 async def test_touch_demand(test_session):
+    # Demand only reorders the claim queue; touch must never move next_refresh_at
+    # (enrich touches at end of every run — moving it would override backoff/success
+    # scheduling and loop the refresh job).
     emp = await _empresa(test_session, demand_count=0, next_refresh_at=None)
-    before = datetime.now(timezone.utc).replace(tzinfo=None)
     assert await br.touch_demand(test_session, "12345678") is True
     await test_session.refresh(emp)
     assert emp.demand_count == 1
-    after = datetime.now(timezone.utc).replace(tzinfo=None)
-    assert before + timedelta(minutes=4) < emp.next_refresh_at < after + timedelta(minutes=6)
+    assert emp.next_refresh_at is None
 
     base = datetime.now(timezone.utc).replace(tzinfo=None)
     emp.next_refresh_at = base + timedelta(days=90)
     await test_session.commit()
     await br.touch_demand(test_session, "12345678")
     await test_session.refresh(emp)
-    assert emp.next_refresh_at < base + timedelta(days=1)  # pulled in
+    assert emp.next_refresh_at == base + timedelta(days=90)
 
     past = base - timedelta(days=2)
     emp.next_refresh_at = past
     await test_session.commit()
     await br.touch_demand(test_session, "12345678")
     await test_session.refresh(emp)
-    assert emp.next_refresh_at == past  # min() keeps earlier
+    assert emp.next_refresh_at == past
     assert emp.demand_count == 3
 
 
