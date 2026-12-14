@@ -1,5 +1,6 @@
 package app.pixor.meet
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -13,11 +14,17 @@ import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Base64
+import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import java.io.ByteArrayOutputStream
 
 /**
@@ -30,7 +37,13 @@ import java.io.ByteArrayOutputStream
  *  - stop(): releases capture; system-initiated stop (cast tile) also
  *    fires window.__aiosNativeStop()
  */
-@CapacitorPlugin(name = "AiosNativeCapture")
+@CapacitorPlugin(
+    name = "AiosNativeCapture",
+    permissions = [
+        Permission(strings = [Manifest.permission.CAMERA], alias = "camera"),
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+    ],
+)
 class ScreenCapturePlugin : Plugin() {
 
     private var projection: MediaProjection? = null
@@ -79,6 +92,26 @@ class ScreenCapturePlugin : Plugin() {
     fun stop(call: PluginCall) {
         stopCapture()
         call.resolve()
+    }
+
+    @PluginMethod
+    fun mediaPerms(call: PluginCall) {
+        call.resolve(JSObject().apply {
+            put("camera", getPermissionState("camera") == com.getcapacitor.PermissionState.GRANTED)
+            put("microphone", getPermissionState("microphone") == com.getcapacitor.PermissionState.GRANTED)
+        })
+    }
+
+    @PluginMethod
+    fun requestMedia(call: PluginCall) {
+        requestPermissionForAliases(arrayOf("camera", "microphone"), call, "mediaPermsCallback")
+    }
+
+    @PermissionCallback
+    fun mediaPermsCallback(call: PluginCall) {
+        val ok = getPermissionState("camera") == com.getcapacitor.PermissionState.GRANTED &&
+            getPermissionState("microphone") == com.getcapacitor.PermissionState.GRANTED
+        if (ok) call.resolve() else call.reject("permissão negada")
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
