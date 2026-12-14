@@ -325,6 +325,8 @@
   </main>
 </div>
 
+<div id="shareMsg" class="hidden" role="status" style="position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:120;max-width:min(92vw,520px);padding:.6rem .9rem;border-radius:var(--radius-sm);background:var(--bg-elevated);border:1px solid var(--accent-border);color:var(--text);font-size:.8125rem;text-align:center;box-shadow:var(--shadow-md)"></div>
+
 <!-- Background Panel -->
 <div id="bgPanel" role="dialog" aria-label="Fundo e efeitos">
   <header>
@@ -392,8 +394,33 @@
     <!-- Filters tab (placeholder for phase 2) -->
     <div id="bgFilters" class="bg-tab hidden">
       <div class="bg-section">
-        <h4>Em breve</h4>
-        <p class="muted" style="font-size:.75rem">Toque de pele, iluminação, filtros de estilo — fase 2.</p>
+        <h4>Toque de pele</h4>
+        <div class="bg-sliders">
+          <div class="bg-slider">
+            <label for="fxTouchup">Suavização</label>
+            <input type="range" id="fxTouchup" min="0" max="10" value="0" step="1" aria-label="Toque de pele">
+            <span class="val" id="fxTouchupVal">0</span>
+          </div>
+        </div>
+      </div>
+      <div class="bg-section">
+        <h4>Iluminação</h4>
+        <div class="bg-sliders">
+          <div class="bg-slider">
+            <label for="fxLight">Brilho e contraste</label>
+            <input type="range" id="fxLight" min="-50" max="50" value="0" step="5" aria-label="Iluminação">
+            <span class="val" id="fxLightVal">0</span>
+          </div>
+        </div>
+      </div>
+      <div class="bg-section">
+        <h4>Estilo</h4>
+        <div class="bg-grid" id="fxPresets" role="radiogroup" aria-label="Filtro de estilo">
+          <button type="button" class="bg-option fx-preset selected" data-fx-preset="none" role="radio" aria-checked="true" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:600;background:#111">Original<div class="check">✓</div></button>
+          <button type="button" class="bg-option fx-preset" data-fx-preset="warm" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:600;background:linear-gradient(135deg,#b45309,#92400e)">Quente<div class="check">✓</div></button>
+          <button type="button" class="bg-option fx-preset" data-fx-preset="cool" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:600;background:linear-gradient(135deg,#0369a1,#0c4a6e)">Frio<div class="check">✓</div></button>
+          <button type="button" class="bg-option fx-preset" data-fx-preset="mono" role="radio" aria-checked="false" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:600;background:linear-gradient(135deg,#525252,#262626)">Preto e branco<div class="check">✓</div></button>
+        </div>
       </div>
     </div>
   </div>
@@ -539,7 +566,7 @@ class BackgroundManager {
     this.canvas = null;
     this.ctx = null;
     this.outputStream = null;
-    this.currentBg = {type: 'none', blur: 12, color: '#08090b', stock: '', custom: null};
+    this.currentBg = {type: 'none', blur: 12, color: '#08090b', stock: '', custom: null, touchup: 0, light: 0, fx_preset: 'none'};
     this.customImages = []; // stored in IndexedDB
     this.stockImages = {
       office1: '/static/meet/backgrounds/office1.webp',
@@ -614,6 +641,14 @@ class BackgroundManager {
     $('bgColorPicker').value = color;
     $('bgColorHex').value = color;
     this.syncSwatches();
+    // Filters (touch-up / lighting / style preset)
+    if ($('fxTouchup')) { $('fxTouchup').value = this.currentBg.touchup || 0; $('fxTouchupVal').textContent = String(this.currentBg.touchup || 0); }
+    if ($('fxLight')) { $('fxLight').value = this.currentBg.light || 0; $('fxLightVal').textContent = String(this.currentBg.light || 0); }
+    document.querySelectorAll('.fx-preset').forEach(opt => {
+      const on = opt.dataset.fxPreset === (this.currentBg.fx_preset || 'none');
+      opt.classList.toggle('selected', on);
+      opt.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
     // Stock (selected only when stock is the active type)
     document.querySelectorAll('.bg-option[data-stock]').forEach(opt => {
       const on = type === 'stock' && opt.dataset.stock === stock;
@@ -799,6 +834,26 @@ class BackgroundManager {
     });
     $('bgBlurSlider').addEventListener('change', () => this.saveSettings());
 
+    // Filters tab (phase 2): touch-up, lighting, style preset
+    $('fxTouchup').addEventListener('input', (e) => {
+      $('fxTouchupVal').textContent = e.target.value;
+      this.currentBg = {...this.currentBg, touchup: parseInt(e.target.value, 10) || 0};
+      this.applyBackground();
+    });
+    $('fxTouchup').addEventListener('change', () => this.saveSettings());
+    $('fxLight').addEventListener('input', (e) => {
+      $('fxLightVal').textContent = e.target.value;
+      this.currentBg = {...this.currentBg, light: parseInt(e.target.value, 10) || 0};
+      this.applyBackground();
+    });
+    $('fxLight').addEventListener('change', () => this.saveSettings());
+    document.querySelectorAll('.fx-preset').forEach((opt) => opt.addEventListener('click', () => {
+      this.currentBg = {...this.currentBg, fx_preset: opt.dataset.fxPreset};
+      this.applyUISettings();
+      this.applyBackground();
+      this.saveSettings();
+    }));
+
     // Preset color swatches
     document.querySelectorAll('.bg-swatch').forEach(sw => {
       sw.addEventListener('click', () => {
@@ -932,7 +987,18 @@ class BackgroundManager {
 
   applyBackgroundToCanvas() {
     const {type, blur, color, stock, custom} = this.currentBg;
-    if (type === 'none') return;
+    if (type === 'none') {
+      if (!this.fxActive()) return;
+      const src = this.copyCanvas(this.canvas);
+      const fc = this.canvas.getContext('2d');
+      const t = document.createElement('canvas');
+      t.width = src.width; t.height = src.height;
+      const tc = t.getContext('2d');
+      tc.filter = this.filterString();
+      tc.drawImage(src, 0, 0);
+      fc.drawImage(t, 0, 0);
+      return;
+    }
 
     const w = this.canvas.width, h = this.canvas.height;
     const mask = this.segmentationMask;
@@ -960,9 +1026,12 @@ class BackgroundManager {
       return;
     }
 
-    // Person layer: original kept only where mask is opaque (MediaPipe mask: white = person)
-    const p = this.copyCanvas(original);
+    // Person layer: original (with fx filter) kept only where mask is opaque
+    const p = document.createElement('canvas');
+    p.width = w; p.height = h;
     const pc = p.getContext('2d');
+    pc.filter = this.filterString();
+    pc.drawImage(original, 0, 0);
     pc.globalCompositeOperation = 'destination-in';
     pc.drawImage(mask, 0, 0, w, h);
     this.ctx.drawImage(p, 0, 0);
@@ -1024,9 +1093,27 @@ class BackgroundManager {
     }
   }
 
+  fxActive() {
+    const c = this.currentBg;
+    return (c.touchup || 0) > 0 || (c.light || 0) !== 0 || (c.fx_preset && c.fx_preset !== 'none');
+  }
+
+  filterString() {
+    const c = this.currentBg;
+    const f = [];
+    const t = c.touchup || 0;
+    if (t > 0) f.push('blur(' + (t * 0.15).toFixed(1) + 'px) saturate(' + (1 + t * 0.02).toFixed(2) + ')');
+    const l = c.light || 0;
+    if (l !== 0) f.push('brightness(' + (1 + l / 100).toFixed(2) + ') contrast(' + (1 + Math.abs(l) / 200).toFixed(2) + ')');
+    if (c.fx_preset === 'warm') f.push('sepia(0.25) hue-rotate(-10deg) saturate(1.1)');
+    else if (c.fx_preset === 'cool') f.push('hue-rotate(15deg) saturate(0.9) brightness(1.03)');
+    else if (c.fx_preset === 'mono') f.push('grayscale(1) contrast(1.05)');
+    return f.length ? f.join(' ') : 'none';
+  }
+
   applyBackground() {
     this.applyUISettings();
-    if (this.currentBg.type === 'none') {
+    if (this.currentBg.type === 'none' && !this.fxActive()) {
       if (this.isProcessing) this.restoreOriginalTrack();
       return;
     }
@@ -1085,14 +1172,23 @@ async function initBackgroundManager() {
     }
   }
 }
+function shareUnsupportedMsg(){
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) return 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador para apresentar.';
+  if (/Brave/i.test(ua)) return 'O Brave neste celular não tem compartilhar tela. Abra a reunião no Chrome ou no computador para apresentar.';
+  return 'Compartilhar tela não está disponível neste navegador — use o Chrome no computador ou Android.';
+}
+let _shareMsgTimer = null;
+function showShareMsg(text){
+  const el = $('shareMsg'); if (!el) return;
+  el.textContent = text; el.classList.remove('hidden');
+  if (_shareMsgTimer) clearTimeout(_shareMsgTimer);
+  _shareMsgTimer = setTimeout(() => el.classList.add('hidden'), 7000);
+}
 if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
   const sb = $('ctlShare');
-  if (sb) {
-    // Message-only platform hint (iPadOS sends desktop UA: MacIntel + multitouch = iPad) — enable decision stays feature-detect above.
-    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    sb.disabled = true; sb.style.opacity = '.45';
-    sb.title = isIOS ? 'Compartilhar tela não é suportado no iPhone/iPad — entre pelo computador' : 'Compartilhar tela não disponível neste navegador';
-  }
+  if (sb) sb.title = 'Compartilhar tela: toque para ver como ativar neste aparelho';
 }
 
 function showErr(id, text){ const el = $(id); el.textContent = text; el.classList.remove('hidden'); }
@@ -1387,6 +1483,7 @@ async function stopShare() {
 }
 $('ctlShare').addEventListener('click', async () => {
   if (state.shareTrack) { await stopShare(); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { showShareMsg(shareUnsupportedMsg()); return; }
   let mediaTrack = null;
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
@@ -1397,7 +1494,10 @@ $('ctlShare').addEventListener('click', async () => {
     // Picker cancelled/denied (AbortError/NotAllowedError) = silent no-op. Also drop half-published track so re-share works.
     if (state.shareTrack) { try { state.shareTrack.stop(); } catch (_) {} state.shareTrack = null; }
     else if (mediaTrack) { try { mediaTrack.stop(); } catch (_) {} }
-    if (!(e && (e.name === 'AbortError' || e.name === 'NotAllowedError'))) console.warn('screen share failed', e);
+    if (!(e && (e.name === 'AbortError' || e.name === 'NotAllowedError'))) {
+      console.warn('screen share failed', e);
+      showShareMsg('Não consegui compartilhar a tela (' + (e && e.name ? e.name : 'erro') + '). Tente de novo ou abra em outro navegador.');
+    }
     return;
   }
   if (mediaTrack.readyState === 'ended') { await stopShare(); return; }

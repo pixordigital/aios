@@ -403,13 +403,13 @@ async def test_background_settings_roundtrip(test_db_session, test_org):
     tok = meet_core.mint_token("aios-bg1", "u:1", "Owner", "member", str(test_org.id))
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
     assert r.status_code == 200, r.text
-    assert r.json() == {"bg_type": "none", "blur": 12, "color": "#08090b", "stock": ""}
+    assert r.json() == {"bg_type": "none", "blur": 12, "color": "#08090b", "stock": "", "touchup": 0, "light": 0, "fx_preset": "none"}
 
     r = client.post("/api/meet/aios-bg1/background", headers={"x-meet-token": tok},
-                    json={"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1"})
+                    json={"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1", "touchup": 6, "light": -20, "fx_preset": "warm"})
     assert r.status_code == 200, r.text
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": tok})
-    assert r.json() == {"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1"}
+    assert r.json() == {"bg_type": "blur", "blur": 20, "color": "#112233", "stock": "office1", "touchup": 6, "light": -20, "fx_preset": "warm"}
 
     other = meet_core.mint_token("aios-bg1", "u:2", "Other", "member", "other-org")
     r = client.get("/api/meet/aios-bg1/background", headers={"x-meet-token": other})

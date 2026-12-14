@@ -38,6 +38,9 @@ ALLOWED_KEYS = {
     "meet_bg_color",
     "meet_bg_image",
     "meet_bg_stock",
+    "meet_fx_touchup",
+    "meet_fx_light",
+    "meet_fx_preset",
 }
 
 PROVIDER_KEY_MAP = {
