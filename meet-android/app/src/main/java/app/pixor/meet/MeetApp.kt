@@ -19,13 +19,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.app.PictureInPictureParams
+import android.util.Rational
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.ScreenShare
+import androidx.compose.material.icons.filled.StopScreenShare
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +58,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +68,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import io.livekit.android.LiveKit
+import org.json.JSONObject
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.room.track.DataPublishReliability
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.track.Track
@@ -293,6 +314,8 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
     var sharing by remember { mutableStateOf(false) }
     var micOn by remember { mutableStateOf(call.micOn) }
     var camOn by remember { mutableStateOf(call.camOn) }
+    var raised by remember { mutableStateOf(false) }
+    var raisedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var err by remember { mutableStateOf("") }
 
     fun snapshot(): Pair<List<TileUi>, Boolean> {
@@ -326,6 +349,23 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
         }
     }
 
+    LaunchedEffect(room) {
+        launch {
+            try {
+                room.events.events.collect { ev ->
+                    if (ev is RoomEvent.DataReceived) {
+                        try {
+                            val m = JSONObject(String(ev.data, Charsets.UTF_8))
+                            if (m.optString("type") == "raise") {
+                                val id = ev.participantIdentity
+                                raisedIds = if (m.optBoolean("on")) raisedIds + id else raisedIds - id
+                            }
+                        } catch (_: Exception) {}
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
     LaunchedEffect(Unit) {
         try {
             room.connect(call.wsUrl, call.lkToken)
@@ -343,6 +383,21 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
     }
     DisposableEffect(Unit) {
         onDispose { try { room.disconnect() } catch (_: Exception) {} }
+    }
+    val sharingState = androidx.compose.runtime.rememberUpdatedState(sharing)
+    DisposableEffect(Unit) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && sharingState.value) {
+                try {
+                    (ctx as Activity).enterPictureInPictureMode(
+                        PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build(),
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+        val owner = ctx as androidx.lifecycle.LifecycleOwner
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
     }
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -371,36 +426,90 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(tiles, key = { it.id }) { tile ->
-                VideoTile(tile, room.lkObjects.eglBase, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
+                VideoTile(tile, room.lkObjects.eglBase, raisedIds.contains(tile.id.removeSuffix("-share")), Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            OutlinedButton(onClick = {
-                micOn = !micOn
-                scope.launch { try { room.localParticipant.setMicrophoneEnabled(micOn) } catch (_: Exception) {} }
-            }) { Text(if (micOn) "Mic" else "Mudo") }
-            OutlinedButton(onClick = {
-                camOn = !camOn
-                scope.launch { try { room.localParticipant.setCameraEnabled(camOn) } catch (_: Exception) {} }
-            }) { Text(if (camOn) "Câmera" else "Sem câmera") }
-            OutlinedButton(onClick = {
-                if (sharing) {
-                    scope.launch { try { room.localParticipant.setScreenShareEnabled(false) } catch (_: Exception) {} }
-                } else {
-                    val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                    shareLauncher.launch(mpm.createScreenCaptureIntent())
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.clip(RoundedCornerShape(999.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleCtl(
+                    icon = if (micOn) Icons.Filled.Mic else Icons.Filled.MicOff,
+                    label = "Microfone",
+                    off = !micOn,
+                ) {
+                    micOn = !micOn
+                    scope.launch { try { room.localParticipant.setMicrophoneEnabled(micOn) } catch (_: Exception) {} }
                 }
-            }) { Text(if (sharing) "Parar tela" else "Tela") }
-            Button(
-                onClick = { scope.launch { try { room.disconnect() } catch (_: Exception) {} }; onLeave() },
-                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
-            ) { Text("Sair") }
+                CircleCtl(
+                    icon = if (camOn) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
+                    label = "Câmera",
+                    off = !camOn,
+                ) {
+                    camOn = !camOn
+                    scope.launch { try { room.localParticipant.setCameraEnabled(camOn) } catch (_: Exception) {} }
+                }
+                CircleCtl(
+                    icon = if (sharing) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
+                    label = "Compartilhar tela",
+                    active = sharing,
+                ) {
+                    if (sharing) {
+                        scope.launch { try { room.localParticipant.setScreenShareEnabled(false) } catch (_: Exception) {} }
+                    } else {
+                        val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        shareLauncher.launch(mpm.createScreenCaptureIntent())
+                    }
+                }
+                CircleCtl(icon = Icons.Filled.PanTool, label = "Levantar a mão", active = raised) {
+                    raised = !raised
+                    scope.launch {
+                        try {
+                            val bytes = JSONObject().put("type", "raise").put("on", raised).toString().toByteArray(Charsets.UTF_8)
+                            room.localParticipant.publishData(bytes, DataPublishReliability.RELIABLE)
+                        } catch (_: Exception) {}
+                    }
+                }
+                Box(
+                    Modifier.height(48.dp).clip(RoundedCornerShape(999.dp)).background(Danger)
+                        .clickable {
+                            scope.launch { try { room.disconnect() } catch (_: Exception) {} }
+                            onLeave()
+                        }
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(Icons.Filled.CallEnd, contentDescription = "Sair", tint = Color.White)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun VideoTile(tile: TileUi, egl: EglBase, modifier: Modifier = Modifier) {
+private fun CircleCtl(icon: ImageVector, label: String, off: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
+    val bg = when {
+        active -> Accent.copy(alpha = 0.18f)
+        off -> Color(0xFF5F1F26)
+        else -> Color(0xFF232830)
+    }
+    val tint = when {
+        active -> Accent
+        off -> Danger
+        else -> Color(0xFFEEF1F5)
+    }
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(bg).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = label, tint = tint)
+    }
+}
+
+@Composable
+private fun VideoTile(tile: TileUi, egl: EglBase, raised: Boolean = false, modifier: Modifier = Modifier) {
     Box(modifier) {
         val track = tile.track
         if (track != null) {
@@ -429,6 +538,13 @@ private fun VideoTile(tile: TileUi, egl: EglBase, modifier: Modifier = Modifier)
                 tile.name.take(1).uppercase(),
                 fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Accent,
                 modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        if (raised) {
+            Text(
+                "✋", fontSize = 16.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    .clip(RoundedCornerShape(999.dp)).background(Color(0xAA000000)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
         Text(

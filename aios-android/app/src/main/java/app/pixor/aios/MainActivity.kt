@@ -2,6 +2,8 @@ package app.pixor.aios
 
 import android.Manifest
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.util.Rational
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -183,6 +185,19 @@ class MainActivity : ComponentActivity() {
 
         val deepLink = intent?.data?.toString()
         webView.loadUrl(deepLink ?: "$BASE/dashboard")
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // While sharing, switching apps drops the activity to PiP (like Meet)
+        // instead of backgrounding — capture/render keep running in the mini window.
+        if (CaptureBus.capturing) {
+            try {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build(),
+                )
+            } catch (_: Exception) {}
+        }
     }
 
     override fun onBackPressed() {
