@@ -1294,7 +1294,17 @@ $('btnJoin').addEventListener('click', async () => {
     });
     room.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
       const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
-      if (t && track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
+      if (!t) return;
+      if (publication && publication.source === Track.Source.ScreenShare) {
+        t.classList.remove('share-spot');
+        track.detach();
+        const camPub = participant.getTrackPublication ? participant.getTrackPublication(Track.Source.Camera) : null;
+        if (camPub && camPub.track && camPub.isSubscribed) {
+          attachTrack(participant.identity, participant.name || participant.identity, false, camPub.track);
+          return;
+        }
+      }
+      if (track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
     });
     room.on(RoomEvent.ParticipantConnected, () => renderPeople());
     room.on(RoomEvent.ParticipantDisconnected, (p) => {
