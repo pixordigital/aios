@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AIOS Meet</string>
+    <string name="title_activity_main">AIOS Meet</string>
+    <string name="package_name">app.pixor.meet</string>
+    <string name="custom_url_scheme">app.pixor.meet</string>
+</resources>

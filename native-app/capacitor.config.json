@@ -1,0 +1,9 @@
+{
+  "appId": "app.pixor.meet",
+  "appName": "AIOS Meet",
+  "webDir": "www",
+  "server": {
+    "url": "https://178-105-181-38.sslip.io/dashboard/meet",
+    "cleartext": false
+  }
+}
