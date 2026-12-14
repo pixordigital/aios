@@ -67,6 +67,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "crm_stale_deals": ActionClass.READ_INTERNAL,
     "crm_pipeline_stats": ActionClass.READ_INTERNAL,
     "lead_list": ActionClass.READ_INTERNAL,
+    "br_search": ActionClass.READ_INTERNAL,
     "lead_score": ActionClass.READ_INTERNAL,
     "calendar_check_availability": ActionClass.READ_INTERNAL,
     "calendar_list_events": ActionClass.READ_INTERNAL,
@@ -80,6 +81,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "ask_team_manager": ActionClass.READ_INTERNAL,
     # reversible/internal drafts or low-risk internal writes
     "lead_save": ActionClass.REVERSIBLE_INTERNAL,
+    "br_enrich": ActionClass.REVERSIBLE_INTERNAL,
     "lead_review": ActionClass.REVERSIBLE_INTERNAL,
     "crm_set_follow_up": ActionClass.REVERSIBLE_INTERNAL,
     "code": ActionClass.REVERSIBLE_INTERNAL,

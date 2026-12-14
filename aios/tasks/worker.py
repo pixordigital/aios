@@ -20,6 +20,9 @@ from arq.connections import RedisSettings
 from aios.config import settings
 from .jobs import (
     FUNCTIONS,
+    br_archive_job,
+    br_receita_import_job,
+    br_refresh_crawl_job,
     event_consume_job,
     mission_tick_job,
     monthly_report_job,
@@ -343,6 +346,11 @@ class WorkerSettings:
         cron(weekly_standup_job, hour=9, minute=0),  # daily trigger, self-skips unless Monday
         cron(weekly_report_job, hour=10, minute=0),  # founder report, Mondays 07:00 BRT (10:00 UTC)
         cron(monthly_report_job, hour=10, minute=0),  # founder report, 1st of month 07:00 BRT (10:00 UTC)
+        # BR empresas base: Receita import day 5 03:00 UTC (chunked, self-continuing);
+        # archive daily 04:00 UTC, job self-skips unless Sunday.
+        cron(br_receita_import_job, day=5, hour=3, minute=0),
+        cron(br_archive_job, hour=4, minute=0),
+        cron(br_refresh_crawl_job, minute={0, 10, 20, 30, 40, 50}),
     ]
     redis_settings = _parse_redis(settings.redis_url or os.getenv("REDIS_URL", ""))
     max_jobs = settings.worker_max_jobs
