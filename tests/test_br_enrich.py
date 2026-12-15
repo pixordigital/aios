@@ -415,6 +415,17 @@ class TestBrSearch:
         res_all = await tool.run(area=label, uf="SP", situacao="todas")
         assert {c["cnpj_raiz"] for c in res_all["companies"]} == {"11111111", "22222222"}
 
+    async def test_municipio_accent_insensitive(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, _code, principal = preset_cnae
+        await _seed_empresa(test_session, "11111111", cnae_principal=principal, uf="PB", municipio="JOAO PESSOA")
+        await _seed_empresa(test_session, "22222222", cnae_principal=principal, uf="PB", municipio="CABEDELO")
+        await test_session.commit()
+        tool = _tool(mod.BrSearchTool, org.id)
+        res = await tool.run(area=label, uf="PB", municipio="João Pessoa")
+        assert res["ok"] and res["count"] == 1
+        assert res["companies"][0]["cnpj_raiz"] == "11111111"
+
     async def test_unknown_area_lists_presets(self, test_session, preset_cnae):
         org = await _org(test_session)
         await test_session.commit()

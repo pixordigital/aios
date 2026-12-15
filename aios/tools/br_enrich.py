@@ -1070,29 +1070,33 @@ class BrSearchTool(BaseTool):
                 stmt = stmt.where(func.upper(BrEmpresa.situacao) == sit.upper())
             if uf_u:
                 stmt = stmt.where(func.upper(BrEmpresa.uf) == uf_u)
-            if municipio and municipio.strip():
-                # shortcut: lower() LIKE — accent-folded municipio search needs unaccent/pg_trgm.
-                stmt = stmt.where(func.lower(BrEmpresa.municipio).like(f"%{municipio.strip().lower()}%"))
+            _muni_q = _norm_name(municipio) if (municipio or "").strip() else ""
             if porte_mapped:
                 stmt = stmt.where(BrEmpresa.porte == porte_mapped)
             if suppr["cnpj"]:
                 stmt = stmt.where(BrEmpresa.cnpj_raiz.notin_(sorted(suppr["cnpj"])))
             stmt = stmt.order_by(BrEmpresa.razao_social)
-            if include_secondary_cnae:
-                # shortcut: fetch up to 1000 by the other filters (NO cnae condition in SQL),
-                # then match principal OR secondary CNAEs in Python below.
-                rows = (await db.execute(stmt.limit(1000))).scalars().all()
+            if include_secondary_cnae or _muni_q:
+                # Python-side filters (secondary CNAE, accent-folded municipio):
+                # fetch a wider candidate set by the SQL filters, then narrow.
+                _fetch_stmt = stmt if _muni_q else stmt
+                if _muni_q and conds and not include_secondary_cnae:
+                    _fetch_stmt = stmt.where(or_(*conds))
+                rows = (await db.execute(_fetch_stmt.limit(2000))).scalars().all()
+                if include_secondary_cnae:
 
-                def _sec_match(r) -> bool:
-                    vals = [getattr(r, "cnae_principal", "") or ""]
-                    secs = getattr(r, "cnaes_secundarios", None) or []
-                    if isinstance(secs, (list, tuple)):
-                        vals.extend(str(s) for s in secs)
-                    return any(_digits(v).startswith(p) for v in vals for p in prefixes)
+                    def _sec_match(r) -> bool:
+                        vals = [getattr(r, "cnae_principal", "") or ""]
+                        secs = getattr(r, "cnaes_secundarios", None) or []
+                        if isinstance(secs, (list, tuple)):
+                            vals.extend(str(s) for s in secs)
+                        return any(_digits(v).startswith(p) for v in vals for p in prefixes)
 
-                rows = [r for r in rows if _sec_match(r)]
+                    rows = [r for r in rows if _sec_match(r)]
+                if _muni_q:
+                    rows = [r for r in rows if _muni_q in _norm_name(getattr(r, "municipio", "") or "")]
                 truncated = len(rows) > limit
-                rows = rows[: limit + 1]
+                rows = rows[:limit]
             else:
                 if conds:
                     stmt = stmt.where(or_(*conds))
