@@ -173,6 +173,42 @@ class TestTemplate:
         )).scalar_one()
         assert row.stage == "mql" and row.agent_id == sdr.id
 
+    async def test_seed_prospect_deals_from_base(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Seed Org")
+        await test_session.commit()
+        test_session.add(BrEmpresa(
+            cnpj_raiz="11111111", razao_social="CONSTRUTORA SEED LTDA", porte="DEMAIS",
+            situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+            municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+            website="https://seed.example.com",
+        ))
+        test_session.add(BrContato(
+            cnpj_raiz="11111111", tipo="email", valor=".seed@x.com".lstrip("."),
+            source="receita", confidence="public_found", status="active",
+        ))
+        await test_session.commit()
+
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="seedtest1",
+        )
+        await test_session.commit()
+        assert len(seeded) == 1 and seeded[0]["cnpj_raiz"] == "11111111"
+        row = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == seeded[0]["lead_id"])
+        )).scalar_one()
+        assert row.stage == "prospection" and row.lead_email == "seed@x.com"
+        assert (row.extra_data or {}).get("seed") is True
+
+        again = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="seedtest2",
+        )
+        assert again == []
+
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod
 

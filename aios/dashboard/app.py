@@ -6292,6 +6292,105 @@ def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20,
     return batch, text
 
 
+async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB", municipio="", porte="", qty=20, batch=""):
+    """Deterministically seed up to qty leads from the own BR base (br_search
+    equivalent server-side) so the list is populated instantly even if the
+    agent turn later stalls. Returns [{lead_id, cnpj_raiz, razao_social}]."""
+    import re as _re
+    import unicodedata
+
+    def _norm(s):
+        return "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c)).lower()
+
+    def _digits(s):
+        return _re.sub(r"\D", "", str(s or ""))
+
+    prefixes: list[str] = []
+    if _digits(cnae) and len(_digits(cnae)) >= 2:
+        prefixes = [_digits(cnae)]
+    else:
+        try:
+            from aios.core.br_empresas import CNAE_PRESETS
+        except Exception:
+            return []
+        for code in CNAE_PRESETS.get(area, ()):
+            d = _digits(code)
+            if d:
+                prefixes.append(d)
+    if not prefixes:
+        return []
+    try:
+        from aios.core.br_empresas import BrContato, BrEmpresa
+        from aios.db.models import CrmDeal
+        from aios.tools.br_enrich import _cnpj_matriz as _matriz
+        from aios.tools.leads import LEAD_SOURCE
+    except Exception:
+        return []
+    uf_u = (uf or "PB").strip().upper()
+    stmt = select(BrEmpresa).where(BrEmpresa.is_active.is_(True), func.upper(BrEmpresa.uf) == uf_u)
+    if porte:
+        stmt = stmt.where(BrEmpresa.porte == porte)
+    stmt = stmt.order_by(BrEmpresa.razao_social).limit(2000)
+    rows = (await db.execute(stmt)).scalars().all()
+    rows = [r for r in rows if any(_digits(r.cnae_principal).startswith(p) for p in prefixes)]
+    muni_q = _norm(municipio)
+    if muni_q:
+        rows = [r for r in rows if muni_q in _norm(r.municipio)]
+    existing = (
+        await db.execute(select(CrmDeal).where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE))
+    ).scalars().all()
+    seen_emails = {(d.lead_email or "").strip().lower() for d in existing if d.lead_email}
+    seen_keys = {
+        (((d.extra_data or {}).get("company") or d.lead_name or "").strip().lower(),
+         ((d.extra_data or {}).get("website") or "").strip().lower())
+        for d in existing
+    }
+    seeded = []
+    for r in rows:
+        if len(seeded) >= max(1, min(20, int(qty or 20))):
+            break
+        contatos = (
+            await db.execute(select(BrContato).where(BrContato.cnpj_raiz == r.cnpj_raiz, BrContato.status == "active"))
+        ).scalars().all()
+        emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"]
+        phones = [c for c in contatos if c.tipo in ("phone", "whatsapp")]
+        email = emails[0].valor if emails else ""
+        phone = phones[0].valor if phones else ""
+        website = (r.website or "").strip()
+        if not (email or phone or website):
+            continue
+        if email and email.lower() in seen_emails:
+            continue
+        key = ((r.razao_social or "").strip().lower(), website.lower())
+        if website and key in seen_keys:
+            continue
+        wa_note = ""
+        _wa = next((c for c in phones if getattr(c, "whatsapp", None) is True), None)
+        if _wa is not None:
+            wa_note = " WhatsApp ativo" + (" (Business)" if getattr(_wa, "whatsapp_business", None) else "") + "."
+        score = 30 + (15 if muni_q else 10) + (10 if porte else 5) + (15 if email else 10 if phone else 0) + (10 if website else 0) + 20
+        score = min(100, score)
+        deal = CrmDeal(
+            org_id=org_id, lead_name=r.razao_social, lead_email=email or "", lead_phone=phone or "",
+            stage="prospection", score=score, source=LEAD_SOURCE, agent_id=agent_id,
+            extra_data={
+                "company": r.razao_social, "website": website,
+                "industry": f"CNAE {r.cnae_principal}", "location": f"{r.municipio}/{r.uf}",
+                "company_size": r.porte, "lead_status": "new", "batch": batch,
+                "icp": f"Seed base BR {area or cnae}/{uf_u}",
+                "source_url": website or f"https://brasilapi.com.br/api/cnpj/v1/{_matriz(r.cnpj_raiz)}",
+                "notes": f"Seed automático da base BR própria (Receita/CNAE {r.cnae_principal}). Contato via cache compartilhado.{wa_note} Agente enriquece/atualiza a seguir.",
+                "found_by_agent_id": agent_id, "seed": True, "cnpj_raiz": r.cnpj_raiz,
+            },
+        )
+        db.add(deal)
+        seeded.append({"lead_id": None, "cnpj_raiz": r.cnpj_raiz, "razao_social": r.razao_social, "_deal": deal})
+    await db.flush()
+    for s in seeded:
+        s["lead_id"] = s.pop("_deal").id
+    return seeded
+
+
 @router.get("/leads", response_class=HTMLResponse)
 async def leads_page(request: Request, q: str = "", status: str = "",
                      batch: str = "", industry: str = "", min_score: int = 0, prospect: str = ""):
@@ -6452,6 +6551,18 @@ async def leads_prospect(request: Request, area: str = Form(""), cnae: str = For
         ).scalars().first()
         if orch is None:
             return RedirectResponse("/dashboard/leads?prospect=error-no-orchestrator", status_code=303)
+        seeded = await _seed_prospect_deals(
+            db, org_id, orch.id, area=area, cnae=cnae, uf=uf,
+            municipio=municipio or municipio_preset, porte=porte, qty=qty, batch=batch,
+        )
+        if seeded:
+            text += (
+                f"\nSeed determinístico já inserido ({len(seeded)} leads da base própria): "
+                + "; ".join(f"{s['cnpj_raiz']} {s['razao_social']} lead_id={s['lead_id']}" for s in seeded)
+                + "\nPara cada seed: br_enrich(cnpj_raiz, website=site_descoberto_se_houver) e atualize o lead com "
+                "crm_update_deal(lead_email/lead_phone/score/notes) — NÃO crie duplicado. "
+                "Complete até a quantidade com novas empresas se o seed foi menor."
+            )
         conv = Conversation(org_id=org_id, agent_id=orch.id, channel="web", external_id=f"leads-prospect:{batch}")
         db.add(conv)
         await db.flush()
