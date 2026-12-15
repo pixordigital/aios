@@ -6280,7 +6280,8 @@ def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20,
         f"Porte: {porte or 'todos'}\n"
         f"Quantidade: até {qty} leads\n"
         + (f"Observações/sinais/exclusões: {notes.strip()}\n" if (notes or "").strip() else "")
-        + "Fluxo multi-fonte, nesta ordem: 1) br_search (base própria) p/ shortlist; "
+        + f"Fluxo multi-fonte, nesta ordem (br_search com limit={qty}): 1) br_search (base própria) p/ shortlist; "
+        "salve cada lead verificado IMEDIATAMENTE com lead_save (nunca acumule p/ salvar no fim) e pare ao atingir a quantidade; "
         "2) p/ candidatas sem site/contato, web_search pelo site oficial (\"{empresa} site oficial contato\", \"{empresa} {cidade} telefone whatsapp\") e passe o site ao br_enrich(website=...); "
         "3) br_enrich p/ sócios e contatos do site; 4) http_get p/ confirmar no site; "
         "5) lead_save com batch, score, source_url e confidence de cada contato. "

@@ -840,6 +840,7 @@ class TestProspectMessage:
         assert batch.startswith("construtoras-pb-")
         assert "4120-4/00" in text and "João Pessoa" in text and "lote pronto para revisão" in text
         assert "br_search" in text and "web_search" in text and "br_enrich(website=" in text and "http_get" in text
+        assert "limit=10" in text and "IMEDIATAMENTE" in text
 
     def test_cnae_override_and_clamp(self):
         from aios.dashboard.app import _prospect_message
