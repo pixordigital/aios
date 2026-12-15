@@ -921,6 +921,25 @@ async def run_receita_import(
         ident_key = "CAST(" + s_ident + " AS VARCHAR)"
         epath = str(emp_path).replace("'", "''")
         spath = str(est_path).replace("'", "''")
+        # Predicate pushdown: filter estabelecimentos in SQL (preset CNAEs +
+        # ATIVA) before the join/sort — scanning 70M rows in Python first made
+        # the first batch take many minutes. Python-side filter below remains
+        # as the correctness net (same semantics).
+        _s_prin = _col_expr("s", ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"), scols)
+        _s_sec = _col_expr("s", ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"), scols)
+        _s_sit = _col_expr("s", ("situacao_cadastral", "situacao_codigo", "situacao"), scols)
+        _exact = [d for d in (_DIGITS.sub("", pc) for pc in preset_codes) if len(d) == 7]
+        _prefix = [d for pc, d in ((_pc, _DIGITS.sub("", _pc)) for _pc in preset_codes) if pc.endswith("/")]
+        _prin_conds = [f"{_s_prin} = '{d}'" for d in _exact] + [f"{_s_prin} LIKE '{p}%'" for p in _prefix]
+        _sec_wrap = f"(',' || replace({_s_sec},' ','') || ',')"
+        _sec_conds = [f"{_sec_wrap} LIKE '%,{d},%'" for d in _exact] + [f"{_sec_wrap} LIKE '%,{p}%'" for p in _prefix]
+        _conds = []
+        if _prin_conds:
+            _ativa_sql = ",".join("'" + _c.replace("'", "''") + "'" for _c in sorted(ATIVA_SITUACOES))
+            _conds.append(f"(lpad({_s_sit}, 2, '0') IN ({_ativa_sql}) AND ({' OR '.join(_prin_conds)}))")
+        if _sec_conds:
+            _conds.append(f"({' OR '.join(_sec_conds)})")
+        _filter_inner = " OR ".join(_conds)
         sql = (
             "SELECT "
             f"{e_raiz} AS raiz, "
@@ -946,7 +965,8 @@ async def run_receita_import(
             f"JOIN (SELECT *, ROW_NUMBER() OVER (PARTITION BY CAST({s_raiz} AS VARCHAR) "
             f"ORDER BY CASE WHEN {ident_key} IN ('1', 'MATRIZ', 'Matriz') THEN 0 ELSE 1 END) AS _rn "
             f"FROM read_parquet('{spath}') s) s ON CAST({e_raiz} AS VARCHAR) = CAST({s_raiz} AS VARCHAR) AND s._rn = 1"
-            + (f" WHERE CAST({e_raiz} AS VARCHAR) > '{_clean_cursor}'" if _clean_cursor else "")
+            + (f" WHERE CAST({e_raiz} AS VARCHAR) > '{_clean_cursor}'" if _clean_cursor else (f" WHERE {_filter_inner}" if _filter_inner else ""))
+            + (f" AND ({_filter_inner})" if _clean_cursor and _filter_inner else "")
             + f" ORDER BY CAST({e_raiz} AS VARCHAR) ASC"
         )
         cur = con.execute(sql)
