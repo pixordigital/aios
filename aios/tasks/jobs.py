@@ -3853,12 +3853,14 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
         try:
             await _enqueue_prospect_deep_dive(org_id, payload, batch, deals)
         except Exception:
-            pass
+            logger.exception("br_enrich_leads_job: deep-dive enqueue failed batch=%s", batch)
     return {"processed": processed, "total": len(deals)}
 
 
 async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, deals) -> None:
     """Create the deep-dive conversation turn for a freshly enriched batch."""
+    from sqlalchemy import select
+
     from aios.db.engine import async_session
     from aios.db.models import Conversation, Message
     from aios.tasks.queue import enqueue_task
@@ -3881,12 +3883,22 @@ async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, de
         + "\n".join(items)
     )
     async with async_session() as db:
-        conv = Conversation(
-            org_id=org_id, agent_id=agent_id, channel="web",
-            external_id=f"leads-decode:{batch}",
-        )
-        db.add(conv)
-        await db.flush()
+        conv = (
+            await db.execute(
+                select(Conversation).where(
+                    Conversation.org_id == org_id,
+                    Conversation.channel == "web",
+                    Conversation.external_id == f"leads-decode:{batch}",
+                )
+            )
+        ).scalars().first()
+        if conv is None:
+            conv = Conversation(
+                org_id=org_id, agent_id=agent_id, channel="web",
+                external_id=f"leads-decode:{batch}",
+            )
+            db.add(conv)
+            await db.flush()
         msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
         db.add(msg)
         await db.commit()
