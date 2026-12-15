@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -323,6 +324,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
     val room = remember { LiveKit.create(ctx) }
     var tiles by remember { mutableStateOf<List<TileUi>>(emptyList()) }
     var sharing by remember { mutableStateOf(false) }
+    var unpinnedShares by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showShareSheet by remember { mutableStateOf(false) }
     var micOn by remember { mutableStateOf(call.micOn) }
     var camOn by remember { mutableStateOf(call.camOn) }
@@ -426,8 +428,20 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(tiles, key = { it.id }) { tile ->
-                VideoTile(tile, room.lkObjects.eglBase, raisedIds.contains(tile.id.removeSuffix("-share")), Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
+            items(
+                tiles,
+                key = { it.id },
+                span = { tile -> if (tile.isShare && tile.id !in unpinnedShares) GridItemSpan(2) else GridItemSpan(1) },
+            ) { tile ->
+                Box(
+                    Modifier.then(
+                        if (tile.isShare) Modifier.clickable {
+                            unpinnedShares = if (tile.id in unpinnedShares) unpinnedShares - tile.id else unpinnedShares + tile.id
+                        } else Modifier,
+                    ),
+                ) {
+                    VideoTile(tile, room.lkObjects.eglBase, raisedIds.contains(tile.id.removeSuffix("-share")), Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
+                }
             }
         }
         if (showShareSheet) {
