@@ -1399,12 +1399,22 @@ function syncToggleButtons() {
   $('ctlMic').classList.toggle('off', !micOn);
   $('ctlCam').classList.toggle('off', !camOn);
 }
-async function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) await state.micTrack.unmute(); else await state.micTrack.mute(); } syncToggleButtons(); }
+async function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) await state.micTrack.unmute(); else await state.micTrack.mute(); } syncToggleButtons(); setTimeout(syncToggleButtons, 350); }
 async function toggleCam() {
-  if (state.camTrack) { if (state.camTrack.isMuted) await state.camTrack.unmute(); else await state.camTrack.mute(); }
+  if (state.camTrack) {
+    // SDK flips isMuted AFTER mute()/unmute() resolves; drive the tile from
+    // the intended state instead of re-reading isMuted immediately.
+    const targetMuted = !state.camTrack.isMuted;
+    if (targetMuted) await state.camTrack.mute(); else await state.camTrack.unmute();
+    syncToggleButtons();
+    if (state.room) {
+      const t = tileFor('local', state.name || 'Você', true);
+      if (targetMuted) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
+      else { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
+    }
+    setTimeout(() => { syncToggleButtons(); if (state.room) renderLocalTile(); }, 350);
+  }
   else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
-  syncToggleButtons();
-  if (state.room) renderLocalTile();
 }
 $('btnMic').addEventListener('click', toggleMic);
 $('btnCam').addEventListener('click', toggleCam);
