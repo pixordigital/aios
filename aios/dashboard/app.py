@@ -6280,9 +6280,12 @@ def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20,
         f"Porte: {porte or 'todos'}\n"
         f"Quantidade: até {qty} leads\n"
         + (f"Observações/sinais/exclusões: {notes.strip()}\n" if (notes or "").strip() else "")
-        + "Use br_search se disponível, senão web_search; confirme com http_get; enriqueça com br_enrich se disponível; "
-        "salve cada lead com lead_save usando este batch. Verifique status WhatsApp dos telefones quando disponível "
-        "(active/business/not_found/unknown) e registre na evidência. Não contate ninguém.\n"
+        + "Fluxo multi-fonte, nesta ordem: 1) br_search (base própria) p/ shortlist; "
+        "2) p/ candidatas sem site/contato, web_search pelo site oficial (\"{empresa} site oficial contato\", \"{empresa} {cidade} telefone whatsapp\") e passe o site ao br_enrich(website=...); "
+        "3) br_enrich p/ sócios e contatos do site; 4) http_get p/ confirmar no site; "
+        "5) lead_save com batch, score, source_url e confidence de cada contato. "
+        "Fontes web diversas valem: site oficial, diretórios do setor, associações, notícias — sempre com URL de evidência. "
+        "Verifique status WhatsApp dos telefones quando disponível (active/business/not_found/unknown) e registre na evidência. Não contate ninguém.\n"
         "Ao final, termine exatamente com: lote pronto para revisão"
     )
     return batch, text

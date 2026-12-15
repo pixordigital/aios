@@ -511,11 +511,42 @@ class TestBrEnrich:
         res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="123")
         assert res["ok"] is False and "cnpj inválido" in res["error"]
 
-    async def test_raiz_only_without_row_errors(self, test_session):
+    async def test_raiz_only_derives_matriz_cnpj(self, test_session, monkeypatch):
         org = await _org(test_session)
         await test_session.commit()
+        seen: list = []
+
+        async def fake_fetch(cnpj14):
+            seen.append(cnpj14)
+            return _norm_receita([_socio("João Silva")])
+
+        monkeypatch.setattr(mod, "_fetch_receita", fake_fetch)
+        _patch_crawl(monkeypatch, status="no_site")
+        _patch_smtp(monkeypatch, {})
         res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333")
-        assert res["ok"] is False and "14 dígitos" in res["error"]
+        assert res["ok"] is True
+        assert seen == ["11222333000181"]
+
+    async def test_website_param_crawls_and_persists(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await test_session.commit()
+        seen: list = []
+
+        async def fake_crawl(website, deadline=None):
+            seen.append(website)
+            return {"status": "ok", "website": website,
+                    "pages": [{"url": website + "/contato", "html": _PAGE_HTML}],
+                    "pages_fetched": 1, "pages_skipped_robots": 0}
+
+        _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")]))
+        monkeypatch.setattr(mod, "_crawl_site", fake_crawl)
+        _patch_smtp(monkeypatch, {})
+        res = await _tool(mod.BrEnrichTool, org.id).run(
+            cnpj="11222333", website="https://descoberto.example.com.br"
+        )
+        assert res["ok"] and seen == ["https://descoberto.example.com.br"]
+        row = await test_session.get(br.BrEmpresa, "11222333")
+        assert row is not None and row.website == "https://descoberto.example.com.br"
 
     async def test_cache_hit_zero_network(self, test_session, monkeypatch):
         org = await _org(test_session)
@@ -808,6 +839,7 @@ class TestProspectMessage:
         batch, text = _prospect_message(area="construtoras", uf="PB", municipio="João Pessoa", qty=10)
         assert batch.startswith("construtoras-pb-")
         assert "4120-4/00" in text and "João Pessoa" in text and "lote pronto para revisão" in text
+        assert "br_search" in text and "web_search" in text and "br_enrich(website=" in text and "http_get" in text
 
     def test_cnae_override_and_clamp(self):
         from aios.dashboard.app import _prospect_message

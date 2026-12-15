@@ -94,6 +94,19 @@ def _digits(v) -> str:
     return re.sub(r"\D", "", str(v or ""))
 
 
+def _cnpj_matriz(raiz: str) -> str:
+    """14-digit matriz CNPJ for an 8-digit root (mod-11 check digits)."""
+    base = (raiz or "")[:8].ljust(8, "0") + "0001"
+
+    def _dv(nums: str, weights: list[int]) -> str:
+        rest = sum(int(d) * w for d, w in zip(nums, weights)) % 11
+        return "0" if rest < 2 else str(11 - rest)
+
+    d1 = _dv(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    d2 = _dv(base + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return base + d1 + d2
+
+
 def _norm_cnae(v) -> str | None:
     """Digits-only CNAE prefix/code; valid lengths are 2/3/5/7 (CNAE hierarchy)."""
     d = _digits(v)
@@ -1129,6 +1142,7 @@ class BrSearchTool(BaseTool):
 class BrEnrichInput(BaseModel):
     cnpj: str = Field(description="CNPJ completo (14 dígitos) ou raiz de 8 dígitos, com ou sem máscara")
     force: bool = Field(default=False, description="Ignora o cache de 90 dias e refaz Receita + site")
+    website: str = Field(default="", description="Site oficial descoberto via web_search p/ crawlar (persiste na base compartilhada)")
 
 
 class BrEnrichTool(BaseTool):
@@ -1139,7 +1153,7 @@ class BrEnrichTool(BaseTool):
     )
     input_model = BrEnrichInput
 
-    async def run(self, cnpj: str, force: bool = False) -> dict:
+    async def run(self, cnpj: str, force: bool = False, website: str = "") -> dict:
         org_id = _org(self)
         if not org_id:
             return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
@@ -1148,11 +1162,13 @@ class BrEnrichTool(BaseTool):
             return {"ok": False, "error": "base de empresas BR indisponível"}
         digits = _digits(cnpj)
         if len(digits) == 8:
-            raiz, cnpj14 = digits, ""
+            # Every root has a matriz branch 0001: derive its full CNPJ (check digits) for fetching.
+            raiz, cnpj14 = digits, _cnpj_matriz(digits)
         elif len(digits) == 14:
             raiz, cnpj14 = digits[:8], digits
         else:
             return {"ok": False, "error": "cnpj inválido (use 8 dígitos da raiz ou CNPJ completo de 14 dígitos)"}
+        website = (website or "").strip()
         deadline = time.monotonic() + 20
 
         from aios.db.engine import async_session
@@ -1162,6 +1178,7 @@ class BrEnrichTool(BaseTool):
             fresh = (
                 empresa is not None
                 and not force
+                and not website
                 and _is_recent(getattr(empresa, "last_crawled_at", None), _CACHE_DAYS)
                 and bool((getattr(empresa, "razao_social", "") or "").strip())
             )
@@ -1201,6 +1218,8 @@ class BrEnrichTool(BaseTool):
                     continue
                 if hasattr(br.BrEmpresa, k):
                     setattr(empresa, k, v)
+            if website:
+                empresa.website = website[:500]
             old_socios = (await db.execute(
                 select(br.BrEmpresaPessoa).where(br.BrEmpresaPessoa.cnpj_raiz == raiz)
             )).scalars().all()
