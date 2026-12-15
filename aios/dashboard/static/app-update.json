@@ -1,10 +1,10 @@
 {
   "aios": {
-    "versionCode": 2,
-    "versionName": "1.1",
+    "versionCode": 3,
+    "versionName": "1.2",
     "apkUrl": "/static/aios-app.apk",
     "mandatory": false,
-    "notes": "Nova versão do app AIOS: atualizações futuras serão oferecidas dentro do app, sem baixar pelo navegador."
+    "notes": "Versão 1.2: compartilhar tela estilo Google Meet e entrar nas reuniões pelo app."
   },
   "meet": {
     "versionCode": 3,
