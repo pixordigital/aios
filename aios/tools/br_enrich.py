@@ -744,25 +744,25 @@ async def _smtp_probe(domain: str, emails: list[str]) -> dict:
 
 # --- output mapping -----------------------------------------------------------
 
-def _get(obj, key, default=""):
+def _field(obj, key, default=""):
     if isinstance(obj, dict):
         return obj.get(key, default) or default
     return getattr(obj, key, default) or default
 
 
 def _company_out(row) -> dict:
-    secs = _get(row, "cnaes_secundarios", []) or []
+    secs = _field(row, "cnaes_secundarios", []) or []
     return {
-        "cnpj_raiz": _get(row, "cnpj_raiz"),
-        "razao_social": _get(row, "razao_social"),
-        "nome_fantasia": _get(row, "nome_fantasia"),
-        "cnae_principal": _get(row, "cnae_principal"),
+        "cnpj_raiz": _field(row, "cnpj_raiz"),
+        "razao_social": _field(row, "razao_social"),
+        "nome_fantasia": _field(row, "nome_fantasia"),
+        "cnae_principal": _field(row, "cnae_principal"),
         "cnaes_secundarios": list(secs)[:5] if isinstance(secs, (list, tuple)) else secs,
-        "uf": _get(row, "uf"),
-        "municipio": _get(row, "municipio"),
-        "porte": _get(row, "porte"),
-        "situacao": _get(row, "situacao"),
-        "website": _get(row, "website"),
+        "uf": _field(row, "uf"),
+        "municipio": _field(row, "municipio"),
+        "porte": _field(row, "porte"),
+        "situacao": _field(row, "situacao"),
+        "website": _field(row, "website"),
         "enriched": getattr(row, "last_crawled_at", None) is not None if row is not None else False,
     }
 
@@ -853,17 +853,17 @@ async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dic
 
 
 def _contato_out(c) -> dict:
-    confidence = _get(c, "confidence")
+    confidence = _field(c, "confidence")
     out = {
-        "kind": _get(c, "tipo"),
-        "value": _get(c, "valor"),
-        "person_name": _get(c, "person_name"),
-        "person_role": _get(c, "person_role"),
+        "kind": _field(c, "tipo"),
+        "value": _field(c, "valor"),
+        "person_name": _field(c, "person_name"),
+        "person_role": _field(c, "person_role"),
         "confidence": "catchall_risk" if confidence == "catchall" else confidence,
-        "source_url": _get(c, "source_url"),
+        "source_url": _field(c, "source_url"),
     }
-    if _get(c, "pattern"):
-        out["pattern"] = _get(c, "pattern")
+    if _field(c, "pattern"):
+        out["pattern"] = _field(c, "pattern")
     wa = c.get("whatsapp") if isinstance(c, dict) else getattr(c, "whatsapp", None)
     biz = c.get("whatsapp_business") if isinstance(c, dict) else getattr(c, "whatsapp_business", None)
     if isinstance(wa, bool) or isinstance(biz, bool):
@@ -893,9 +893,9 @@ async def _servable(br, db, raiz: str, org_id: str) -> list:
 def _patterns_from_contatos(rows) -> dict[str, list[dict]]:
     grouped: dict[str, dict[str, set[str]]] = {}
     for c in rows:
-        domain, pattern = _get(c, "domain"), _get(c, "pattern")
+        domain, pattern = _field(c, "domain"), _field(c, "pattern")
         if domain and pattern:
-            grouped.setdefault(domain, {}).setdefault(pattern, set()).add(_get(c, "valor"))
+            grouped.setdefault(domain, {}).setdefault(pattern, set()).add(_field(c, "valor"))
     return {d: [{"pattern": p, "count": len(v)} for p, v in slot.items()] for d, slot in grouped.items()}
 
 
@@ -932,7 +932,7 @@ async def _socios(db, br, raiz: str) -> list:
 
 
 def _socio_out(p) -> dict:
-    return {"nome": _get(p, "nome"), "qualificacao": _get(p, "qualificacao")}
+    return {"nome": _field(p, "nome"), "qualificacao": _field(p, "qualificacao")}
 
 
 def _is_recent(dt, days: int) -> bool:
