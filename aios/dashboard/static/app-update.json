@@ -1,16 +1,16 @@
 {
   "aios": {
-    "versionCode": 3,
-    "versionName": "1.2",
+    "versionCode": 4,
+    "versionName": "1.3",
     "apkUrl": "/static/aios-app.apk",
     "mandatory": false,
-    "notes": "Versão 1.2: compartilhar tela estilo Google Meet e entrar nas reuniões pelo app."
+    "notes": "Versão 1.3: verificação de atualização corrigida (prompt ao abrir o app)."
   },
   "meet": {
-    "versionCode": 3,
-    "versionName": "1.2",
+    "versionCode": 4,
+    "versionName": "1.3",
     "apkUrl": "/static/aios-meet.apk",
     "mandatory": false,
-    "notes": "Compartilhar tela estilo Google Meet: menu aba/janela/tela, banner de apresentação e PiP."
+    "notes": "Versão 1.3: verificação de atualização corrigida — botão Verificar atualizações na tela inicial."
   }
 }

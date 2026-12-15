@@ -175,6 +175,7 @@ private fun parseRoomLink(input: String): Pair<String, String?>? {
 
 @Composable
 private fun HomeScreen(onEnter: (String, String?) -> Unit, onLogout: () -> Unit) {
+    val ctx = LocalContext.current
     var code by remember { mutableStateOf("") }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -184,6 +185,13 @@ private fun HomeScreen(onEnter: (String, String?) -> Unit, onLogout: () -> Unit)
             Text("AIOS Meet", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = onLogout) { Text("Sair") }
         }
+        OutlinedButton(
+            onClick = {
+                val act = ctx as? android.app.Activity
+                if (act != null) UpdateChecker.check(act, Api.BASE, "meet", force = true)
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        ) { Text("Verificar atualizações") }
         Text("Reuniões por vídeo com transcrição e resumo do Agente AIOS.", color = Muted, modifier = Modifier.padding(vertical = 10.dp))
         Button(
             onClick = {

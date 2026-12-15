@@ -21,16 +21,16 @@ import java.net.URL
  * app to install silently, so this removes the manual browser download, not
  * the installer's confirmation. The installer itself rejects an APK signed
  * with a different key (signature continuity), so no checksum is kept here.
- * shortcut: checks on start/resume throttled to 6h instead of a periodic
+ * shortcut: checks on start/resume throttled to 60s instead of a periodic
  * background job; upgrade to WorkManager if users leave the app open for days.
  */
 object UpdateChecker {
-    private const val INTERVAL_MS = 6L * 60 * 60 * 1000
+    private const val INTERVAL_MS = 60_000L
 
-    fun check(activity: Activity, base: String, key: String) {
+    fun check(activity: Activity, base: String, key: String, force: Boolean = false) {
         val prefs = activity.getSharedPreferences("app_update", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("last_check_ms", 0L) < INTERVAL_MS) return
+        if (!force && now - prefs.getLong("last_check_ms", 0L) < INTERVAL_MS) return
         prefs.edit().putLong("last_check_ms", now).apply()
         Thread {
             try {
@@ -44,7 +44,12 @@ object UpdateChecker {
                     .optJSONObject(key) ?: return@Thread
                 val remote = entry.optInt("versionCode", 0)
                 val apkUrl = entry.optString("apkUrl")
-                if (remote <= installed || apkUrl.isEmpty()) return@Thread
+                if (remote <= installed || apkUrl.isEmpty()) {
+                    if (force) activity.runOnUiThread {
+                        Toast.makeText(activity, "Você já está na versão mais recente.", Toast.LENGTH_SHORT).show()
+                    }
+                    return@Thread
+                }
                 val versionName = entry.optString("versionName", remote.toString())
                 val notes = entry.optString("notes")
                 val mandatory = entry.optBoolean("mandatory", false)
