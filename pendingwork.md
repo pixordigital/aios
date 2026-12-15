@@ -904,3 +904,8 @@
 - Disco devbox: cheio de novo (99%). Causa real = Docker local (images 34G + build cache 12.8G), NÃO só Gradle. Feito: `docker builder prune -f` (7.9G) + rm ~/.gradle/caches. Livre ~8G. Docker images não usadas seguem ocupando — prune -a NÃO feito (sessões paralelas usam stack local).
 - Coolify zombies recorrentes: registros travam in_progress mesmo com conteúdo rolado; cancelar + redeploy resolve. Julgar sempre pelo conteúdo servido.
 - Pendente owner device: testes on-device Meet nativo (câmera/share/PiP) + shell + prompt updater vc5.
+
+### 2026-12-15 Updater prompt missing — fixed, meet vc6/1.5 + aios vc5/1.4 (1413156)
+- Owner: sem prompt de update no app. Checker (ambos apps, idênticos) tinha falhas silenciosas: (1) `longVersionCode` (API 28+) em minSdk 26 → NoSuchMethodError em Android 8/9 escapa do `catch Exception`; (2) throttle `last_check_ms` gravado ANTES do fetch → falha de rede suprimia retry por 60s; (3) qualquer erro no check manual ("Verificar atualizações") era engolido em silêncio. Fix: versionCode com guard SDK>=28, throttle só após fetch OK, `catch Throwable` + Log.e + toast de erro no check manual. Bumps: meet vc6/1.5, aios vc5/1.4; APKs static+GitHub (22:44Z), manifest prod consistente 6/5, hashes conferidos.
+- Se owner ≤vc5 com rede OK: prompt automático no próximo open/resume. Se fetch falhar no aparelho, botão manual agora mostra toast de erro (antes: nada).
+- Não verificado on-device (sem emulador): confirmar prompt aparece e instala.
