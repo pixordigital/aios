@@ -16,6 +16,11 @@ object MeetForeground {
 }
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        UpdateChecker.check(this, Api.BASE, "meet")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
