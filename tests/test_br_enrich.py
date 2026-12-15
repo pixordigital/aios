@@ -786,6 +786,8 @@ class TestHfDownload:
             assert done is False and not dest.exists()
             done = await _hf_download_resumable(client, "https://hf.test/f", dest, len(data), _time.monotonic() + 60)
             assert done is True and dest.read_bytes() == data
+        # dest already complete (concurrent download finished it): no network needed
+        assert await _hf_download_resumable(object(), "https://hf.test/f", dest, len(data), 0) is True
 
 
 class TestProspectMessage:
