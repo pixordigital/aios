@@ -1049,6 +1049,24 @@ def _is_recent(dt, days: int) -> bool:
 async def _cached_enrich_result(br, db, empresa, raiz: str, org_id: str, warnings: list[str]) -> dict:
     servable = await _servable(br, db, raiz, org_id)
     rows = await _socios(db, br, raiz)
+    if not rows:
+        # Import-seeded companies have contatos but no QSA rows (socios load
+        # lazily). Backfill socios from BrasilAPI once, then serve cached.
+        try:
+            norm = await _fetch_receita(_cnpj_matriz(raiz))
+            for s in norm.get("socios") or []:
+                kwargs = {k: v for k, v in s.items() if hasattr(br.BrEmpresaPessoa, k)}
+                kwargs["cnpj_raiz"] = raiz
+                db.add(br.BrEmpresaPessoa(**kwargs))
+            await db.commit()
+            rows = await _socios(db, br, raiz)
+        except Exception:
+            await db.rollback()
+            rows = []
+    try:
+        await db.refresh(empresa)
+    except Exception:
+        pass
     return {
         "ok": True,
         "cached": True,

@@ -142,6 +142,7 @@
               {% if d.lead_email %}<div class="font-mono text-xs">{{ d.lead_email }}</div>{% endif %}
               {% if d.lead_phone %}<div class="font-mono text-xs">{{ d.lead_phone }}{% if 'wa.me' in (ex.get('notes') or '') or 'whatsapp' in (ex.get('notes') or '')|lower %} <span class="badge" style="font-size:0.65rem;color:var(--green)">WhatsApp</span>{% endif %}</div>{% endif %}
               {% if not d.lead_email and not d.lead_phone %}<span class="text-xs text-tertiary">a descobrir</span>{% endif %}
+              {% if d.lead_email and d.lead_phone and ex.get('website') %}<span class="badge" style="font-size:0.65rem;color:var(--green)">Completo</span>{% elif d.lead_email and d.lead_phone %}<span class="badge" style="font-size:0.65rem;color:var(--cyan)">Quase completo</span>{% endif %}
             </td>
             <td style="padding:0.5rem"><span class="badge" style="min-width:36px">{{ d.score }}</span></td>
             <td style="padding:0.5rem">

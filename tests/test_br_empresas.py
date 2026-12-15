@@ -20,11 +20,17 @@ from sqlalchemy import event as _sa_event
 from aios.db.engine import engine as _engine
 
 
-@_sa_event.listens_for(_engine.sync_engine, "connect")
 def _fk_on(dbapi_conn, _rec):
     cur = dbapi_conn.cursor()
     cur.execute("PRAGMA foreign_keys=ON")
     cur.close()
+
+
+@pytest.fixture(autouse=True)
+def _fk_enforced():
+    _sa_event.listen(_engine.sync_engine, "connect", _fk_on)
+    yield
+    _sa_event.remove(_engine.sync_engine, "connect", _fk_on)
 
 VERSIONS = Path(__file__).resolve().parent.parent / "alembic" / "versions"
 NOW = datetime(2026, 1, 15, 12, 0, 0)

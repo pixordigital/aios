@@ -877,6 +877,56 @@ class TestSiteDiscovery:
         assert row.website == "https://descoberto.example.com"
 
 
+class TestEnrichLeadsJob:
+    async def test_job_updates_deal_with_contacts_socios_whatsapp(self, test_session, monkeypatch):
+        import aios.tools.br_enrich as br_mod
+
+        class FakeTool:
+            def __init__(self):
+                self._org_id = ""
+
+            async def run(self, cnpj=None, force=False, website=""):
+                return {
+                    "ok": True, "cached": False,
+                    "company": {"website": "https://x.example.com"},
+                    "socios": [{"nome": "João Silva", "qualificacao": "Sócio-Administrador"}],
+                    "contacts": [
+                        {"kind": "email", "value": "joao@x.com", "confidence": "public_found",
+                         "source_url": "https://x.example.com", "whatsapp": None, "whatsapp_business": None},
+                        {"kind": "whatsapp", "value": "5583988887777", "confidence": "public_found",
+                         "source_url": "https://x.example.com", "whatsapp": True, "whatsapp_business": True},
+                    ],
+                    "warnings": [],
+                }
+
+        monkeypatch.setattr(br_mod, "BrEnrichTool", FakeTool)
+        org = await _org(test_session)
+        await test_session.commit()
+        from aios.db.models import CrmDeal
+
+        deal = CrmDeal(
+            org_id=org.id, lead_name="EMPRESA X LTDA", stage="prospection", score=50,
+            source="lead_finder",
+            extra_data={"lead_status": "new", "batch": "jobtest1", "cnpj_raiz": "11222333", "seed": True},
+        )
+        test_session.add(deal)
+        await test_session.commit()
+        await test_session.refresh(deal)
+        deal_id = deal.id
+
+        from aios.tasks.jobs import br_enrich_leads_job
+
+        out = await br_enrich_leads_job({}, {"org_id": org.id, "batch": "jobtest1"})
+        assert out["processed"] == 1 and out["total"] == 1
+        test_session.expire_all()
+        row = await test_session.get(CrmDeal, deal_id)
+        assert row.lead_email == "joao@x.com" and row.lead_phone == "5583988887777"
+        assert row.extra_data["socios"][0]["nome"] == "João Silva"
+        assert row.extra_data["website"] == "https://x.example.com"
+        assert "WhatsApp ativo (Business)" in row.extra_data["notes"]
+        assert row.score == 100
+
+
 class TestProspectMessage:
     def test_pb_default_presets(self):
         from aios.dashboard.app import _prospect_message
