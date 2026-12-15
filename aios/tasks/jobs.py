@@ -3610,7 +3610,10 @@ async def br_receita_import_job(ctx, payload: dict | None = None):
         if not files:
             return {"error": f"HF dataset not found for competencia {referencia}", "referencia": referencia}
         t0 = _time.monotonic()
-        deadline_ts = t0 + 180
+        # 90s budget: first invocation may run under a ~240s external exec cap
+        # (Coolify scheduled task); continuations run in the ARQ worker (300s).
+        # Range-resume makes small chunks cheap.
+        deadline_ts = t0 + 90
         downloaded: list[str] = []
         async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
             for f in files:
