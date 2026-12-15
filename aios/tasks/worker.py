@@ -17,6 +17,7 @@ import os
 import sys
 from arq import cron
 from arq.connections import RedisSettings
+from arq.worker import Function as _ArqFunction
 from aios.config import settings
 from .jobs import (
     FUNCTIONS,
@@ -317,6 +318,16 @@ class WorkerSettings:
         integration_outbox_flush_job,
         template_status_reconcile_job,
     ])
+    # Monthly BR import exceeds the global 300s job timeout (full-scan DuckDB
+    # query); re-register it alone with an 1800s budget. Self-chunking still
+    # bounds each invocation's DB work via max_seconds in the job itself.
+    functions = [
+        f for f in functions
+        if getattr(f, "__name__", getattr(f, "name", "")) not in ("br_receita_import_job", "aios.tasks.jobs.br_receita_import_job")
+    ] + [
+        _ArqFunction("br_receita_import_job", br_receita_import_job, timeout_s=1800, keep_result_s=None, keep_result_forever=False, max_tries=1),
+        _ArqFunction("aios.tasks.jobs.br_receita_import_job", br_receita_import_job, timeout_s=1800, keep_result_s=None, keep_result_forever=False, max_tries=1),
+    ]
     cron_jobs = [
         cron(cron_tick_job, second=0),
         # Mission driver. Every tick re-derives from persisted state and claims
