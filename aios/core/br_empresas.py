@@ -934,6 +934,23 @@ async def run_receita_import(
     con.execute("SET temp_directory='/tmp/duckdb_tmp'")
     con.execute("SET max_temp_directory_size='30GB'")
     try:
+        # Municipio code -> name (Receita estabelecimentos carry the jurisdicao
+        # code, e.g. '2051'; the domain table carries names). Optional file.
+        _muni_map: dict[str, str] = {}
+        _muni_single = Path(parquet_dir) / "municipios.parquet"
+        _muni_ref = _muni_single if _muni_single.exists() else Path(parquet_dir) / "municipios" / "*.parquet"
+        try:
+            _mcols = _parquet_columns(con, _muni_ref)
+            _code_key = next((_mcols[k] for k in ("codigo", "codigo_municipio", "municipio_codigo") if k in _mcols), None)
+            _name_key = next((_mcols[k] for k in ("descricao", "nome", "nome_municipio") if k in _mcols), None)
+            if _code_key and _name_key:
+                for _code, _name in con.execute(
+                    f"SELECT \"{_code_key}\", \"{_name_key}\" FROM read_parquet('{str(_muni_ref).replace(chr(39), chr(39) * 2)}')"
+                ).fetchall():
+                    if _code:
+                        _muni_map[str(_code).strip()] = str(_name or "").strip()
+        except Exception:
+            _muni_map = {}
         ecols = _parquet_columns(con, emp_ref)
         _exact = [d for d in (_DIGITS.sub("", pc) for pc in preset_codes) if len(d) == 7]
         _prefix = [d for pc, d in ((_pc, _DIGITS.sub("", _pc)) for _pc in preset_codes) if pc.endswith("/")]
@@ -1051,6 +1068,8 @@ async def run_receita_import(
                     )
                     telefone = canonical_contact("phone", tel_digits) if tel_digits and set(tel_digits) != {"0"} else None
                     natureza = _clean_code(raw.get("natureza_juridica"))
+                    _muni_raw = str(raw.get("municipio") or "").strip()
+                    _muni_nome = _muni_map.get(_muni_raw) or _muni_map.get(_muni_raw.zfill(4)) or _muni_raw
                     identity = {
                         "razao_social": str(raw.get("razao_social") or "")[:255],
                         "nome_fantasia": str(raw.get("nome_fantasia") or "")[:255],
@@ -1063,7 +1082,7 @@ async def run_receita_import(
                         "situacao": _situacao_descr(cod_sit, raw.get("situacao_txt")),
                         "is_active": ativa,
                         "uf": str(raw.get("uf") or "")[:2].upper(),
-                        "municipio": str(raw.get("municipio") or "")[:120],
+                        "municipio": _muni_nome[:120],
                         "email_receita": email,
                         "telefone_receita": telefone,
                     }

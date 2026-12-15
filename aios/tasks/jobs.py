@@ -3529,7 +3529,7 @@ def _hf_parquet_files(tree) -> list[dict]:
     return [
         x for x in (tree or [])
         if isinstance(x, dict) and x.get("type") == "file" and str(x.get("path", "")).endswith(".parquet")
-        and x["path"].startswith(("empresas/", "estabelecimentos/"))
+        and x["path"].startswith(("empresas/", "estabelecimentos/", "municipios/"))
     ]
 
 
