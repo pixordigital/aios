@@ -432,6 +432,34 @@ def test_migration_mb4_whatsapp_cols_sqlite(tmp_path):
     engine.dispose()
 
 
+async def test_run_receita_import_multi_part(test_session, tmp_path):
+    est_dir = tmp_path / "estabelecimentos"
+    est_dir.mkdir()
+    _write_parquet(
+        tmp_path, "empresas.parquet",
+        "cnpj_basico VARCHAR, razao_social VARCHAR, natureza_juridica VARCHAR, capital_social VARCHAR, porte_empresa VARCHAR",
+        [
+            ("11111111", "CONSTRUTORA X LTDA", "206-2", "1000.00", "DEMAIS"),
+            ("44444444", "HOSPITAL Y LTDA", "204-6", "2000.00", "DEMAIS"),
+        ],
+    )
+    _write_parquet(
+        est_dir, "estabelecimentos0.parquet",
+        "cnpj_basico VARCHAR, identificador_matriz_filial VARCHAR, nome_fantasia VARCHAR, situacao_cadastral VARCHAR, cnae_fiscal_principal VARCHAR, cnae_fiscal_secundaria VARCHAR, uf VARCHAR, municipio VARCHAR, ddd1 VARCHAR, telefone1 VARCHAR, correio_eletronico VARCHAR",
+        [("11111111", "1", "CONSTRUTORA X", "02", "4120400", "", "SP", "SAO PAULO", "", "", "a@construtorax.com.br")],
+    )
+    _write_parquet(
+        est_dir, "estabelecimentos1.parquet",
+        "cnpj_basico VARCHAR, identificador_matriz_filial VARCHAR, nome_fantasia VARCHAR, situacao_cadastral VARCHAR, cnae_fiscal_principal VARCHAR, cnae_fiscal_secundaria VARCHAR, uf VARCHAR, municipio VARCHAR, ddd1 VARCHAR, telefone1 VARCHAR, correio_eletronico VARCHAR",
+        [("44444444", "1", "HOSPITAL Y", "02", "8610101", "", "SP", "SAO PAULO", "", "", "")],
+    )
+    out = await br.run_receita_import(parquet_dir=tmp_path, referencia="2026-03")
+    assert out["empresas_inserted"] == 2
+    assert out["est_part"] == 2
+    assert await test_session.get(BrEmpresa, "11111111") is not None
+    assert await test_session.get(BrEmpresa, "44444444") is not None
+
+
 async def test_run_receita_import_resume_after_partial(test_session, tmp_path):
     _write_parquet(
         tmp_path, "empresas.parquet",
