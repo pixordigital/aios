@@ -763,6 +763,31 @@ class TestHfHelpers:
         ]
 
 
+class TestHfDownload:
+    async def test_resumable_download_deadline_then_resume(self, tmp_path):
+        import time as _time
+
+        import httpx
+
+        from aios.tasks.jobs import _hf_download_resumable
+
+        data = b"x" * 5000
+
+        def handler(request):
+            rng = request.headers.get("range", "")
+            if rng.startswith("bytes="):
+                start = int(rng.removeprefix("bytes=").rstrip("-"))
+                return httpx.Response(206, content=data[start:])
+            return httpx.Response(200, content=data)
+
+        dest = tmp_path / "empresas0.parquet"
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            done = await _hf_download_resumable(client, "https://hf.test/f", dest, len(data), _time.monotonic() - 1)
+            assert done is False and not dest.exists()
+            done = await _hf_download_resumable(client, "https://hf.test/f", dest, len(data), _time.monotonic() + 60)
+            assert done is True and dest.read_bytes() == data
+
+
 class TestProspectMessage:
     def test_pb_default_presets(self):
         from aios.dashboard.app import _prospect_message
