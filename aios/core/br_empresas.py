@@ -893,8 +893,10 @@ async def run_receita_import(
                 out = dict(latest.counters or {})
                 out.update({"skipped": True, "run_id": latest.id, "referencia": referencia})
                 return out
-            if latest is not None and latest.status == "partial":
+            if latest is not None and latest.status in ("partial", "running") and (latest.counters or {}).get("cursor"):
                 # Resume: counters + cursor persisted by the interrupted chunk.
+                # 'running' included: a killed invocation (exec timeout/OOM) never
+                # flips its row to partial, but its flushed cursor is still valid.
                 counters.update({k: v for k, v in (latest.counters or {}).items() if k in counters})
                 _clean_cursor = _clean_cursor or (latest.counters or {}).get("cursor")
                 latest.status = "running"
