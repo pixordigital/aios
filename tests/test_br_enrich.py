@@ -914,9 +914,28 @@ class TestEnrichLeadsJob:
         await test_session.refresh(deal)
         deal_id = deal.id
 
+        from aios.db.models import Agent
         from aios.tasks.jobs import br_enrich_leads_job
 
-        out = await br_enrich_leads_job({}, {"org_id": org.id, "batch": "jobtest1"})
+        orch = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        test_session.add(orch)
+        await test_session.commit()
+        captured: dict = {}
+
+        async def fake_enqueue_task(name, turn, _job_id=None):
+            captured["name"] = name
+            captured["turn"] = turn
+            return object()
+
+        import aios.tasks.queue as _queue
+
+        monkeypatch.setattr(_queue, "enqueue_task", fake_enqueue_task)
+
+        out = await br_enrich_leads_job(
+            {}, {"org_id": org.id, "batch": "jobtest1", "agent_id": orch.id, "user_id": "u1"}
+        )
+        assert captured["name"] == "aios.tasks.jobs.conversation_turn_job"
+        assert "Deep-dive" in captured["turn"]["text"] and "jobtest1" in captured["turn"]["text"]
         assert out["processed"] == 1 and out["total"] == 1
         test_session.expire_all()
         row = await test_session.get(CrmDeal, deal_id)
