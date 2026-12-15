@@ -3539,6 +3539,8 @@ async def _hf_download_resumable(client, url: str, dest, size: int, deadline_ts:
     import time as _time
 
     dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and dest.stat().st_size == size:
+        return True
     tmp = dest.parent / (dest.name + ".part")
     have = tmp.stat().st_size if tmp.exists() else 0
     if have > size:
@@ -3558,13 +3560,14 @@ async def _hf_download_resumable(client, url: str, dest, size: int, deadline_ts:
                 fh.write(chunk)
                 if _time.monotonic() > deadline_ts:
                     return False
-    if tmp.stat().st_size == size:
+    if tmp.exists() and tmp.stat().st_size == size:
         tmp.replace(dest)
         return True
-    return False
+    # Concurrent duplicate download may have completed/moved the file.
+    return dest.exists() and dest.stat().st_size == size
 
 
-async def br_receita_import_job(ctx, payload: dict | None = None):
+async def _br_receita_import_job_inner(ctx, payload: dict | None = None):
     """Monthly Receita CNPJ import (preset CNAEs), fully self-provisioning.
 
     Stages (each chunked under the 300s job timeout via continuation enqueues):
@@ -3640,6 +3643,46 @@ async def br_receita_import_job(ctx, payload: dict | None = None):
     if not local_single and os.environ.get("BR_RECEITA_KEEP") != "1":
         shutil.rmtree(base, ignore_errors=True)
     return result
+
+
+async def br_receita_import_job(ctx, payload: dict | None = None):
+    """Advisory-locked entry point: concurrent invocations (duplicate enqueues
+    from triggers/retries) defer-requeue instead of racing the same .part
+    files and DuckDB queries. Lock is PG session-level, held across the whole
+    chunk; continuations enqueued by the inner job re-acquire after release."""
+    payload = payload or {}
+    referencia = str(payload.get("referencia") or "")
+    lock_conn = None
+    try:
+        from sqlalchemy import text
+
+        from aios.db.engine import engine
+
+        if engine.dialect.name == "postgresql":
+            lock_conn = await engine.connect()
+            got = (
+                await lock_conn.execute(
+                    text("SELECT pg_try_advisory_lock(hashtext(:k))"), {"k": f"br_import:{referencia}"}
+                )
+            ).scalar()
+            if not got:
+                await lock_conn.close()
+                lock_conn = None
+                from aios.tasks.queue import get_redis_pool
+
+                pool = await get_redis_pool()
+                await pool.enqueue_job("br_receita_import_job", payload, _defer_by=60)
+                return {"already_running": True, "referencia": referencia}
+        return await _br_receita_import_job_inner(ctx, payload)
+    finally:
+        if lock_conn is not None:
+            try:
+                await lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(hashtext(:k))"), {"k": f"br_import:{referencia}"}
+                )
+            except Exception:
+                pass
+            await lock_conn.close()
 
 
 async def br_archive_job(ctx, payload: dict | None = None):
