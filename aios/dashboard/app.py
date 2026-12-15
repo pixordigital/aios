@@ -6345,13 +6345,30 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
          ((d.extra_data or {}).get("website") or "").strip().lower())
         for d in existing
     }
+    # Rank candidates by completeness (best leads first, not alphabetical):
+    # has public e-mail > phone/WhatsApp > website > capital social.
+    _cand_raizs = [r.cnpj_raiz for r in rows]
+    _contatos_by_raiz: dict[str, list] = {}
+    if _cand_raizs:
+        _all_ct = (
+            await db.execute(select(BrContato).where(
+                BrContato.cnpj_raiz.in_(_cand_raizs), BrContato.status == "active"))
+        ).scalars().all()
+        for _ct in _all_ct:
+            _contatos_by_raiz.setdefault(_ct.cnpj_raiz, []).append(_ct)
+
+    def _rank_key(r):
+        cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
+        has_email = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
+        has_phone = any(c.tipo in ("phone", "whatsapp") for c in cts)
+        return (bool(has_email), bool(has_phone), bool((r.website or "").strip()), int(r.capital_social_cents or 0))
+
+    rows = sorted(rows, key=_rank_key, reverse=True)
     seeded = []
     for r in rows:
         if len(seeded) >= max(1, min(20, int(qty or 20))):
             break
-        contatos = (
-            await db.execute(select(BrContato).where(BrContato.cnpj_raiz == r.cnpj_raiz, BrContato.status == "active"))
-        ).scalars().all()
+        contatos = _contatos_by_raiz.get(r.cnpj_raiz, [])
         emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"]
         phones = [c for c in contatos if c.tipo in ("phone", "whatsapp")]
         email = emails[0].valor if emails else ""
@@ -6381,6 +6398,18 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                 "source_url": website or f"https://brasilapi.com.br/api/cnpj/v1/{_matriz(r.cnpj_raiz)}",
                 "notes": f"Seed automático da base BR própria (Receita/CNAE {r.cnae_principal}). Contato via cache compartilhado.{wa_note} Agente enriquece/atualiza a seguir.",
                 "found_by_agent_id": agent_id, "seed": True, "cnpj_raiz": r.cnpj_raiz,
+                "capital_social_cents": int(r.capital_social_cents or 0),
+                "cnae_principal": r.cnae_principal, "cnaes_secundarios": list(r.cnaes_secundarios or []),
+                "situacao": r.situacao,
+                "br_contatos": [
+                    {
+                        "tipo": c.tipo, "valor": c.valor, "confidence": c.confidence,
+                        "source": c.source, "source_url": c.source_url or "",
+                        "whatsapp": c.whatsapp if isinstance(getattr(c, "whatsapp", None), bool) else None,
+                        "whatsapp_business": c.whatsapp_business if isinstance(getattr(c, "whatsapp_business", None), bool) else None,
+                    }
+                    for c in contatos
+                ],
             },
         )
         db.add(deal)
@@ -6576,6 +6605,13 @@ async def leads_prospect(request: Request, area: str = Form(""), cnae: str = For
     turn = {"message_id": msg.id, "conversation_id": conv.id, "text": text,
             "org_id": org_id, "user_id": getattr(request.state, "user_id", "") or ""}
     job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}")
+    if seeded:
+        try:
+            from aios.tasks.queue import enqueue_job
+
+            await enqueue_job("br_enrich_leads_job", {"org_id": org_id, "batch": batch})
+        except Exception:
+            pass
     if job is None:
         await write_dlq(direction="outbound", channel_type="api",
                         job_name="aios.tasks.jobs.conversation_turn_job",
