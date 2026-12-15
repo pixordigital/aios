@@ -832,6 +832,51 @@ class TestHfDownload:
         assert await _hf_download_resumable(object(), "https://hf.test/f", dest, len(data), 0) is True
 
 
+class TestSiteDiscovery:
+    def test_candidates_order_and_suffixes(self):
+        from aios.tools.br_enrich import _discover_candidates
+
+        c = _discover_candidates("VEGUS CONSTRUTORA E INCORPORADORA LTDA", "contato@vegus.com.br")
+        assert c[0] == "vegus.com.br"
+        assert "vegusconstrutora.com.br" in c
+        # accountant e-mail domain is not a candidate
+        c2 = _discover_candidates("ACME LTDA", "contato@contabexemplo.com.br")
+        assert "contabexemplo.com.br" not in c2
+        assert c2[0] == "acme.com.br"
+
+    def test_site_matches_by_cnpj_and_tokens(self):
+        from aios.tools.br_enrich import _site_matches
+
+        assert _site_matches("<p>CNPJ 20.052.620/0001-81</p>", "OUTRA COISA LTDA", "20052620000181") is True
+        assert _site_matches("<title>Vegus Construtora</title>", "VEGUS CONSTRUTORA E INCORPORADORA LTDA", "") is True
+        assert _site_matches("<title>1001 Spiele Spiele Spiele</title>", "VEGUS CONSTRUTORA LTDA", "20052620000181") is False
+        assert _site_matches("", "VEGUS LTDA", "20052620000181") is False
+
+    async def test_enrich_discovers_site_when_missing(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await test_session.commit()
+
+        async def fake_discover(razao, cnpj14="", email="", deadline=None):
+            return "https://descoberto.example.com"
+
+        seen: list = []
+
+        async def fake_crawl(website, deadline=None):
+            seen.append(website)
+            return {"status": "ok", "website": website,
+                    "pages": [{"url": website + "/contato", "html": _PAGE_HTML}],
+                    "pages_fetched": 1, "pages_skipped_robots": 0}
+
+        _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")]))
+        monkeypatch.setattr(mod, "_discover_website", fake_discover)
+        monkeypatch.setattr(mod, "_crawl_site", fake_crawl)
+        _patch_smtp(monkeypatch, {})
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"] and seen == ["https://descoberto.example.com"]
+        row = await test_session.get(br.BrEmpresa, "11222333")
+        assert row.website == "https://descoberto.example.com"
+
+
 class TestProspectMessage:
     def test_pb_default_presets(self):
         from aios.dashboard.app import _prospect_message

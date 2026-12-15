@@ -322,6 +322,82 @@ def _site_domain(website: str) -> str:
     return host.lower().removeprefix("www.")
 
 
+_RAZAO_SUFFIX_TOKENS = {
+    "ltda", "eireli", "me", "epp", "sa", "cia", "ei", "mei",
+    "de", "da", "do", "dos", "das", "e", "em",
+}
+
+
+def _razao_tokens(nome: str) -> list[str]:
+    return [t for t in _norm_name(nome).split() if t.isalnum() and len(t) >= 2 and t not in _RAZAO_SUFFIX_TOKENS]
+
+
+def _discover_candidates(razao: str, email: str = "") -> list[str]:
+    """Domain guesses ordered by likelihood: cadastral e-mail domain first
+    (unless an accountant's), then razao-slug variants (.com.br before .com).
+    Every candidate is verified against the live page before use."""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(dom: str) -> None:
+        dom = (dom or "").lower().removeprefix("www.")
+        if dom and "." in dom and dom not in seen:
+            seen.add(dom)
+            out.append(dom)
+
+    dom = _domain_of(email or "")
+    if dom and "." in dom and not any(x in dom for x in ("contab", "assessoria", "escritorio")):
+        _add(dom)
+    toks = _razao_tokens(razao)
+    variants: list[str] = []
+    if toks:
+        variants.append("".join(toks))
+        if len(toks) >= 2:
+            variants.append("".join(toks[:2]))
+        variants.append(toks[0])
+        if "incorporadora" in toks:
+            variants.append("".join("inc" if t == "incorporadora" else t for t in toks))
+    for v in variants:
+        for suf in (".com.br", ".com"):
+            _add(v + suf)
+    return out[:10]
+
+
+def _site_matches(html: str, razao: str, cnpj_digits: str = "") -> bool:
+    """True when a fetched homepage plausibly belongs to this company:
+    its CNPJ (or root) appears in the page, or most significant razao tokens do."""
+    if not html:
+        return False
+    if cnpj_digits:
+        d = _digits(html)
+        if cnpj_digits in d or cnpj_digits[:8] in d:
+            return True
+    toks = [t for t in _razao_tokens(razao) if len(t) > 2]
+    if not toks:
+        return False
+    text = _norm_name(html)
+    hits = sum(1 for t in toks if t in text)
+    return hits / len(toks) >= 0.6
+
+
+async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None) -> str:
+    """Deterministic site discovery (search engines are unreliable/poisoned
+    from datacenter IPs): try candidate domains, fetch, verify CNPJ/razao."""
+    if deadline is None:
+        deadline = time.monotonic() + 15
+    candidates = _discover_candidates(razao, email)
+    async with httpx.AsyncClient(headers={"User-Agent": _UA}, follow_redirects=False) as client:
+        for cand in candidates:
+            if time.monotonic() > deadline - 6:
+                break
+            got = await _get(client, f"https://{cand}")
+            if got.get("status") != 200:
+                continue
+            if _site_matches(got.get("body") or "", razao, cnpj14):
+                return got.get("url") or f"https://{cand}"
+    return ""
+
+
 # --- Receita via BrasilAPI ---------------------------------------------------
 
 def _parse_date(v) -> date | None:
@@ -1269,6 +1345,15 @@ class BrEnrichTool(BaseTool):
                 _add("phone", ph, "receita", brasilapi_url)
 
             website = (getattr(empresa, "website", "") or "").strip()
+            if not website and time.monotonic() < deadline - 8:
+                _found = await _discover_website(
+                    str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""),
+                    cnpj14, str(norm.get("email_receita") or ""), deadline,
+                )
+                if _found:
+                    website = _found
+                    empresa.website = _found[:500]
+                    await db.commit()
             crawl = {"status": "no_site", "website": website, "pages": [],
                      "pages_fetched": 0, "pages_skipped_robots": 0}
             if website:
