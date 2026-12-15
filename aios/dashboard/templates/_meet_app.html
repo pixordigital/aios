@@ -313,7 +313,7 @@
       <button type="button" class="share-opt" data-surface="browser">Uma aba do navegador</button>
       <button type="button" class="share-opt" data-surface="window">Uma janela</button>
       <button type="button" class="share-opt" data-surface="monitor">Tela inteira</button>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.8125rem;color:var(--text-secondary)"><input type="checkbox" id="shareAudio" checked> Também compartilhar áudio da aba</label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.8125rem;color:var(--text-secondary)"><input type="checkbox" id="shareAudio" checked> Também compartilhar áudio</label>
     </div>
     <div id="sharingBanner" class="hidden" role="status">
       <span>Você está compartilhando sua tela</span>
@@ -1491,6 +1491,7 @@ $('btnJoin').addEventListener('click', async () => {
         st._video.classList.remove('hidden');
         st._avatar.classList.add('hidden');
         st.classList.add('share-spot');
+        document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== st) x.classList.remove('share-spot'); });
         return;
       }
       if (track.kind === Track.Kind.Video) {
@@ -1662,7 +1663,7 @@ async function startShare(surface, withAudio) {
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: {displaySurface: surface},
-      audio: surface === 'browser' && withAudio,
+      audio: withAudio,
     });
     mediaTrack = stream.getVideoTracks()[0];
     audioTrack = stream.getAudioTracks()[0] || null;
@@ -1688,6 +1689,7 @@ async function startShare(surface, withAudio) {
   $('sharingBanner').classList.remove('hidden');
   const shareTile = tileFor('local-share', 'Sua tela', true);
   shareTile.classList.add('share-spot');
+  document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== shareTile) x.classList.remove('share-spot'); });
   state.shareTrack.attach(shareTile._video);
   shareTile._video.classList.remove('hidden');
   shareTile._avatar.classList.add('hidden');
@@ -1717,6 +1719,12 @@ $('btnStopShareBanner').addEventListener('click', () => stopShare());
 $('tiles').addEventListener('click', (e) => {
   const tile = e.target.closest('.tile.share-spot');
   if (tile) tile.classList.toggle('share-spot');
+});
+$('tiles').addEventListener('dblclick', (e) => {
+  const tile = e.target.closest('.tile.share-spot');
+  if (!tile) return;
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+  else if (tile.requestFullscreen) { tile.requestFullscreen().catch(() => {}); }
 });
 $('ctlLeave').addEventListener('click', async () => {
   clearInterval(state.timer); clearInterval(state.pollTimer);
