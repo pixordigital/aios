@@ -43,6 +43,8 @@ import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -305,6 +307,7 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
 
 private data class TileUi(val id: String, val name: String, val isLocal: Boolean, val isShare: Boolean, val track: VideoTrack?)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
     val ctx = LocalContext.current
@@ -312,6 +315,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
     val room = remember { LiveKit.create(ctx) }
     var tiles by remember { mutableStateOf<List<TileUi>>(emptyList()) }
     var sharing by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
     var micOn by remember { mutableStateOf(call.micOn) }
     var camOn by remember { mutableStateOf(call.camOn) }
     var raised by remember { mutableStateOf(false) }
@@ -418,6 +422,31 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
                 VideoTile(tile, room.lkObjects.eglBase, raisedIds.contains(tile.id.removeSuffix("-share")), Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Surface))
             }
         }
+        if (showShareSheet) {
+            ModalBottomSheet(onDismissRequest = { showShareSheet = false }) {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Compartilhar tela", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "O Android pergunta o que compartilhar: tela inteira ou um único app.",
+                        color = Muted,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                    )
+                    Button(
+                        onClick = {
+                            showShareSheet = false
+                            val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                            shareLauncher.launch(mpm.createScreenCaptureIntent())
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF04130E)),
+                    ) { Text("Continuar") }
+                    OutlinedButton(
+                        onClick = { showShareSheet = false },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+                    ) { Text("Cancelar") }
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
             Row(
                 Modifier.clip(RoundedCornerShape(999.dp)).background(Surface).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -448,8 +477,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
                     if (sharing) {
                         scope.launch { try { room.localParticipant.setScreenShareEnabled(false) } catch (_: Exception) {} }
                     } else {
-                        val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        shareLauncher.launch(mpm.createScreenCaptureIntent())
+                        showShareSheet = true
                     }
                 }
                 CircleCtl(icon = Icons.Filled.PanTool, label = "Levantar a mão", active = raised) {

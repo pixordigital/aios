@@ -78,6 +78,13 @@
   #meetApp .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:auto;padding:0 18px;height:44px}
   #meetApp .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
   #meetApp .hand-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:2px 8px;font-size:14px;line-height:1.2}
+  #meetApp #shareMenu{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:130;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow-md);min-width:280px;display:flex;flex-direction:column;gap:6px}
+  #meetApp #shareMenu.hidden{display:none!important}
+  #meetApp .share-opt{text-align:left;padding:10px 12px;border-radius:var(--radius-sm);background:transparent;border:1px solid transparent;color:var(--text);font-size:.875rem}
+  #meetApp .share-opt:hover{background:var(--bg-hover);border-color:var(--border)}
+  #meetApp #sharingBanner{position:fixed;right:16px;bottom:92px;z-index:130;display:flex;gap:10px;align-items:center;background:var(--accent-subtle);border:1px solid var(--accent-border);border-radius:999px;padding:6px 8px 6px 14px;color:var(--text);font-size:.8125rem;box-shadow:var(--shadow-md)}
+  #meetApp #sharingBanner.hidden{display:none!important}
+  #meetApp #sharingBanner button{background:var(--red);color:#fff;border:0;border-radius:999px;padding:6px 12px;font-weight:650}
   #meetApp #panel{width:360px;border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;background:var(--bg-raised)}
   #meetApp #panelTabs{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--border)}
   #meetApp #panelTabs button{flex:1;padding:8px 4px;border-radius:var(--radius-xs);background:transparent;color:var(--text-tertiary);font-size:.8125rem;border:1px solid transparent}
@@ -301,6 +308,17 @@
         <button id="ctlLeave" class="ctl leave" title="Sair" aria-label="Sair"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(135deg)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
       </div></div>
     </section>
+    <div id="shareMenu" class="hidden" role="menu" aria-label="Compartilhar tela">
+      <p class="muted" style="margin:0 0 4px;font-size:.75rem">Escolha o que compartilhar</p>
+      <button type="button" class="share-opt" data-surface="browser">Uma aba do navegador</button>
+      <button type="button" class="share-opt" data-surface="window">Uma janela</button>
+      <button type="button" class="share-opt" data-surface="monitor">Tela inteira</button>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.8125rem;color:var(--text-secondary)"><input type="checkbox" id="shareAudio" checked> Também compartilhar áudio da aba</label>
+    </div>
+    <div id="sharingBanner" class="hidden" role="status">
+      <span>Você está compartilhando sua tela</span>
+      <button id="btnStopShareBanner" type="button">Parar</button>
+    </div>
     <aside id="panel">
       <div id="panelTabs">
         <button data-pane="chatPane">Chat</button>
@@ -1467,32 +1485,28 @@ $('btnJoin').addEventListener('click', async () => {
     let room;
     const attachRoomHandlers = (r) => {
     r.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
+      if (publication && publication.source === Track.Source.ScreenShare) {
+        const st = tileFor(participant.identity + '-share', (participant.name || participant.identity) + ' · tela', false);
+        track.attach(st._video);
+        st._video.classList.remove('hidden');
+        st._avatar.classList.add('hidden');
+        st.classList.add('share-spot');
+        return;
+      }
       if (track.kind === Track.Kind.Video) {
         attachTrack(participant.identity, participant.name || participant.identity, false, track);
-        if (publication && publication.source === Track.Source.ScreenShare) {
-          const lt = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
-          if (lt) lt.classList.add('share-spot');
-        }
       }
     });
     r.on(RoomEvent.TrackUnsubscribed, (track, publication, participant) => {
-      const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
-      if (!t) return;
       if (publication && publication.source === Track.Source.ScreenShare) {
-        t.classList.remove('share-spot');
         track.detach();
-        const camPub = participant.getTrackPublication ? participant.getTrackPublication(Track.Source.Camera) : null;
-        if (camPub && camPub.track && camPub.isSubscribed) {
-          attachTrack(participant.identity, participant.name || participant.identity, false, camPub.track);
-          return;
-        }
-        // Camera may be dynascale-paused while sharing: keep the video element
-        // visible and re-enable so the camera resubscribes and re-attaches.
-        if (camPub && camPub.setEnabled) { try { camPub.setEnabled(true); } catch (_) {} }
-        t._video.classList.remove('hidden');
-        t._avatar.classList.add('hidden');
+        const st = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity + '-share') + '"]');
+        if (st) st.remove();
+        refreshTileCount();
         return;
       }
+      const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
+      if (!t) return;
       if (track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
     });
     r.on(RoomEvent.ParticipantConnected, () => renderPeople());
@@ -1628,6 +1642,13 @@ $('ctlPip').addEventListener('click', async () => {
   } catch (_) {}
 });
 async function stopShare() {
+  $('sharingBanner')?.classList.add('hidden');
+  $('shareMenu')?.classList.add('hidden');
+  if (state.shareAudioTrack) {
+    const at = state.shareAudioTrack; state.shareAudioTrack = null;
+    try { await state.room?.localParticipant.unpublishTrack(at); } catch (_) {}
+    try { at.stop(); } catch (_) {}
+  }
   const t = state.shareTrack; if (!t) return;
   state.shareTrack = null; $('ctlShare')?.classList.remove('active');
   try { await state.room?.localParticipant.unpublishTrack(t); } catch (_) {}
@@ -1635,20 +1656,27 @@ async function stopShare() {
   const lt = document.querySelector('.tile[data-id="local-share"]'); if (lt) lt.remove();
   refreshTileCount();
 }
-$('ctlShare').addEventListener('click', async () => {
-  if (state.shareTrack) { await stopShare(); return; }
-  installNativeCapturePolyfill();
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const h = await sharePlatformHint(); showShareMsg(h.text, h.html); return; }
+async function startShare(surface, withAudio) {
   let mediaTrack = null;
+  let audioTrack = null;
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({video: true});
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: {displaySurface: surface},
+      audio: surface === 'browser' && withAudio,
+    });
     mediaTrack = stream.getVideoTracks()[0];
+    audioTrack = stream.getAudioTracks()[0] || null;
     state.shareTrack = new LocalVideoTrack(mediaTrack);
     await state.room.localParticipant.publishTrack(state.shareTrack, {name: 'share', source: Track.Source.ScreenShare});
+    if (audioTrack) {
+      state.shareAudioTrack = new LocalAudioTrack(audioTrack);
+      await state.room.localParticipant.publishTrack(state.shareAudioTrack, {name: 'share-audio', source: Track.Source.ScreenShareAudio});
+    }
   } catch (e) {
-    // Picker cancelled/denied (AbortError/NotAllowedError) = silent no-op. Also drop half-published track so re-share works.
+    // Picker cancelled/denied (AbortError/NotAllowedError) = silent no-op.
     if (state.shareTrack) { try { state.shareTrack.stop(); } catch (_) {} state.shareTrack = null; }
     else if (mediaTrack) { try { mediaTrack.stop(); } catch (_) {} }
+    if (state.shareAudioTrack) { try { state.shareAudioTrack.stop(); } catch (_) {} state.shareAudioTrack = null; }
     if (!(e && (e.name === 'AbortError' || e.name === 'NotAllowedError'))) {
       console.warn('screen share failed', e);
       showShareMsg('Não consegui compartilhar a tela (' + (e && e.name ? e.name : 'erro') + '). Tente de novo ou abra em outro navegador.');
@@ -1657,14 +1685,38 @@ $('ctlShare').addEventListener('click', async () => {
   }
   if (mediaTrack.readyState === 'ended') { await stopShare(); return; }
   $('ctlShare').classList.add('active');
+  $('sharingBanner').classList.remove('hidden');
   const shareTile = tileFor('local-share', 'Sua tela', true);
   shareTile.classList.add('share-spot');
   state.shareTrack.attach(shareTile._video);
   shareTile._video.classList.remove('hidden');
   shareTile._avatar.classList.add('hidden');
   const shared = state.shareTrack;
-  // Browser native "stop sharing" ends the MediaStreamTrack. LiveKit wrapper has no .onended callback (it emits TrackEvent.Ended), so listen on native track; guard ignores stale track after re-share.
+  // Browser native "stop sharing" ends the MediaStreamTrack; listen on the native track.
   mediaTrack.addEventListener('ended', () => { if (state.shareTrack === shared) stopShare(); });
+  if (audioTrack) audioTrack.addEventListener('ended', () => { if (state.shareTrack === shared) stopShare(); });
+}
+$('ctlShare').addEventListener('click', async () => {
+  if (state.shareTrack) { await stopShare(); return; }
+  installNativeCapturePolyfill();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) { const h = await sharePlatformHint(); showShareMsg(h.text, h.html); return; }
+  // Native shell (Android app) has its own consent flow — skip the web menu.
+  if (window.AIOSNativeCapture || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AiosNativeCapture)) { startShare('monitor', false); return; }
+  // Web: Meet-style menu (tab / window / entire screen) before the browser picker.
+  $('shareMenu').classList.toggle('hidden');
+});
+document.querySelectorAll('.share-opt').forEach((b) => b.addEventListener('click', () => {
+  $('shareMenu').classList.add('hidden');
+  startShare(b.dataset.surface, $('shareAudio').checked);
+}));
+document.addEventListener('click', (e) => {
+  const m = $('shareMenu');
+  if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !$('ctlShare').contains(e.target)) m.classList.add('hidden');
+});
+$('btnStopShareBanner').addEventListener('click', () => stopShare());
+$('tiles').addEventListener('click', (e) => {
+  const tile = e.target.closest('.tile.share-spot');
+  if (tile) tile.classList.toggle('share-spot');
 });
 $('ctlLeave').addEventListener('click', async () => {
   clearInterval(state.timer); clearInterval(state.pollTimer);
