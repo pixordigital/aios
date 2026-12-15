@@ -179,8 +179,8 @@ fi
 case "$*" in
   *gunicorn*)
     if [ "${AIOS_EMBEDDED_WORKER:-1}" != "0" ]; then
-      echo "[entrypoint] starting embedded ARQ worker..."
-      python3 -m aios.tasks.worker &
+      echo "[entrypoint] starting embedded ARQ worker (supervised)..."
+      (while true; do python3 -m aios.tasks.worker; echo "[entrypoint] worker exited $? — restarting in 5s"; sleep 5; done) &
     fi
     ;;
 esac

@@ -914,6 +914,12 @@ async def run_receita_import(
     emp_path = _emp_single if _emp_single.exists() else Path(parquet_dir) / "empresas" / "*.parquet"
     est_path = _est_single if _est_single.exists() else Path(parquet_dir) / "estabelecimentos" / "*.parquet"
     con = duckdb.connect(":memory:")
+    # Cap DuckDB memory/threads and spill sort/hash to disk: unbounded, the
+    # full-scan query OOM-killed the embedded worker process mid-import.
+    Path("/tmp/duckdb_tmp").mkdir(parents=True, exist_ok=True)
+    con.execute("SET memory_limit='1500MB'")
+    con.execute("SET threads=2")
+    con.execute("SET temp_directory='/tmp/duckdb_tmp'")
     try:
         ecols = _parquet_columns(con, emp_path)
         scols = _parquet_columns(con, est_path)
