@@ -172,3 +172,27 @@ class TestTemplate:
             select(CrmDeal).where(CrmDeal.id == saved["lead"]["lead_id"])
         )).scalar_one()
         assert row.stage == "mql" and row.agent_id == sdr.id
+
+    async def test_dashboard_delete_selected_only_own_org(self, test_session):
+        import aios.dashboard.app as app_mod
+
+        org = await _org(test_session, "Delete Org")
+        other = await _org(test_session, "Other Org")
+        await test_session.commit()
+        a = await _lead_tool("save", org.id).run(name="A", email="a@x.com", icp=ICP)
+        b = await _lead_tool("save", org.id).run(name="B", email="b@x.com", icp=ICP)
+        foreign = await _lead_tool("save", other.id).run(name="F", email="f@x.com", icp=ICP)
+
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+        await app_mod.leads_delete(
+            req, ids=f"{a['lead']['lead_id']},{foreign['lead']['lead_id']}"
+        )
+        assert (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == a["lead"]["lead_id"])
+        )).scalar_one_or_none() is None
+        assert (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == b["lead"]["lead_id"])
+        )).scalar_one() is not None
+        assert (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == foreign["lead"]["lead_id"])
+        )).scalar_one() is not None

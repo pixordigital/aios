@@ -6375,6 +6375,28 @@ async def leads_review(request: Request, ids: str = Form(""), status: str = Form
     return RedirectResponse("/dashboard/leads", status_code=303)
 
 
+@router.post("/leads/delete")
+async def leads_delete(request: Request, ids: str = Form("")):
+    org_id = await _org_filter(request)
+    wanted = set(_selected_ids(ids))
+    if wanted:
+        from sqlalchemy import delete as _delete
+
+        from aios.db.models import CrmDeal
+        from aios.tools.leads import LEAD_SOURCE
+
+        async with db_session() as db:
+            await db.execute(
+                _delete(CrmDeal).where(
+                    CrmDeal.org_id == org_id,
+                    CrmDeal.source == LEAD_SOURCE,
+                    CrmDeal.id.in_(wanted),
+                )
+            )
+            await db.commit()
+    return RedirectResponse("/dashboard/leads", status_code=303)
+
+
 @router.get("/leads/export")
 async def leads_export(request: Request, q: str = "", status: str = "",
                        batch: str = "", industry: str = "", min_score: int = 0):

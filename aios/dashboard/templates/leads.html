@@ -106,6 +106,7 @@
       <button class="btn btn-primary btn-sm" type="button" onclick="bulkAction('send')">→ Enviar ao SDR</button>
       <button class="btn btn-ghost btn-sm" type="button" onclick="bulkAction('approved')">✓ Aprovar</button>
       <button class="btn btn-ghost btn-sm" type="button" onclick="bulkAction('rejected')">✕ Rejeitar</button>
+      <button class="btn btn-ghost btn-sm" type="button" style="color:var(--red)" onclick="bulkAction('delete')">🗑 Excluir</button>
       <span class="text-xs text-tertiary">{{ leads|length }} lead(s) na visão</span>
     </div>
 
@@ -133,6 +134,7 @@
               <b>{{ d.lead_name }}</b>
               {% if ex.get('company') %}<div class="text-xs text-tertiary">{{ ex.get('company') }}{% if ex.get('role') %} · {{ ex.get('role') }}{% endif %}</div>{% endif %}
               {% if ex.get('website') %}<a href="{{ ex.get('website') }}" target="_blank" rel="noopener" class="text-xs">{{ ex.get('website') }}</a>{% endif %}
+              <button class="btn btn-ghost btn-sm" type="button" title="Excluir lead" style="color:var(--red);padding:0 0.3rem" onclick="deleteOne('{{ d.id }}')">🗑</button>
             </td>
             <td style="padding:0.5rem">{{ ex.get('industry', '—') }}<div class="text-xs text-tertiary">{{ ex.get('company_size', '') }}</div></td>
             <td style="padding:0.5rem">{{ ex.get('location', '—') }}</td>
@@ -170,11 +172,17 @@ filterMunicipioPresets();
 function bulkAction(kind) {
   const ids = [...document.querySelectorAll('.lead-check:checked')].map(c => c.value);
   if (!ids.length) { alert('Selecione pelo menos um lead.'); return; }
+  if (kind === 'delete' && !confirm('Excluir ' + ids.length + ' lead(s) permanentemente? Esta ação não pode ser desfeita.')) return;
   const f = document.getElementById('bulk');
   document.getElementById('bulk-ids').value = ids.join(',');
   if (kind === 'send') { f.action = '/dashboard/leads/send'; }
+  else if (kind === 'delete') { f.action = '/dashboard/leads/delete'; }
   else { f.action = '/dashboard/leads/review'; document.getElementById('bulk-status').value = kind; }
   f.submit();
+}
+function deleteOne(id) {
+  document.querySelectorAll('.lead-check').forEach(c => { c.checked = (c.value === id); });
+  bulkAction('delete');
 }
 window.aiosI18n.register({
   'Leads — Prospecção': 'Leads — Prospección',
@@ -213,7 +221,16 @@ window.aiosI18n.register({
   'a descobrir': 'por descubrir',
   'fonte ↗': 'fuente ↗',
   'Nenhum lead. Peça ao Prospector um ICP para começar.': 'Ningún lead. Pide al Prospector un ICP para empezar.',
-  'Selecione pelo menos um lead.': 'Selecciona al menos un lead.'
+  'Selecione pelo menos um lead.': 'Selecciona al menos un lead.',
+  '＋ Nova Prospecção': '＋ Nueva Prospección',
+  '🗑 Excluir': '🗑 Eliminar',
+  'Excluir lead': 'Eliminar lead',
+  'Excluir ': 'Eliminar ',
+  ' lead(s) permanentemente? Esta ação não pode ser desfeita.': ' lead(s) permanentemente? Esta acción no se puede deshacer.',
+  'Iniciar prospecção': 'Iniciar prospección',
+  'Área': 'Área',
+  'ou digite o município': 'o escribe el municipio',
+  'Sinais / exclusões': 'Señales / exclusiones'
 });
 </script>
 {% endblock %}
