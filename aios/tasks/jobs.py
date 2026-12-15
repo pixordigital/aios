@@ -3634,7 +3634,7 @@ async def _br_receita_import_job_inner(ctx, payload: dict | None = None):
         stage = "import"
 
     parquet_dir = base_root if local_single else base
-    result = await run_receita_import(parquet_dir=parquet_dir, referencia=referencia, max_seconds=240)
+    result = await run_receita_import(parquet_dir=parquet_dir, referencia=referencia, max_seconds=1500)
     if result.get("partial"):
         from aios.tasks.queue import enqueue_job
 
