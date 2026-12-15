@@ -932,17 +932,47 @@ async def run_receita_import(
         _s_sit = _col_expr("s", ("situacao_cadastral", "situacao_codigo", "situacao"), scols)
         _exact = [d for d in (_DIGITS.sub("", pc) for pc in preset_codes) if len(d) == 7]
         _prefix = [d for pc, d in ((_pc, _DIGITS.sub("", _pc)) for _pc in preset_codes) if pc.endswith("/")]
-        _prin_conds = [f"{_s_prin} = '{d}'" for d in _exact] + [f"{_s_prin} LIKE '{p}%'" for p in _prefix]
-        _sec_wrap = f"(',' || replace({_s_sec},' ','') || ',')"
-        _sec_conds = [f"{_sec_wrap} LIKE '%,{d},%'" for d in _exact] + [f"{_sec_wrap} LIKE '%,{p}%'" for p in _prefix]
-        _conds = []
-        if _prin_conds:
-            _ativa_sql = ",".join("'" + _c.replace("'", "''") + "'" for _c in sorted(ATIVA_SITUACOES))
-            _conds.append(f"(lpad({_s_sit}, 2, '0') IN ({_ativa_sql}) AND ({' OR '.join(_prin_conds)}))")
-        if _sec_conds:
-            _conds.append(f"({' OR '.join(_sec_conds)})")
-        _filter_inner = " OR ".join(_conds)
+
+        def _conds_for(prin, sec, sit):
+            prin_conds = [f"{prin} = '{d}'" for d in _exact] + [f"{prin} LIKE '{p}%'" for p in _prefix]
+            sec_wrap = f"(',' || replace({sec},' ','') || ',')"
+            sec_conds = [f"{sec_wrap} LIKE '%,{d},%'" for d in _exact] + [f"{sec_wrap} LIKE '%,{p}%'" for p in _prefix]
+            out = []
+            if prin_conds:
+                ativa_sql = ",".join("'" + _c.replace("'", "''") + "'" for _c in sorted(ATIVA_SITUACOES))
+                out.append(f"(lpad({sit}, 2, '0') IN ({ativa_sql}) AND ({' OR '.join(prin_conds)}))")
+            if sec_conds:
+                out.append(f"({' OR '.join(sec_conds)})")
+            return " OR ".join(out)
+
+        _filter_inner = _conds_for(_s_prin, _s_sec, _s_sit)
+        _outer_inner = _conds_for("b.cnae_prin", "b.cnae_sec", "b.situacao_cod")
+        _is_matriz = f"CASE WHEN {ident_key} IN ('1', 'MATRIZ', 'Matriz') THEN 1 ELSE 0 END"
+        _s_cols = {
+            "nome_fantasia": ("nome_fantasia", "fantasia"),
+            "situacao_cod": ("situacao_cadastral", "situacao_codigo", "situacao"),
+            "situacao_txt": ("situacao", "situacao_descricao", "descricao_situacao"),
+            "cnae_prin": ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"),
+            "cnae_sec": ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"),
+            "uf": ("uf", "unidade_federativa"),
+            "municipio": ("municipio", "nome_municipio", "municipio_descricao", "cidade"),
+            "email": ("correio_eletronico", "email"),
+            "tel_principal": ("telefone_principal", "telefone"),
+            "ddd1": ("ddd1", "ddd"),
+            "tel1": ("telefone1", "telefone_1"),
+            "ddd2": ("ddd2",),
+            "tel2": ("telefone2", "telefone_2"),
+        }
+        _best_selects = ", ".join(
+            f"arg_max({_col_expr('s', candidates, scols)}, {_is_matriz}) AS {alias}"
+            for alias, candidates in _s_cols.items()
+        )
         sql = (
+            f"WITH cand AS (SELECT DISTINCT CAST({s_raiz} AS VARCHAR) AS raiz "
+            f"FROM read_parquet('{spath}') s WHERE {_filter_inner}), "
+            f"best AS (SELECT CAST({s_raiz} AS VARCHAR) AS raiz, {_best_selects} "
+            f"FROM read_parquet('{spath}') s WHERE CAST({s_raiz} AS VARCHAR) IN (SELECT raiz FROM cand) "
+            f"GROUP BY CAST({s_raiz} AS VARCHAR)) "
             "SELECT "
             f"{e_raiz} AS raiz, "
             f'{_col_expr("e", ("razao_social", "nome_empresarial"), ecols)} AS razao_social, '
@@ -950,25 +980,12 @@ async def run_receita_import(
             f'{_col_expr("e", ("capital_social",), ecols)} AS capital_social, '
             f'{_col_expr("e", ("capital_social_cents",), ecols)} AS capital_cents_raw, '
             f'{_col_expr("e", ("porte_empresa", "porte"), ecols)} AS porte, '
-            f'{_col_expr("s", ("nome_fantasia", "fantasia"), scols)} AS nome_fantasia, '
-            f'{_col_expr("s", ("situacao_cadastral", "situacao_codigo", "situacao"), scols)} AS situacao_cod, '
-            f'{_col_expr("s", ("situacao", "situacao_descricao", "descricao_situacao"), scols)} AS situacao_txt, '
-            f'{_col_expr("s", ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"), scols)} AS cnae_prin, '
-            f'{_col_expr("s", ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"), scols)} AS cnae_sec, '
-            f'{_col_expr("s", ("uf", "unidade_federativa"), scols)} AS uf, '
-            f'{_col_expr("s", ("municipio", "nome_municipio", "municipio_descricao", "cidade"), scols)} AS municipio, '
-            f'{_col_expr("s", ("correio_eletronico", "email"), scols)} AS email, '
-            f'{_col_expr("s", ("telefone_principal", "telefone"), scols)} AS tel_principal, '
-            f'{_col_expr("s", ("ddd1", "ddd"), scols)} AS ddd1, '
-            f'{_col_expr("s", ("telefone1", "telefone_1"), scols)} AS tel1, '
-            f'{_col_expr("s", ("ddd2",), scols)} AS ddd2, '
-            f'{_col_expr("s", ("telefone2", "telefone_2"), scols)} AS tel2 '
-            f"FROM read_parquet('{epath}') e "
-            f"JOIN (SELECT *, ROW_NUMBER() OVER (PARTITION BY CAST({s_raiz} AS VARCHAR) "
-            f"ORDER BY CASE WHEN {ident_key} IN ('1', 'MATRIZ', 'Matriz') THEN 0 ELSE 1 END) AS _rn "
-            f"FROM read_parquet('{spath}') s) s ON CAST({e_raiz} AS VARCHAR) = CAST({s_raiz} AS VARCHAR) AND s._rn = 1"
-            + (f" WHERE CAST({e_raiz} AS VARCHAR) > '{_clean_cursor}'" if _clean_cursor else (f" WHERE {_filter_inner}" if _filter_inner else ""))
-            + (f" AND ({_filter_inner})" if _clean_cursor and _filter_inner else "")
+            "b.nome_fantasia AS nome_fantasia, b.situacao_cod AS situacao_cod, b.situacao_txt AS situacao_txt, "
+            "b.cnae_prin AS cnae_prin, b.cnae_sec AS cnae_sec, b.uf AS uf, b.municipio AS municipio, "
+            "b.email AS email, b.tel_principal AS tel_principal, b.ddd1 AS ddd1, b.tel1 AS tel1, b.ddd2 AS ddd2, b.tel2 AS tel2 "
+            f"FROM read_parquet('{epath}') e JOIN best b ON CAST({e_raiz} AS VARCHAR) = b.raiz"
+            + (f" WHERE CAST({e_raiz} AS VARCHAR) > '{_clean_cursor}'" if _clean_cursor else (f" WHERE {_outer_inner}" if _outer_inner else ""))
+            + (f" AND ({_outer_inner})" if _clean_cursor and _outer_inner else "")
             + f" ORDER BY CAST({e_raiz} AS VARCHAR) ASC"
         )
         cur = con.execute(sql)
