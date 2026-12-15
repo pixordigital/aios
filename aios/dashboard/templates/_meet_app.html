@@ -460,7 +460,7 @@ import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/stati
 const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
-const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null};
+const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null, camOn: true, micOn: true};
 /* Native shell capture bridge (Android MediaProjection plugin):
    shell injects window.AIOSNativeCapture {start():Promise<void>, stop():Promise<void>},
    pushes frames as data URLs via window.__aiosNativeFrame(dataUrl), and signals
@@ -1219,8 +1219,9 @@ class BackgroundManager {
       await state.room.localParticipant.unpublishTrack(oldTrack);
       state.camTrack = new LocalVideoTrack(this.originalStreamTrack);
       await state.room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
+      if (!state.camOn) state.camTrack.mute().catch(() => {});
       renderLocalTile();
-      if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
+      if (state.camTrack && state.camOn) attachTrack('local', state.name, true, state.camTrack);
     } catch (e) {
       console.error('Background restore failed:', e);
     }
@@ -1235,9 +1236,10 @@ class BackgroundManager {
         await state.room.localParticipant.unpublishTrack(oldTrack);
         state.camTrack = new LocalVideoTrack(newTrack);
         await state.room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
+        if (!state.camOn) state.camTrack.mute().catch(() => {});
         // Update local preview
         renderLocalTile();
-        if (state.camTrack && !state.camTrack.isMuted) attachTrack('local', state.name, true, state.camTrack);
+        if (state.camTrack && state.camOn) attachTrack('local', state.name, true, state.camTrack);
       }
     } catch (e) {
       console.error('Background track replacement failed:', e);
@@ -1392,27 +1394,32 @@ $('btnAllowMedia').addEventListener('click', async () => {
   try { await p.requestMedia(); location.reload(); } catch (_) { showErr('previewErr', 'Permissão negada. Libere câmera e microfone nas configurações do app.'); }
 });
 function syncToggleButtons() {
-  const micOn = state.micTrack ? !state.micTrack.isMuted : true;
-  const camOn = state.camTrack ? !state.camTrack.isMuted : false;
+  const micOn = state.micTrack ? state.micOn : true;
+  const camOn = state.camTrack ? state.camOn : false;
   $('btnMic').classList.toggle('off', !micOn);
   $('btnCam').classList.toggle('off', !camOn);
   $('ctlMic').classList.toggle('off', !micOn);
   $('ctlCam').classList.toggle('off', !camOn);
 }
-async function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) await state.micTrack.unmute(); else await state.micTrack.mute(); } syncToggleButtons(); setTimeout(syncToggleButtons, 350); }
+async function toggleMic() {
+  if (!state.micTrack) return;
+  state.micOn = !state.micOn;
+  if (state.micOn) state.micTrack.unmute().catch(() => {}); else state.micTrack.mute().catch(() => {});
+  syncToggleButtons();
+}
 async function toggleCam() {
   if (state.camTrack) {
-    // SDK flips isMuted AFTER mute()/unmute() resolves; drive the tile from
-    // the intended state instead of re-reading isMuted immediately.
-    const targetMuted = !state.camTrack.isMuted;
-    if (targetMuted) await state.camTrack.mute(); else await state.camTrack.unmute();
+    // Own flag is the source of truth: SDK isMuted lags mute()/unmute()
+    // resolution, so read-modify-write on isMuted misfires. Flip flag,
+    // update tile optimistically, call SDK fire-and-forget.
+    state.camOn = !state.camOn;
+    if (state.camOn) state.camTrack.unmute().catch(() => {}); else state.camTrack.mute().catch(() => {});
     syncToggleButtons();
     if (state.room) {
       const t = tileFor('local', state.name || 'Você', true);
-      if (targetMuted) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
+      if (!state.camOn) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
       else { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
     }
-    setTimeout(() => { syncToggleButtons(); }, 1200);
   }
   else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
 }
@@ -1487,7 +1494,7 @@ function resumePausedShare() {
 }
 function renderLocalTile() {
   const t = tileFor('local', state.name || 'Você', true);
-  if (state.camTrack && !state.camTrack.isMuted) { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
+  if (state.camTrack && state.camOn) { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
   else { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
 }
 function renderPeople() {
