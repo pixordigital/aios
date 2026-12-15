@@ -1,0 +1,16 @@
+{
+  "aios": {
+    "versionCode": 2,
+    "versionName": "1.1",
+    "apkUrl": "/static/aios-app.apk",
+    "mandatory": false,
+    "notes": "Nova versão do app AIOS: atualizações futuras serão oferecidas dentro do app, sem baixar pelo navegador."
+  },
+  "meet": {
+    "versionCode": 2,
+    "versionName": "1.1",
+    "apkUrl": "/static/aios-meet.apk",
+    "mandatory": false,
+    "notes": "Nova versão do app AIOS Meet: atualizações futuras serão oferecidas dentro do app, sem baixar pelo navegador."
+  }
+}
