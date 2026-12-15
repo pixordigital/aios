@@ -835,21 +835,35 @@ async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dic
         return {}
     instance = str(cfg.get("instance") or "").strip()
     api_key = str(cfg.get("api_key") or "").strip()
-    server_url = str(cfg.get("server_url") or "http://evolution:8080").rstrip("/")
+    server_urls = [str(cfg.get("server_url") or "http://evolution:8080").rstrip("/")]
+    try:
+        from aios.config import settings
+
+        _env_url = str(getattr(settings, "evolution_server_url", "") or "").rstrip("/")
+        if _env_url and _env_url not in server_urls:
+            server_urls.append(_env_url)
+    except Exception:
+        pass
     if not instance or not api_key:
         return {}
-    try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            resp = await client.post(
-                f"{server_url}/chat/whatsappNumbers/{instance}",
-                headers={"apikey": api_key, "Content-Type": "application/json"},
-                json={"numbers": list(wanted.values())},
-            )
-            if resp.status_code not in (200, 201):
-                return {}
-            return _parse_wa_response(resp.json(), wanted)
-    except Exception:
-        return {}
+    # Stale per-connection server_url (short docker alias) may not resolve from
+    # the app container while the env URL (full container name) does — retry next.
+    for server_url in server_urls:
+        try:
+            async with httpx.AsyncClient(timeout=8) as client:
+                resp = await client.post(
+                    f"{server_url}/chat/whatsappNumbers/{instance}",
+                    headers={"apikey": api_key, "Content-Type": "application/json"},
+                    json={"numbers": list(wanted.values())},
+                )
+                if resp.status_code not in (200, 201):
+                    continue
+                parsed = _parse_wa_response(resp.json(), wanted)
+                if parsed:
+                    return parsed
+        except Exception:
+            continue
+    return {}
 
 
 def _contato_out(c) -> dict:
