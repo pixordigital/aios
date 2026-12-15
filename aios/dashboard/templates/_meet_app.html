@@ -1412,7 +1412,7 @@ async function toggleCam() {
       if (targetMuted) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
       else { state.camTrack.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
     }
-    setTimeout(() => { syncToggleButtons(); if (state.room) renderLocalTile(); }, 350);
+    setTimeout(() => { syncToggleButtons(); }, 1200);
   }
   else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
 }
