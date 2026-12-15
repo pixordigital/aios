@@ -3841,9 +3841,62 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
     if nxt < len(deals):
         from aios.tasks.queue import enqueue_job
 
-        await enqueue_job("br_enrich_leads_job", {"org_id": org_id, "batch": batch, "idx": nxt})
+        await enqueue_job(
+            "br_enrich_leads_job",
+            {"org_id": org_id, "batch": batch, "idx": nxt,
+             "agent_id": payload.get("agent_id") or "", "user_id": payload.get("user_id") or ""},
+        )
         return {"partial": True, "processed": processed, "next": nxt}
+    # Deterministic enrichment complete: hand off to the LLM deep-dive turn
+    # (web signals, decision-makers, score refinement) via a chained turn.
+    if deals:
+        try:
+            await _enqueue_prospect_deep_dive(org_id, payload, batch, deals)
+        except Exception:
+            pass
     return {"processed": processed, "total": len(deals)}
+
+
+async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, deals) -> None:
+    """Create the deep-dive conversation turn for a freshly enriched batch."""
+    from aios.db.engine import async_session
+    from aios.db.models import Conversation, Message
+    from aios.tasks.queue import enqueue_task
+
+    agent_id = str(payload.get("agent_id") or "")
+    if not agent_id:
+        return
+    items = []
+    for d in deals:
+        ex = d.extra_data or {}
+        items.append(f"{d.id} | {ex.get('cnpj_raiz', '')} | {d.lead_name}")
+    text = (
+        f"Deep-dive de prospecção do lote {batch}: os {len(deals)} leads abaixo já foram enriquecidos "
+        "deterministicamente (base BR + site). Para CADA lead (máx. 4 tool calls por lead): "
+        "confirme o site oficial (web_search/http_get se faltar), busque sinais recentes "
+        "(lançamentos, obras iniciadas, vagas/contratações, notícias — web_search \"{empresa} lançamento OR vagas OR contratação\"), "
+        "identifique decisores quando públicos (páginas de equipe/sobre do site) e atualize o lead com crm_update_deal "
+        "(notes com achados+fontes, score ajustado justificado). NÃO crie duplicados (lead_save só p/ empresa nova fora do seed). "
+        "Termine exatamente com: lote pronto para revisão\n"
+        + "\n".join(items)
+    )
+    async with async_session() as db:
+        conv = Conversation(
+            org_id=org_id, agent_id=agent_id, channel="web",
+            external_id=f"leads-decode:{batch}",
+        )
+        db.add(conv)
+        await db.flush()
+        msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
+        db.add(msg)
+        await db.commit()
+        await db.refresh(msg)
+        conv_id, msg_id = conv.id, msg.id
+    turn = {
+        "message_id": msg_id, "conversation_id": conv_id, "text": text,
+        "org_id": org_id, "user_id": str(payload.get("user_id") or ""),
+    }
+    await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg_id}")
 
 
 FUNCTIONS = [

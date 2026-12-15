@@ -6592,31 +6592,40 @@ async def leads_prospect(request: Request, area: str = Form(""), cnae: str = For
                 "crm_update_deal(lead_email/lead_phone/score/notes) — NÃO crie duplicado. "
                 "Complete até a quantidade com novas empresas se o seed foi menor."
             )
-        conv = Conversation(org_id=org_id, agent_id=orch.id, channel="web", external_id=f"leads-prospect:{batch}")
-        db.add(conv)
-        await db.flush()
-        msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
-        db.add(msg)
-        await db.commit()
-        await db.refresh(msg)
-    from aios.core.dead_letter import write_dlq
-    from aios.tasks.queue import enqueue_task
+        conv = msg = None
+        if not seeded:
+            # No base coverage: the agent turn runs the full web-discovery flow.
+            # With seeds, the deterministic enrich job (+ chained deep-dive) runs instead.
+            conv = Conversation(org_id=org_id, agent_id=orch.id, channel="web", external_id=f"leads-prospect:{batch}")
+            db.add(conv)
+            await db.flush()
+            msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
+            db.add(msg)
+            await db.commit()
+            await db.refresh(msg)
+    job = None
+    if msg is not None:
+        from aios.core.dead_letter import write_dlq
+        from aios.tasks.queue import enqueue_task
 
-    turn = {"message_id": msg.id, "conversation_id": conv.id, "text": text,
-            "org_id": org_id, "user_id": getattr(request.state, "user_id", "") or ""}
-    job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}")
+        turn = {"message_id": msg.id, "conversation_id": conv.id, "text": text,
+                "org_id": org_id, "user_id": getattr(request.state, "user_id", "") or ""}
+        job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg.id}")
+        if job is None:
+            await write_dlq(direction="outbound", channel_type="api",
+                            job_name="aios.tasks.jobs.conversation_turn_job",
+                            payload={"args": [turn], "kwargs": {}}, error="enqueue failed: redis unavailable",
+                            org_id=org_id, conversation_id=conv.id)
     if seeded:
         try:
             from aios.tasks.queue import enqueue_job
 
-            await enqueue_job("br_enrich_leads_job", {"org_id": org_id, "batch": batch})
+            await enqueue_job("br_enrich_leads_job", {
+                "org_id": org_id, "batch": batch, "agent_id": orch.id,
+                "user_id": getattr(request.state, "user_id", "") or "",
+            })
         except Exception:
             pass
-    if job is None:
-        await write_dlq(direction="outbound", channel_type="api",
-                        job_name="aios.tasks.jobs.conversation_turn_job",
-                        payload={"args": [turn], "kwargs": {}}, error="enqueue failed: redis unavailable",
-                        org_id=org_id, conversation_id=conv.id)
     return RedirectResponse(f"/dashboard/leads?batch={batch}&prospect=started", status_code=303)
 
 
