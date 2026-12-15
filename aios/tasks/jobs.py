@@ -3796,9 +3796,11 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
         socios = r.get("socios") or []
         best_email = next((c for c in contacts if c.get("kind") == "email" and c.get("confidence") == "public_found"), None) \
             or next((c for c in contacts if c.get("kind") == "email"), None)
-        wa_contact = next((c for c in contacts if c.get("whatsapp") is True), None)
-        phone_contact = next((c for c in contacts if c.get("kind") == "whatsapp"), None) \
-            or next((c for c in contacts if c.get("kind") == "phone"), None)
+        # Strict: only validated phones may be listed — everything else hidden.
+        _valid_phones = [c for c in contacts if c.get("kind") in ("phone", "whatsapp") and c.get("validated") is True]
+        wa_contact = next((c for c in _valid_phones if c.get("whatsapp") is True), None)
+        phone_contact = next((c for c in _valid_phones if c.get("kind") == "whatsapp"), None) \
+            or next((c for c in _valid_phones if c.get("kind") == "phone"), None)
         website = str((r.get("company") or {}).get("website") or ex.get("website") or "")
         score = min(100, 50 + (15 if best_email else 0) + (10 if phone_contact else 0)
                     + (10 if wa_contact else 0) + (10 if website else 0) + (15 if socios else 0))
@@ -3819,6 +3821,8 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
                 d.lead_email = best_email.get("value") or d.lead_email
             if phone_contact:
                 d.lead_phone = phone_contact.get("value") or d.lead_phone
+            else:
+                d.lead_phone = ""  # no validated phone: show nothing
             d.score = score
             ex2 = dict(d.extra_data or {})
             ex2["br_contatos"] = [

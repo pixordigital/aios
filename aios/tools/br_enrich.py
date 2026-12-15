@@ -955,6 +955,33 @@ async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dic
     return {}
 
 
+def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "") -> bool:
+    """Stamp `validated` on phone/whatsapp contatos (in place). Strict rule:
+    a number is publishable only when proven to belong to this business —
+    published on its verified official site (site passes _site_matches), or a
+    Receita number whose DDD+subscriber digits literally appear on that
+    verified site. Everything else stays unvalidated (hidden from leads).
+    Returns whether the site itself verified."""
+    bodies = [p.get("html", "") for p in (pages or []) if p.get("html")]
+    site_verified = any(_site_matches(b, razao, cnpj14) for b in bodies)
+    joined_digits = _digits(" ".join(bodies))
+    for c in contatos:
+        if c.get("tipo") not in ("phone", "whatsapp"):
+            continue
+        if c.get("source") == "site":
+            c["validated"] = bool(site_verified)
+            continue
+        if not site_verified:
+            c["validated"] = False
+            continue
+        d = _digits(c.get("valor", ""))
+        variants = {d}
+        if d.startswith("55") and len(d) > 11:
+            variants.add(d[2:])
+        c["validated"] = any(v and v in joined_digits for v in variants)
+    return site_verified
+
+
 def _contato_out(c) -> dict:
     confidence = _field(c, "confidence")
     out = {
@@ -969,6 +996,9 @@ def _contato_out(c) -> dict:
         out["pattern"] = _field(c, "pattern")
     wa = c.get("whatsapp") if isinstance(c, dict) else getattr(c, "whatsapp", None)
     biz = c.get("whatsapp_business") if isinstance(c, dict) else getattr(c, "whatsapp_business", None)
+    _val = c.get("validated") if isinstance(c, dict) else getattr(c, "validated", None)
+    if isinstance(_val, bool):
+        out["validated"] = _val
     if isinstance(wa, bool) or isinstance(biz, bool):
         out["whatsapp"] = wa if isinstance(wa, bool) else None
         out["whatsapp_business"] = biz if isinstance(biz, bool) else None
@@ -1467,6 +1497,12 @@ class BrEnrichTool(BaseTool):
                 cur = deduped.get(key)
                 if cur is None or rank.get(c["confidence"], 0) > rank.get(cur["confidence"], 0):
                     deduped[key] = c
+            _site_ok = _apply_phone_validation(
+                list(deduped.values()), crawl.get("pages") or [],
+                str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""), cnpj14,
+            )
+            if not _site_ok and any(c["tipo"] in ("phone", "whatsapp") for c in deduped.values()):
+                warnings.append("site_unverified_phones_hidden")
             # WhatsApp verification via caller org's Evolution (batched, <=10 numbers).
             _phone_contatos = [c for c in deduped.values() if c["tipo"] in ("phone", "whatsapp")]
             if _phone_contatos:

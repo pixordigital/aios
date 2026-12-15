@@ -894,7 +894,7 @@ class TestEnrichLeadsJob:
                         {"kind": "email", "value": "joao@x.com", "confidence": "public_found",
                          "source_url": "https://x.example.com", "whatsapp": None, "whatsapp_business": None},
                         {"kind": "whatsapp", "value": "5583988887777", "confidence": "public_found",
-                         "source_url": "https://x.example.com", "whatsapp": True, "whatsapp_business": True},
+                         "source_url": "https://x.example.com", "whatsapp": True, "whatsapp_business": True, "validated": True},
                     ],
                     "warnings": [],
                 }
@@ -944,6 +944,49 @@ class TestEnrichLeadsJob:
         assert row.extra_data["website"] == "https://x.example.com"
         assert "WhatsApp ativo (Business)" in row.extra_data["notes"]
         assert row.score == 100
+
+
+class TestPhoneValidation:
+    def test_site_phone_validated_only_on_verified_site(self):
+        from aios.tools.br_enrich import _apply_phone_validation
+
+        page = {"url": "https://vegus.com.br/", "html": "<title>Vegus Construtora</title> CNPJ 20.052.620/0001-81 tel (11) 5908-7444"}
+        contatos = [
+            {"tipo": "whatsapp", "valor": "551159087420", "source": "site"},
+            {"tipo": "phone", "valor": "551159087444", "source": "site"},
+            {"tipo": "phone", "valor": "551159087444", "source": "receita"},
+            {"tipo": "phone", "valor": "5511999990000", "source": "receita"},
+            {"tipo": "email", "valor": "a@b.com", "source": "receita"},
+        ]
+        ok = _apply_phone_validation(contatos, [page], "VEGUS CONSTRUTORA E INCORPORADORA LTDA", "20052620000181")
+        assert ok is True
+        # site-sourced on verified site -> validated (even if digits not in body excerpt)
+        assert contatos[0]["validated"] is True
+        assert contatos[1]["validated"] is True
+        # receita number whose DDD+subscriber appears on the verified site -> validated
+        assert contatos[2]["validated"] is True
+        # receita number nowhere on site -> NOT validated (hidden)
+        assert contatos[3]["validated"] is False
+        assert "validated" not in contatos[4]
+
+    def test_unverified_site_validates_nothing(self):
+        from aios.tools.br_enrich import _apply_phone_validation
+
+        page = {"url": "https://random.example/", "html": "<title>Games 1001</title> (11) 5908-7444"}
+        contatos = [
+            {"tipo": "whatsapp", "valor": "551159087420", "source": "site"},
+            {"tipo": "phone", "valor": "551159087444", "source": "receita"},
+        ]
+        ok = _apply_phone_validation(contatos, [page], "VEGUS CONSTRUTORA LTDA", "20052620000181")
+        assert ok is False
+        assert contatos[0]["validated"] is False and contatos[1]["validated"] is False
+
+    def test_no_site_validates_nothing(self):
+        from aios.tools.br_enrich import _apply_phone_validation
+
+        contatos = [{"tipo": "phone", "valor": "551159087444", "source": "receita"}]
+        assert _apply_phone_validation(contatos, [], "VEGUS LTDA", "20052620000181") is False
+        assert contatos[0]["validated"] is False
 
 
 class TestProspectMessage:
