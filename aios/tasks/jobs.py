@@ -3533,6 +3533,37 @@ def _hf_parquet_files(tree) -> list[dict]:
     ]
 
 
+async def _hf_download_resumable(client, url: str, dest, size: int, deadline_ts: float) -> bool:
+    """Stream to dest.name+'.part' with HTTP Range resume. False = deadline hit
+    mid-file (partial kept for resume) or size mismatch. True = dest complete."""
+    import time as _time
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.parent / (dest.name + ".part")
+    have = tmp.stat().st_size if tmp.exists() else 0
+    if have > size:
+        tmp.unlink()
+        have = 0
+    if have and have == size:
+        tmp.replace(dest)
+        return True
+    headers = {"Range": f"bytes={have}-"} if have else {}
+    async with client.stream("GET", url, headers=headers) as resp:
+        resp.raise_for_status()
+        if have and resp.status_code == 200:
+            have = 0  # server ignored Range: restart this file
+        mode = "ab" if have else "wb"
+        with open(tmp, mode) as fh:
+            async for chunk in resp.aiter_bytes(1 << 20):
+                fh.write(chunk)
+                if _time.monotonic() > deadline_ts:
+                    return False
+    if tmp.stat().st_size == size:
+        tmp.replace(dest)
+        return True
+    return False
+
+
 async def br_receita_import_job(ctx, payload: dict | None = None):
     """Monthly Receita CNPJ import (preset CNAEs), fully self-provisioning.
 
@@ -3579,26 +3610,20 @@ async def br_receita_import_job(ctx, payload: dict | None = None):
         if not files:
             return {"error": f"HF dataset not found for competencia {referencia}", "referencia": referencia}
         t0 = _time.monotonic()
+        deadline_ts = t0 + 180
         downloaded: list[str] = []
         async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
             for f in files:
                 dest = base / f["path"]
                 if dest.exists() and dest.stat().st_size == int(f.get("size") or -1):
                     continue
-                if _time.monotonic() - t0 > 180:
+                url = f"https://huggingface.co/datasets/{used_repo}/resolve/main/{f['path']}"
+                done = await _hf_download_resumable(client, url, dest, int(f.get("size") or -1), deadline_ts)
+                if not done:
                     from aios.tasks.queue import enqueue_job
 
                     await enqueue_job("br_receita_import_job", {"referencia": referencia, "stage": "download"})
                     return {"partial_download": True, "repo": used_repo, "baixados": downloaded, "referencia": referencia}
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dest.with_suffix(".parquet.part")
-                url = f"https://huggingface.co/datasets/{used_repo}/resolve/main/{f['path']}"
-                async with client.stream("GET", url) as resp:
-                    resp.raise_for_status()
-                    with open(tmp, "wb") as fh:
-                        async for chunk in resp.aiter_bytes(1 << 20):
-                            fh.write(chunk)
-                tmp.replace(dest)
                 downloaded.append(f["path"])
         stage = "import"
 
