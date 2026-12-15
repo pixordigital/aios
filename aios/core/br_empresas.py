@@ -867,6 +867,8 @@ async def run_receita_import(
     referencia = str(referencia)
     preset_codes = _expand_presets(presets)
     counters: dict = {
+        "cursor": None,
+        "est_part": 0,
         "empresas_upserted": 0,
         "empresas_inserted": 0,
         "empresas_updated": 0,
@@ -876,6 +878,7 @@ async def run_receita_import(
         "batches": 0,
     }
 
+    _start_part = 0
     _clean_cursor = re.sub(r"\D", "", cursor or "")
     _clean_cursor = _clean_cursor if len(_clean_cursor) == 8 else None
     async with async_session() as db:
@@ -893,12 +896,16 @@ async def run_receita_import(
                 out = dict(latest.counters or {})
                 out.update({"skipped": True, "run_id": latest.id, "referencia": referencia})
                 return out
-            if latest is not None and latest.status in ("partial", "running") and (latest.counters or {}).get("cursor"):
+            if latest is not None and latest.status in ("partial", "running", "failed") and (latest.counters or {}).get("cursor"):
                 # Resume: counters + cursor persisted by the interrupted chunk.
                 # 'running' included: a killed invocation (exec timeout/OOM) never
                 # flips its row to partial, but its flushed cursor is still valid.
                 counters.update({k: v for k, v in (latest.counters or {}).items() if k in counters})
                 _clean_cursor = _clean_cursor or (latest.counters or {}).get("cursor")
+                try:
+                    _start_part = int((latest.counters or {}).get("est_part") or 0)
+                except Exception:
+                    _start_part = 0
                 latest.status = "running"
                 latest.finished_at = None
                 await db.commit()
@@ -911,8 +918,13 @@ async def run_receita_import(
 
     _emp_single = Path(parquet_dir) / "empresas.parquet"
     _est_single = Path(parquet_dir) / "estabelecimentos.parquet"
-    emp_path = _emp_single if _emp_single.exists() else Path(parquet_dir) / "empresas" / "*.parquet"
-    est_path = _est_single if _est_single.exists() else Path(parquet_dir) / "estabelecimentos" / "*.parquet"
+    emp_ref = _emp_single if _emp_single.exists() else Path(parquet_dir) / "empresas" / "*.parquet"
+    if _est_single.exists():
+        _est_parts = [_est_single]
+    else:
+        _est_parts = sorted((Path(parquet_dir) / "estabelecimentos").glob("*.parquet"))
+    if not _est_parts:
+        raise FileNotFoundError(f"no estabelecimentos parquet parts under {parquet_dir}")
     con = duckdb.connect(":memory:")
     # Cap DuckDB memory/threads and spill sort/hash to disk: unbounded, the
     # full-scan query OOM-killed the embedded worker process mid-import.
@@ -920,22 +932,9 @@ async def run_receita_import(
     con.execute("SET memory_limit='1500MB'")
     con.execute("SET threads=2")
     con.execute("SET temp_directory='/tmp/duckdb_tmp'")
+    con.execute("SET max_temp_directory_size='30GB'")
     try:
-        ecols = _parquet_columns(con, emp_path)
-        scols = _parquet_columns(con, est_path)
-        e_raiz = _col_expr("e", ("cnpj_basico", "cnpj_raiz", "raiz"), ecols)
-        s_raiz = _col_expr("s", ("cnpj_basico", "cnpj_raiz", "raiz"), scols)
-        s_ident = _col_expr("s", ("identificador_matriz_filial", "tipo_estabelecimento"), scols)
-        ident_key = "CAST(" + s_ident + " AS VARCHAR)"
-        epath = str(emp_path).replace("'", "''")
-        spath = str(est_path).replace("'", "''")
-        # Predicate pushdown: filter estabelecimentos in SQL (preset CNAEs +
-        # ATIVA) before the join/sort — scanning 70M rows in Python first made
-        # the first batch take many minutes. Python-side filter below remains
-        # as the correctness net (same semantics).
-        _s_prin = _col_expr("s", ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"), scols)
-        _s_sec = _col_expr("s", ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"), scols)
-        _s_sit = _col_expr("s", ("situacao_cadastral", "situacao_codigo", "situacao"), scols)
+        ecols = _parquet_columns(con, emp_ref)
         _exact = [d for d in (_DIGITS.sub("", pc) for pc in preset_codes) if len(d) == 7]
         _prefix = [d for pc, d in ((_pc, _DIGITS.sub("", _pc)) for _pc in preset_codes) if pc.endswith("/")]
 
@@ -951,177 +950,204 @@ async def run_receita_import(
                 out.append(f"({' OR '.join(sec_conds)})")
             return " OR ".join(out)
 
-        _filter_inner = _conds_for(_s_prin, _s_sec, _s_sit)
-        _outer_inner = _conds_for("b.cnae_prin", "b.cnae_sec", "b.situacao_cod")
-        _is_matriz = f"CASE WHEN {ident_key} IN ('1', 'MATRIZ', 'Matriz') THEN 1 ELSE 0 END"
-        _s_cols = {
-            "nome_fantasia": ("nome_fantasia", "fantasia"),
-            "situacao_cod": ("situacao_cadastral", "situacao_codigo", "situacao"),
-            "situacao_txt": ("situacao", "situacao_descricao", "descricao_situacao"),
-            "cnae_prin": ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"),
-            "cnae_sec": ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"),
-            "uf": ("uf", "unidade_federativa"),
-            "municipio": ("municipio", "nome_municipio", "municipio_descricao", "cidade"),
-            "email": ("correio_eletronico", "email"),
-            "tel_principal": ("telefone_principal", "telefone"),
-            "ddd1": ("ddd1", "ddd"),
-            "tel1": ("telefone1", "telefone_1"),
-            "ddd2": ("ddd2",),
-            "tel2": ("telefone2", "telefone_2"),
-        }
-        _best_selects = ", ".join(
-            f"arg_max({_col_expr('s', candidates, scols)}, {_is_matriz}) AS {alias}"
-            for alias, candidates in _s_cols.items()
-        )
-        sql = (
-            f"WITH cand AS (SELECT DISTINCT CAST({s_raiz} AS VARCHAR) AS raiz "
-            f"FROM read_parquet('{spath}') s WHERE {_filter_inner}), "
-            f"best AS (SELECT CAST({s_raiz} AS VARCHAR) AS raiz, {_best_selects} "
-            f"FROM read_parquet('{spath}') s WHERE CAST({s_raiz} AS VARCHAR) IN (SELECT raiz FROM cand) "
-            f"GROUP BY CAST({s_raiz} AS VARCHAR)) "
-            "SELECT "
-            f"{e_raiz} AS raiz, "
-            f'{_col_expr("e", ("razao_social", "nome_empresarial"), ecols)} AS razao_social, '
-            f'{_col_expr("e", ("natureza_juridica", "natureza_juridica_codigo"), ecols)} AS natureza_juridica, '
-            f'{_col_expr("e", ("capital_social",), ecols)} AS capital_social, '
-            f'{_col_expr("e", ("capital_social_cents",), ecols)} AS capital_cents_raw, '
-            f'{_col_expr("e", ("porte_empresa", "porte"), ecols)} AS porte, '
-            "b.nome_fantasia AS nome_fantasia, b.situacao_cod AS situacao_cod, b.situacao_txt AS situacao_txt, "
-            "b.cnae_prin AS cnae_prin, b.cnae_sec AS cnae_sec, b.uf AS uf, b.municipio AS municipio, "
-            "b.email AS email, b.tel_principal AS tel_principal, b.ddd1 AS ddd1, b.tel1 AS tel1, b.ddd2 AS ddd2, b.tel2 AS tel2 "
-            f"FROM read_parquet('{epath}') e JOIN best b ON CAST({e_raiz} AS VARCHAR) = b.raiz"
-            + (f" WHERE CAST({e_raiz} AS VARCHAR) > '{_clean_cursor}'" if _clean_cursor else (f" WHERE {_outer_inner}" if _outer_inner else ""))
-            + (f" AND ({_outer_inner})" if _clean_cursor and _outer_inner else "")
-            + f" ORDER BY CAST({e_raiz} AS VARCHAR) ASC"
-        )
-        cur = con.execute(sql)
-        col_names = [d[0] for d in cur.description]
+        _epath = str(emp_ref).replace("'", "''")
+        for _part_idx, _part_path in enumerate(_est_parts):
+            if _part_idx < _start_part:
+                continue
+            counters["est_part"] = _part_idx
+            _spath = str(_part_path).replace("'", "''")
+            _scols = _parquet_columns(con, _part_path)
+            _s_raiz = _col_expr("s", ("cnpj_basico", "cnpj_raiz", "raiz"), _scols)
+            _s_ident = _col_expr("s", ("identificador_matriz_filial", "tipo_estabelecimento"), _scols)
+            _ident_key = "CAST(" + _s_ident + " AS VARCHAR)"
+            _s_prin = _col_expr("s", ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"), _scols)
+            _s_sec = _col_expr("s", ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"), _scols)
+            _s_sit = _col_expr("s", ("situacao_cadastral", "situacao_codigo", "situacao"), _scols)
+            _filter_inner = _conds_for(_s_prin, _s_sec, _s_sit)
+            _outer_inner = _conds_for("b.cnae_prin", "b.cnae_sec", "b.situacao_cod")
+            _is_matriz = f"CASE WHEN {_ident_key} IN ('1', 'MATRIZ', 'Matriz') THEN 1 ELSE 0 END"
+            _s_cols = {
+                "nome_fantasia": ("nome_fantasia", "fantasia"),
+                "situacao_cod": ("situacao_cadastral", "situacao_codigo", "situacao"),
+                "situacao_txt": ("situacao", "situacao_descricao", "descricao_situacao"),
+                "cnae_prin": ("cnae_fiscal_principal", "cnae_principal", "cnae_fiscal", "cnae"),
+                "cnae_sec": ("cnae_fiscal_secundaria", "cnaes_secundarios", "cnae_secundaria", "cnaes_fiscais_secundarios"),
+                "uf": ("uf", "unidade_federativa"),
+                "municipio": ("municipio", "nome_municipio", "municipio_descricao", "cidade"),
+                "email": ("correio_eletronico", "email"),
+                "tel_principal": ("telefone_principal", "telefone"),
+                "ddd1": ("ddd1", "ddd"),
+                "tel1": ("telefone1", "telefone_1"),
+                "ddd2": ("ddd2",),
+                "tel2": ("telefone2", "telefone_2"),
+            }
+            _best_selects = ", ".join(
+                f"arg_max({_col_expr('s', candidates, _scols)}, {_is_matriz}) AS {alias}"
+                for alias, candidates in _s_cols.items()
+            )
+            con.execute("DROP TABLE IF EXISTS cand")
+            con.execute("DROP TABLE IF EXISTS best")
+            con.execute(
+                f"CREATE TEMP TABLE cand AS SELECT DISTINCT CAST({_s_raiz} AS VARCHAR) AS raiz "
+                f"FROM read_parquet('{_spath}') s WHERE {_filter_inner or '1=1'}"
+            )
+            con.execute(
+                f"CREATE TEMP TABLE best AS SELECT CAST({_s_raiz} AS VARCHAR) AS raiz, {_best_selects} "
+                f"FROM read_parquet('{_spath}') s WHERE CAST({_s_raiz} AS VARCHAR) IN (SELECT raiz FROM cand) "
+                f"GROUP BY CAST({_s_raiz} AS VARCHAR)"
+            )
+            _cursor_sql = _clean_cursor if _part_idx == _start_part else None
+            sql = (
+                "SELECT "
+                f"{_col_expr('e', ('cnpj_basico', 'cnpj_raiz', 'raiz'), ecols)} AS raiz, "
+                f'{_col_expr("e", ("razao_social", "nome_empresarial"), ecols)} AS razao_social, '
+                f'{_col_expr("e", ("natureza_juridica", "natureza_juridica_codigo"), ecols)} AS natureza_juridica, '
+                f'{_col_expr("e", ("capital_social",), ecols)} AS capital_social, '
+                f'{_col_expr("e", ("capital_social_cents",), ecols)} AS capital_cents_raw, '
+                f'{_col_expr("e", ("porte_empresa", "porte"), ecols)} AS porte, '
+                "b.nome_fantasia AS nome_fantasia, b.situacao_cod AS situacao_cod, b.situacao_txt AS situacao_txt, "
+                "b.cnae_prin AS cnae_prin, b.cnae_sec AS cnae_sec, b.uf AS uf, b.municipio AS municipio, "
+                "b.email AS email, b.tel_principal AS tel_principal, b.ddd1 AS ddd1, b.tel1 AS tel1, b.ddd2 AS ddd2, b.tel2 AS tel2 "
+                f"FROM read_parquet('{_epath}') e JOIN best b ON CAST({_col_expr('e', ('cnpj_basico', 'cnpj_raiz', 'raiz'), ecols)} AS VARCHAR) = b.raiz"
+                + (f" WHERE CAST({_col_expr('e', ('cnpj_basico', 'cnpj_raiz', 'raiz'), ecols)} AS VARCHAR) > '{_cursor_sql}'" if _cursor_sql else (f" WHERE {_outer_inner}" if _outer_inner else ""))
+                + (f" AND ({_outer_inner})" if _cursor_sql and _outer_inner else "")
+                + f" ORDER BY CAST({_col_expr('e', ('cnpj_basico', 'cnpj_raiz', 'raiz'), ecols)} AS VARCHAR) ASC"
+            )
+            cur = con.execute(sql)
+            col_names = [d[0] for d in cur.description]
 
-        while True:
-            chunk = cur.fetchmany(batch_size)
-            if not chunk:
-                break
-            counters["batches"] += 1
-            now = _now()
-            raws = [dict(zip(col_names, row)) for row in chunk]
-            prepared = []
-            for raw in raws:
-                raiz = _raiz(raw.get("raiz"))
-                if not raiz:
-                    counters["filtradas"] += 1
-                    continue
-                cod_sit = _situacao_codigo(raw.get("situacao_cod"))
-                ativa = cod_sit in ATIVA_SITUACOES
-                prin = _format_cnae(raw.get("cnae_prin"))
-                secs = _cnaes_secundarios(raw.get("cnae_sec"))
-                if not ((ativa and _cnae_matches(prin, preset_codes)) or any(_cnae_matches(s, preset_codes) for s in secs)):
-                    counters["filtradas"] += 1
-                    continue
-                cents_raw = raw.get("capital_cents_raw")
-                capital = int(cents_raw) if cents_raw not in (None, "") else _to_cents(raw.get("capital_social"))
-                email = canonical_contact("email", str(raw.get("email") or "")) or None
-                if email and "@" not in email:
-                    email = None
-                tel_digits = _DIGITS.sub(
-                    "",
-                    str(
-                        _pick(raw, "tel_principal")
-                        or ((_DIGITS.sub("", str(raw.get("ddd1") or "")) + _DIGITS.sub("", str(raw.get("tel1") or ""))) or (_DIGITS.sub("", str(raw.get("ddd2") or "")) + _DIGITS.sub("", str(raw.get("tel2") or ""))))
-                        or ""
-                    ),
-                )
-                telefone = canonical_contact("phone", tel_digits) if tel_digits and set(tel_digits) != {"0"} else None
-                natureza = _clean_code(raw.get("natureza_juridica"))
-                identity = {
-                    "razao_social": str(raw.get("razao_social") or "")[:255],
-                    "nome_fantasia": str(raw.get("nome_fantasia") or "")[:255],
-                    "natureza_juridica": natureza[:10] if natureza else None,
-                    "porte": _porte(raw.get("porte"))[:30],
-                    "capital_social_cents": capital,
-                    "cnae_principal": prin[:9],
-                    "cnaes_secundarios": secs,
-                    "situacao_codigo": cod_sit,
-                    "situacao": _situacao_descr(cod_sit, raw.get("situacao_txt")),
-                    "is_active": ativa,
-                    "uf": str(raw.get("uf") or "")[:2].upper(),
-                    "municipio": str(raw.get("municipio") or "")[:120],
-                    "email_receita": email,
-                    "telefone_receita": telefone,
-                }
-                prepared.append((raiz, identity, email, telefone, ativa))
+            while True:
+                chunk = cur.fetchmany(batch_size)
+                if not chunk:
+                    break
+                counters["batches"] += 1
+                now = _now()
+                raws = [dict(zip(col_names, row)) for row in chunk]
+                prepared = []
+                for raw in raws:
+                    raiz = _raiz(raw.get("raiz"))
+                    if not raiz:
+                        counters["filtradas"] += 1
+                        continue
+                    cod_sit = _situacao_codigo(raw.get("situacao_cod"))
+                    ativa = cod_sit in ATIVA_SITUACOES
+                    prin = _format_cnae(raw.get("cnae_prin"))
+                    secs = _cnaes_secundarios(raw.get("cnae_sec"))
+                    if not ((ativa and _cnae_matches(prin, preset_codes)) or any(_cnae_matches(s, preset_codes) for s in secs)):
+                        counters["filtradas"] += 1
+                        continue
+                    cents_raw = raw.get("capital_cents_raw")
+                    capital = int(cents_raw) if cents_raw not in (None, "") else _to_cents(raw.get("capital_social"))
+                    email = canonical_contact("email", str(raw.get("email") or "")) or None
+                    if email and "@" not in email:
+                        email = None
+                    tel_digits = _DIGITS.sub(
+                        "",
+                        str(
+                            _pick(raw, "tel_principal")
+                            or ((_DIGITS.sub("", str(raw.get("ddd1") or "")) + _DIGITS.sub("", str(raw.get("tel1") or ""))) or (_DIGITS.sub("", str(raw.get("ddd2") or "")) + _DIGITS.sub("", str(raw.get("tel2") or ""))))
+                            or ""
+                        ),
+                    )
+                    telefone = canonical_contact("phone", tel_digits) if tel_digits and set(tel_digits) != {"0"} else None
+                    natureza = _clean_code(raw.get("natureza_juridica"))
+                    identity = {
+                        "razao_social": str(raw.get("razao_social") or "")[:255],
+                        "nome_fantasia": str(raw.get("nome_fantasia") or "")[:255],
+                        "natureza_juridica": natureza[:10] if natureza else None,
+                        "porte": _porte(raw.get("porte"))[:30],
+                        "capital_social_cents": capital,
+                        "cnae_principal": prin[:9],
+                        "cnaes_secundarios": secs,
+                        "situacao_codigo": cod_sit,
+                        "situacao": _situacao_descr(cod_sit, raw.get("situacao_txt")),
+                        "is_active": ativa,
+                        "uf": str(raw.get("uf") or "")[:2].upper(),
+                        "municipio": str(raw.get("municipio") or "")[:120],
+                        "email_receita": email,
+                        "telefone_receita": telefone,
+                    }
+                    prepared.append((raiz, identity, email, telefone, ativa))
 
-            if raws:
-                _last_raiz = _raiz(raws[-1].get("raiz"))
-                if _last_raiz:
-                    counters["cursor"] = _last_raiz
-            async with async_session() as db:
-                if _dialect_name(db) == "postgresql":
-                    await db.execute(text("SET LOCAL statement_timeout = 0"))
-                raizes = [p[0] for p in prepared]
-                existing_map: dict[str, BrEmpresa] = {}
-                contato_map: dict[tuple, BrContato] = {}
-                if raizes:
-                    existing_map = {
-                        e.cnpj_raiz: e
-                        for e in (
-                            await db.execute(select(BrEmpresa).where(BrEmpresa.cnpj_raiz.in_(raizes)))
-                        ).scalars().all()
-                    }
-                    contato_map = {
-                        (c.cnpj_raiz, c.tipo, c.valor): c
-                        for c in (
-                            await db.execute(select(BrContato).where(BrContato.cnpj_raiz.in_(raizes)))
-                        ).scalars().all()
-                    }
-                hashes = set()
-                for _, _, email, telefone, _ in prepared:
-                    if email:
-                        hashes.add(suppression_hash("email", email))
-                    if telefone:
-                        hashes.add(suppression_hash("phone", telefone))
-                suppr = await _suppression_hash_sets(db, hashes)
-                source_url = f"receita:estabelecimentos:{referencia}"
-                for raiz, identity, email, telefone, ativa in prepared:
-                    emp = existing_map.get(raiz)
-                    if emp is None:
-                        emp = BrEmpresa(cnpj_raiz=raiz, **identity, next_refresh_at=now if ativa else None)
-                        db.add(emp)
-                        existing_map[raiz] = emp
-                        counters["empresas_inserted"] += 1
-                    else:
-                        for k, v in identity.items():
-                            setattr(emp, k, v)
-                        if not ativa:
-                            emp.next_refresh_at = None
-                        counters["empresas_updated"] += 1
-                    counters["empresas_upserted"] += 1
-                # Flush empresas first: no relationship links the mappers, so the
-                # UoW does not order contato inserts after their parent empresas
-                # (SQLite tests hid this — FK enforcement off there, on in PG).
-                await db.flush()
-                for raiz, identity, email, telefone, ativa in prepared:
-                    if email:
-                        before = len(contato_map)
-                        await _upsert_contato(db, raiz, {"tipo": "email", "valor": email, "source": "receita", "source_url": source_url, "confidence": "public_found"}, now, suppr, contato_map)
-                        counters["contatos_inserted"] += int(len(contato_map) > before)
-                        counters["contatos_upserted"] += 1
-                    if telefone:
-                        before = len(contato_map)
-                        await _upsert_contato(db, raiz, {"tipo": "phone", "valor": telefone, "source": "receita", "source_url": source_url, "confidence": "public_found"}, now, suppr, contato_map)
-                        counters["contatos_inserted"] += int(len(contato_map) > before)
-                        counters["contatos_upserted"] += 1
-                await db.commit()
-            _partial = bool(max_seconds and time.monotonic() - _t0 > max_seconds and len(chunk) == batch_size)
+                if raws:
+                    _last_raiz = _raiz(raws[-1].get("raiz"))
+                    if _last_raiz:
+                        counters["cursor"] = _last_raiz
+                async with async_session() as db:
+                    if _dialect_name(db) == "postgresql":
+                        await db.execute(text("SET LOCAL statement_timeout = 0"))
+                    raizes = [p[0] for p in prepared]
+                    existing_map: dict[str, BrEmpresa] = {}
+                    contato_map: dict[tuple, BrContato] = {}
+                    if raizes:
+                        existing_map = {
+                            e.cnpj_raiz: e
+                            for e in (
+                                await db.execute(select(BrEmpresa).where(BrEmpresa.cnpj_raiz.in_(raizes)))
+                            ).scalars().all()
+                        }
+                        contato_map = {
+                            (c.cnpj_raiz, c.tipo, c.valor): c
+                            for c in (
+                                await db.execute(select(BrContato).where(BrContato.cnpj_raiz.in_(raizes)))
+                            ).scalars().all()
+                        }
+                    hashes = set()
+                    for _, _, email, telefone, _ in prepared:
+                        if email:
+                            hashes.add(suppression_hash("email", email))
+                        if telefone:
+                            hashes.add(suppression_hash("phone", telefone))
+                    suppr = await _suppression_hash_sets(db, hashes)
+                    source_url = f"receita:estabelecimentos:{referencia}"
+                    for raiz, identity, email, telefone, ativa in prepared:
+                        emp = existing_map.get(raiz)
+                        if emp is None:
+                            emp = BrEmpresa(cnpj_raiz=raiz, **identity, next_refresh_at=now if ativa else None)
+                            db.add(emp)
+                            existing_map[raiz] = emp
+                            counters["empresas_inserted"] += 1
+                        else:
+                            for k, v in identity.items():
+                                setattr(emp, k, v)
+                            if not ativa:
+                                emp.next_refresh_at = None
+                            counters["empresas_updated"] += 1
+                        counters["empresas_upserted"] += 1
+                    # Flush empresas first: no relationship links the mappers, so the
+                    # UoW does not order contato inserts after their parent empresas
+                    # (SQLite tests hid this — FK enforcement off there, on in PG).
+                    await db.flush()
+                    for raiz, identity, email, telefone, ativa in prepared:
+                        if email:
+                            before = len(contato_map)
+                            await _upsert_contato(db, raiz, {"tipo": "email", "valor": email, "source": "receita", "source_url": source_url, "confidence": "public_found"}, now, suppr, contato_map)
+                            counters["contatos_inserted"] += int(len(contato_map) > before)
+                            counters["contatos_upserted"] += 1
+                        if telefone:
+                            before = len(contato_map)
+                            await _upsert_contato(db, raiz, {"tipo": "phone", "valor": telefone, "source": "receita", "source_url": source_url, "confidence": "public_found"}, now, suppr, contato_map)
+                            counters["contatos_inserted"] += int(len(contato_map) > before)
+                            counters["contatos_upserted"] += 1
+                    await db.commit()
+                _partial = bool(max_seconds and time.monotonic() - _t0 > max_seconds and len(chunk) == batch_size)
+                async with async_session() as db:
+                    _rr = await db.get(BrImportRun, run_id)
+                    if _rr is not None:
+                        _rr.counters = dict(counters)
+                        _rr.status = "partial" if _partial else "running"
+                        if _partial:
+                            _rr.finished_at = _now()
+                        await db.commit()
+                if _partial:
+                    return {**counters, "partial": True, "run_id": run_id, "referencia": referencia}
+            counters["est_part"] = _part_idx + 1
+            counters["cursor"] = None
             async with async_session() as db:
                 _rr = await db.get(BrImportRun, run_id)
                 if _rr is not None:
                     _rr.counters = dict(counters)
-                    _rr.status = "partial" if _partial else "running"
-                    if _partial:
-                        _rr.finished_at = _now()
                     await db.commit()
-            if _partial:
-                return {**counters, "partial": True, "run_id": run_id, "referencia": referencia}
     except Exception as exc:
         async with async_session() as db:
             run_row = await db.get(BrImportRun, run_id)
