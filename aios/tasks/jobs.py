@@ -3512,26 +3512,105 @@ async def channel_sync_job(ctx, channel_id: str, is_active: bool):
                 reset_rls_org_id(rls_token)
 
 
+def _hf_repo_candidates(referencia: str) -> list[str]:
+    """HF dataset repos for a competencia (YYYY-MM), current month first."""
+    import re as _re
+
+    m = _re.match(r"^(\d{4})-(\d{2})$", referencia or "")
+    if not m:
+        return []
+    y, mo = int(m.group(1)), int(m.group(2))
+    py, pm = (y - 1, 12) if mo == 1 else (y, mo - 1)
+    return [f"cnpjaberto/cnpj-dados-receita-brasil-{referencia}", f"cnpjaberto/cnpj-dados-receita-brasil-{py:04d}-{pm:02d}"]
+
+
+def _hf_parquet_files(tree) -> list[dict]:
+    """empresas + estabelecimentos parts from HF tree API payload."""
+    return [
+        x for x in (tree or [])
+        if isinstance(x, dict) and x.get("type") == "file" and str(x.get("path", "")).endswith(".parquet")
+        and x["path"].startswith(("empresas/", "estabelecimentos/"))
+    ]
+
+
 async def br_receita_import_job(ctx, payload: dict | None = None):
-    """Monthly Receita CNPJ import (preset CNAEs). Chunked under the 300s job
-    timeout: run_receita_import persists a cursor and enqueues a continuation
-    while partial. Bounded by BR_RECEITA_DIR (parquet mirror, optional
-    per-competencia subdir named by referencia)."""
+    """Monthly Receita CNPJ import (preset CNAEs), fully self-provisioning.
+
+    Stages (each chunked under the 300s job timeout via continuation enqueues):
+    download — HF parquet parts (empresas/estabelecimentos) for the competencia
+    into BR_RECEITA_DIR (default /tmp/br-receita, ephemeral OK: re-downloads
+    monthly); import — run_receita_import with persisted cursor. Local mirror
+    dirs with single empresas.parquet/estabelecimentos.parquet also accepted.
+    Cleanup of the downloaded competencia dir after done unless BR_RECEITA_KEEP=1.
+    """
     import os
+    import shutil
+    import time as _time
     from datetime import datetime, timezone
     from pathlib import Path
+
+    import httpx
 
     from aios.core.br_empresas import run_receita_import
 
     payload = payload or {}
-    referencia = str(payload.get("referencia") or os.environ.get("BR_RECEITA_REFERENCIA") or datetime.now(timezone.utc).strftime("%Y-%m"))
-    base = Path(os.environ.get("BR_RECEITA_DIR", "/data/br-receita"))
-    parquet_dir = base / referencia if (base / referencia / "empresas.parquet").exists() else base
+    _now = datetime.now(timezone.utc)
+    _default_ref = _now.strftime("%Y-%m") if _now.day > 10 else (_now.replace(day=28) - __import__("datetime").timedelta(days=27)).strftime("%Y-%m")
+    referencia = str(payload.get("referencia") or os.environ.get("BR_RECEITA_REFERENCIA") or _default_ref)
+    stage = str(payload.get("stage") or "download")
+    base_root = Path(os.environ.get("BR_RECEITA_DIR") or "/tmp/br-receita")
+    base = base_root / referencia
+    local_single = (base_root / "empresas.parquet").exists() and (base_root / "estabelecimentos.parquet").exists()
+
+    if stage == "download" and not local_single:
+        files = None
+        used_repo = None
+        for repo in _hf_repo_candidates(referencia):
+            try:
+                async with httpx.AsyncClient(timeout=30) as client:
+                    r = await client.get(f"https://huggingface.co/api/datasets/{repo}/tree/main?recursive=true")
+                    if r.status_code == 200:
+                        files = _hf_parquet_files(r.json())
+                        if files:
+                            used_repo = repo
+                            break
+            except Exception:
+                continue
+        if not files:
+            return {"error": f"HF dataset not found for competencia {referencia}", "referencia": referencia}
+        t0 = _time.monotonic()
+        downloaded: list[str] = []
+        async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
+            for f in files:
+                dest = base / f["path"]
+                if dest.exists() and dest.stat().st_size == int(f.get("size") or -1):
+                    continue
+                if _time.monotonic() - t0 > 180:
+                    from aios.tasks.queue import enqueue_job
+
+                    await enqueue_job("br_receita_import_job", {"referencia": referencia, "stage": "download"})
+                    return {"partial_download": True, "repo": used_repo, "baixados": downloaded, "referencia": referencia}
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_suffix(".parquet.part")
+                url = f"https://huggingface.co/datasets/{used_repo}/resolve/main/{f['path']}"
+                async with client.stream("GET", url) as resp:
+                    resp.raise_for_status()
+                    with open(tmp, "wb") as fh:
+                        async for chunk in resp.aiter_bytes(1 << 20):
+                            fh.write(chunk)
+                tmp.replace(dest)
+                downloaded.append(f["path"])
+        stage = "import"
+
+    parquet_dir = base_root if local_single else base
     result = await run_receita_import(parquet_dir=parquet_dir, referencia=referencia, max_seconds=240)
     if result.get("partial"):
         from aios.tasks.queue import enqueue_job
 
-        await enqueue_job("br_receita_import_job", {"referencia": referencia})
+        await enqueue_job("br_receita_import_job", {"referencia": referencia, "stage": "import"})
+        return result
+    if not local_single and os.environ.get("BR_RECEITA_KEEP") != "1":
+        shutil.rmtree(base, ignore_errors=True)
     return result
 
 
