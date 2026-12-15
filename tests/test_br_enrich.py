@@ -721,6 +721,22 @@ class TestWhatsAppParse:
         assert "whatsapp_label" not in _contato_out(SimpleNamespace(**base, whatsapp=None, whatsapp_business=None))
 
 
+class TestCrawlHelpers:
+    def test_async_fetcher_not_shadowed_by_accessor(self):
+        # Regression: a sync `_get` accessor once shadowed the async `_get`
+        # fetcher (same module namespace), breaking every live crawl with
+        # "'str' object can't be awaited".
+        import asyncio
+        from types import SimpleNamespace
+
+        from aios.tools import br_enrich as m
+
+        assert asyncio.iscoroutinefunction(m._get)
+        assert m._field({"a": 1}, "a") == 1
+        assert m._field(SimpleNamespace(a=2), "a") == 2
+        assert m._field({}, "missing", "dflt") == "dflt"
+
+
 class TestProspectMessage:
     def test_pb_default_presets(self):
         from aios.dashboard.app import _prospect_message
