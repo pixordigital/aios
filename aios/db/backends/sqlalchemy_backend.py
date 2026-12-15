@@ -111,4 +111,21 @@ class SQLAlchemyBackend(DatabaseBackend):
             return True
         except Exception as e:
             logger.warning("SQLAlchemy health check failed: %s", e)
-            return False
+            # A failed statement leaves this long-lived session in an invalid
+            # transaction; without rollback every later health check fails
+            # ("Can't reconnect until invalid transaction is rolled back")
+            # and readiness stays down even though the DB itself is fine.
+            s = self._session
+            if s is None:
+                return False
+            try:
+                await s.rollback()
+                self._rls_applied = False
+            except Exception:
+                self._session = None
+                return False
+            try:
+                await s.execute(text("SELECT 1"))
+                return True
+            except Exception:
+                return False
