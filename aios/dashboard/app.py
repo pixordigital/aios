@@ -6360,7 +6360,8 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     def _rank_key(r):
         cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
         has_email = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
-        has_phone = any(c.tipo in ("phone", "whatsapp") for c in cts)
+        # Only validated phones count — unvalidated numbers are never listed.
+        has_phone = any(c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True for c in cts)
         return (bool(has_email), bool(has_phone), bool((r.website or "").strip()), int(r.capital_social_cents or 0))
 
     rows = sorted(rows, key=_rank_key, reverse=True)
@@ -6370,7 +6371,11 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
             break
         contatos = _contatos_by_raiz.get(r.cnpj_raiz, [])
         emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"]
-        phones = [c for c in contatos if c.tipo in ("phone", "whatsapp")]
+        emails.sort(key=lambda c: 0 if c.source == "site" else 1)
+        # Strict: only validated phones (proven on the verified official site)
+        # may be listed; everything else stays hidden (no phone shown).
+        phones = [c for c in contatos if c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True]
+        phones.sort(key=lambda c: 0 if c.tipo == "whatsapp" else 1)
         email = emails[0].valor if emails else ""
         phone = phones[0].valor if phones else ""
         website = (r.website or "").strip()

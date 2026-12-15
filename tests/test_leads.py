@@ -209,6 +209,34 @@ class TestTemplate:
         )
         assert again == []
 
+    async def test_seed_hides_unvalidated_phone(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Seed Phone Org")
+        await test_session.commit()
+        test_session.add(BrEmpresa(
+            cnpj_raiz="22222222", razao_social="PHONE ONLY LTDA", porte="DEMAIS",
+            situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+            municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+            website="https://phoneonly.example.com",
+        ))
+        test_session.add(BrContato(
+            cnpj_raiz="22222222", tipo="phone", valor="5583999990000",
+            source="receita", confidence="public_found", status="active", validated=None,
+        ))
+        await test_session.commit()
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="seedphone1",
+        )
+        await test_session.commit()
+        assert len(seeded) == 1
+        row = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == seeded[0]["lead_id"])
+        )).scalar_one()
+        assert row.lead_phone == ""  # unvalidated Receita phone must not be listed
+
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod
 

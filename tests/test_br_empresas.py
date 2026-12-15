@@ -466,6 +466,29 @@ async def test_run_receita_import_multi_part(test_session, tmp_path):
     assert await test_session.get(BrEmpresa, "44444444") is not None
 
 
+def test_migration_mb5_validated_col_sqlite(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "_br_migration5", VERSIONS / "mb5f6a7b8c9d0_br_phone_validated.py"
+    )
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.down_revision == "mb4d5e6f7a8b9"
+
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'brmig5.db'}")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE br_contatos (id VARCHAR PRIMARY KEY)"))
+        ctx = MigrationContext.configure(conn, opts={"render_as_batch": True})
+        with Operations.context(ctx):
+            migration.upgrade()
+            migration.upgrade()  # idempotent
+            cols = {c["name"] for c in sa.inspect(conn).get_columns("br_contatos")}
+            assert "validated" in cols
+            migration.downgrade()
+            cols = {c["name"] for c in sa.inspect(conn).get_columns("br_contatos")}
+            assert "validated" not in cols
+    engine.dispose()
+
+
 async def test_run_receita_import_resume_after_partial(test_session, tmp_path):
     _write_parquet(
         tmp_path, "empresas.parquet",
