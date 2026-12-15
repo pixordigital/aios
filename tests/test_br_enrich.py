@@ -737,6 +737,32 @@ class TestCrawlHelpers:
         assert m._field({}, "missing", "dflt") == "dflt"
 
 
+class TestHfHelpers:
+    def test_repo_candidates(self):
+        from aios.tasks.jobs import _hf_repo_candidates
+
+        assert _hf_repo_candidates("2026-11") == [
+            "cnpjaberto/cnpj-dados-receita-brasil-2026-11",
+            "cnpjaberto/cnpj-dados-receita-brasil-2026-10",
+        ]
+        assert _hf_repo_candidates("2027-01")[1].endswith("2026-12")
+        assert _hf_repo_candidates("bogus") == []
+
+    def test_parquet_files_filter(self):
+        from aios.tasks.jobs import _hf_parquet_files
+
+        tree = [
+            {"type": "file", "path": "empresas/empresas0.parquet", "size": 10},
+            {"type": "file", "path": "estabelecimentos/estabelecimentos0.parquet", "size": 20},
+            {"type": "file", "path": "socios/socios0.parquet", "size": 30},
+            {"type": "directory", "path": "empresas"},
+            {"type": "file", "path": "README.md", "size": 1},
+        ]
+        assert [f["path"] for f in _hf_parquet_files(tree)] == [
+            "empresas/empresas0.parquet", "estabelecimentos/estabelecimentos0.parquet",
+        ]
+
+
 class TestProspectMessage:
     def test_pb_default_presets(self):
         from aios.dashboard.app import _prospect_message

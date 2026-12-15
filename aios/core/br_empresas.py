@@ -907,8 +907,10 @@ async def run_receita_import(
             await db.commit()
             run_id = run.id
 
-    emp_path = Path(parquet_dir) / "empresas.parquet"
-    est_path = Path(parquet_dir) / "estabelecimentos.parquet"
+    _emp_single = Path(parquet_dir) / "empresas.parquet"
+    _est_single = Path(parquet_dir) / "estabelecimentos.parquet"
+    emp_path = _emp_single if _emp_single.exists() else Path(parquet_dir) / "empresas" / "*.parquet"
+    est_path = _est_single if _est_single.exists() else Path(parquet_dir) / "estabelecimentos" / "*.parquet"
     con = duckdb.connect(":memory:")
     try:
         ecols = _parquet_columns(con, emp_path)

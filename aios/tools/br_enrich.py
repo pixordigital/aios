@@ -1100,7 +1100,10 @@ class BrSearchTool(BaseTool):
                 out["enriched"] = r.cnpj_raiz in enriched
                 out["cnaes_secundarios"] = out["cnaes_secundarios"][:5]
                 companies.append(out)
-        return {"ok": True, "count": len(companies), "truncated": truncated, "companies": companies}
+        out = {"ok": True, "count": len(companies), "truncated": truncated, "companies": companies}
+        if not companies:
+            out["warnings"] = ["index_empty_or_no_match: use web_search fallback e http_get nos sites"]
+        return out
 
 
 # --- br_enrich ----------------------------------------------------------------
