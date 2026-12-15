@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
@@ -31,15 +32,16 @@ object UpdateChecker {
         val prefs = activity.getSharedPreferences("app_update", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && now - prefs.getLong("last_check_ms", 0L) < INTERVAL_MS) return
-        prefs.edit().putLong("last_check_ms", now).apply()
         Thread {
             try {
-                val installed = activity.packageManager
-                    .getPackageInfo(activity.packageName, 0).longVersionCode.toInt()
+                val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
+                @Suppress("DEPRECATION")
+                val installed = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
                 val conn = (URL("$base/static/app-update.json").openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000
                     readTimeout = 10_000
                 }
+                prefs.edit().putLong("last_check_ms", now).apply()
                 val entry = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                     .optJSONObject(key) ?: return@Thread
                 val remote = entry.optInt("versionCode", 0)
@@ -56,8 +58,11 @@ object UpdateChecker {
                 activity.runOnUiThread {
                     prompt(activity, base, apkUrl, remote, versionName, notes, mandatory)
                 }
-            } catch (_: Exception) {
-                // Offline/unreachable: stay silent, next check retries.
+            } catch (t: Throwable) {
+                Log.e("UpdateChecker", "update check failed", t)
+                if (force) activity.runOnUiThread {
+                    Toast.makeText(activity, "Falha ao verificar atualizações. Verifique a internet e tente de novo.", Toast.LENGTH_LONG).show()
+                }
             }
         }.start()
     }
