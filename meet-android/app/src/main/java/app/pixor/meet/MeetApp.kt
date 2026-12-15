@@ -342,7 +342,7 @@ private fun CallScreen(call: Screen.Call, onLeave: () -> Unit) {
                 out.add(TileUi(p.identity.toString() + "-share", (p.name ?: "Tela") + " · tela", isLocal, true, shareTrack))
                 if (isLocal) isSharing = true
             }
-            val camTrack = pubs.firstOrNull { it.source == Track.Source.CAMERA }?.track as? VideoTrack
+            val camTrack = pubs.firstOrNull { it.source == Track.Source.CAMERA && !it.muted }?.track as? VideoTrack
             out.add(TileUi(p.identity.toString(), p.name ?: p.identity.toString(), isLocal, false, camTrack))
         }
         addPart(room.localParticipant, true)

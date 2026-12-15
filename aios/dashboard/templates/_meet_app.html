@@ -78,6 +78,8 @@
   #meetApp .ctl.leave{background:var(--red);color:#fff;border-color:var(--red);border-radius:999px;width:auto;padding:0 18px;height:44px}
   #meetApp .ctl.active{background:var(--accent-subtle);color:var(--accent);border-color:var(--accent-border)}
   #meetApp .hand-badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);border-radius:999px;padding:2px 8px;font-size:14px;line-height:1.2}
+  #meetApp .tile .paused-label{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:var(--text-secondary);font-size:.8125rem;background:var(--bg-elevated)}
+  #meetApp .tile.share-paused .paused-label{display:flex}
   #meetApp #shareMenu{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:130;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow-md);min-width:280px;display:flex;flex-direction:column;gap:6px}
   #meetApp #shareMenu.hidden{display:none!important}
   #meetApp .share-opt{text-align:left;padding:10px 12px;border-radius:var(--radius-sm);background:transparent;border:1px solid transparent;color:var(--text);font-size:.875rem}
@@ -1397,9 +1399,9 @@ function syncToggleButtons() {
   $('ctlMic').classList.toggle('off', !micOn);
   $('ctlCam').classList.toggle('off', !camOn);
 }
-function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) state.micTrack.unmute(); else state.micTrack.mute(); } syncToggleButtons(); }
-function toggleCam() {
-  if (state.camTrack) { if (state.camTrack.isMuted) state.camTrack.unmute(); else state.camTrack.mute(); }
+async function toggleMic() { if (state.micTrack) { if (state.micTrack.isMuted) await state.micTrack.unmute(); else await state.micTrack.mute(); } syncToggleButtons(); }
+async function toggleCam() {
+  if (state.camTrack) { if (state.camTrack.isMuted) await state.camTrack.unmute(); else await state.camTrack.mute(); }
   else if (state.room) { /* sem trilha local (negou permissão): recarrega página */ location.reload(); return; }
   syncToggleButtons();
   if (state.room) renderLocalTile();
@@ -1439,7 +1441,8 @@ function tileFor(identity, name, isLocal) {
   const video = el('video'); video.autoplay = true; video.playsInline = true; if (isLocal) video.muted = true;
   const avatar = el('div', 'avatar', (name || '?').trim().charAt(0).toUpperCase() || '?');
   const who = el('div', 'who', name || identity);
-  t.appendChild(video); t.appendChild(avatar); t.appendChild(who);
+  const pausedLabel = el('div', 'paused-label', 'Tela pausada');
+  t.appendChild(video); t.appendChild(avatar); t.appendChild(who); t.appendChild(pausedLabel);
   t._video = video; t._avatar = avatar;
   $('tiles').appendChild(t);
   refreshTileCount();
@@ -1453,8 +1456,24 @@ function refreshTileCount() {
 function attachTrack(identity, name, isLocal, track) {
   const t = tileFor(identity, name, isLocal);
   if (track.kind === Track.Kind.Video) {
+    if (track.isMuted) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); return; }
     track.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden');
   }
+}
+function pauseShareTile(tile) {
+  if (!tile) return;
+  tile.classList.remove('share-spot');
+  if (tile._shareTrack) { try { tile._shareTrack.detach(); } catch (_) {} }
+  tile._video.classList.add('hidden');
+  tile.classList.add('share-paused');
+}
+function resumePausedShare() {
+  const paused = document.querySelectorAll('.tile.share-paused');
+  if (!paused.length) return;
+  const t = paused[paused.length - 1];
+  t.classList.remove('share-paused');
+  if (t._shareTrack) { try { t._shareTrack.attach(t._video); } catch (_) {} t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
+  t.classList.add('share-spot');
 }
 function renderLocalTile() {
   const t = tileFor('local', state.name || 'Você', true);
@@ -1490,8 +1509,9 @@ $('btnJoin').addEventListener('click', async () => {
         track.attach(st._video);
         st._video.classList.remove('hidden');
         st._avatar.classList.add('hidden');
+        st._shareTrack = track;
         st.classList.add('share-spot');
-        document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== st) x.classList.remove('share-spot'); });
+        document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== st) pauseShareTile(x); });
         return;
       }
       if (track.kind === Track.Kind.Video) {
@@ -1504,11 +1524,24 @@ $('btnJoin').addEventListener('click', async () => {
         const st = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity + '-share') + '"]');
         if (st) st.remove();
         refreshTileCount();
+        resumePausedShare();
         return;
       }
       const t = document.querySelector('.tile[data-id="' + CSS.escape(participant.identity) + '"]');
       if (!t) return;
       if (track.kind === Track.Kind.Video) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); track.detach(); }
+    });
+    r.on(RoomEvent.TrackMuted, (track, publication, participant) => {
+      if (track.kind !== Track.Kind.Video) return;
+      const id = (publication && publication.source === Track.Source.ScreenShare) ? participant.identity + '-share' : participant.identity;
+      const t = document.querySelector('.tile[data-id="' + CSS.escape(id) + '"]');
+      if (t) { t._video.classList.add('hidden'); t._avatar.classList.remove('hidden'); }
+    });
+    r.on(RoomEvent.TrackUnmuted, (track, publication, participant) => {
+      if (track.kind !== Track.Kind.Video) return;
+      const id = (publication && publication.source === Track.Source.ScreenShare) ? participant.identity + '-share' : participant.identity;
+      const t = document.querySelector('.tile[data-id="' + CSS.escape(id) + '"]');
+      if (t) { track.attach(t._video); t._video.classList.remove('hidden'); t._avatar.classList.add('hidden'); }
     });
     r.on(RoomEvent.ParticipantConnected, () => renderPeople());
     r.on(RoomEvent.ParticipantDisconnected, (p) => {
@@ -1656,6 +1689,7 @@ async function stopShare() {
   try { t.stop(); } catch (_) {}
   const lt = document.querySelector('.tile[data-id="local-share"]'); if (lt) lt.remove();
   refreshTileCount();
+  resumePausedShare();
 }
 async function startShare(surface, withAudio) {
   let mediaTrack = null;
@@ -1688,8 +1722,9 @@ async function startShare(surface, withAudio) {
   $('ctlShare').classList.add('active');
   $('sharingBanner').classList.remove('hidden');
   const shareTile = tileFor('local-share', 'Sua tela', true);
+  shareTile._shareTrack = state.shareTrack;
   shareTile.classList.add('share-spot');
-  document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== shareTile) x.classList.remove('share-spot'); });
+  document.querySelectorAll('.tile.share-spot').forEach((x) => { if (x !== shareTile) pauseShareTile(x); });
   state.shareTrack.attach(shareTile._video);
   shareTile._video.classList.remove('hidden');
   shareTile._avatar.classList.add('hidden');
