@@ -1089,6 +1089,11 @@ async def run_receita_import(
                             emp.next_refresh_at = None
                         counters["empresas_updated"] += 1
                     counters["empresas_upserted"] += 1
+                # Flush empresas first: no relationship links the mappers, so the
+                # UoW does not order contato inserts after their parent empresas
+                # (SQLite tests hid this — FK enforcement off there, on in PG).
+                await db.flush()
+                for raiz, identity, email, telefone, ativa in prepared:
                     if email:
                         before = len(contato_map)
                         await _upsert_contato(db, raiz, {"tipo": "email", "valor": email, "source": "receita", "source_url": source_url, "confidence": "public_found"}, now, suppr, contato_map)

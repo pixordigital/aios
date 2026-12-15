@@ -13,6 +13,19 @@ from sqlalchemy.exc import IntegrityError
 from aios.core import br_empresas as br
 from aios.core.br_empresas import BrContato, BrEmpresa, BrSuppression
 
+# SQLite leaves FK enforcement OFF by default, which hid a PG-only flush-order
+# bug (contatos inserted before their parent empresas). Enforce FKs in tests.
+from sqlalchemy import event as _sa_event
+
+from aios.db.engine import engine as _engine
+
+
+@_sa_event.listens_for(_engine.sync_engine, "connect")
+def _fk_on(dbapi_conn, _rec):
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA foreign_keys=ON")
+    cur.close()
+
 VERSIONS = Path(__file__).resolve().parent.parent / "alembic" / "versions"
 NOW = datetime(2026, 1, 15, 12, 0, 0)
 
