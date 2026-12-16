@@ -312,10 +312,11 @@
     </section>
     <div id="shareMenu" class="hidden" role="menu" aria-label="Compartilhar tela">
       <p class="muted" style="margin:0 0 4px;font-size:.75rem">Escolha o que compartilhar</p>
-      <button type="button" class="share-opt" data-surface="browser">Uma aba do navegador</button>
+      <button type="button" class="share-opt" data-surface="browser">A aba</button>
       <button type="button" class="share-opt" data-surface="window">Uma janela</button>
-      <button type="button" class="share-opt" data-surface="monitor">Tela inteira</button>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.8125rem;color:var(--text-secondary)"><input type="checkbox" id="shareAudio" checked> Também compartilhar áudio</label>
+      <button type="button" class="share-opt" data-surface="monitor">Sua tela inteira</button>
+      <label id="shareAudioLabel" style="display:none;gap:8px;align-items:center;margin-top:6px;font-size:.8125rem;color:var(--text-secondary)"><input type="checkbox" id="shareAudio"> <span id="shareAudioLabelText">Também compartilhar áudio da aba</span></label>
+      <button type="button" id="btnShareConfirm" class="share-opt">Compartilhar</button>
     </div>
     <div id="sharingBanner" class="hidden" role="status">
       <span>Você está compartilhando sua tela</span>
@@ -460,7 +461,7 @@ import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/stati
 const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
-const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null, camOn: true, micOn: true};
+const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null, camOn: true, micOn: true, pendingSurface: null};
 /* Native shell capture bridge (Android MediaProjection plugin):
    shell injects window.AIOSNativeCapture {start():Promise<void>, stop():Promise<void>},
    pushes frames as data URLs via window.__aiosNativeFrame(dataUrl), and signals
@@ -1759,10 +1760,20 @@ $('ctlShare').addEventListener('click', async () => {
   // Web: Meet-style menu (tab / window / entire screen) before the browser picker.
   $('shareMenu').classList.toggle('hidden');
 });
-document.querySelectorAll('.share-opt').forEach((b) => b.addEventListener('click', () => {
-  $('shareMenu').classList.add('hidden');
-  startShare(b.dataset.surface, $('shareAudio').checked);
+document.querySelectorAll('.share-opt[data-surface]').forEach((b) => b.addEventListener('click', () => {
+  // Surface choice first; audio default per Google: tab shares tab audio
+  // by default; window/entire screen need an explicit system-audio toggle.
+  state.pendingSurface = b.dataset.surface;
+  if (b.dataset.surface === 'browser') { $('shareAudio').checked = true; $('shareAudioLabelText').textContent = 'Também compartilhar áudio da aba'; }
+  else { $('shareAudio').checked = false; $('shareAudioLabelText').textContent = 'Também compartilhar áudio do sistema'; }
+  $('shareAudioLabel').style.display = '';
 }));
+$('btnShareConfirm').addEventListener('click', () => {
+  const s = state.pendingSurface || 'browser';
+  startShare(s, $('shareAudio').checked);
+  $('shareMenu').classList.add('hidden');
+  $('shareAudioLabel').style.display = 'none';
+});
 document.addEventListener('click', (e) => {
   const m = $('shareMenu');
   if (m && !m.classList.contains('hidden') && !m.contains(e.target) && !$('ctlShare').contains(e.target)) m.classList.add('hidden');

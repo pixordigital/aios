@@ -510,6 +510,25 @@ def test_meet_partial_css_scoped_under_meetapp():
             assert part.strip().startswith("#meetApp"), f"unscoped meet CSS selector: {part.strip()}"
 
 
+def test_meet_share_menu_google_parity():
+    # REA Google Meet: present options "A tab / A window / Your entire screen";
+    # tab shares tab audio by default; window/entire screen need an explicit
+    # system-audio toggle; explicit Compartilhar confirm step.
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    assert 'data-surface="browser">A aba</button>' in html
+    assert 'data-surface="window">Uma janela</button>' in html
+    assert 'data-surface="monitor">Sua tela inteira</button>' in html
+    assert 'id="shareAudioLabel"' in html
+    assert 'id="btnShareConfirm"' in html
+    assert "state.pendingSurface = b.dataset.surface" in html
+    assert "Também compartilhar áudio da aba" in html
+    assert "Também compartilhar áudio do sistema" in html
+    assert "if (b.dataset.surface === 'browser') { $('shareAudio').checked = true;" in html
+    assert "else { $('shareAudio').checked = false; $('shareAudioLabelText').textContent = 'Também compartilhar áudio do sistema'; }" in html
+
+
 async def _pixor_org_with_owner(test_db_session):
     from datetime import timedelta
 
