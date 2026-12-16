@@ -999,6 +999,11 @@ def _contato_out(c) -> dict:
     _val = c.get("validated") if isinstance(c, dict) else getattr(c, "validated", None)
     if isinstance(_val, bool):
         out["validated"] = _val
+    # Phone confidentiality rule: unvalidated numbers are masked in tool output
+    # so downstream agents cannot list/publish them by mistake.
+    if out.get("kind") in ("phone", "whatsapp") and _val is not True:
+        out["value"] = ""
+        out["hidden_unvalidated"] = True
     if isinstance(wa, bool) or isinstance(biz, bool):
         out["whatsapp"] = wa if isinstance(wa, bool) else None
         out["whatsapp_business"] = biz if isinstance(biz, bool) else None

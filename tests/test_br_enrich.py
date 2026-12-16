@@ -762,6 +762,19 @@ class TestWhatsAppParse:
         assert _contato_out(SimpleNamespace(**base, whatsapp=False, whatsapp_business=None))["whatsapp_label"] == "not_found"
         assert "whatsapp_label" not in _contato_out(SimpleNamespace(**base, whatsapp=None, whatsapp_business=None))
 
+    def test_unvalidated_phone_masked_in_output(self):
+        from types import SimpleNamespace
+
+        from aios.tools.br_enrich import _contato_out
+
+        base = dict(tipo="phone", valor="5511999998888", person_name="", person_role="", confidence="public_found", source_url="https://x", pattern=None)
+        hidden = _contato_out(SimpleNamespace(**base, whatsapp=None, whatsapp_business=None, validated=False))
+        assert hidden["value"] == "" and hidden.get("hidden_unvalidated") is True
+        unknown = _contato_out(SimpleNamespace(**base, whatsapp=None, whatsapp_business=None, validated=None))
+        assert unknown["value"] == "" and unknown.get("hidden_unvalidated") is True
+        ok = _contato_out(SimpleNamespace(**base, whatsapp=True, whatsapp_business=False, validated=True))
+        assert ok["value"] == "5511999998888" and "hidden_unvalidated" not in ok
+
 
 class TestCrawlHelpers:
     def test_async_fetcher_not_shadowed_by_accessor(self):
