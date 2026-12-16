@@ -3788,7 +3788,9 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
         if not raiz:
             processed += 1
             continue
-        r = await tool.run(cnpj=raiz, force=False)
+        # force=True: re-crawl + re-validate phones even on cache hit — legacy
+        # contatos carry validated=NULL and must earn the flag before listing.
+        r = await tool.run(cnpj=raiz, force=True)
         if not r.get("ok"):
             processed += 1
             continue
