@@ -941,3 +941,9 @@
 - _site_matches endurecido (commit 793c37b, deploy ccr8ei9v finished, health ready): CNPJ/raiz na pagina OU (>=60% tokens razao com min 2 hits + token do municipio na pagina). Callers (BrEnrichTool.run) passam empresa.municipio para _discover_website e _apply_phone_validation. Testes: homonimos alianca/santos/3a rejeitados (live + unit), sites legitimos (andrademarinho, 3t) seguem True. test_br_enrich 50 passed.
 - Busca web individual nas 70 empresas sem website: query Bing por razao+municipio, fetch ate 3 candidatos nao-diretorio, verificacao pelo matcher novo. Resultado: 0 sites oficiais verificados (resultados sao homonimos/diretorios; micro/SPEs sem presenca web). Nenhum website escrito.
 - Estado final: 82 deals, 3 phones listados (0 nao-validados), 6 websites confirmados, resto verificado so via registro.
+
+### 2026-12-16 Share present dialog clona REA Google (e3291d7, DEPLOYED+VERIFIED conteúdo servido)
+- Bug: menu de share aplicava 1 checkbox "Também compartilhar áudio" (checked) a todas as superfícies. REA/docs oficiais: Present = "A aba / A janela / Sua tela inteira"; aba compartilha áudio da aba por padrão; janela/tela inteira só com toggle "Também compartilhar áudio do sistema" (off por padrão). Fluxo ganhou passo "Compartilhar" (confirma a seleção + toggle antes do picker do SO).
+- Mudanças em aios/dashboard/templates/_meet_app.html: opções renomeadas (A aba / Uma janela / Sua tela inteira); checkbox agora #shareAudioLabel (escondido até escolher superfície) com label dinâmico ("Também compartilhar áudio da aba", checked por padrão para aba; "Também compartilhar áudio do sistema", unchecked por padrão para janela/tela); botão #btnShareConfirm dispara startShare(pendingSurface, shareAudio.checked).
+- Teste: tests/test_meet.py::test_meet_share_menu_google_parity (2 passed com css_scoped).
+- Banner "Você está compartilhando sua tela" c/ Parar mantido (decisão anterior); stop via "You is presenting" não alterado.
