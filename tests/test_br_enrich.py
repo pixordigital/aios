@@ -865,11 +865,28 @@ class TestSiteDiscovery:
         assert _site_matches("<title>1001 Spiele Spiele Spiele</title>", "VEGUS CONSTRUTORA LTDA", "20052620000181") is False
         assert _site_matches("", "VEGUS LTDA", "20052620000181") is False
 
+    def test_homonym_site_rejected_without_city_or_cnpj(self):
+        # Live case 2026-12-16: alianca.com.br (Aliança logistics) passed the
+        # old token-only check for ALIANCA EMPREENDIMENTOS SPE LTDA (JP/PB).
+        from aios.tools.br_enrich import _site_matches
+
+        logistics = "<title>Aliança: Sua Empresa de Logística Integrada</title> empreendimentos especiais spe"
+        assert _site_matches(logistics, "ALIANCA EMPREENDIMENTOS SPE LTDA", "", "JOAO PESSOA") is False
+        # same page, no city given (legacy caller) — token rule only
+        assert _site_matches(logistics, "ALIANCA EMPREENDIMENTOS SPE LTDA", "") is True
+        # own site: tokens + city present
+        own = "<title>Aliança Empreendimentos</title> Incorporadora em João Pessoa PB"
+        assert _site_matches(own, "ALIANCA EMPREENDIMENTOS SPE LTDA", "", "JOAO PESSOA") is True
+        # CNPJ on page beats missing city
+        assert _site_matches("<p>CNPJ 68.798.566/0001-44</p>", "ALIANCA EMPREENDIMENTOS SPE LTDA", "68798566000144", "JOAO PESSOA") is True
+        # single-token razão still needs the city guard to pass
+        assert _site_matches("<title>3A Construtora em Nova Mutum</title>", "3A CONSTRUTORA LTDA", "", "CAMPINA GRANDE") is False
+
     async def test_enrich_discovers_site_when_missing(self, test_session, monkeypatch):
         org = await _org(test_session)
         await test_session.commit()
 
-        async def fake_discover(razao, cnpj14="", email="", deadline=None):
+        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio=""):
             return "https://descoberto.example.com"
 
         seen: list = []

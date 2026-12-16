@@ -363,9 +363,12 @@ def _discover_candidates(razao: str, email: str = "") -> list[str]:
     return out[:10]
 
 
-def _site_matches(html: str, razao: str, cnpj_digits: str = "") -> bool:
-    """True when a fetched homepage plausibly belongs to this company:
-    its CNPJ (or root) appears in the page, or most significant razao tokens do."""
+def _site_matches(html: str, razao: str, cnpj_digits: str = "", municipio: str = "") -> bool:
+    """True when a fetched homepage plausibly belongs to this company.
+    Strict: CNPJ (or root) on the page, OR most significant razao tokens
+    PLUS the company's city on the page. Token overlap alone lets homonym
+    sites pass (e.g. "Aliança" logistics vs "Aliança Empreendimentos"),
+    so a city-less token match is never enough without the CNPJ."""
     if not html:
         return False
     if cnpj_digits:
@@ -377,10 +380,17 @@ def _site_matches(html: str, razao: str, cnpj_digits: str = "") -> bool:
         return False
     text = _norm_name(html)
     hits = sum(1 for t in toks if t in text)
-    return hits / len(toks) >= 0.6
+    if hits / len(toks) < 0.6:
+        return False
+    if len(toks) >= 2 and hits < 2:
+        return False
+    muni = _norm_name(municipio)
+    if muni and muni.split()[0] not in text:
+        return False
+    return True
 
 
-async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None) -> str:
+async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None, municipio: str = "") -> str:
     """Deterministic site discovery (search engines are unreliable/poisoned
     from datacenter IPs): try candidate domains, fetch, verify CNPJ/razao."""
     if deadline is None:
@@ -393,7 +403,7 @@ async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadl
             got = await _get(client, f"https://{cand}")
             if got.get("status") != 200:
                 continue
-            if _site_matches(got.get("body") or "", razao, cnpj14):
+            if _site_matches(got.get("body") or "", razao, cnpj14, municipio):
                 return got.get("url") or f"https://{cand}"
     return ""
 
@@ -955,7 +965,7 @@ async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dic
     return {}
 
 
-def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "") -> bool:
+def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "", municipio: str = "") -> bool:
     """Stamp `validated` on phone/whatsapp contatos (in place). Strict rule:
     a number is publishable only when proven to belong to this business —
     published on its verified official site (site passes _site_matches), or a
@@ -963,7 +973,7 @@ def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "") -> bo
     verified site. Everything else stays unvalidated (hidden from leads).
     Returns whether the site itself verified."""
     bodies = [p.get("html", "") for p in (pages or []) if p.get("html")]
-    site_verified = any(_site_matches(b, razao, cnpj14) for b in bodies)
+    site_verified = any(_site_matches(b, razao, cnpj14, municipio) for b in bodies)
     joined_digits = _digits(" ".join(bodies))
     for c in contatos:
         if c.get("tipo") not in ("phone", "whatsapp"):
@@ -1402,6 +1412,7 @@ class BrEnrichTool(BaseTool):
                 _found = await _discover_website(
                     str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""),
                     cnpj14, str(norm.get("email_receita") or ""), deadline,
+                    str(norm.get("municipio") or getattr(empresa, "municipio", "") or ""),
                 )
                 if _found:
                     website = _found
@@ -1505,6 +1516,7 @@ class BrEnrichTool(BaseTool):
             _site_ok = _apply_phone_validation(
                 list(deduped.values()), crawl.get("pages") or [],
                 str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""), cnpj14,
+                str(norm.get("municipio") or getattr(empresa, "municipio", "") or ""),
             )
             if not _site_ok and any(c["tipo"] in ("phone", "whatsapp") for c in deduped.values()):
                 warnings.append("site_unverified_phones_hidden")
