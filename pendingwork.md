@@ -954,3 +954,9 @@
 - Pool real verificado: construtoras JP top = SETAI L (R$415M), GGP ARENA PARK, SETAI ALTIPLANO... (capital alto; SPEs dominam topo — tier USP contatibilidade no seed mitiga).
 - Deploy e54c7bf (rebase sobre 3959f26 meet) finished, health ready. SUITES passadas pre-rebase; rebase era de 1 commit sobre meet (arquivos disjuntos).
 - Resta: QR Evolution aios-main (owner); graphify-out dirty no wt (churn esperado).
+
+### 2026-12-19 SPE shells excluidos (ee9d415) + barra de progresso prospeccao (bd551a4 deployed)
+- Owner: leads do mecanismo novo "not accurate/related" — causa: topo do pool capital = SPEs de projeto unico (SETAI L SPE, GGP ARENA PARK SPE...), shells nao-operacionais. Fix: is_spe_shell() (token SPE exato; ESPECIAL mantido) excluido de seed+br_search; pool seed 300->600; dentro do tier prefere ja-crawled antes de capital. Testes SPE seed/search/helper verdes (85 passed leads+br_enrich+br_empresas).
+- Nota: crm_deals estava VAZIA em 2026-12-19 (owner apagou lotes anteriores); br_contatos validated=809 (enrichments de outras prospeccoes).
+- Progresso: GET /dashboard/leads/prospect-status?batch= -> {phase searching|enriching|deep_dive|done, pct, enriched/total, eta_seconds (taxa observada), elapsed}. Zone: enrich <total = pct proporcional + ETA; =total sem msg assistente decode = deep_dive 90%; com msg = done 100%. leads.html: barra + label de fase + countdown, poll 3s, resume via localStorage, reload unico ao concluir (sessionStorage anti-loop). Verificado live in-container (batch inexistente -> searching/10%). Testes: fases endpoint + pin template (test_leads 17 passed).
+- Deploy bd551a4 (SPE+progresso) finished, health ready. Resta: QR Evolution (owner).
