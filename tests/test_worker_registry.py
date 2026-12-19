@@ -32,7 +32,7 @@ ENQUEUED_BARE = [
 
 
 def _registered_names():
-    return {getattr(f, "name", f.__name__) for f in WorkerSettings.functions}
+    return {getattr(f, "name", None) or getattr(f, "__name__", "") for f in WorkerSettings.functions}
 
 
 def test_process_inbound_registered_qualified():
@@ -110,3 +110,14 @@ def test_budget_alert_job_noops_without_org():
     asyncio.get_event_loop_policy().new_event_loop().run_until_complete(
         budget_alert_job(None, {"org_id": None, "budget_id": "nope", "pct": 90})
     )
+
+
+def test_inbound_lock_outlives_job_timeout():
+    """The per-thread inbound lease must outlive the slowest job, or a second
+    turn starts on the same conversation while the first still runs (2026-12-19:
+    a HITL approval wait filled the whole 300s job budget and the inbound job
+    was killed with no reply; TTL/max-waits were sized for exactly 300s)."""
+    from aios.tasks import jobs
+
+    assert jobs._INBOUND_LOCK_TTL_S > WorkerSettings.job_timeout
+    assert jobs._INBOUND_LOCK_MAX_WAITS * jobs._INBOUND_LOCK_DEFER_S > WorkerSettings.job_timeout

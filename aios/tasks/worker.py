@@ -365,7 +365,13 @@ class WorkerSettings:
     ]
     redis_settings = _parse_redis(settings.redis_url or os.getenv("REDIS_URL", ""))
     max_jobs = settings.worker_max_jobs
-    job_timeout = 300
+    # 600, not 300: a turn that hits a HITL tool gate waits up to 300s for the
+    # approval (approval.ApprovalManager timeout) on top of the time already
+    # spent generating. At 300 the job was always killed before the approval
+    # expired, so the run died silently and the customer got no reply
+    # (2026-12-19: inbound job 300.01s TimeoutError while waiting on sql_query
+    # approval). Keep jobs._INBOUND_LOCK_TTL_S above this value.
+    job_timeout = 600
     poll_delay = 0.2
     health_check_interval = 60
     log_results = True

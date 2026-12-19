@@ -17,9 +17,9 @@ logger = logging.getLogger(__name__)
 
 _INBOUND_MAX_RETRIES = 3
 _INBOUND_BASE_DELAY_S = 5.0
-_INBOUND_LOCK_TTL_S = 330
+_INBOUND_LOCK_TTL_S = 660  # > worker job_timeout (600): the lease must outlive the turn
 _INBOUND_LOCK_DEFER_S = 5
-_INBOUND_LOCK_MAX_WAITS = 120
+_INBOUND_LOCK_MAX_WAITS = 150  # 750s > job_timeout, so a queued message outlives the holder
 
 
 def _inbound_lock_key(
