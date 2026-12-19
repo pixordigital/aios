@@ -6612,6 +6612,11 @@ async def leads_prospect(request: Request, area: str = Form(""), cnae: str = For
             municipio=municipio or municipio_preset, porte=porte, qty=qty, batch=batch,
         )
         if seeded:
+            # CRITICAL: persist seeds before the session closes (db_session
+            # does not autocommit; without this the deals roll back and the
+            # enrich job finds an empty batch forever).
+            await db.commit()
+        if seeded:
             text += (
                 f"\nSeed determinístico já inserido ({len(seeded)} leads da base própria): "
                 + "; ".join(f"{s['cnpj_raiz']} {s['razao_social']} lead_id={s['lead_id']}" for s in seeded)
@@ -6692,28 +6697,67 @@ async def leads_prospect_status(request: Request, batch: str = ""):
         ).scalars().all()
         conv_ids = [c.id for c in convs]
         assistant_done = False
+        batch_start = None
         if conv_ids:
-            n_assist = (
+            msgs = (
+                await db.execute(select(Message).where(Message.conversation_id.in_(conv_ids)))
+            ).scalars().all()
+            assistant_done = any(m.role == "assistant" for m in msgs)
+            _u = [m.created_at for m in msgs if m.role == "user" and m.created_at]
+            batch_start = min(_u) if _u else None
+        # Historical durations (user->assistant) for ETA in phases without an
+        # observable per-deal rate (agent-only search / deep-dive).
+        hist: dict[str, list[float]] = {"leads-prospect:": [], "leads-decode:": []}
+        hist_convs = (
+            await db.execute(
+                select(Conversation).where(
+                    Conversation.org_id == org_id, Conversation.channel == "web",
+                    Conversation.external_id.like("leads-%"),
+                ).order_by(Conversation.created_at.desc()).limit(40)
+            )
+        ).scalars().all()
+        if hist_convs:
+            by_conv: dict[str, dict[str, object]] = {}
+            for _m in (
                 await db.execute(select(Message).where(
-                    Message.conversation_id.in_(conv_ids), Message.role == "assistant"))
-            ).scalars().first()
-            assistant_done = n_assist is not None
+                    Message.conversation_id.in_([c.id for c in hist_convs])))
+            ).scalars().all():
+                slot = by_conv.setdefault(str(_m.conversation_id), {})
+                cur = slot.get(_m.role)
+                if cur is None or (_m.created_at and _m.created_at < cur):
+                    slot[_m.role] = _m.created_at
+            for _c in hist_convs:
+                slot = by_conv.get(str(_c.id), {})
+                u, a = slot.get("user"), slot.get("assistant")
+                if u and a and a > u:
+                    for pref in hist:
+                        if (_c.external_id or "").startswith(pref):
+                            hist[pref].append((a - u).total_seconds())
     total = len(mine)
     enriched = sum(1 for d in mine if (d.extra_data or {}).get("enriched_at"))
     now = _now()
-    started = mine[0].created_at if mine else None
+    started = mine[0].created_at if mine else batch_start
     elapsed = int((now - started).total_seconds()) if started else 0
+
+    def _hist_eta(pref: str):
+        vals = sorted(hist.get(pref) or [])
+        if not vals:
+            return None
+        median = vals[len(vals) // 2]
+        return max(0, int(median - elapsed))
+
     if total == 0:
         phase = "done" if assistant_done else "searching"
         pct = 100 if assistant_done else 10
-        eta = 0 if assistant_done else None
+        eta = 0 if assistant_done else _hist_eta("leads-prospect:")
     elif enriched < total:
         phase, pct = "enriching", round(enriched / total * 100)
-        eta = int(elapsed / enriched * (total - enriched)) if enriched and elapsed else None
+        eta = (int(elapsed / enriched * (total - enriched)) if enriched and elapsed
+               else _hist_eta("leads-prospect:"))
     elif assistant_done:
         phase, pct, eta = "done", 100, 0
     else:
-        phase, pct, eta = "deep_dive", 90, None
+        phase, pct, eta = "deep_dive", 90, _hist_eta("leads-decode:")
     return JSONResponse({
         "batch": batch, "phase": phase, "pct": pct, "total": total,
         "enriched": enriched, "eta_seconds": eta, "elapsed_seconds": max(elapsed, 0),

@@ -203,11 +203,11 @@ function deleteOne(id) {
   const bar = document.getElementById('prospect-progress-bar');
   const label = document.getElementById('prospect-progress-label');
   const etaEl = document.getElementById('prospect-progress-eta');
-  const fmtEta = (sec) => {
+  const fmtDur = (sec) => {
     if (sec == null) return '';
-    if (sec < 60) return 'faltam ~' + sec + 's';
+    if (sec < 60) return sec + 's';
     const m = Math.floor(sec / 60), r = sec % 60;
-    return 'faltam ~' + m + 'min' + (r ? ' ' + r + 's' : '');
+    return m + 'min' + (r ? ' ' + r + 's' : '');
   };
   const phaseText = {
     searching: 'Pesquisando empresas…',
@@ -224,7 +224,12 @@ function deleteOne(id) {
       bar.style.width = (st.pct || 0) + '%';
       const counts = st.total ? (' ' + st.enriched + '/' + st.total + ' enriquecidos (' + st.pct + '%)') : '';
       label.innerHTML = (phaseText[st.phase] || 'Trabalhando…') + counts + ' — lote <b>' + st.batch + '</b>';
-      etaEl.textContent = st.phase === 'done' ? '' : fmtEta(st.eta_seconds);
+      const bits = [];
+      if (st.phase !== 'done') {
+        if (st.eta_seconds != null) bits.push('faltam ~' + fmtDur(st.eta_seconds));
+        if (st.elapsed_seconds) bits.push('decorridos ' + fmtDur(st.elapsed_seconds));
+      }
+      etaEl.textContent = bits.join(' · ');
       if (st.phase === 'done' && !reloaded) {
         reloaded = true;
         clearInterval(timer);

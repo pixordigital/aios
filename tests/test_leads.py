@@ -277,6 +277,134 @@ class TestTemplate:
         got = {x["cnpj_raiz"] for x in second}
         # 44444444 deduped globally by raiz; EI empresas (5555 natureza, 6666 razao) excluded
 
+    async def test_prospect_status_phases(self, test_session):
+        import json as _json
+
+        import aios.dashboard.app as app_mod
+        from aios.db.models import Conversation, Message
+        from aios.tools.leads import LEAD_SOURCE
+
+        org = await _org(test_session, "Status Org")
+        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        test_session.add(agent)
+        await test_session.commit()
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+
+        r0 = _json.loads((await app_mod.leads_prospect_status(req, batch="nope-batch")).body)
+        assert r0["phase"] == "searching" and r0["total"] == 0 and r0["pct"] == 10
+
+        d1 = CrmDeal(org_id=org.id, lead_name="L1", stage="prospection", source=LEAD_SOURCE,
+                     agent_id=agent.id, extra_data={"batch": "statustest", "cnpj_raiz": "11111111",
+                                                     "enriched_at": "2026-12-19T00:00:00"})
+        d2 = CrmDeal(org_id=org.id, lead_name="L2", stage="prospection", source=LEAD_SOURCE,
+                     agent_id=agent.id, extra_data={"batch": "statustest", "cnpj_raiz": "22222222"})
+        other = CrmDeal(org_id=org.id, lead_name="OTHER", stage="prospection", source=LEAD_SOURCE,
+                        agent_id=agent.id, extra_data={"batch": "otherbatch"})
+        test_session.add_all([d1, d2, other])
+        await test_session.commit()
+
+        r1 = _json.loads((await app_mod.leads_prospect_status(req, batch="statustest")).body)
+        assert r1["phase"] == "enriching" and r1["total"] == 2 and r1["enriched"] == 1 and r1["pct"] == 50
+
+        d2.extra_data = {"batch": "statustest", "cnpj_raiz": "22222222", "enriched_at": "2026-12-19T00:01:00"}
+        conv = Conversation(org_id=org.id, agent_id=agent.id, channel="web",
+                            external_id="leads-decode:statustest")
+        test_session.add(conv)
+        await test_session.flush()
+        test_session.add(Message(conversation_id=conv.id, role="assistant",
+                                 content="lote pronto para revisão", org_id=org.id))
+        await test_session.commit()
+
+        r2 = _json.loads((await app_mod.leads_prospect_status(req, batch="statustest")).body)
+        assert r2["phase"] == "done" and r2["pct"] == 100 and r2["eta_seconds"] == 0
+
+    async def test_prospect_route_persists_seeded_deals(self, test_session, monkeypatch):
+        """Regression 2026-12-19: seeded path never committed -> deals rolled
+        back on session close, batch stuck in 'searching' forever."""
+        from contextlib import asynccontextmanager
+
+        import aios.dashboard.app as app_mod
+        import aios.tasks.queue as queue_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+        from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
+
+        org = await _org(test_session, "Route Org")
+        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        test_session.add(agent)
+        test_session.add(BrEmpresa(
+            cnpj_raiz="12121212", razao_social="ROUTE SEED LTDA", porte="DEMAIS",
+            situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+            municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+            website="", capital_social_cents=5000, natureza_juridica="2062"))
+        test_session.add(BrContato(cnpj_raiz="12121212", tipo="email", valor="route@x.com",
+                                   source="receita", confidence="public_found", status="active"))
+        await test_session.commit()
+
+        @asynccontextmanager
+        async def _fake_db_session(org_id=None):
+            yield SQLAlchemyBackend(test_session)
+
+        async def _fake_enqueue_job(name, payload=None, **kw):
+            return None
+
+        monkeypatch.setattr(app_mod, "db_session", _fake_db_session)
+        monkeypatch.setattr(queue_mod, "enqueue_job", _fake_enqueue_job)
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id, user_id=""))
+        resp = await app_mod.leads_prospect(
+            req, area="construtoras", cnae="", uf="PB", municipio_preset="",
+            municipio="João Pessoa", porte="", qty=2, notes="")
+        assert resp.status_code == 303
+        await test_session.rollback()
+        rows = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.org_id == org.id))).scalars().all()
+        mine = [d for d in rows if (d.extra_data or {}).get("cnpj_raiz") == "12121212"]
+        assert len(mine) == 1 and mine[0].extra_data.get("seed") is True
+
+    async def test_prospect_status_searching_eta_from_history(self, test_session):
+        import json as _json
+        from datetime import datetime, timedelta, timezone
+
+        import aios.dashboard.app as app_mod
+        from aios.db.models import Conversation, Message
+
+        org = await _org(test_session, "ETA Org")
+        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        test_session.add(agent)
+        await test_session.commit()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        old_c = Conversation(org_id=org.id, agent_id=agent.id, channel="web",
+                             external_id="leads-prospect:oldbatch")
+        test_session.add(old_c)
+        await test_session.flush()
+        test_session.add_all([
+            Message(conversation_id=old_c.id, role="user", content="go", org_id=org.id,
+                    created_at=now - timedelta(minutes=30)),
+            Message(conversation_id=old_c.id, role="assistant", content="done", org_id=org.id,
+                    created_at=now - timedelta(minutes=26)),
+        ])
+        cur = Conversation(org_id=org.id, agent_id=agent.id, channel="web",
+                           external_id="leads-prospect:curbatch")
+        test_session.add(cur)
+        await test_session.flush()
+        test_session.add(Message(conversation_id=cur.id, role="user", content="go", org_id=org.id,
+                                 created_at=now - timedelta(minutes=2)))
+        await test_session.commit()
+
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+        data = _json.loads((await app_mod.leads_prospect_status(req, batch="curbatch")).body)
+        assert data["phase"] == "searching"
+        assert 100 <= data["elapsed_seconds"] <= 160
+        assert data["eta_seconds"] is not None and 60 <= data["eta_seconds"] <= 160
+
+    def test_leads_template_has_prospect_progress_polling(self):
+        from pathlib import Path
+
+        html = Path("aios/dashboard/templates/leads.html").read_text(encoding="utf-8")
+        assert "prospect-progress-bar" in html
+        assert "/dashboard/leads/prospect-status?batch=" in html
+        assert "setInterval(tick, 3000)" in html
+        assert "prospect-done:" in html
+
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod
 
