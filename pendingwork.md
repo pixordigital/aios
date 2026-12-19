@@ -1,3 +1,10 @@
+### 2026-12-19 Model z-ai/glm-5.3:free → recursive/flint-v1.1:free + FK fix synthetic conversation (aios/core/agent.py)
+- FEITO (DB direto, container /app): modelo `z-ai/glm-5.3:free` só tem endpoint via Decart; conta OpenRouter não permite Decart → 404. Agent "Assistente pessoal" (llm_config.model) e histórico migrados para `recursive/flint-v1.1:free`; re-verificado via verify_agent (reply OK, ~4s). Orchestrator Business já usava recursive/flint-v1.1:free (verificado 3170ms).
+- BUG "Testar" (POST /dashboard/agents/{id}/test) com db: run com cid synthetic (test_xxx) persiste Message sem Conversation pai → FK `messages_conversation_id_fkey` violada no commit (reproduzido: ForeignKeyViolationError no INSERT messages; run LLM ok mas request "Erro: ...").
+- Fix: `aios/core/agent.py` novo `_ensure_conversation(db, conversation_id, org_id, agent_id)` chamado em `_run_stream_inner` quando db+conversation_id (cria Conversation(id=cid, org_id, agent_id, channel="web") se ausente). Cobre callers com cid synthetic+db: agent "Testar", promptlab ab, eval, sandbox preview. Test: tests/test_agent_sandbox_conversation.py (4✓, source-wiring + helper unit).
+- VERIFICADO: repro container (run cid synthetic) agora persiste mensagem sem FK; conversation de teste removida do DB. Container /app/aios/core/agent.py copiado manualmente (não deploy via git ainda).
+- PENDENTE: commit+push+deploy (worktree) para agent.py; graphify update pendente.
+
 ### 2026-12-15 Share paridade Meet v2: exclusividade de spotlight (302d166 DEPLOYED+VERIFIED prod 2 sessões)
 - Web: áudio do share vale p/ qualquer superfície (constraints audio:true; sem track → guard); spotlight EXCLUSIVO — share mais novo assume (present-instead visual; anterior continua publicando, só desfixa); dblclick no tile = fullscreen. Nativo: tap no tile de tela = unpin (grid span). REA: nova captura support/9308856 falhou no provider (2x, partial) — inventário das docs oficiais mantido.
 - Verificado 2 sessões prod: B vê spot só de A → B compartilha → A perde spot p/ B, B só local-share; screenshot share-exclusivity-a.png (banner + unpin visíveis).

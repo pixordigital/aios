@@ -166,6 +166,28 @@ def _context_tokens(context: list[dict]) -> int:
     return chars // 4
 
 
+async def _ensure_conversation(db, conversation_id: str, org_id: str | None, agent_id: str | None = None) -> None:
+    """Create the Conversation row for synthetic conversation ids.
+
+    Sandbox/dry-run callers (agent "Testar", promptlab ab, eval, preview)
+    pass a fresh `conversation_id` with a db session; Message.conversation_id
+    is a foreign key, so the first persisted message fails the commit
+    without a parent row.
+    """
+    if not db or not conversation_id or not org_id:
+        return
+    from aios.db.models import Conversation
+
+    conv = await db.get(Conversation, conversation_id)
+    if conv is None:
+        db.add(Conversation(
+            id=conversation_id,
+            org_id=org_id,
+            agent_id=agent_id,
+            channel="web",
+        ))
+
+
 async def _cached_context_is_fresh(db, conversation_id: str, cached) -> bool:
     """True when no turn except the one being answered landed after the save.
 
@@ -754,6 +776,12 @@ class AgentRuntime:
                 yield {"type": STREAM_ERROR, "error": _reason}
                 return
 
+        if db is not None and conversation_id:
+            await _ensure_conversation(
+                db, conversation_id,
+                getattr(self.agent, "org_id", None) or "",
+                getattr(self.agent, "id", None),
+            )
         # Register the run with the scheduler. `start()` returns None both when
         # the agent was never enqueued (the direct-call path, fine) and when the
         # scheduler is at capacity (not fine) — so ask it to reserve the slot
