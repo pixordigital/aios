@@ -969,3 +969,10 @@
 - Sintoma (screenshot owner): lote construtoras-pb-20261219-1752 parado em "Pesquisando empresas" 10% para sempre, 0 deals. CAUSA RAIZ: leads_prospect nao comitava apos _seed_prospect_deals; db_session nao autocommita -> deals rollback ao fechar; enrich job achava lote vazio; deep-dive nunca enfileirado; status total=0 -> searching eterno. Reproduzido in-container (3 na sessao, 0 apos close) e corrigido (commit pos-seed): probe pos-deploy 3->3 persistidos (limpo depois).
 - ETA fase searching/deep_dive: historico mediano user->assistant (ultimas 40 convs leads-prospect:/leads-decode:) menos decorrido; batch_start = 1a msg user da conv do lote. UI: "faltam ~X · decorridos Y". Testes: route persiste seeds, ETA historico, fases (test_leads 18 passed). Restaurados testes de progresso perdidos no revert SPE (2cce341 os removeu por engano — so testes, codigo intacto).
 - Lote 1752 orfao (nenhum registro) — owner roda Nova Prospecção de novo.
+
+### 2026-12-19 Acuracia geografica + desambiguacao homonimos (e7019e9 deployed)
+- Owner: sem leads fora da regiao geografica; nomes similares -> a empresa mais apropriada; confiavel estilo Lusha/Apollo nas nossas possibilidades.
+- Seed/br_search: municipio pre-filtrado em SQL (1o token normalizado LIKE) + confirmacao exata/prefixo normalizado em Python (sem substring frouxa); cidade pedida nao e mais expulsa do pool por capital estadual.
+- Homonimos: SPE despriorizada (operacional primeiro, SPE ainda semeavel) via is_spe_shell no ranking; br_search ordena SPE por ultimo.
+- Credibilidade website: seed so exibe website com contato validated (prova de crawl verificado pelo matcher estrito); BrEnrichTool expoe site_verified; enrich job apaga website do deal quando paginas buscadas falham na verificacao (site homonimo). NAO limpa website da base compartilhada (pagina legitima sem cidade != homonimo; phones seguem gated).
+- Testes: cidade exata/SPE-last seed+search, website gate, homonym flagged (suites leads+br_enrich+br_empresas verdes). Simulacao JP top: Andrade Marinho (OP tier3), ALIANCA/ACQUA SPE tier3, depois operacionais tier2.
