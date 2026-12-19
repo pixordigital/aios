@@ -12,8 +12,14 @@
   </div>
 </div>
 
+<div class="card mb-4" id="prospect-progress" data-batch="{{ batch }}" style="display:none">
+  <div class="text-sm mb-2" id="prospect-progress-label">Prospecção iniciada{% if batch %} — lote <b>{{ batch }}</b>{% endif %}. Pesquisando e enriquecendo leads…</div>
+  <div style="height:10px;background:var(--border,#333);border-radius:5px;overflow:hidden">
+    <div id="prospect-progress-bar" style="height:100%;width:0%;background:var(--green,#2e7d32);transition:width .6s ease"></div>
+  </div>
+  <div class="text-xs text-secondary" style="margin-top:.4rem" id="prospect-progress-eta"></div>
+</div>
 {% if prospect == 'started' %}
-<div class="card mb-4 text-sm">Prospecção iniciada{% if batch %} — lote <b>{{ batch }}</b>{% endif %}. O Orchestrator está pesquisando e salvando neste lote; a lista atualiza ao recarregar.</div>
 {% elif prospect == 'error-no-orchestrator' %}
 <div class="card mb-4 text-sm" style="color:var(--red)">Nenhum agente Orchestrator ativo nesta organização — prospecção não iniciada.</div>
 {% elif prospect == 'error-invalid' %}
@@ -185,6 +191,55 @@ function deleteOne(id) {
   document.querySelectorAll('.lead-check').forEach(c => { c.checked = (c.value === id); });
   bulkAction('delete');
 }
+(function prospectProgress() {
+  const card = document.getElementById('prospect-progress');
+  if (!card) return;
+  const params = new URLSearchParams(location.search);
+  let batch = card.dataset.batch || params.get('batch') || '';
+  if (batch) localStorage.setItem('prospect-batch', batch);
+  else batch = localStorage.getItem('prospect-batch') || '';
+  if (!batch || sessionStorage.getItem('prospect-done:' + batch)) return;
+  card.style.display = '';
+  const bar = document.getElementById('prospect-progress-bar');
+  const label = document.getElementById('prospect-progress-label');
+  const etaEl = document.getElementById('prospect-progress-eta');
+  const fmtEta = (sec) => {
+    if (sec == null) return '';
+    if (sec < 60) return 'faltam ~' + sec + 's';
+    const m = Math.floor(sec / 60), r = sec % 60;
+    return 'faltam ~' + m + 'min' + (r ? ' ' + r + 's' : '');
+  };
+  const phaseText = {
+    searching: 'Pesquisando empresas…',
+    enriching: 'Enriquecendo leads…',
+    deep_dive: 'Finalizando com o agente (sinais e decisores)…',
+    done: 'Lista atualizada ✓'
+  };
+  let timer = null, reloaded = false;
+  async function tick() {
+    try {
+      const res = await fetch('/dashboard/leads/prospect-status?batch=' + encodeURIComponent(batch), {headers: {'Accept': 'application/json'}});
+      if (!res.ok) return;
+      const st = await res.json();
+      bar.style.width = (st.pct || 0) + '%';
+      const counts = st.total ? (' ' + st.enriched + '/' + st.total + ' enriquecidos (' + st.pct + '%)') : '';
+      label.innerHTML = (phaseText[st.phase] || 'Trabalhando…') + counts + ' — lote <b>' + st.batch + '</b>';
+      etaEl.textContent = st.phase === 'done' ? '' : fmtEta(st.eta_seconds);
+      if (st.phase === 'done' && !reloaded) {
+        reloaded = true;
+        clearInterval(timer);
+        localStorage.removeItem('prospect-batch');
+        sessionStorage.setItem('prospect-done:' + batch, '1');
+        const clean = new URLSearchParams(location.search);
+        clean.delete('prospect');
+        history.replaceState({}, '', location.pathname + '?' + clean.toString());
+        setTimeout(() => location.reload(), 1500);
+      }
+    } catch (e) { /* keep polling */ }
+  }
+  tick();
+  timer = setInterval(tick, 3000);
+})();
 window.aiosI18n.register({
   'Leads — Prospecção': 'Leads — Prospección',
   'O Prospector pesquisa, o Gerente de Vendas revisa, o SDR contata. Nada sai daqui sem revisão.': 'El Prospector investiga, el Gerente de Ventas revisa, el SDR contacta. Nada sale de aquí sin revisión.',

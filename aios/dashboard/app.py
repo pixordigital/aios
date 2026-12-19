@@ -6658,6 +6658,70 @@ async def leads_prospect(request: Request, area: str = Form(""), cnae: str = For
     return RedirectResponse(f"/dashboard/leads?batch={batch}&prospect=started", status_code=303)
 
 
+@router.get("/leads/prospect-status")
+async def leads_prospect_status(request: Request, batch: str = ""):
+    """Progress of one prospecting batch for the UI progress bar.
+    Phases: searching (agent web flow, no seeds yet) -> enriching
+    (deterministic job, ETA from observed rate) -> deep_dive (LLM turn)
+    -> done. Org-scoped."""
+    org_id = await _org_filter(request)
+    batch = (batch or "").strip()
+    if not batch:
+        return JSONResponse({"batch": "", "phase": "unknown", "pct": 0, "total": 0,
+                             "enriched": 0, "eta_seconds": None, "elapsed_seconds": 0})
+    from aios.core.br_empresas import _now
+    from aios.db.models import Conversation, CrmDeal, Message
+    from aios.tools.leads import LEAD_SOURCE
+
+    async with db_session() as db:
+        rows = (
+            await db.execute(
+                select(CrmDeal)
+                .where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE)
+                .order_by(CrmDeal.created_at)
+                .limit(500)
+            )
+        ).scalars().all()
+        mine = [d for d in rows if (d.extra_data or {}).get("batch") == batch]
+        convs = (
+            await db.execute(
+                select(Conversation).where(
+                    Conversation.org_id == org_id,
+                    Conversation.channel == "web",
+                    Conversation.external_id.in_([f"leads-decode:{batch}", f"leads-prospect:{batch}"]),
+                )
+            )
+        ).scalars().all()
+        conv_ids = [c.id for c in convs]
+        assistant_done = False
+        if conv_ids:
+            n_assist = (
+                await db.execute(select(Message).where(
+                    Message.conversation_id.in_(conv_ids), Message.role == "assistant"))
+            ).scalars().first()
+            assistant_done = n_assist is not None
+    total = len(mine)
+    enriched = sum(1 for d in mine if (d.extra_data or {}).get("enriched_at"))
+    now = _now()
+    started = mine[0].created_at if mine else None
+    elapsed = int((now - started).total_seconds()) if started else 0
+    if total == 0:
+        phase = "done" if assistant_done else "searching"
+        pct = 100 if assistant_done else 10
+        eta = 0 if assistant_done else None
+    elif enriched < total:
+        phase, pct = "enriching", round(enriched / total * 100)
+        eta = int(elapsed / enriched * (total - enriched)) if enriched and elapsed else None
+    elif assistant_done:
+        phase, pct, eta = "done", 100, 0
+    else:
+        phase, pct, eta = "deep_dive", 90, None
+    return JSONResponse({
+        "batch": batch, "phase": phase, "pct": pct, "total": total,
+        "enriched": enriched, "eta_seconds": eta, "elapsed_seconds": max(elapsed, 0),
+    })
+
+
 @router.get("/crm", response_class=HTMLResponse)
 async def crm_page(request: Request, q: str = "", agent_id: str = "", pipeline: str = "", sort: str = ""):
     org_id = await _org_filter(request)

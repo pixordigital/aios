@@ -309,6 +309,56 @@ class TestTemplate:
         # SPE shell excluded despite top capital; ESPECIAL (substring) kept
         assert got == {"88888888", "99999999"}
 
+    async def test_prospect_status_phases(self, test_session):
+        import json as _json
+
+        import aios.dashboard.app as app_mod
+        from aios.db.models import Conversation, Message
+        from aios.tools.leads import LEAD_SOURCE
+
+        org = await _org(test_session, "Status Org")
+        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        test_session.add(agent)
+        await test_session.commit()
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+
+        r0 = _json.loads((await app_mod.leads_prospect_status(req, batch="nope-batch")).body)
+        assert r0["phase"] == "searching" and r0["total"] == 0 and r0["pct"] == 10
+
+        d1 = CrmDeal(org_id=org.id, lead_name="L1", stage="prospection", source=LEAD_SOURCE,
+                     agent_id=agent.id, extra_data={"batch": "statustest", "cnpj_raiz": "11111111",
+                                                     "enriched_at": "2026-12-19T00:00:00"})
+        d2 = CrmDeal(org_id=org.id, lead_name="L2", stage="prospection", source=LEAD_SOURCE,
+                     agent_id=agent.id, extra_data={"batch": "statustest", "cnpj_raiz": "22222222"})
+        other = CrmDeal(org_id=org.id, lead_name="OTHER", stage="prospection", source=LEAD_SOURCE,
+                        agent_id=agent.id, extra_data={"batch": "otherbatch"})
+        test_session.add_all([d1, d2, other])
+        await test_session.commit()
+
+        r1 = _json.loads((await app_mod.leads_prospect_status(req, batch="statustest")).body)
+        assert r1["phase"] == "enriching" and r1["total"] == 2 and r1["enriched"] == 1 and r1["pct"] == 50
+
+        d2.extra_data = {"batch": "statustest", "cnpj_raiz": "22222222", "enriched_at": "2026-12-19T00:01:00"}
+        conv = Conversation(org_id=org.id, agent_id=agent.id, channel="web",
+                            external_id="leads-decode:statustest")
+        test_session.add(conv)
+        await test_session.flush()
+        test_session.add(Message(conversation_id=conv.id, role="assistant",
+                                 content="lote pronto para revisão", org_id=org.id))
+        await test_session.commit()
+
+        r2 = _json.loads((await app_mod.leads_prospect_status(req, batch="statustest")).body)
+        assert r2["phase"] == "done" and r2["pct"] == 100 and r2["eta_seconds"] == 0
+
+    def test_leads_template_has_prospect_progress_polling(self):
+        from pathlib import Path
+
+        html = Path("aios/dashboard/templates/leads.html").read_text(encoding="utf-8")
+        assert "prospect-progress-bar" in html
+        assert "/dashboard/leads/prospect-status?batch=" in html
+        assert "setInterval(tick, 3000)" in html
+        assert "prospect-done:" in html
+
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod
 
