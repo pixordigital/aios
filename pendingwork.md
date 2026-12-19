@@ -960,3 +960,7 @@
 - Nota: crm_deals estava VAZIA em 2026-12-19 (owner apagou lotes anteriores); br_contatos validated=809 (enrichments de outras prospeccoes).
 - Progresso: GET /dashboard/leads/prospect-status?batch= -> {phase searching|enriching|deep_dive|done, pct, enriched/total, eta_seconds (taxa observada), elapsed}. Zone: enrich <total = pct proporcional + ETA; =total sem msg assistente decode = deep_dive 90%; com msg = done 100%. leads.html: barra + label de fase + countdown, poll 3s, resume via localStorage, reload unico ao concluir (sessionStorage anti-loop). Verificado live in-container (batch inexistente -> searching/10%). Testes: fases endpoint + pin template (test_leads 17 passed).
 - Deploy bd551a4 (SPE+progresso) finished, health ready. Resta: QR Evolution (owner).
+
+### 2026-12-19 SPE restauradas (owner tem interesse) — revert ee9d415, deploy 2cce341
+- Owner pediu para manter SPEs como alvo de prospeccao. Exclusao SPE removida de seed+br_search (helper is_spe_shell deletado + testes). Mantidos: pool SQL capital, EI fora, dedupe global raiz, tiers, pool 600, tiebreak crawled, barra de progresso. Suites: 83 passed (leads+br_enrich+br_empresas). Deploy 2cce341 finished, health ready.
+- NAO re-litigar: SPE volta ao pool; "nao-relacionado" anterior era ranking/dedupe/EI (corrigido e54c7bf), nao as SPEs em si.
