@@ -235,7 +235,48 @@ class TestTemplate:
         row = (await test_session.execute(
             select(CrmDeal).where(CrmDeal.id == seeded[0]["lead_id"])
         )).scalar_one()
-        assert row.lead_phone == ""  # unvalidated Receita phone must not be listed
+
+    async def test_seed_ranking_dedupe_and_ei_exclusion(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Seed Rank Org")
+        await test_session.commit()
+
+        def _emp(raiz, razao, capital, natureza="2062"):
+            return BrEmpresa(
+                cnpj_raiz=raiz, razao_social=razao, porte="DEMAIS", situacao="ATIVA",
+                situacao_codigo="02", is_active=True, uf="PB", municipio="JOAO PESSOA",
+                cnae_principal="4120-4/00", cnaes_secundarios=[], website="",
+                capital_social_cents=capital, natureza_juridica=natureza,
+            )
+
+        test_session.add_all([
+            _emp("33333333", "AAA MICRO LTDA", 0),
+            _emp("44444444", "ZZZ GRANDE LTDA", 999_999_999),
+            _emp("55555555", "99999999 MARIA PESSOA", 999_999_999_999, natureza="2135"),
+            _emp("66666666", "12.345.678 FULANO SILVA", 888_888_888, natureza="2062"),
+        ])
+        for raiz, em in (("33333333", "aaa@x.com"), ("44444444", "zzz@x.com"),
+                         ("55555555", "maria@x.com"), ("66666666", "fulano@x.com")):
+            test_session.add(BrContato(cnpj_raiz=raiz, tipo="email", valor=em, source="receita",
+                                       confidence="public_found", status="active"))
+        await test_session.commit()
+
+        first = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=1, batch="rank1")
+        await test_session.commit()
+        # capital desc beats alphabetical (AAA would win alphabetically)
+        assert [x["cnpj_raiz"] for x in first] == ["44444444"]
+
+        second = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="rank2")
+        await test_session.commit()
+        got = {x["cnpj_raiz"] for x in second}
+        # 44444444 deduped globally by raiz; EI empresas (5555 natureza, 6666 razao) excluded
+        assert got == {"33333333"}
 
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod

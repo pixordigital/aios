@@ -461,6 +461,24 @@ class TestBrSearch:
         bad_uf = await tool.run(area=label, uf="SPX")
         assert bad_uf["ok"] is False and "uf inválida" in bad_uf["error"]
 
+    async def test_ei_excluded_and_capital_order(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, _code, principal = preset_cnae
+        await _seed_empresa(test_session, "12121212", cnae_principal=principal, uf="PB",
+                            razao_social="AAA PEQUENA LTDA", capital_social_cents=100)
+        await _seed_empresa(test_session, "34343434", cnae_principal=principal, uf="PB",
+                            razao_social="ZZZ GRANDE LTDA", capital_social_cents=999999)
+        await _seed_empresa(test_session, "56565656", cnae_principal=principal, uf="PB",
+                            razao_social="EI PESSOA SOZINHA", natureza_juridica="2135",
+                            capital_social_cents=999999999)
+        await _seed_empresa(test_session, "78787878", cnae_principal=principal, uf="PB",
+                            razao_social="98.765.432 ALGUEM TAL", capital_social_cents=999998)
+        await test_session.commit()
+        res = await _tool(mod.BrSearchTool, org.id).run(area=label, uf="PB")
+        raizs = [c["cnpj_raiz"] for c in res["companies"]]
+        assert "56565656" not in raizs and "78787878" not in raizs
+        assert raizs[0] == "34343434"  # capital desc beats alphabetical
+
     async def test_org_cnpj_suppression_excluded(self, test_session, preset_cnae):
         from aios.core.lia import SuppressionEntry
 

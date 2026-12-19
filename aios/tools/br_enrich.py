@@ -1227,7 +1227,10 @@ class BrSearchTool(BaseTool):
                 stmt = stmt.where(BrEmpresa.porte == porte_mapped)
             if suppr["cnpj"]:
                 stmt = stmt.where(BrEmpresa.cnpj_raiz.notin_(sorted(suppr["cnpj"])))
-            stmt = stmt.order_by(BrEmpresa.razao_social)
+            _ei_codes = getattr(br, "EI_NATUREZA_CODES", ("2135", "2143"))
+            stmt = stmt.where(or_(BrEmpresa.natureza_juridica.is_(None),
+                                   BrEmpresa.natureza_juridica.notin_(tuple(_ei_codes))))
+            stmt = stmt.order_by(BrEmpresa.capital_social_cents.desc(), BrEmpresa.razao_social)
             if include_secondary_cnae or _muni_q:
                 # Python-side filters (secondary CNAE, accent-folded municipio):
                 # fetch a wider candidate set by the SQL filters, then narrow.
@@ -1255,6 +1258,9 @@ class BrSearchTool(BaseTool):
                 rows = (await db.execute(stmt.limit(limit + 1))).scalars().all()
                 truncated = len(rows) > limit
                 rows = rows[:limit]
+            _is_ei = getattr(br, "is_ei_empresa", None)
+            if _is_ei:
+                rows = [r for r in rows if not _is_ei(r)]
             rows = [r for r in rows if not _suppressed(
                 suppr, domain=_site_domain(getattr(r, "website", "") or ""))]
             raizs = [r.cnpj_raiz for r in rows]

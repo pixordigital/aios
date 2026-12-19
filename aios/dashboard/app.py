@@ -6320,33 +6320,49 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     if not prefixes:
         return []
     try:
-        from aios.core.br_empresas import BrContato, BrEmpresa
+        from sqlalchemy import or_ as _or
+
+        from aios.core.br_empresas import EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa
         from aios.db.models import CrmDeal
         from aios.tools.br_enrich import _cnpj_matriz as _matriz
         from aios.tools.leads import LEAD_SOURCE
     except Exception:
         return []
     uf_u = (uf or "PB").strip().upper()
-    stmt = select(BrEmpresa).where(BrEmpresa.is_active.is_(True), func.upper(BrEmpresa.uf) == uf_u)
+    # SQL-first pool: CNAE digit-prefix in SQL, bigger companies first.
+    # (Old fetch-2000-alphabetical biased seeds to numeric/early names.)
+    _dig = func.replace(func.replace(func.replace(
+        func.replace(BrEmpresa.cnae_principal, "-", ""), "/", ""), ".", ""), " ", "")
+    stmt = (
+        select(BrEmpresa)
+        .where(BrEmpresa.is_active.is_(True), func.upper(BrEmpresa.uf) == uf_u,
+               _or(*[_dig.like(f"{p}%") for p in prefixes]),
+               _or(BrEmpresa.natureza_juridica.is_(None),
+                   BrEmpresa.natureza_juridica.notin_(EI_NATUREZA_CODES)))
+        .order_by(BrEmpresa.capital_social_cents.desc(), BrEmpresa.razao_social)
+        .limit(300)
+    )
     if porte:
         stmt = stmt.where(BrEmpresa.porte == porte)
-    stmt = stmt.order_by(BrEmpresa.razao_social).limit(2000)
     rows = (await db.execute(stmt)).scalars().all()
-    rows = [r for r in rows if any(_digits(r.cnae_principal).startswith(p) for p in prefixes)]
+    rows = [r for r in rows if not is_ei_empresa(r)]
     muni_q = _norm(municipio)
     if muni_q:
         rows = [r for r in rows if muni_q in _norm(r.municipio)]
     existing = (
         await db.execute(select(CrmDeal).where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE))
     ).scalars().all()
+    seen_raizs = {str((d.extra_data or {}).get("cnpj_raiz") or "") for d in existing} - {""}
     seen_emails = {(d.lead_email or "").strip().lower() for d in existing if d.lead_email}
     seen_keys = {
         (((d.extra_data or {}).get("company") or d.lead_name or "").strip().lower(),
          ((d.extra_data or {}).get("website") or "").strip().lower())
         for d in existing
     }
-    # Rank candidates by completeness (best leads first, not alphabetical):
-    # has public e-mail > phone/WhatsApp > website > capital social.
+    # Rank by contactability tier, then capital social:
+    # tier 3 = reachable now (website field, validated phone, or site
+    # public_found e-mail); tier 2 = Receita-cadastral e-mail only;
+    # tier 1 = no usable channel.
     _cand_raizs = [r.cnpj_raiz for r in rows]
     _contatos_by_raiz: dict[str, list] = {}
     if _cand_raizs:
@@ -6359,16 +6375,20 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
 
     def _rank_key(r):
         cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
-        has_email = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
+        site_email = any(c.tipo == "email" and c.source == "site" and c.confidence == "public_found" for c in cts)
         # Only validated phones count — unvalidated numbers are never listed.
         has_phone = any(c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True for c in cts)
-        return (bool(has_email), bool(has_phone), bool((r.website or "").strip()), int(r.capital_social_cents or 0))
+        has_cadastral = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
+        tier = 3 if ((r.website or "").strip() or has_phone or site_email) else 2 if has_cadastral else 1
+        return (tier, int(r.capital_social_cents or 0))
 
     rows = sorted(rows, key=_rank_key, reverse=True)
     seeded = []
     for r in rows:
         if len(seeded) >= max(1, min(20, int(qty or 20))):
             break
+        if r.cnpj_raiz in seen_raizs:
+            continue  # global dedupe by raiz — never reseed the same company
         contatos = _contatos_by_raiz.get(r.cnpj_raiz, [])
         emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"]
         emails.sort(key=lambda c: 0 if c.source == "site" else 1)
@@ -6390,7 +6410,8 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         _wa = next((c for c in phones if getattr(c, "whatsapp", None) is True), None)
         if _wa is not None:
             wa_note = " WhatsApp ativo" + (" (Business)" if getattr(_wa, "whatsapp_business", None) else "") + "."
-        score = 30 + (15 if muni_q else 10) + (10 if porte else 5) + (15 if email else 10 if phone else 0) + (10 if website else 0) + 20
+        tier = _rank_key(r)[0]
+        score = 50 + (10 if muni_q else 0) + (20 if tier == 3 else 5 if tier == 2 else 0) + (10 if _wa is not None else 5 if phone else 0)
         score = min(100, score)
         deal = CrmDeal(
             org_id=org_id, lead_name=r.razao_social, lead_email=email or "", lead_phone=phone or "",
