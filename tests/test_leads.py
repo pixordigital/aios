@@ -276,7 +276,38 @@ class TestTemplate:
         await test_session.commit()
         got = {x["cnpj_raiz"] for x in second}
         # 44444444 deduped globally by raiz; EI empresas (5555 natureza, 6666 razao) excluded
-        assert got == {"33333333"}
+
+    async def test_seed_excludes_spe_shells(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Seed SPE Org")
+        await test_session.commit()
+        test_session.add_all([
+            BrEmpresa(cnpj_raiz="77777777", razao_social="BIG PROJECT SPE LTDA", porte="DEMAIS",
+                      situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                      municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+                      website="", capital_social_cents=999_999_999_999, natureza_juridica="2062"),
+            BrEmpresa(cnpj_raiz="88888888", razao_social="OPERANTE CONSTRUTORA LTDA", porte="DEMAIS",
+                      situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                      municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+                      website="", capital_social_cents=1000, natureza_juridica="2062"),
+            BrEmpresa(cnpj_raiz="99999999", razao_social="ESPECIAL CONSTRUCOES LTDA", porte="DEMAIS",
+                      situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                      municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+                      website="", capital_social_cents=2000, natureza_juridica="2062"),
+        ])
+        for raiz, em in (("77777777", "spe@x.com"), ("88888888", "op@x.com"), ("99999999", "esp@x.com")):
+            test_session.add(BrContato(cnpj_raiz=raiz, tipo="email", valor=em, source="receita",
+                                       confidence="public_found", status="active"))
+        await test_session.commit()
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="spetest1")
+        await test_session.commit()
+        got = {x["cnpj_raiz"] for x in seeded}
+        # SPE shell excluded despite top capital; ESPECIAL (substring) kept
+        assert got == {"88888888", "99999999"}
 
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod

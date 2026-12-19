@@ -6322,7 +6322,9 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     try:
         from sqlalchemy import or_ as _or
 
-        from aios.core.br_empresas import EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa
+        from aios.core.br_empresas import (
+            EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa, is_spe_shell,
+        )
         from aios.db.models import CrmDeal
         from aios.tools.br_enrich import _cnpj_matriz as _matriz
         from aios.tools.leads import LEAD_SOURCE
@@ -6340,12 +6342,12 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                _or(BrEmpresa.natureza_juridica.is_(None),
                    BrEmpresa.natureza_juridica.notin_(EI_NATUREZA_CODES)))
         .order_by(BrEmpresa.capital_social_cents.desc(), BrEmpresa.razao_social)
-        .limit(300)
+        .limit(600)
     )
     if porte:
         stmt = stmt.where(BrEmpresa.porte == porte)
     rows = (await db.execute(stmt)).scalars().all()
-    rows = [r for r in rows if not is_ei_empresa(r)]
+    rows = [r for r in rows if not is_ei_empresa(r) and not is_spe_shell(r.razao_social or "")]
     muni_q = _norm(municipio)
     if muni_q:
         rows = [r for r in rows if muni_q in _norm(r.municipio)]
@@ -6380,7 +6382,8 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         has_phone = any(c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True for c in cts)
         has_cadastral = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
         tier = 3 if ((r.website or "").strip() or has_phone or site_email) else 2 if has_cadastral else 1
-        return (tier, int(r.capital_social_cents or 0))
+        # already-crawled (known site/contatos) beats raw capital within a tier
+        return (tier, getattr(r, "last_crawled_at", None) is not None, int(r.capital_social_cents or 0))
 
     rows = sorted(rows, key=_rank_key, reverse=True)
     seeded = []
