@@ -478,18 +478,6 @@ class TestBrSearch:
         raizs = [c["cnpj_raiz"] for c in res["companies"]]
         assert "56565656" not in raizs and "78787878" not in raizs
 
-    async def test_spe_shell_excluded(self, test_session, preset_cnae):
-        org = await _org(test_session)
-        label, _code, principal = preset_cnae
-        await _seed_empresa(test_session, "90909090", cnae_principal=principal, uf="PB",
-                            razao_social="MEGA PROJETO SPE LTDA", capital_social_cents=999999999)
-        await _seed_empresa(test_session, "91919191", cnae_principal=principal, uf="PB",
-                            razao_social="OPERANTE CONSTRUTORA LTDA", capital_social_cents=100)
-        await test_session.commit()
-        res = await _tool(mod.BrSearchTool, org.id).run(area=label, uf="PB")
-        raizs = [c["cnpj_raiz"] for c in res["companies"]]
-        assert raizs == ["91919191"]
-
     async def test_org_cnpj_suppression_excluded(self, test_session, preset_cnae):
         from aios.core.lia import SuppressionEntry
 

@@ -321,15 +321,11 @@ async def test_load_socios_for(test_session, tmp_path):
     assert cnt == 1
 
 
-def test_is_spe_shell_and_ei_helpers():
+def test_is_ei_empresa_helper():
     from types import SimpleNamespace
 
-    from aios.core.br_empresas import is_ei_empresa, is_spe_shell
+    from aios.core.br_empresas import is_ei_empresa
 
-    assert is_spe_shell("SETAI L JOAO PESSOA SPE LTDA") is True
-    assert is_spe_shell("ALIANCA EMPREENDIMENTOS SPE LTDA") is True
-    assert is_spe_shell("ESPECIAL CONSTRUCOES LTDA") is False
-    assert is_spe_shell("MECOL CONSTRUTORA E INCORPORADORA S/A") is False
     assert is_ei_empresa(SimpleNamespace(natureza_juridica="2135", razao_social="X LTDA")) is True
     assert is_ei_empresa(SimpleNamespace(natureza_juridica="2062", razao_social="12.345.678 FULANO")) is True
     assert is_ei_empresa(SimpleNamespace(natureza_juridica="2062", razao_social="OK LTDA")) is False

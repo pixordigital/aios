@@ -6322,9 +6322,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     try:
         from sqlalchemy import or_ as _or
 
-        from aios.core.br_empresas import (
-            EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa, is_spe_shell,
-        )
+        from aios.core.br_empresas import EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa
         from aios.db.models import CrmDeal
         from aios.tools.br_enrich import _cnpj_matriz as _matriz
         from aios.tools.leads import LEAD_SOURCE
@@ -6347,7 +6345,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     if porte:
         stmt = stmt.where(BrEmpresa.porte == porte)
     rows = (await db.execute(stmt)).scalars().all()
-    rows = [r for r in rows if not is_ei_empresa(r) and not is_spe_shell(r.razao_social or "")]
+    rows = [r for r in rows if not is_ei_empresa(r)]
     muni_q = _norm(municipio)
     if muni_q:
         rows = [r for r in rows if muni_q in _norm(r.municipio)]

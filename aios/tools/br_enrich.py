@@ -1261,9 +1261,6 @@ class BrSearchTool(BaseTool):
             _is_ei = getattr(br, "is_ei_empresa", None)
             if _is_ei:
                 rows = [r for r in rows if not _is_ei(r)]
-            _is_spe = getattr(br, "is_spe_shell", None)
-            if _is_spe:
-                rows = [r for r in rows if not _is_spe(getattr(r, "razao_social", "") or "")]
             rows = [r for r in rows if not _suppressed(
                 suppr, domain=_site_domain(getattr(r, "website", "") or ""))]
             raizs = [r.cnpj_raiz for r in rows]
