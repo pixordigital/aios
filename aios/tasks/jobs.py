@@ -3804,6 +3804,8 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
         phone_contact = next((c for c in _valid_phones if c.get("kind") == "whatsapp"), None) \
             or next((c for c in _valid_phones if c.get("kind") == "phone"), None)
         website = str((r.get("company") or {}).get("website") or ex.get("website") or "")
+        if r.get("site_verified") is False and (r.get("crawl") or {}).get("pages_fetched"):
+            website = ""  # fetched pages rejected by strict matcher: homonym site, never list it
         score = min(100, 50 + (15 if best_email else 0) + (10 if phone_contact else 0)
                     + (10 if wa_contact else 0) + (10 if website else 0) + (15 if socios else 0))
         # base 50 = CNAE principal match (30) + UF match (20) already guaranteed by seed query

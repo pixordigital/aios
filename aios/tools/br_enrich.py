@@ -1223,6 +1223,8 @@ class BrSearchTool(BaseTool):
             if uf_u:
                 stmt = stmt.where(func.upper(BrEmpresa.uf) == uf_u)
             _muni_q = _norm_name(municipio) if (municipio or "").strip() else ""
+            if _muni_q:
+                stmt = stmt.where(func.upper(BrEmpresa.municipio).like(f"{_muni_q.split()[0].upper()}%"))
             if porte_mapped:
                 stmt = stmt.where(BrEmpresa.porte == porte_mapped)
             if suppr["cnpj"]:
@@ -1249,20 +1251,29 @@ class BrSearchTool(BaseTool):
 
                     rows = [r for r in rows if _sec_match(r)]
                 if _muni_q:
-                    rows = [r for r in rows if _muni_q in _norm_name(getattr(r, "municipio", "") or "")]
+                    def _mmatch(_r):
+                        _sm = _norm_name(getattr(_r, "municipio", "") or "")
+                        return _sm == _muni_q or _sm.startswith(_muni_q + " ")
+
+                    rows = [r for r in rows if _mmatch(r)]
                 truncated = len(rows) > limit
-                rows = rows[:limit]
             else:
                 if conds:
                     stmt = stmt.where(or_(*conds))
-                rows = (await db.execute(stmt.limit(limit + 1))).scalars().all()
+                rows = (await db.execute(stmt.limit(limit * 4 + 1))).scalars().all()
                 truncated = len(rows) > limit
-                rows = rows[:limit]
             _is_ei = getattr(br, "is_ei_empresa", None)
             if _is_ei:
                 rows = [r for r in rows if not _is_ei(r)]
             rows = [r for r in rows if not _suppressed(
                 suppr, domain=_site_domain(getattr(r, "website", "") or ""))]
+            _is_spe2 = getattr(br, "is_spe_shell", None)
+            if _is_spe2:
+                # Similar names: operating company first, SPE vehicle last.
+                rows.sort(key=lambda r: (_is_spe2(getattr(r, "razao_social", "") or ""),
+                                         -(int(getattr(r, "capital_social_cents", 0) or 0))))
+            truncated = len(rows) > limit
+            rows = rows[:limit]
             raizs = [r.cnpj_raiz for r in rows]
             enriched: set[str] = {r.cnpj_raiz for r in rows if getattr(r, "last_crawled_at", None) is not None}
             if raizs:
@@ -1576,6 +1587,7 @@ class BrEnrichTool(BaseTool):
                 "crawl": {"status": crawl_status,
                           "pages_fetched": crawl.get("pages_fetched", 0),
                           "pages_skipped_robots": crawl.get("pages_skipped_robots", 0)},
+                "site_verified": bool(_site_ok),
                 "warnings": list(dict.fromkeys(warnings)),
             }
 

@@ -225,6 +225,11 @@ class TestTemplate:
             cnpj_raiz="22222222", tipo="phone", valor="5583999990000",
             source="receita", confidence="public_found", status="active", validated=None,
         ))
+        # seedable via cadastral email; website stays hidden (no validated proof)
+        test_session.add(BrContato(
+            cnpj_raiz="22222222", tipo="email", valor="phoneonly@x.com",
+            source="receita", confidence="public_found", status="active",
+        ))
         await test_session.commit()
         seeded = await app_mod._seed_prospect_deals(
             test_session, org.id, "agent-1", area="construtoras", uf="PB",
@@ -317,6 +322,87 @@ class TestTemplate:
 
         r2 = _json.loads((await app_mod.leads_prospect_status(req, batch="statustest")).body)
         assert r2["phase"] == "done" and r2["pct"] == 100 and r2["eta_seconds"] == 0
+
+    async def test_seed_city_exact_and_spe_deprioritized(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Geo Org")
+        await test_session.commit()
+
+        def _emp(raiz, razao, mun, capital):
+            return BrEmpresa(cnpj_raiz=raiz, razao_social=razao, porte="DEMAIS", situacao="ATIVA",
+                             situacao_codigo="02", is_active=True, uf="PB", municipio=mun,
+                             cnae_principal="4120-4/00", cnaes_secundarios=[], website="",
+                             capital_social_cents=capital, natureza_juridica="2062")
+
+        test_session.add_all([
+            _emp("10101010", "BIG JP OPERANTE LTDA", "JOAO PESSOA", 5000),
+            _emp("20202020", "MEGA PROJETO JP SPE LTDA", "JOAO PESSOA", 999_999_999),
+            _emp("30303030", "PEQUENA SOUSA LTDA", "SOUSA", 100),
+        ])
+        for raiz, em in (("10101010", "big@x.com"), ("20202020", "spe@x.com"), ("30303030", "sousa@x.com")):
+            test_session.add(BrContato(cnpj_raiz=raiz, tipo="email", valor=em, source="receita",
+                                       confidence="public_found", status="active"))
+        await test_session.commit()
+
+        # geographic accuracy: Sousa query never returns JP companies
+        sousa = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="Sousa", qty=5, batch="geotest-sousa")
+        await test_session.commit()
+        assert {x["cnpj_raiz"] for x in sousa} == {"30303030"}
+
+        # similar names: operating JP company ranks before the SPE vehicle
+        jp1 = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=1, batch="geotest-jp1")
+        await test_session.commit()
+        assert [x["cnpj_raiz"] for x in jp1] == ["10101010"]
+        jp2 = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="geotest-jp2")
+        await test_session.commit()
+        assert {x["cnpj_raiz"] for x in jp2} == {"20202020"}  # SPE still seedable, just last
+
+    async def test_seed_hides_website_without_validated_proof(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Web Gate Org")
+        await test_session.commit()
+        test_session.add_all([
+            BrEmpresa(cnpj_raiz="15151515", razao_social="SEM PROVA LTDA", porte="DEMAIS",
+                      situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                      municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+                      website="https://homonym.example.com", capital_social_cents=100,
+                      natureza_juridica="2062"),
+            BrEmpresa(cnpj_raiz="16161616", razao_social="COM PROVA LTDA", porte="DEMAIS",
+                      situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                      municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+                      website="https://real.example.com", capital_social_cents=100,
+                      natureza_juridica="2062"),
+        ])
+        test_session.add_all([
+            BrContato(cnpj_raiz="15151515", tipo="email", valor="a@x.com", source="receita",
+                      confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="16161616", tipo="whatsapp", valor="5583999998888", source="site",
+                      confidence="public_found", status="active", validated=True),
+            BrContato(cnpj_raiz="16161616", tipo="email", valor="b@x.com", source="receita",
+                      confidence="public_found", status="active"),
+        ])
+        await test_session.commit()
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="webgate1")
+        await test_session.commit()
+        by_raiz = {x["cnpj_raiz"]: x for x in seeded}
+        assert set(by_raiz) == {"15151515", "16161616"}
+        rows = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.org_id == org.id))).scalars().all()
+        webs = {(d.extra_data or {}).get("cnpj_raiz"): (d.extra_data or {}).get("website") for d in rows}
+        assert webs["15151515"] == ""  # stored domain without validated proof: never displayed
+        assert webs["16161616"] == "https://real.example.com"
 
     async def test_prospect_route_persists_seeded_deals(self, test_session, monkeypatch):
         """Regression 2026-12-19: seeded path never committed -> deals rolled

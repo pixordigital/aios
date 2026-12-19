@@ -478,6 +478,18 @@ class TestBrSearch:
         raizs = [c["cnpj_raiz"] for c in res["companies"]]
         assert "56565656" not in raizs and "78787878" not in raizs
 
+    async def test_spe_deprioritized_not_excluded(self, test_session, preset_cnae):
+        org = await _org(test_session)
+        label, _code, principal = preset_cnae
+        await _seed_empresa(test_session, "13131313", cnae_principal=principal, uf="PB",
+                            razao_social="MEGA PROJETO SPE LTDA", capital_social_cents=999999999)
+        await _seed_empresa(test_session, "14141414", cnae_principal=principal, uf="PB",
+                            razao_social="OPERANTE CONSTRUTORA LTDA", capital_social_cents=100)
+        await test_session.commit()
+        res = await _tool(mod.BrSearchTool, org.id).run(area=label, uf="PB")
+        raizs = [c["cnpj_raiz"] for c in res["companies"]]
+        assert raizs[0] == "14141414" and "13131313" in raizs
+
     async def test_org_cnpj_suppression_excluded(self, test_session, preset_cnae):
         from aios.core.lia import SuppressionEntry
 
@@ -564,6 +576,24 @@ class TestBrEnrich:
         assert res["ok"] and seen == ["https://descoberto.example.com.br"]
         row = await test_session.get(br.BrEmpresa, "11222333")
         assert row is not None and row.website == "https://descoberto.example.com.br"
+
+    async def test_homonym_site_flagged_unverified(self, test_session, monkeypatch):
+        org = await _org(test_session)
+        await _seed_empresa(
+            test_session, "11222333", razao_social="ALIANCA EMPREENDIMENTOS SPE LTDA",
+            uf="PB", municipio="JOAO PESSOA", website="https://www.alianca.com.br")
+        await test_session.commit()
+        _patch_fetch(monkeypatch, _norm_receita(
+            [_socio("João Silva")], razao_social="ALIANCA EMPREENDIMENTOS SPE LTDA",
+            uf="PB", municipio="JOAO PESSOA", _cnpj14="11222333000181"))
+        # homonym homepage: logistics content, no CNPJ, no João Pessoa
+        _patch_crawl(monkeypatch, html="<title>Aliança Logística</title> transporte de cargas e logística integrada")
+        _patch_smtp(monkeypatch, {})
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333", force=True)
+        assert res["ok"] is True
+        # strict matcher rejects the namesake homepage: flagged unverified so
+        # seed/job never display it (stored website itself is kept in base)
+        assert res.get("site_verified") is False
 
     async def test_cache_hit_zero_network(self, test_session, monkeypatch):
         org = await _org(test_session)

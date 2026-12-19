@@ -6322,7 +6322,9 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     try:
         from sqlalchemy import or_ as _or
 
-        from aios.core.br_empresas import EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa
+        from aios.core.br_empresas import (
+            EI_NATUREZA_CODES, BrContato, BrEmpresa, is_ei_empresa, is_spe_shell,
+        )
         from aios.db.models import CrmDeal
         from aios.tools.br_enrich import _cnpj_matriz as _matriz
         from aios.tools.leads import LEAD_SOURCE
@@ -6344,11 +6346,22 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     )
     if porte:
         stmt = stmt.where(BrEmpresa.porte == porte)
-    rows = (await db.execute(stmt)).scalars().all()
-    rows = [r for r in rows if not is_ei_empresa(r)]
     muni_q = _norm(municipio)
     if muni_q:
-        rows = [r for r in rows if muni_q in _norm(r.municipio)]
+        # Geographic accuracy: pre-filter in SQL by normalized first token
+        # (stored municipios are accent-folded uppercase), exact-confirm in
+        # Python below. Without this, the capital-ordered pool crowds out
+        # companies from the requested city entirely.
+        _mf = muni_q.split()[0].upper()
+        stmt = stmt.where(func.upper(BrEmpresa.municipio).like(f"{_mf}%"))
+    rows = (await db.execute(stmt)).scalars().all()
+    rows = [r for r in rows if not is_ei_empresa(r)]
+    if muni_q:
+        def _muni_match(stored: str) -> bool:
+            sm = _norm(stored or "")
+            return sm == muni_q or sm.startswith(muni_q + " ")
+
+        rows = [r for r in rows if _muni_match(r.municipio or "")]
     existing = (
         await db.execute(select(CrmDeal).where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE))
     ).scalars().all()
@@ -6373,15 +6386,27 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         for _ct in _all_ct:
             _contatos_by_raiz.setdefault(_ct.cnpj_raiz, []).append(_ct)
 
+    def _shown_website(r) -> str:
+        # Credibility rule: a stored website is only displayed with validated
+        # proof (a validated contato from a strict-matcher-verified crawl).
+        # A bare stored domain may be a namesake's (homonym) site.
+        cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
+        if any(getattr(c, "validated", None) is True for c in cts):
+            return (r.website or "").strip()
+        return ""
+
     def _rank_key(r):
         cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
         site_email = any(c.tipo == "email" and c.source == "site" and c.confidence == "public_found" for c in cts)
         # Only validated phones count — unvalidated numbers are never listed.
         has_phone = any(c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True for c in cts)
         has_cadastral = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
-        tier = 3 if ((r.website or "").strip() or has_phone or site_email) else 2 if has_cadastral else 1
-        # already-crawled (known site/contatos) beats raw capital within a tier
-        return (tier, getattr(r, "last_crawled_at", None) is not None, int(r.capital_social_cents or 0))
+        tier = 3 if (_shown_website(r) or has_phone or site_email) else 2 if has_cadastral else 1
+        # already-crawled beats raw capital within a tier; operating
+        # companies beat SPE project vehicles (similar names: pick the
+        # most appropriate first, SPEs still seedable after).
+        return (tier, getattr(r, "last_crawled_at", None) is not None,
+                not is_spe_shell(r.razao_social or ""), int(r.capital_social_cents or 0))
 
     rows = sorted(rows, key=_rank_key, reverse=True)
     seeded = []
@@ -6399,7 +6424,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         phones.sort(key=lambda c: 0 if c.tipo == "whatsapp" else 1)
         email = emails[0].valor if emails else ""
         phone = phones[0].valor if phones else ""
-        website = (r.website or "").strip()
+        website = _shown_website(r)
         if not (email or phone or website):
             continue
         if email and email.lower() in seen_emails:

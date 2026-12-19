@@ -179,6 +179,14 @@ EI_NATUREZA_CODES = ("2135", "2143")
 _EI_RAZAO_RE = re.compile(r"^\d{2}\.\d{3}\.\d{3}")
 
 
+def is_spe_shell(razao: str) -> bool:
+    """SPE = single-project vehicle in the razao (e.g. "SETAI L SPE LTDA").
+    Kept as a prospecting target, but deprioritized behind operating
+    companies when names are similar (owner interest, 2026-12-19)."""
+    toks = [t for t in re.split(r"[^A-Z0-9]+", (razao or "").upper()) if t]
+    return "SPE" in toks
+
+
 def is_ei_empresa(r) -> bool:
     return ((getattr(r, "natureza_juridica", "") or "") in EI_NATUREZA_CODES
             or bool(_EI_RAZAO_RE.match(getattr(r, "razao_social", "") or "")))
@@ -1210,6 +1218,7 @@ __all__ = [
     "CNAE_PRESETS",
     "EI_NATUREZA_CODES",
     "is_ei_empresa",
+    "is_spe_shell",
     "BrContato",
     "BrEmpresa",
     "BrEmpresaPessoa",
