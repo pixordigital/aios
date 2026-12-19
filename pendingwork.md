@@ -947,3 +947,10 @@
 - Mudanças em aios/dashboard/templates/_meet_app.html: opções renomeadas (A aba / Uma janela / Sua tela inteira); checkbox agora #shareAudioLabel (escondido até escolher superfície) com label dinâmico ("Também compartilhar áudio da aba", checked por padrão para aba; "Também compartilhar áudio do sistema", unchecked por padrão para janela/tela); botão #btnShareConfirm dispara startShare(pendingSurface, shareAudio.checked).
 - Teste: tests/test_meet.py::test_meet_share_menu_google_parity (2 passed com css_scoped).
 - Banner "Você está compartilhando sua tela" c/ Parar mantido (decisão anterior); stop via "You is presenting" não alterado.
+
+### 2026-12-19 Leads: mecanismo deterministico refeito (e54c7bf deployed)
+- DEFEITOS do seed/br_search antigos: fetch LIMIT 2000 ORDER BY razao_social (vies alfabetico -> lotes "2.../3.../1001..."), dedupe so por nome/email (1001 SERVICOS x6 deals), ranking premiava email Receita (contador), EI pessoa fisica incluida.
+- NOVO (seed + br_search): pool SQL com prefixo CNAE em SQL, ORDER BY capital_social_cents DESC, exclusao EI (naturezas 2135/2143 NULL-safe + razao padrao CPF mascarado ^NN.NNN.NNN), dedupe global por cnpj_raiz em todos os lotes, ranking por tier de contatibilidade (website/validado/email-publico-do-site > email cadastral) e score honesto por tier. Testes novos: seed (capital>alfabetico, dedupe raiz, EI fora) + br_search (EI fora, ordem capital). Suites: leads+br_enrich 65, br_empresas 17.
+- Pool real verificado: construtoras JP top = SETAI L (R$415M), GGP ARENA PARK, SETAI ALTIPLANO... (capital alto; SPEs dominam topo — tier USP contatibilidade no seed mitiga).
+- Deploy e54c7bf (rebase sobre 3959f26 meet) finished, health ready. SUITES passadas pre-rebase; rebase era de 1 commit sobre meet (arquivos disjuntos).
+- Resta: QR Evolution aios-main (owner); graphify-out dirty no wt (churn esperado).
