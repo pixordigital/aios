@@ -964,3 +964,8 @@
 ### 2026-12-19 SPE restauradas (owner tem interesse) — revert ee9d415, deploy 2cce341
 - Owner pediu para manter SPEs como alvo de prospeccao. Exclusao SPE removida de seed+br_search (helper is_spe_shell deletado + testes). Mantidos: pool SQL capital, EI fora, dedupe global raiz, tiers, pool 600, tiebreak crawled, barra de progresso. Suites: 83 passed (leads+br_enrich+br_empresas). Deploy 2cce341 finished, health ready.
 - NAO re-litigar: SPE volta ao pool; "nao-relacionado" anterior era ranking/dedupe/EI (corrigido e54c7bf), nao as SPEs em si.
+
+### 2026-12-19 BUG: lote travado em "searching" — seed sem commit (9ff2511 deployed)
+- Sintoma (screenshot owner): lote construtoras-pb-20261219-1752 parado em "Pesquisando empresas" 10% para sempre, 0 deals. CAUSA RAIZ: leads_prospect nao comitava apos _seed_prospect_deals; db_session nao autocommita -> deals rollback ao fechar; enrich job achava lote vazio; deep-dive nunca enfileirado; status total=0 -> searching eterno. Reproduzido in-container (3 na sessao, 0 apos close) e corrigido (commit pos-seed): probe pos-deploy 3->3 persistidos (limpo depois).
+- ETA fase searching/deep_dive: historico mediano user->assistant (ultimas 40 convs leads-prospect:/leads-decode:) menos decorrido; batch_start = 1a msg user da conv do lote. UI: "faltam ~X · decorridos Y". Testes: route persiste seeds, ETA historico, fases (test_leads 18 passed). Restaurados testes de progresso perdidos no revert SPE (2cce341 os removeu por engano — so testes, codigo intacto).
+- Lote 1752 orfao (nenhum registro) — owner roda Nova Prospecção de novo.
