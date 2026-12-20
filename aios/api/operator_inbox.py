@@ -95,7 +95,10 @@ async def build_operator_inbox(db: DatabaseBackend, org_id: str, limit: int) -> 
     dead_rows = (
         await db.execute(
             select(DeadLetter)
-            .where(DeadLetter.org_id == org_id)
+            .where(
+                DeadLetter.org_id == org_id,
+                DeadLetter.status.not_in(("retried", "resolved")),
+            )
             .order_by(DeadLetter.created_at.desc())
             .limit(limit)
         )

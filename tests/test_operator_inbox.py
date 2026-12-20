@@ -63,6 +63,12 @@ async def inbox_rows(test_session, test_org, second_org):
                           target="ops", body="acked", acked_at=_ago(1)),
         DecisionRecord(id="approved-decision", org_id=own, title="Decided",
                        status="approved"),
+        DeadLetter(id="retried-dead", org_id=own, channel_type="email",
+                   direction="inbound", job_name="old_job", error="old",
+                   status="retried"),
+        DeadLetter(id="resolved-dead", org_id=own, channel_type="email",
+                   direction="inbound", job_name="old_job", error="old",
+                   status="resolved"),
     ]
     test_session.add_all(rows)
     await test_session.commit()
