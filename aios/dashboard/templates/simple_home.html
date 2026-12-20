@@ -35,7 +35,7 @@
         <span class="text-xs text-secondary">Prontos para responder</span>
         <a href="/dashboard/simple/assistants" class="stat-link">Gerenciar atendentes</a>
     </div>
-    <div class="stat-card" {% if billing_enabled %}data-nav="/dashboard/billing"{% endif %}>
+    <div class="stat-card" data-nav="{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}">
         <div class="stat-top"><p class="stat-label">Custo Estimado no Mês</p><span class="kpi-icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M6.5 15h4"/></svg></span></div>
         <p class="stat-value" style="font-size:1.375rem;color:var(--accent)">R$ {{ "%.2f"|format(stats.cost_reais) }}</p>
         <span class="text-xs text-secondary">Consumo real do mês</span>

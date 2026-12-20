@@ -207,7 +207,7 @@
 <!-- Operação: uso, WhatsApp, missões -->
 <div class="grid-2 mb-4">
     {% if usage_monthly %}
-    <section class="card" aria-labelledby="usage-title" {% if billing_enabled %}data-nav="/dashboard/billing"{% endif %} style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}">
+    <section class="card" aria-labelledby="usage-title" data-nav="{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}" style="border-left:3px solid {{ 'var(--red)' if usage_monthly.status=='critical' else 'var(--amber)' if usage_monthly.status in ['warning','attention'] else 'var(--accent)' }}">
         <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem">
             <div style="display:flex;align-items:center;gap:0.65rem">
                 <span class="kpi-icon"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="3" width="13" height="18" rx="2"/><path stroke-linecap="round" d="M8.5 7.5h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M12 18.5h.01"/></svg></span>

@@ -17,12 +17,24 @@ def test_base_has_card_nav_click_handler():
     assert "data-nav" in base
 
 
+def _nav_targets(html):
+    """Literal data-nav targets, expanding a Jinja conditional into both branches."""
+    targets = set()
+    for value in re.findall(r'data-nav="([^"]+)"', html):
+        if "{{" in value:
+            targets.update(re.findall(r"'(/[^']+)'", value))
+        else:
+            targets.add(value)
+    return targets
+
+
 def test_dashboard_cards_have_bound_targets():
     html = _read("aios/dashboard/templates/dashboard.html")
-    targets = set(re.findall(r'data-nav="([^"]+)"', html))
+    targets = _nav_targets(html)
     assert targets == {
         "/dashboard/agents",
         "/dashboard/billing",
+        "/dashboard/cost-calculator",
         "/dashboard/conversations",
         "/dashboard/crm",
         "/dashboard/crm#goals",
@@ -30,23 +42,24 @@ def test_dashboard_cards_have_bound_targets():
         "/dashboard/whatsapp",
         "/dashboard/funnels/advisor",
     }
-    # billing page is 404 unless billing_enabled: its card must not navigate when disabled
-    assert '{% if billing_enabled %}data-nav="/dashboard/billing"{% endif %}' in html
+    # billing page is 404 unless billing_enabled: fall back to the real cost page
+    assert "{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}" in html
 
 
 def test_simple_home_cards_have_bound_targets():
     html = _read("aios/dashboard/templates/simple_home.html")
-    targets = set(re.findall(r'data-nav="([^"]+)"', html))
+    targets = _nav_targets(html)
     assert targets == {
         "/dashboard/simple/inbox",
         "/dashboard/simple/inbox?filter=human",
         "/dashboard/simple/assistants",
         "/dashboard/billing",
+        "/dashboard/cost-calculator",
         "/dashboard/whatsapp",
         "/dashboard/simple/wizard",
     }
-    # billing page is 404 unless billing_enabled: its card must not navigate when disabled
-    assert '{% if billing_enabled %}data-nav="/dashboard/billing"{% endif %}' in html
+    # billing page is 404 unless billing_enabled: fall back to the real cost page
+    assert "{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}" in html
 
 
 def test_dashboard_templates_parse():
