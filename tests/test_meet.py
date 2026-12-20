@@ -510,6 +510,44 @@ def test_meet_partial_css_scoped_under_meetapp():
             assert part.strip().startswith("#meetApp"), f"unscoped meet CSS selector: {part.strip()}"
 
 
+def test_meet_landing_week_strip_parity():
+    # REA logged-in: landing shows current week strip (day buttons) + day info
+    # ("Nenhuma reunião agendada para esta data" when no active meeting that day).
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    assert 'id="weekStrip"' in html
+    assert "function renderWeekStrip" in html
+    assert "Nenhuma reunião agendada para esta data" in html
+    assert "week-nav" in html and "week-day" in html
+    assert "let meetActive = null;" in html
+
+
+def test_meet_preview_device_selectors_and_join_without_media():
+    # REA logged-in preview: Microphone/Câmera device selects (enumerateDevices)
+    # and explicit "Entrar agora sem microfone e câmera" join fallback.
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    assert 'id="devMic"' in html and 'id="devCam"' in html
+    assert 'id="btnJoinNoMedia"' in html
+    assert "function populateDeviceSelects" in html
+    assert "function acquireLocalMedia" in html
+    assert "await acquireLocalMedia({video: true, audio: true});" in html
+    assert "populateDeviceSelects();" in html
+
+
+def test_meet_preview_other_join_options():
+    # REA logged-in preview: "Outras formas de entrar" with Google / copy link.
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    assert 'id="otherJoin"' in html
+    assert 'Outras formas de entrar' in html
+    assert 'id="btnGoogleOther"' in html
+    assert 'id="btnCopyOther"' in html
+
+
 def test_meet_share_menu_google_parity():
     # REA Google Meet: present options "A tab / A window / Your entire screen";
     # tab shares tab audio by default; window/entire screen need an explicit

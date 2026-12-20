@@ -1,3 +1,11 @@
+### 2026-12-20 Meet logged-in parity: week strip, preview device selects, join-without-media, other-join options
+- FEITO (`aios/dashboard/templates/_meet_app.html`, worktree base origin/main 75415a3): landing ganha `#weekStrip` (nav ‹ ›, day buttons da semana, info por dia "Nenhuma reunião agendada para esta data"; data da reunião ativa capturada de `/api/meet/active` via `meetActive`); preview ganha `#deviceRow` (Microfone/Câmera selects via `populateDeviceSelects`/enumerateDevices; mudança re-adquire mídias via `acquireLocalMedia`) + `#btnJoinNoMedia` ("Entrar agora sem microfone e câmera": stopLocalTracks + join sem tracks) + `#otherJoin` ("Outras formas de entrar": Entrar com Google só se googleBlock visível; Copiar link da reunião).
+- CSS novo escopado `#meetApp` (.week-nav/.week-day/.week-day.on) — teste partial_css existente continua verde.
+- Testes novos (estilo file-content): `test_meet_landing_week_strip_parity`, `test_meet_preview_device_selectors_and_join_without_media`, `test_meet_preview_other_join_options`; tests/test_meet.py 32 passed.
+- Doc `docs/REA_GOOGLE_MEET_LOGGEDIN_2026_12_20.md` seção 4 atualizada (week strip + device selectors + join-without-media IMPLEMENTADO; other-join PARCIAL; notifications dialog NÃO).
+- NÃO: speaker picker (sem equivalente em getUserMedia); present-on-join/companion/phone-audio (não existem na web AIOS); notifications-permission dialog (browser-native prompt já cobre).
+- graphify update rodado (19799 nodes).
+
 ### 2026-12-20 Walkthrough DOM da página Meet (goto meet.google.com/) + handoff
 - FEITO: `web-walkthrough-record` (goto https://meet.google.com/ + wait 5000ms) → redireciona para `https://workspace.google.com/products/meet/`; DOM capturado (dom sha256 dc5546b3…, 690293 bytes) — reproduz [REA-observed] de `docs/REA_GOOGLE_MEET_2026_12_13.md`; página = marketing product page (título "Google Meet: Telefon- und Videokonferenzen online | Google Workspace"), sem UI de chamada visível sem sign-in.
 - Share parity vs Google: JÁ no origin (commit `e3291d7` "fix(meet-share): clone Google Meet present dialog": menu A aba / Uma janela / Sua tela inteira; tab audio default, window/tela inteira precisam de toggle de áudio; passo "Compartilhar"; banner "Parar"). Edits da árvore principal baseados em cópia divergente desatualizada foram revertidos; nada a commitar em `_meet_app.html`.

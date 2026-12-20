@@ -182,6 +182,9 @@
   #meetApp .link-type-btn span{display:block;font-size:.6875rem;font-weight:400;color:var(--text-tertiary);margin-top:2px}
   #meetApp .link-type-btn.on{border-color:var(--accent);color:var(--text);background:var(--accent-subtle);box-shadow:var(--ring)}
   #meetApp .link-type-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #meetApp .week-nav{border:1px solid var(--border);background:var(--bg-raised);color:var(--text-secondary);border-radius:var(--radius-sm);cursor:pointer;padding:.2rem .6rem;font-size:.875rem}
+  #meetApp .week-day{border:1px solid transparent;background:transparent;color:var(--text-secondary);border-radius:var(--radius-sm);padding:.2rem .5rem;cursor:pointer;font-size:.8125rem}
+  #meetApp .week-day.on{border-color:var(--accent);background:var(--accent-subtle);color:var(--text)}
   /* Book-with-pixor Cal-style picker */
   #meetApp .book-days{display:flex;flex-wrap:wrap;gap:6px}
   #meetApp .book-day{flex:1 1 28%;min-width:84px;padding:.55rem .5rem;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-raised);color:var(--text-secondary);font-size:.8125rem;font-weight:600;text-align:center;line-height:1.3}
@@ -209,6 +212,7 @@
   <div class="card narrow">
     <h1>AIOS Meet</h1>
     <p class="muted">Reuniões por vídeo com transcrição e resumo do Agente AIOS.</p>
+    <div id="weekStrip"></div>
     <div id="linkTypeRow" class="hidden" role="radiogroup" aria-label="Tipo de link da reunião">
       <button type="button" class="link-type-btn" data-link-choice="public" role="radio" aria-checked="true">Público<span>sem login — qualquer pessoa entra pelo link</span></button>
       <button type="button" class="link-type-btn" data-link-choice="dashboard" role="radio" aria-checked="false">Privado<span>requer login no painel AIOS</span></button>
@@ -279,6 +283,20 @@
       <button id="btnBgPreview" class="roundbtn" title="Fundo e efeitos" aria-label="Fundo e efeitos"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
       <button id="btnJoin" class="join">Entrar agora →</button>
     </div>
+    <div id="deviceRow" class="row" style="justify-content:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+      <label for="devMic">Microfone</label>
+      <select id="devMic" class="input"></select>
+      <label for="devCam">Câmera</label>
+      <select id="devCam" class="input"></select>
+    </div>
+    <button id="btnJoinNoMedia" class="btn btn-ghost btn-sm" type="button" style="margin-top:.6rem">Entrar agora sem microfone e câmera</button>
+    <details id="otherJoin" style="margin-top:10px">
+      <summary>Outras formas de entrar</summary>
+      <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
+        <button id="btnGoogleOther" class="ghostbtn">Entrar com Google</button>
+        <button id="btnCopyOther" class="ghostbtn">Copiar link da reunião</button>
+      </div>
+    </details>
     <button id="btnCopyPreview" class="btn btn-ghost btn-sm" type="button" style="margin-top:.6rem">Copiar link da reunião</button>
     <div id="previewErr" class="err hidden"></div>
     <button id="btnAllowMedia" class="btn btn-ghost hidden" type="button" style="margin-top:8px">Permitir câmera e microfone</button>
@@ -1312,6 +1330,55 @@ async function fetchShareLink(){
   return d.link;
 }
 
+/* ---------- landing week strip (REA logged-in parity) ---------- */
+let weekOffset = 0;
+let weekSel = 0;
+let meetActive = null;
+function weekStripMonday(offset) {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
+  return d;
+}
+function dayInfoFor(d) {
+  if (meetActive && meetActive.started_at) {
+    const t = new Date(meetActive.started_at);
+    if (t.getFullYear() === d.getFullYear() && t.getMonth() === d.getMonth() && t.getDate() === d.getDate()) {
+      return (meetActive.title || meetActive.room) + ' · desde ' + t.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'});
+    }
+  }
+  return 'Nenhuma reunião agendada para esta data';
+}
+function renderWeekStrip() {
+  const box = $('weekStrip');
+  if (!box) return;
+  const monday = weekStripMonday(0);
+  monday.setDate(monday.getDate() + weekOffset * 7);
+  const days = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(monday); d.setDate(monday.getDate() + i); days.push(d); }
+  box.replaceChildren();
+  const title = el('div', 'muted');
+  title.textContent = days[0].toLocaleDateString('en-US', {weekday: 'short'}) + ', ' + days[0].toLocaleDateString('en-US', {month: 'short'}) + ' ' + days[0].getDate();
+  box.appendChild(title);
+  const strip = el('div', 'row');
+  strip.style.justifyContent = 'center';
+  const prev = el('button', 'week-nav', '‹');
+  prev.addEventListener('click', () => { weekOffset--; renderWeekStrip(); });
+  strip.appendChild(prev);
+  days.forEach((d, i) => {
+    const b = el('button', 'week-day' + (i === weekSel ? ' on' : ''), String(d.getDate()));
+    b.title = d.toLocaleDateString('en-US', {weekday: 'short'});
+    b.addEventListener('click', () => { weekSel = i; renderWeekStrip(); });
+    strip.appendChild(b);
+  });
+  const next = el('button', 'week-nav', '›');
+  next.addEventListener('click', () => { weekOffset++; renderWeekStrip(); });
+  strip.appendChild(next);
+  const info = el('div', 'muted');
+  info.textContent = dayInfoFor(days[weekSel]);
+  box.appendChild(info);
+}
+renderWeekStrip();
+
 /* ---------- landing ---------- */
 if (!cfg.room) {
   $('landing').classList.remove('hidden');
@@ -1331,6 +1398,7 @@ if (!cfg.room) {
     catch (_) { location.href = BASE + '/' + encodeURIComponent(v); }
   });
   fetch('/api/meet/active').then((r) => r.ok ? r.json() : null).then((d) => {
+    meetActive = d;
     if (d && d.room) {
       $('activeInfo').textContent = (d.title || d.room) + (d.started_at ? (' · desde ' + d.started_at.slice(11, 16)) : '');
       $('activeJoin').href = BASE + '/' + encodeURIComponent(d.room);
@@ -1358,6 +1426,56 @@ if (!cfg.room) {
   });
 }
 
+/* ---------- preview media/device selection (REA logged-in parity) ---------- */
+function stopLocalTracks() {
+  if (state.camTrack) { try { state.camTrack.stop(); } catch (_) {} state.camTrack = null; }
+  if (state.micTrack) { try { state.micTrack.stop(); } catch (_) {} state.micTrack = null; }
+  const s = $('previewVideo').srcObject;
+  if (s && s.getTracks) { try { s.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} }); } catch (_) {} }
+  $('previewVideo').srcObject = null;
+}
+async function acquireLocalMedia(constraints) {
+  stopLocalTracks();
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
+  const vt = stream.getVideoTracks()[0];
+  state.camTrack = vt ? new LocalVideoTrack(vt) : null;
+  const at = stream.getAudioTracks()[0];
+  state.micTrack = at ? new LocalAudioTrack(at) : null;
+  $('previewVideo').srcObject = stream;
+  $('previewVideo').style.display = '';
+  populateDeviceSelects();
+  syncToggleButtons();
+}
+async function populateDeviceSelects() {
+  const micSel = $('devMic'); const camSel = $('devCam');
+  if (!micSel || !camSel) return;
+  let devs = [];
+  try { if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) devs = await navigator.mediaDevices.enumerateDevices(); } catch (_) { return; }
+  const fill = (sel, kind) => {
+    sel.innerHTML = '';
+    const opt = document.createElement('option'); opt.value = ''; opt.textContent = 'Padrão'; sel.appendChild(opt);
+    devs.filter((d) => d.kind === kind).forEach((d, i) => {
+      const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || (kind === 'audioinput' ? 'Microfone ' + (i + 1) : 'Câmera ' + (i + 1)); sel.appendChild(o);
+    });
+  };
+  fill(micSel, 'audioinput'); fill(camSel, 'videoinput');
+}
+async function onDeviceChange() {
+  const micSel = $('devMic'); const camSel = $('devCam');
+  if (!micSel || !camSel) return;
+  if (!state.camTrack && !state.micTrack) return;
+  const constraints = {};
+  if (micSel.value) constraints.audio = {deviceId: {exact: micSel.value}}; else constraints.audio = true;
+  if (camSel.value) constraints.video = {deviceId: {exact: camSel.value}}; else constraints.video = true;
+  try { await acquireLocalMedia(constraints); } catch (e) { showErr('previewErr', 'Falha ao trocar dispositivo: ' + e.message); }
+}
+$('devMic').addEventListener('change', onDeviceChange);
+$('devCam').addEventListener('change', onDeviceChange);
+$('btnJoinNoMedia').addEventListener('click', () => {
+  stopLocalTracks();
+  $('btnJoin').click();
+});
+
 /* ---------- preview ---------- */
 const MEET_NAME_KEY = 'aios-meet-name';
 function rememberedName() { try { return (localStorage.getItem(MEET_NAME_KEY) || '').trim().slice(0, 120); } catch (_) { return ''; } }
@@ -1377,12 +1495,10 @@ async function initPreview() {
     $('googleBlock').classList.remove('hidden');
     $('btnGoogle').href = '/api/meet/' + encodeURIComponent(cfg.room) + '/google/login' + (cfg.guestT ? ('?t=' + encodeURIComponent(cfg.guestT)) : '');
   }
+  $('btnGoogleOther').classList.toggle('hidden', $('googleBlock').classList.contains('hidden'));
+  $('btnCopyOther').addEventListener('click', () => { $('btnCopyPreview').click(); });
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
-    state.camTrack = new LocalVideoTrack(stream.getVideoTracks()[0]);
-    state.micTrack = stream.getAudioTracks()[0] ? new LocalAudioTrack(stream.getAudioTracks()[0]) : null;
-    $('previewVideo').srcObject = stream;
-    syncToggleButtons();
+    await acquireLocalMedia({video: true, audio: true});
   } catch (e) {
     $('previewVideo').style.display = 'none';
     showErr('previewErr', 'Sem acesso à câmera/microfone — você pode entrar assim mesmo.');
