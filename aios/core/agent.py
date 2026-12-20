@@ -1271,8 +1271,13 @@ class AgentRuntime:
                             agent_id=self.agent.id,
                         ))
                         await db.commit()
-                    # save context state
-                    context_manager.save(conversation_id, self.agent.id, context)
+                    # save context state — incl. this reply, or the cached
+                    # block ends at the customer's last message and the next
+                    # turn re-answers (or re-asks) as if we never replied.
+                    context_manager.save(
+                        conversation_id, self.agent.id,
+                        [*context, {"role": "assistant", "content": response_content}],
+                    )
                 else:
                     # No tool calls and no text. The model returned nothing —
                     # a cheap model that has given up looks exactly like this.
@@ -1727,7 +1732,7 @@ class AgentRuntime:
         except Exception:
             logger.debug("curated snapshot failed", exc_info=True)
 
-        recent = await self.memory.get_recent(conversation_id, limit=20, db=db)
+        recent = await self.memory.get_recent(conversation_id, limit=50, db=db)
         ctx.extend(recent)
 
         # Prefer the in-process context cache when nothing newer has landed in

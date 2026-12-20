@@ -64,8 +64,10 @@ async def test_cache_preserves_tool_calls_that_the_db_replay_drops():
     from aios.core.memory import MemoryManager
 
     m = MemoryManager("agent-cache")
+    # _load_from_db queries newest-first (desc+limit), so the fake returns
+    # rows in that order; the loader reverses them back to chronological.
     await m._load_from_db(
-        "c-tc", _DB([_Msg("user", "oi"), _Msg("tool", "3 rows"), _Msg("assistant", "tres linhas")])
+        "c-tc", _DB([_Msg("assistant", "tres linhas"), _Msg("tool", "3 rows"), _Msg("user", "oi")])
     )
     replay = m._buffers["c-tc"]
     assert all(x["role"] != "tool" for x in replay)
@@ -105,3 +107,37 @@ def test_cache_is_bounded_and_drops_cleanly():
     assert context_manager.load("c-drop", "a-drop") is not None
     context_manager.drop("c-drop", "a-drop")
     assert context_manager.load("c-drop", "a-drop") is None
+
+
+@pytest.mark.asyncio(loop_scope="function")
+async def test_history_loads_newest_messages_not_first_ever(
+    test_db_session, test_org
+):
+    """Regression (2026-12-20 Telegram repeat-question): asc+limit(50) froze
+    history at the first 50 rows of a 431-message conversation, so the agent
+    re-asked what the customer had answered two turns earlier."""
+    from datetime import datetime, timedelta
+
+    from aios.core.memory import MemoryManager
+    from aios.db.models import Conversation, Message
+
+    conv = Conversation(org_id=test_org.id, channel="telegram")
+    test_db_session.add(conv)
+    await test_db_session.commit()
+    await test_db_session.refresh(conv)
+
+    base = datetime(2026, 12, 20, 12, 0, 0)
+    for i in range(60):
+        test_db_session.add(Message(
+            conversation_id=conv.id, org_id=test_org.id,
+            role="user" if i % 2 == 0 else "assistant",
+            content=f"msg-{i}", created_at=base + timedelta(minutes=i),
+        ))
+    await test_db_session.commit()
+
+    m = MemoryManager("agent-hist")
+    await m._load_from_db(conv.id, test_db_session)
+    contents = [x["content"] for x in m._buffers[conv.id]]
+    assert contents[-1] == "msg-59", "newest turn missing from history"
+    assert "msg-59" in contents and contents == sorted(contents, key=lambda c: int(c.split("-")[1]))
+    assert "msg-0" not in contents, "history is still the first-ever messages"

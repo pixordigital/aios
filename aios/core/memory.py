@@ -529,13 +529,16 @@ class MemoryManager:
             await self._store_vector(dropped_content[:200])
 
     async def _load_from_db(self, conversation_id: str, db: DatabaseBackend) -> None:
+        # Newest 50, replayed oldest-first. Asc+limit froze history at the
+        # first 50 rows ever: past that the agent never saw later turns and
+        # re-asked questions the customer had already answered.
         result = await db.execute(
             select(Message)
-            .where(Message.conversation_id == conversation_id)
-            .order_by(Message.created_at.asc())
+            .where(Message.conversation_id == conversation_id, Message.role != "tool")
+            .order_by(Message.created_at.desc())
             .limit(50)
         )
-        for msg in result.scalars().all():
+        for msg in reversed(result.scalars().all()):
             # role="tool" rows are an audit trail, not conversation turns. They
             # were replayed here as plain {"role": "tool"} messages with no
             # tool_call_id and no preceding assistant.tool_calls, which every

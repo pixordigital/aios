@@ -130,7 +130,8 @@ async def test_tool_rows_are_not_replayed_into_context(tmp_path, monkeypatch):
             return self
 
         def all(self):
-            return [_Row("user", "oi"), _Row("tool", "{'ok': true}"), _Row("assistant", "pronto")]
+            # newest-first: _load_from_db queries desc+limit then reverses
+            return [_Row("assistant", "pronto"), _Row("tool", "{'ok': true}"), _Row("user", "oi")]
 
     class _DB:
         async def execute(self, *_a, **_k):
