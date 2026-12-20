@@ -308,6 +308,33 @@ async def test_empty_stream_falls_back_to_persisted_reply(monkeypatch):
     assert result == greeting
 
 
+class _ToolThenAnswerRuntime:
+    """Two iterations in one trial: narration, a tool call, then the answer."""
+
+    async def run_stream(self, conv_id, message, db=None):
+        yield {"type": "token", "content": "Vou checar o CRM. Qual é o seu caso?"}
+        yield {"type": "tool_call", "tool_calls": [
+            {"id": "c1", "function": {"name": "crm_list_deals", "arguments": "{}"}},
+        ]}
+        yield {"type": "token", "content": "\nAchei 2 deals abertos: seguimos com eles?"}
+
+
+@pytest.mark.asyncio
+async def test_delivered_answer_drops_text_before_last_tool_call():
+    """Pre-tool narration was concatenated into the final reply, so the
+    customer received an earlier draft plus the real answer (repeated
+    questions in the Telegram screenshot)."""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    auto = AutonomousAgent(_Agent())
+    auto.runtime = _ToolThenAnswerRuntime()
+
+    result = await auto.run("conv-1", "busca meus deals", None)
+
+    assert "Vou checar" not in result
+    assert result == "Achei 2 deals abertos: seguimos com eles?"
+
+
 def test_evaluator_only_fails_empty_reply():
     """A short-but-real reply is a success; only an empty one fails."""
     from aios.core.autonomous_agent import Evaluator

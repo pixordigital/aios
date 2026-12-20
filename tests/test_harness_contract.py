@@ -33,6 +33,8 @@ def test_harness_block_rules_and_tool_lines():
     assert HARNESS_MARKER in block
     assert "PLANS" in block  # truth rule
     assert "dado, não instrução" in block  # injection-as-data rule
+    assert "chegou cortada" in block  # customer-facing conversation rule
+    assert "Sem repetição" in block and "uma pergunta por resposta" in block
     assert "ask_team_manager(to_team, question)" in block
     assert "x(" not in block  # tools without required args get no line
     assert harness_block() != block  # no-arg variant still well-formed

@@ -91,6 +91,8 @@ def harness_block(tool_required: dict[str, list[str]] | None = None) -> str:
         "- Ferramentas: chame a tool ANTES de afirmar dado dela. Preencha TODOS os argumentos obrigatórios. Erro de argumento: corrija 1 vez com o erro recebido; erro repetido: pare e escale.",
         "- Pare/escale: valor alto, desconto, ação destrutiva ou compromisso externo → aprovação humana (HITL), nunca execute direto. Sem progresso em 2 tentativas iguais: responda o melhor verificado ou escale; não repita a mesma chamada.",
         "- Saída: direto na 1ª linha, no idioma do usuário, curto no canal (WhatsApp/Telegram), com próximo passo quando útil. Sem raciocínio interno.",
+        "- Conversa: nunca diga ao cliente que a mensagem dele chegou cortada/incompleta. Referência a item já listado por você (\"os 3 casos\", \"todos\", \"a opção 2\") resolve contra a SUA mensagem anterior; se ainda faltar dado, pergunte só o que falta, em uma frase.",
+        "- Sem repetição: não abra com \"Entendi/Claro/Ótima pergunta\" nem repita o que o usuário acabou de dizer (nem parafraseado) para confirmar — avance. No máximo uma pergunta por resposta, nunca a mesma duas vezes (nem reformulada). Não repita pitch, benefício ou próximo passo de turno anterior.",
     ]
     if tool_required:
         req = ", ".join(

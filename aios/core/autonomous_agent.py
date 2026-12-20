@@ -579,6 +579,7 @@ class AutonomousAgent:
                 # reach the canvas as they are produced. AgentRuntime.run() was
                 # exactly this drain, so behaviour is otherwise unchanged.
                 chunks: List[str] = []
+                turn_chunks: List[str] = []
                 trial_tool_calls: List[dict] = []
                 from datetime import datetime, timezone
 
@@ -588,6 +589,7 @@ class AutonomousAgent:
                 ):
                     if _ev.get("type") == STREAM_TOKEN:
                         chunks.append(_ev.get("content", ""))
+                        turn_chunks.append(_ev.get("content", ""))
                     elif _ev.get("type") == STREAM_TOOL_CALL:
                         # Collected so Evaluator case 4 can actually see a tool
                         # error. It was declared and never assigned, so
@@ -595,9 +597,15 @@ class AutonomousAgent:
                         # dead code: a run whose tool returned "Tool error: ..."
                         # was judged a success and the bad answer shipped.
                         trial_tool_calls.extend(_ev.get("tool_calls") or [])
+                        # Text before a tool call is narration, not the answer:
+                        # keeping it concatenated an earlier draft with the
+                        # final reply (the model often re-asks the same
+                        # question). The delivered answer is the text after the
+                        # last tool call; with none, fall back to everything.
+                        turn_chunks.clear()
                     if emit is not None:
                         await emit(_ev)
-                response = "".join(chunks)
+                response = "".join(turn_chunks).strip() or "".join(chunks)
                 if len(response.strip()) < 20 and db is not None and conversation_id:
                     # The runtime persists its final text as a Message even
                     # when no token events reach us (tool-call iterations,
