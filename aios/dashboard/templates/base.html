@@ -14,38 +14,38 @@
     <style>
         :root {
             /* Surfaces */
-            --bg: #08090b;
-            --bg-raised: #0c0e12;
-            --bg-elevated: #111419;
-            --bg-hover: #171b22;
-            --bg-active: #1d222a;
-            --border: #1e232b;
-            --border-hover: #2c333d;
+            --bg: #06080d;
+            --bg-raised: #0c0f16;
+            --bg-elevated: #11151f;
+            --bg-hover: #161b26;
+            --bg-active: #1b2230;
+            --border: #1b2130;
+            --border-hover: #2a3346;
             --border-accent: #00e5a0;
             /* Text */
-            --text: #eef1f5;
-            --text-secondary: #a3abb6;
-            --text-tertiary: #7d8794;
+            --text: #e9edf4;
+            --text-secondary: #a6b0bf;
+            --text-tertiary: #6d7686;
             /* Brand */
             --accent: #00e5a0;
-            --accent-hover: #00c98c;
+            --accent-hover: #3df0b6;
             --accent-subtle: rgba(0,229,160,0.09);
             --accent-border: rgba(0,229,160,0.28);
             --green: #00e5a0;
             --green-subtle: rgba(0,229,160,0.1);
-            --amber: #f5b544;
-            --amber-subtle: rgba(245,181,68,0.1);
+            --amber: #fbbf24;
+            --amber-subtle: rgba(251,191,36,0.1);
             --red: #f05252;
             --red-subtle: rgba(240,82,82,0.1);
             /* Shape & depth */
-            --radius: 16px;
+            --radius: 14px;
             --radius-sm: 10px;
             --radius-xs: 8px;
             --ease: cubic-bezier(0.32, 0.72, 0, 1);
-            --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
-            --shadow-md: 0 12px 32px rgba(0,0,0,0.38);
-            --shadow-lg: 0 28px 80px rgba(0,0,0,0.55);
-            --ring: 0 0 0 3px rgba(0,229,160,0.16);
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.45);
+            --shadow-md: 0 12px 32px rgba(0,0,0,0.5);
+            --shadow-lg: 0 28px 80px rgba(0,0,0,0.6);
+            --ring: 0 0 0 3px rgba(0,229,160,0.18);
             --sidebar-w: 248px;
             --sidebar-w-collapsed: 68px;
         }
@@ -328,7 +328,7 @@
 
         /* ── Inputs ── */
         .input {
-            width: 100%; background: #0a0c0f; border: 1px solid var(--border);
+            width: 100%; background: var(--bg); border: 1px solid var(--border);
             border-radius: var(--radius-sm); padding: 0.55rem 0.7rem;
             color: var(--text); font-size: 0.8125rem; font-family: inherit;
             outline: none; transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;

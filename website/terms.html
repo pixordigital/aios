@@ -4,47 +4,147 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Termos de Serviço — AIOS</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <style>
-        .gradient-bg { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #1e293b 100%); }
-        .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        :root {
+            --bg: #06080d;
+            --surface: #0c0f16;
+            --surface-2: #11151f;
+            --border: #1b2130;
+            --border-hover: #2a3346;
+            --cyan: #00e5a0;
+            --amber: #fbbf24;
+            --text: #e9edf4;
+            --text-dim: #a6b0bf;
+            --text-muted: #6d7686;
+            --red: #f05252;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Nav */
+        nav {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+            background: rgba(10,10,10,0.85); backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+        nav .inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+        .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+        .logo-mark { width: 28px; height: 28px; background: var(--cyan); border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+        .logo-mark span { color: var(--bg); font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 14px; }
+        .logo-text { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+        nav .links { display: flex; gap: 32px; }
+        nav .links a { color: var(--text-dim); text-decoration: none; font-size: 14px; transition: color 0.15s; }
+        nav .links a:hover { color: var(--text); }
+        .btn-primary { background: var(--cyan); color: var(--bg); font-weight: 600; font-size: 14px; padding: 8px 20px; border-radius: 8px; text-decoration: none; transition: all 0.15s; border: none; cursor: pointer; }
+        .btn-primary:hover { box-shadow: 0 0 20px rgba(0,229,160,0.3); }
+
+        /* Layout */
+        .wrap { max-width: 1000px; margin: 0 auto; padding: 96px 24px 64px; }
+        .hero { margin-bottom: 48px; }
+        .hero h1 { font-size: clamp(32px, 4vw, 48px); font-weight: 700; letter-spacing: -0.02em; margin-bottom: 12px; }
+        .hero h1 .accent { color: var(--cyan); }
+        .hero p { font-size: 16px; color: var(--text-dim); max-width: 560px; }
+
+        .section { margin-bottom: 48px; }
+        .section-label { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--cyan); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 16px; }
+        .section h2 { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 16px; }
+        .card h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+        .card p { font-size: 14px; color: var(--text-dim); }
+        .card p:not(:last-child) { margin-bottom: 8px; }
+        code {
+            font-family: 'JetBrains Mono', monospace; font-size: 13px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            padding: 2px 6px; border-radius: 4px; color: var(--cyan);
+        }
+        pre {
+            font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.7;
+            background: var(--surface-2); border: 1px solid var(--border);
+            border-radius: 8px; padding: 16px; overflow-x: auto; margin: 12px 0;
+        }
+        pre code { background: none; border: none; padding: 0; color: var(--text); }
+        .method { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; margin-right: 8px; vertical-align: middle; }
+        .method.get { background: rgba(0,229,160,0.15); color: var(--cyan); }
+        .method.post { background: rgba(245,181,68,0.15); color: var(--amber); }
+        .method.put { background: rgba(251,191,36,0.15); color: var(--amber); }
+        .endpoint { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text); }
+        .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); margin: 0 4px 4px 0; }
+        a { color: var(--cyan); }
+        ul { list-style: none; }
+        .card ul li { font-size: 14px; color: var(--text-dim); padding: 4px 0; }
+        .card ul li::before { content: '› '; color: var(--cyan); }
+
+        /* Footer */
+        footer { border-top: 1px solid var(--border); padding: 32px 24px; }
+        footer .inner { max-width: 1000px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-muted); }
+        footer a { color: var(--text-dim); text-decoration: none; }
+        footer a:hover { color: var(--text); }
+
+        @media (max-width: 600px) {
+            nav .links { display: none; }
+        }
+        /* Legal page extras (shared with privacy/terms) */
+        nav .inner .back-link { color: var(--text-dim); text-decoration: none; font-size: 14px; transition: color 0.15s; }
+        nav .inner .back-link:hover { color: var(--text); }
+        .doc-h1 { font-size: clamp(32px, 4vw, 48px); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 12px; }
+        .doc-h1 .accent { color: var(--cyan); }
+        .doc-sub { font-size: 16px; color: var(--text-dim); max-width: 560px; margin: 0 0 24px; }
+        .doc-section { margin-bottom: 48px; }
+        .doc-section h2 { font-size: 22px; font-weight: 700; margin: 0 0 16px; }
+        .doc-section p, .doc-section li { font-size: 14px; color: var(--text-dim); }
+        .doc-section p { line-height: 1.7; }
+        .doc-section ul { list-style: none; margin: 0; padding: 0; }
+        .doc-section li { padding: 4px 0; }
+        .doc-list { list-style: none; }
+        .doc-list li::before { content: '› '; color: var(--cyan); }
+        .doc-link { color: var(--cyan); text-decoration: underline; text-underline-offset: 2px; }
     </style>
 </head>
-<body class="bg-dark-950 text-white">
-    <nav class="fixed w-full z-50 glass">
-        <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <a href="/" class="flex items-center gap-2">
-                <div class="w-8 h-8 bg-blue-500 rounded-lg flex items-center justify-center font-bold text-sm">A</div>
-                <span class="text-xl font-bold">AIOS</span>
+<body>
+    <nav>
+        <div class="inner">
+            <a href="/" class="logo">
+                <div class="logo-mark"><span>A</span></div>
+                <span class="logo-text">AIOS</span>
             </a>
-            <a href="/" class="text-sm text-gray-300 hover:text-white transition">← Voltar para o início</a>
+            <a href="/" class="back-link">← Voltar para o início</a>
         </div>
     </nav>
 
-    <main class="pt-24 pb-16 max-w-4xl mx-auto px-6">
-        <h1 class="text-4xl font-bold mb-8">Termos de Serviço</h1>
-        <p class="text-gray-400 mb-6">Última atualização: julho de 2026</p>
+    <main class="wrap">
+        <h1 class="doc-h1">Termos de Serviço</h1>
+        <p class="doc-sub">Última atualização: julho de 2026</p>
 
-        <div class="prose prose-invert max-w-none space-y-8">
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">1. Aceitação dos Termos</h2>
-                <p class="text-gray-300">Ao acessar ou usar o AIOS ("o Serviço"), você concorda em ficar vinculado a estes Termos de Serviço. Se não concordar, não use o Serviço.</p>
+        <div class="doc-sections">
+            <section class="doc-section">
+                <h2>1. Aceitação dos Termos</h2>
+                <p>Ao acessar ou usar o AIOS ("o Serviço"), você concorda em ficar vinculado a estes Termos de Serviço. Se não concordar, não use o Serviço.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">2. Descrição do Serviço</h2>
-                <p class="text-gray-300">O AIOS é um Sistema Operacional de Agentes de IA que permite aos usuários implantar, gerenciar e governar agentes de IA em múltiplos canais de comunicação, incluindo WhatsApp, e-mail, Slack e interfaces web.</p>
+            <section class="doc-section">
+                <h2>2. Descrição do Serviço</h2>
+                <p>O AIOS é um Sistema Operacional de Agentes de IA que permite aos usuários implantar, gerenciar e governar agentes de IA em múltiplos canais de comunicação, incluindo WhatsApp, e-mail, Slack e interfaces web.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">3. Acesso à Conta</h2>
-                <p class="text-gray-300">O acesso ao AIOS é provisionado pela empresa/operador responsável; não há cadastro público/self-service. Você deve fornecer informações precisas e completas quando solicitado. Você é responsável por manter a segurança das suas credenciais de acesso e por todas as atividades realizadas na sua conta.</p>
+            <section class="doc-section">
+                <h2>3. Acesso à Conta</h2>
+                <p>O acesso ao AIOS é provisionado pela empresa/operador responsável; não há cadastro público/self-service. Você deve fornecer informações precisas e completas quando solicitado. Você é responsável por manter a segurança das suas credenciais de acesso e por todas as atividades realizadas na sua conta.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">4. Uso Aceitável</h2>
-                <p class="text-gray-300">Você concorda em não:</p>
-                <ul class="list-disc list-inside text-gray-300 mt-2 space-y-1">
+            <section class="doc-section">
+                <h2>4. Uso Aceitável</h2>
+                <p>Você concorda em não:</p>
+                <ul class="doc-list">
                     <li>Usar o Serviço para qualquer finalidade ilícita</li>
                     <li>Enviar spam ou mensagens não solicitadas</li>
                     <li>Violar os termos de serviço de terceiros (ex.: Política de Negócios do WhatsApp)</li>
@@ -54,44 +154,44 @@
                 </ul>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">5. Propriedade dos Dados</h2>
-                <p class="text-gray-300">Você mantém todos os direitos sobre os seus dados. Não acessamos, usamos ou compartilhamos seus dados, exceto quando necessário para fornecer o Serviço. Seus agentes, conversas e configurações permanecem sua propriedade.</p>
+            <section class="doc-section">
+                <h2>5. Propriedade dos Dados</h2>
+                <p>Você mantém todos os direitos sobre os seus dados. Não acessamos, usamos ou compartilhamos seus dados, exceto quando necessário para fornecer o Serviço. Seus agentes, conversas e configurações permanecem sua propriedade.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">6. Comportamento dos Agentes de IA</h2>
-                <p class="text-gray-300">Você é responsável por configurar e governar seus agentes de IA. O AIOS fornece ferramentas de governança (níveis de autonomia, restrições de ferramentas, limites de orçamento), mas você assume a responsabilidade pelas ações dos agentes dentro dos parâmetros configurados.</p>
+            <section class="doc-section">
+                <h2>6. Comportamento dos Agentes de IA</h2>
+                <p>Você é responsável por configurar e governar seus agentes de IA. O AIOS fornece ferramentas de governança (níveis de autonomia, restrições de ferramentas, limites de orçamento), mas você assume a responsabilidade pelas ações dos agentes dentro dos parâmetros configurados.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">7. Termos de Pagamento</h2>
-                <p class="text-gray-300">Quando recursos de cobrança estiverem habilitados pelo operador (padrão: desligado), planos pagos poderão ser cobrados conforme o arranjo configurado. Antes de habilitar cobrança, o operador deve revisar termos, reembolso e cancelamento aplicáveis. Não afirme cobrança ativa sem configuração e validação operacional.</p>
+            <section class="doc-section">
+                <h2>7. Termos de Pagamento</h2>
+                <p>Quando recursos de cobrança estiverem habilitados pelo operador (padrão: desligado), planos pagos poderão ser cobrados conforme o arranjo configurado. Antes de habilitar cobrança, o operador deve revisar termos, reembolso e cancelamento aplicáveis. Não afirme cobrança ativa sem configuração e validação operacional.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">8. Disponibilidade do Serviço</h2>
-                <p class="text-gray-300">Buscamos 99,9% de disponibilidade, mas não garantimos serviço ininterrupto. Podemos realizar manutenções com aviso prévio razoável. Não somos responsáveis por indisponibilidades ou perda de dados.</p>
+            <section class="doc-section">
+                <h2>8. Disponibilidade do Serviço</h2>
+                <p>Buscamos 99,9% de disponibilidade, mas não garantimos serviço ininterrupto. Podemos realizar manutenções com aviso prévio razoável. Não somos responsáveis por indisponibilidades ou perda de dados.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">9. Limitação de Responsabilidade</h2>
-                <p class="text-gray-300">Na máxima extensão permitida por lei, o AIOS não será responsável por quaisquer danos indiretos, incidentais, especiais ou consequenciais decorrentes do uso do Serviço.</p>
+            <section class="doc-section">
+                <h2>9. Limitação de Responsabilidade</h2>
+                <p>Na máxima extensão permitida por lei, o AIOS não será responsável por quaisquer danos indiretos, incidentais, especiais ou consequenciais decorrentes do uso do Serviço.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">10. Rescisão</h2>
-                <p class="text-gray-300">Podemos suspender ou encerrar sua conta por violação destes termos. Processos de exportação, retenção e exclusão após encerramento são política-alvo e dependem de implementação/validação operacional; não devem ser tratados como fluxo DSAR automático já implementado.</p>
+            <section class="doc-section">
+                <h2>10. Rescisão</h2>
+                <p>Podemos suspender ou encerrar sua conta por violação destes termos. Processos de exportação, retenção e exclusão após encerramento são política-alvo e dependem de implementação/validação operacional; não devem ser tratados como fluxo DSAR automático já implementado.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">11. Alterações nos Termos</h2>
-                <p class="text-gray-300">Podemos atualizar estes termos periodicamente. Alterações relevantes serão comunicadas por e-mail ou notificação no painel. O uso continuado após as alterações constitui aceitação.</p>
+            <section class="doc-section">
+                <h2>11. Alterações nos Termos</h2>
+                <p>Podemos atualizar estes termos periodicamente. Alterações relevantes serão comunicadas por e-mail ou notificação no painel. O uso continuado após as alterações constitui aceitação.</p>
             </section>
 
-            <section>
-                <h2 class="text-2xl font-semibold mb-4">12. Contato</h2>
-                <p class="text-gray-300">Dúvidas sobre estes termos? Fale conosco em <a href="mailto:legal@aios.dev" class="text-blue-400 hover:text-blue-300">legal@aios.dev</a>.</p>
+            <section class="doc-section">
+                <h2>12. Contato</h2>
+                <p>Dúvidas sobre estes termos? Fale conosco em <a href="mailto:legal@aios.dev" class="doc-link">legal@aios.dev</a>.</p>
             </section>
         </div>
     </main>

@@ -1,3 +1,13 @@
+### 2026-12-19 Website + dashboard UI overhaul (design system refresh)
+- FEITO: website/index.html bloco <style> principal reescrito (tokens: --bg #06080d, --surface #0c0f16, --border #1b2130, --accent #00e5a0 neon green; --radius 14/--radius-sm 10; sombras --shadow-*; focus-visible global; prefers-reduced-motion; responsive preservado; todas as classes do HTML mantidas).
+- FEITO: website/docs.html :root realinhado aos mesmos tokens (sem --purple; .method.post -> cor --amber; fonte Plus Jakarta Sans no link de fontes).
+- FEITO: website/privacy.html + website/terms.html reescritos do Tailwind CDN para CSS compartilhado (tokens/docs-*), estrutura nav/logo/section/card preservada, conteúdo textual intacto.
+- FEITO: aios/dashboard/templates/base.html :root realinhado aos mesmos tokens + .input background var(--bg).
+- FEITO: design-system/pixor-platform/MASTER.md color palette atualizada p/ tokens reais; graphify update rodado.
+- FEITO: texto de labels/h4/listas com emoji foi limpo (✓ e 🎙️ 🧭 📊 🛡️ ⚙️ 🔌 💎 📈 removidos; dict de i18n keys+values atualizadas; entrada 'Escala' ES adicionada). Ícones isolados (feature-icon ×7, channel-icon ×6, spans/divs, advisor-teaser-icon) substituídos por inline SVG (shapes simplificadas, viewBox 24x24, stroke=currentColor; CSS .feature-icon svg etc. fixado em 24px).
+- PENDENTE: deploy (website estático + base.html) via Coolify (sha).
+- NÃO re-litigar: identidade de marca (dark + neon green); não mexer em conteúdo/texto; não introduzir purple/pink gradients; manter seletores globais do base.html fora do escopo #meetApp.
+
 ### 2026-12-19 Model z-ai/glm-5.3:free → recursive/flint-v1.1:free + FK fix synthetic conversation (aios/core/agent.py)
 - FEITO (DB direto, container /app): modelo `z-ai/glm-5.3:free` só tem endpoint via Decart; conta OpenRouter não permite Decart → 404. Agent "Assistente pessoal" (llm_config.model) e histórico migrados para `recursive/flint-v1.1:free`; re-verificado via verify_agent (reply OK, ~4s). Orchestrator Business já usava recursive/flint-v1.1:free (verificado 3170ms).
 - BUG "Testar" (POST /dashboard/agents/{id}/test) com db: run com cid synthetic (test_xxx) persiste Message sem Conversation pai → FK `messages_conversation_id_fkey` violada no commit (reproduzido: ForeignKeyViolationError no INSERT messages; run LLM ok mas request "Erro: ...").
