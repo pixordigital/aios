@@ -441,7 +441,7 @@ async def _render(name: str, request: Request, **kw) -> str:
             coach_enabled = True
     if "agent_templates" not in kw:
         kw["agent_templates"] = TEMPLATES
-    view_mode = getattr(request, "cookies", {}).get(VIEW_MODE_COOKIE, "simple")
+    view_mode = getattr(request, "cookies", {}).get(VIEW_MODE_COOKIE, "pro")
     return t.render({
         "request": request,
         "view_mode": view_mode,
@@ -463,7 +463,7 @@ async def _render(name: str, request: Request, **kw) -> str:
 
 @router.get("/toggle-mode")
 async def toggle_view_mode(request: Request):
-    current = request.cookies.get(VIEW_MODE_COOKIE, "simple")
+    current = request.cookies.get(VIEW_MODE_COOKIE, "pro")
     new_mode = "pro" if current == "simple" else "simple"
     referer = request.headers.get("referer") or "/dashboard"
     if new_mode == "simple" and any(seg in referer for seg in ["/sandbox", "/lab", "/contracts", "/control-center"]):
@@ -966,7 +966,7 @@ async def dashboard_home(request: Request):
         except Exception:
             logger.debug("needs-you query failed", exc_info=True)
 
-        if request.cookies.get(VIEW_MODE_COOKIE, "simple") == "simple":
+        if request.cookies.get(VIEW_MODE_COOKIE, "pro") == "simple":
             wa_ch = (await db.execute(
                 select(ChannelConnection).where(
                     ChannelConnection.org_id == org_id,

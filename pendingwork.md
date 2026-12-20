@@ -1,3 +1,13 @@
+### 2026-12-20 /dashboard default mode fix (advanced home default)
+- FEITO: aios/dashboard/app.py defaults de view_mode alterados "simple"→"pro" (linhas ~444 view_mode, ~466 current do toggle, ~969 condição do dashboard_home) → /dashboard por padrão renderiza dashboard.html (title "AIOS — Dashboard"); simple home ("Painel da Empresa") segue acessível via cookie aios_view_mode=simple; switch Simples/Avançado (base.html seg items + /toggle-mode, /view-mode/{mode}) intacto.
+- Teste novo: tests/test_dashboard_home_default_mode.py (2 passed: default avançado; cookie simple → "Painel da Empresa").
+
+### 2026-12-20 OpenRouter model list atualizado ao vivo (aios model_prices + snapshot opencode)
+- FEITO: aios `scripts/sync_model_catalog.py` contra https://openrouter.ai/api/v1/models: `aios/data/model_prices.json` 31→36 entradas (5 novos, 3 price_changed, 13 watched ausentes removidos); `MODEL_COST_IN_OUT` recarregado = 36.
+- FEITO: `/home/pixor/.t3/caches/opencode.json` entradas `openrouter/*` reconstruídas do catálogo ao vivo: 479 entries (ids exatos de /models), stale ids removidos (`~google/gemini-hydrogen-latest`, `z-ai/glm-5-turbo`, `tencent/hy3`, `meta/muse-ember-1.1:free`); message atualizado "lists 545 models".
+- VERIFICADO: `pytest tests/test_model_catalog.py tests/test_model_select.py` 12 passed; graphify update rodado.
+- NÃO re-litigar: maps recent/variant em `/home/pixor/.local/state/opencode/model.json` NÃO tocados (histórico de uso, não a lista). freellmapi/opencode/ollama entries do snapshot preservadas.
+
 ### 2026-12-19 Website + dashboard UI overhaul (design system refresh)
 - FEITO: website/index.html bloco <style> principal reescrito (tokens: --bg #06080d, --surface #0c0f16, --border #1b2130, --accent #00e5a0 neon green; --radius 14/--radius-sm 10; sombras --shadow-*; focus-visible global; prefers-reduced-motion; responsive preservado; todas as classes do HTML mantidas).
 - FEITO: website/docs.html :root realinhado aos mesmos tokens (sem --purple; .method.post -> cor --amber; fonte Plus Jakarta Sans no link de fontes).
