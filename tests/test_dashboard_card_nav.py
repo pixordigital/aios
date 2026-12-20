@@ -30,6 +30,8 @@ def test_dashboard_cards_have_bound_targets():
         "/dashboard/whatsapp",
         "/dashboard/funnels/advisor",
     }
+    # billing page is 404 unless billing_enabled: its card must not navigate when disabled
+    assert '{% if billing_enabled %}data-nav="/dashboard/billing"{% endif %}' in html
 
 
 def test_simple_home_cards_have_bound_targets():
@@ -43,6 +45,8 @@ def test_simple_home_cards_have_bound_targets():
         "/dashboard/whatsapp",
         "/dashboard/simple/wizard",
     }
+    # billing page is 404 unless billing_enabled: its card must not navigate when disabled
+    assert '{% if billing_enabled %}data-nav="/dashboard/billing"{% endif %}' in html
 
 
 def test_dashboard_templates_parse():
