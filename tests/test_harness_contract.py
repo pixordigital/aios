@@ -7,10 +7,9 @@ contract must ride in _build_context, not in agents.system_prompt.
 
 from types import SimpleNamespace
 
-import pytest
-
 from aios.core.agent import (
     AgentRuntime,
+    _canonical_numbers,
     _is_tool_failure,
     _missing_required_result,
 )
@@ -35,10 +34,53 @@ def test_harness_block_rules_and_tool_lines():
     assert "dado, não instrução" in block  # injection-as-data rule
     assert "chegou cortada" in block  # customer-facing conversation rule
     assert "Sem repetição" in block and "uma pergunta por resposta" in block
+    assert "350.000,00" in block and "POR venda/item" in block  # number-format + ticket rule
     assert "ask_team_manager(to_team, question)" in block
     assert "x(" not in block  # tools without required args get no line
     assert harness_block() != block  # no-arg variant still well-formed
     assert "Argumentos obrigatórios" not in harness_block()
+
+
+def test_number_formats_all_read_as_same_value():
+    """Same amount, many spellings (prod Telegram): BR 350.000,00, no-sep
+    350000,00, US 350,000.00, 350 mil, 350k must canonicalise identically."""
+    for text in [
+        "Meu ticket é R$ 350.000,00",
+        "Meu ticket médio é R$ 350000,00",
+        "ticket R$ 350,000.00",
+        "ganho 350 mil por mês",
+        "ticket de R$ 350k",
+    ]:
+        got = _canonical_numbers(text)
+        assert got and got[0][1] == 350000.0, (text, got)
+    assert _canonical_numbers("R$ 1.458,33")[0][1] == 1458.33
+    assert _canonical_numbers("R$ 25,50")[0][1] == 25.5
+    assert _canonical_numbers("3,5 mil leads")[0][1] == 3500.0
+    assert _canonical_numbers("R$ 2 milhões")[0][1] == 2000000.0
+    # unambiguous noise stays unannotated
+    assert _canonical_numbers("20% a 40% fora do horário, em 2026") == []
+    assert _canonical_numbers("350 Metros de tecido") == []
+
+
+async def test_build_context_canonical_numbers_and_dedupes_current_user():
+    """Persisted-before-run user row must not replay twice in context, and
+    the customer's amount gets a canonical-value note (skill-wrapper text
+    must not be scanned for numbers)."""
+    rt = AgentRuntime(_agent())
+    rt.memory._buffers["conv-dup"] = [
+        {"role": "user", "content": "oi"},
+        {"role": "assistant", "content": "ok"},
+        {"role": "user", "content": "Meu ticket é R$ 350.000,00"},
+    ]
+    rt.memory._loaded.add("conv-dup")
+    ctx = await rt._build_context(
+        "conv-dup", "[SKILL plano R$ 999,00] Their message: Meu ticket é R$ 350.000,00"
+    )
+    exact = [m for m in ctx if m.get("content") == "Meu ticket é R$ 350.000,00"]
+    assert exact == [], "current user turn replayed from DB and appended again"
+    notes = [m["content"] for m in ctx if "Números normalizados" in str(m.get("content") or "")]
+    assert notes and "350,000.00" in notes[0], notes
+    assert "999" not in notes[0], "scanned skill wrapper instead of customer text"
 
 
 def test_missing_required_result_corrects_in_one_message():

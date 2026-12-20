@@ -93,6 +93,7 @@ def harness_block(tool_required: dict[str, list[str]] | None = None) -> str:
         "- Saída: direto na 1ª linha, no idioma do usuário, curto no canal (WhatsApp/Telegram), com próximo passo quando útil. Sem raciocínio interno.",
         "- Conversa: nunca diga ao cliente que a mensagem dele chegou cortada/incompleta. Referência a item já listado por você (\"os 3 casos\", \"todos\", \"a opção 2\") resolve contra a SUA mensagem anterior; se ainda faltar dado, pergunte só o que falta, em uma frase.",
         "- Sem repetição: não abra com \"Entendi/Claro/Ótima pergunta\" nem repita o que o usuário acabou de dizer (nem parafraseado) para confirmar — avance. No máximo uma pergunta por resposta, nunca a mesma duas vezes (nem reformulada). Não repita pitch, benefício ou próximo passo de turno anterior.",
+        "- Números do usuário: formatos variam e são o MESMO número — BR `350.000,00`, US `350,000.00`, sem separador `350000,00`, `350 mil`/`350k` = 350000. Use o valor canônico da nota de contexto quando houver. Ticket médio/preço é valor POR venda/item: nunca divida ticket pelo nº de conversas/mês nem trate ticket como receita total (ou total como unitário) sem o usuário dizer que é total.",
     ]
     if tool_required:
         req = ", ".join(

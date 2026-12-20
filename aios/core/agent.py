@@ -7,6 +7,7 @@ Agent scheduler manages queue and lifecycle.
 import asyncio
 import json
 import logging
+import re
 import uuid
 
 from typing import Any, AsyncGenerator
@@ -128,6 +129,87 @@ def _missing_required_result(fn_name: str, parsed_args, required: list[str]) -> 
         f"Tool error: missing required argument(s) {', '.join(missing)} "
         f"for '{fn_name}'. Retry with all required arguments: {', '.join(required)}."
     )
+
+
+# ─── number formats: same value, many spellings ───────────────────────────
+# Customers write the same amount as 350.000,00 (BR), 350,000.00 (US),
+# 350000,00 (no separator), 350 mil or 350k. Models (and calculator tools
+# fed raw text) misread these — prod: "R$ 350.000,00" ticket was divided by
+# monthly conversations as if it were monthly revenue. Canonicalise the
+# mentions in the current turn and let the model use the canonical value.
+_NUM_MENTION_RE = re.compile(
+    r"(?P<cur>R\$\s*|US\$\s*|\$\s*|€\s*)?"
+    r"(?<!\d)(?<!\d[.,])"
+    r"(?P<num>\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+[.,]\d+|\d+)"
+    r"(?P<suf>\s*(?:milhões|milhão|mil|k|K|M))?"
+    r"(?![\d.,])(?![^\W\d_])"
+)
+
+
+def _parse_number_token(num: str, suffix: str = "") -> float | None:
+    s = (num or "").strip()
+    if not s:
+        return None
+    suf = (suffix or "").strip().lower()
+    mult = 1_000_000.0 if suf.startswith("milh") else 1_000.0 if suf in ("mil", "k", "m") else 1.0
+    # Note: suf already lowercased, so "M" (million) fell into "m" -> treat
+    # a bare uppercase-M suffix as millions only via the raw suffix check.
+    if (suffix or "").strip() == "M":
+        mult = 1_000_000.0
+    try:
+        if "." in s and "," in s:
+            dec = "," if s.rfind(",") > s.rfind(".") else "."
+            s = s.replace("." if dec == "," else ",", "").replace(dec, ".")
+        elif "," in s:
+            if re.fullmatch(r"\d{1,3}(,\d{3})+", s):
+                s = s.replace(",", "")  # US thousands: 350,000
+            else:
+                s = s.replace(",", ".")  # BR decimal: 350000,00 / 25,5
+        elif "." in s:
+            if re.fullmatch(r"\d{1,3}(\.\d{3})+", s):
+                s = s.replace(".", "")  # BR thousands: 350.000 / 1.458
+            # else decimal point: 350.00 / 2916.66
+        return float(s) * mult
+    except ValueError:
+        return None
+
+
+def _canonical_numbers(text: str) -> list[tuple[str, float]]:
+    """(raw, canonical value) for money/scaled/sep-bearing numbers in text.
+
+    Bare plain integers (counts, years, "~120 words") are skipped — they are
+    unambiguous and annotating them only adds noise. Percents are skipped
+    for the same reason. Max 5 mentions, order preserved, deduped by raw.
+    """
+    out: list[tuple[str, float]] = []
+    seen: set[str] = set()
+    for m in _NUM_MENTION_RE.finditer(text or ""):
+        if (text[m.end():m.end() + 1]) == "%":
+            continue
+        num, suf, cur = m.group("num"), m.group("suf") or "", m.group("cur")
+        if not cur and not suf.strip() and "." not in num and "," not in num:
+            continue
+        value = _parse_number_token(num, suf)
+        if value is None:
+            continue
+        raw = m.group(0)
+        if raw in seen:
+            continue
+        seen.add(raw)
+        out.append((raw, value))
+        if len(out) >= 5:
+            break
+    return out
+
+
+def _customer_text(user_message: str) -> str:
+    """Raw customer segment of an augmented turn (skill/menu wrappers end
+    with 'Their message: <raw>'); scanning the whole wrapper would harvest
+    prices from the injected skill text instead of the customer's words."""
+    marker = "Their message:"
+    if marker in (user_message or ""):
+        return user_message.rsplit(marker, 1)[-1]
+    return user_message or ""
 
 
 _TOOL_FAILURE_MARKERS = (
@@ -1733,6 +1815,15 @@ class AgentRuntime:
             logger.debug("curated snapshot failed", exc_info=True)
 
         recent = await self.memory.get_recent(conversation_id, limit=50, db=db)
+        # Channel/API callers persist the user row before the run, so the DB
+        # replay already ends with this turn — and we append user_message
+        # again below. Drop that replayed copy (raw customer text survives
+        # inside the augmented message); an unpersisted turn (sandbox/test)
+        # has an assistant/older last row and is untouched.
+        if recent and recent[-1].get("role") == "user":
+            _last_user = str(recent[-1].get("content") or "").strip()
+            if _last_user and _last_user in user_message:
+                recent = recent[:-1]
         ctx.extend(recent)
 
         # Prefer the in-process context cache when nothing newer has landed in
@@ -1868,6 +1959,16 @@ class AgentRuntime:
                     )})
         except Exception:
             logger.debug("auto-RAG injection failed", exc_info=True)
+
+        # Canonical numbers: BR/US/no-separator/mil/k spellings of the same
+        # amount must read as one value (see _canonical_numbers).
+        _nums = _canonical_numbers(_customer_text(user_message))
+        if _nums:
+            ctx.append({"role": "system", "content": (
+                "Números normalizados da mensagem do cliente (valor canônico): "
+                + "; ".join(f"'{raw}' = {value:,.2f}" for raw, value in _nums)
+                + ". Formatos diferentes são o mesmo número — use o valor canônico."
+            )})
 
         ctx.append({"role": "user", "content": user_message})
 
