@@ -616,7 +616,7 @@
                 <p style="font-size:13px;color:var(--text-dim)">Use suas próprias orientações, políticas e materiais para que as respostas sigam os padrões e o tom da empresa.</p>
             </div>
             <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px">
-                <div style="font-size:24px;margin-bottom:8px">⏳</div>
+                <div style="font-size:24px;margin-bottom:8px"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h10l-5 4z"/><path d="M7 22h10l-5-4z"/></svg></div>
                 <h4 style="font-weight:600;margin-bottom:8px">Não deixe decisões paradas</h4>
                 <p style="font-size:13px;color:var(--text-dim)">Acompanhe pedidos de aprovação e defina por quanto tempo eles ficam aguardando uma resposta.</p>
             </div>
@@ -1401,7 +1401,7 @@ const I18N = {
   'Resposta preparada para o cliente': 'Respuesta preparada para el cliente',
   'Acompanhamento de oportunidades': 'Seguimiento de oportunidades',
   'Contato organizado e próximo passo identificado.': 'Contacto organizado y siguiente paso identificado.',
-  '⚠️ Desconto fora do limite definido pela empresa.': '⚠️ Descuento fuera del límite definido por la empresa.',
+  'Desconto fora do limite definido pela empresa.': 'Descuento fuera del límite definido por la empresa.',
   'Revisão da equipe': 'Revisión del equipo',
   'Aguardando aprovação de uma pessoa responsável...': 'Esperando aprobación de una persona responsable...',
   'Decisão aprovada e registrada no histórico.': 'Decisión aprobada y registrada en el historial.',
@@ -1454,7 +1454,7 @@ const terminalLines = [
     { type: 'success', text: 'Resposta preparada para o cliente', delay: 1200 },
     { type: 'cmd', text: 'Acompanhamento de oportunidades', delay: 2000 },
     { type: 'output', text: 'Contato organizado e próximo passo identificado.', delay: 2800 },
-    { type: 'warn', text: '⚠️ Desconto fora do limite definido pela empresa.', delay: 3200 },
+    { type: 'warn', text: 'Desconto fora do limite definido pela empresa.', delay: 3200 },
     { type: 'cmd', text: 'Revisão da equipe', delay: 4000 },
     { type: 'output', text: 'Aguardando aprovação de uma pessoa responsável...', delay: 4800 },
     { type: 'success', text: 'Decisão aprovada e registrada no histórico.', delay: 5200 },
@@ -1592,7 +1592,7 @@ typeTerminal();
             <span class="logo-mark chat-logo-mark" aria-hidden="true"><span>A</span></span>
             <span>AIOS · Pixor</span>
         </span>
-        <button id="chat-close" type="button" aria-label="Fechar">✕</button>
+        <button id="chat-close" type="button" aria-label="Fechar"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
 
     <main id="chat-messages" role="log" aria-live="polite" aria-label="Conversa com o assistente virtual">
