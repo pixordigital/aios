@@ -69,11 +69,13 @@ implementation in `aios/dashboard/templates/_meet_app.html`):
   local media on change via `acquireLocalMedia`); "Entrar agora sem
   microfone e câmera" joins without local tracks.
 - "Other ways to join" (present-on-join, companion mode, phone audio).
-  PARCIAL: only "Entrar com Google" (when Google login available) and
-  "Copiar link da reunião" (present-on-join/companion/phone-audio do
-  not exist in the AIOS web app).
+  PARCIAL: "Entrar com Google" (when Google login available),
+  "Copiar link da reunião" e "Agendar pelo calendário" (present-on-join/
+  companion/phone-audio não existem na web AIOS).
 - Notifications-permission dialog (AIOS relies on browser-native prompts).
-  NÃO implementado (browser-native prompt already).
+  IMPLEMENTADO: dialog "Receive desktop notifications from Meet" com
+  "Not now" / "Allow notifications"; "Not now" marca ack em
+  localStorage (`aios-meet-notif-acked`); Allow usa `Notification.requestPermission()`.
 
 ## 5. Access path used (for reproducibility)
 

@@ -1,3 +1,9 @@
+### 2026-12-20 Meet parity round 2: notifications dialog + Cal link
+- FEITO (`aios/dashboard/templates/_meet_app.html`): dialog `#notifDialog` "Receive desktop notifications from Meet" (Not now / Allow notifications); "Not now" marca ack localStorage (`aios-meet-notif-acked`); Allow usa `Notification.requestPermission()`; "Outras formas de entrar" ganha link Agendar pelo calendário (`href="/dashboard/calendar"`).
+- Testes novos: `test_meet_notifications_dialog_and_other_join_extras`; tests/test_meet.py 33 passed; node --check no JS novo quebrado; partial_css escopado mantido.
+- NÃO: speaker picker (sem equivalente em getUserMedia); present-on-join/companion/phone-audio (não existem na web AIOS).
+- graphify update rodado.
+
 ### 2026-12-20 Meet logged-in parity: week strip, preview device selects, join-without-media, other-join options
 - FEITO (`aios/dashboard/templates/_meet_app.html`, worktree base origin/main 75415a3): landing ganha `#weekStrip` (nav ‹ ›, day buttons da semana, info por dia "Nenhuma reunião agendada para esta data"; data da reunião ativa capturada de `/api/meet/active` via `meetActive`); preview ganha `#deviceRow` (Microfone/Câmera selects via `populateDeviceSelects`/enumerateDevices; mudança re-adquire mídias via `acquireLocalMedia`) + `#btnJoinNoMedia` ("Entrar agora sem microfone e câmera": stopLocalTracks + join sem tracks) + `#otherJoin` ("Outras formas de entrar": Entrar com Google só se googleBlock visível; Copiar link da reunião).
 - CSS novo escopado `#meetApp` (.week-nav/.week-day/.week-day.on) — teste partial_css existente continua verde.

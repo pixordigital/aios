@@ -548,6 +548,21 @@ def test_meet_preview_other_join_options():
     assert 'id="btnCopyOther"' in html
 
 
+def test_meet_notifications_dialog_and_other_join_extras():
+    # REA logged-in: notifications-permission dialog (Receive desktop
+    # notifications from Meet / Not now / Allow notifications) and
+    # "Agendar pelo calendário" in Other ways to join.
+    from pathlib import Path
+
+    html = (Path(__file__).parent.parent / "aios/dashboard/templates/_meet_app.html").read_text()
+    assert 'id="notifDialog"' in html
+    assert 'Receive desktop notifications from Meet' in html
+    assert 'id="notifNo"' in html and 'id="notifYes"' in html
+    assert "aios-meet-notif-acked" in html
+    assert 'id="btnCalOther"' in html
+    assert 'href="/dashboard/calendar"' in html
+
+
 def test_meet_share_menu_google_parity():
     # REA Google Meet: present options "A tab / A window / Your entire screen";
     # tab shares tab audio by default; window/entire screen need an explicit

@@ -3030,9 +3030,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1797801228.1843202,
-    "seen": 1797802653.3436239,
-    "ast_hash": "e99dc17ef927fdf093eefd4371349a58",
+    "mtime": 1797804975.0472534,
+    "seen": 1797805043.3200338,
+    "ast_hash": "4d86c7597e8b0e2779c984315e4598d4",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -6528,9 +6528,9 @@
     "semantic_hash": ""
   },
   "tests/test_meet.py": {
-    "mtime": 1797802291.055303,
-    "seen": 1797802653.3383317,
-    "ast_hash": "2e71a188824f45c1bda73c9cc208a727",
+    "mtime": 1797804789.4924674,
+    "seen": 1797805043.2911716,
+    "ast_hash": "ac3df1d0f7f1efe7c3a6d54aa583d3df",
     "semantic_hash": ""
   },
   "tests/test_schedule_exceptions.py": {
@@ -6624,9 +6624,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/_meet_app.html": {
-    "mtime": 1797802437.6923032,
-    "seen": 1797802653.3431382,
-    "ast_hash": "1128d59433d79429046890294be30096",
+    "mtime": 1797804763.039366,
+    "seen": 1797805043.3047845,
+    "ast_hash": "439227473cb95747b5aebd8660f09865",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/coach.html": {
@@ -7332,9 +7332,9 @@
     "semantic_hash": ""
   },
   "docs/REA_GOOGLE_MEET_LOGGEDIN_2026_12_20.md": {
-    "mtime": 1797802585.743098,
-    "seen": 1797802653.3435159,
-    "ast_hash": "ebf0d18792b0a340903874c3d3994a7f",
+    "mtime": 1797804859.1348076,
+    "seen": 1797805043.319011,
+    "ast_hash": "6502e3c29f2fcc6d1ae481d6d03bfa5f",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {

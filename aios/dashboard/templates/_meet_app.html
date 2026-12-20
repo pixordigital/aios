@@ -295,6 +295,7 @@
       <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
         <button id="btnGoogleOther" class="ghostbtn">Entrar com Google</button>
         <button id="btnCopyOther" class="ghostbtn">Copiar link da reunião</button>
+        <a id="btnCalOther" class="ghostbtn" href="/dashboard/calendar">Agendar pelo calendário</a>
       </div>
     </details>
     <button id="btnCopyPreview" class="btn btn-ghost btn-sm" type="button" style="margin-top:.6rem">Copiar link da reunião</button>
@@ -473,6 +474,18 @@
   </div>
 </div>
 
+<!-- Notifications-permission dialog (REA logged-in parity) -->
+<div id="notifDialog" class="hidden" role="dialog" aria-modal="true" aria-label="Notificações do Meet">
+  <div class="card narrow">
+    <h2>Receive desktop notifications from Meet</h2>
+    <p class="muted">Allowing notifications lets Meet alert you about incoming calls and updates that occur while you're in another tab.</p>
+    <div class="row" style="justify-content:center;gap:8px">
+      <button id="notifNo" class="btn btn-ghost">Not now</button>
+      <button id="notifYes" class="btn btn-primary">Allow notifications</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
 import { Room, RoomEvent, Track, LocalVideoTrack, LocalAudioTrack } from '/static/livekit-client.esm.mjs';
 
@@ -480,6 +493,20 @@ const $ = (id) => document.getElementById(id);
 const cfg = window.__MEET__;
 const BASE = cfg.basePath || '/meet';
 const state = {room: null, lkToken: '', role: '', name: '', micTrack: null, camTrack: null, shareTrack: null, timer: null, startedAt: 0, pollTimer: null, lastSegAt: '', summaryShown: false, bgManager: null, camOn: true, micOn: true, pendingSurface: null};
+
+/* Notifications-permission dialog (REA logged-in parity) */
+(function initNotifDialog() {
+  if (!('Notification' in window)) return;
+  if (localStorage.getItem('aios-meet-notif-acked')) return;
+  const dlg = $('notifDialog');
+  if (!dlg) return;
+  const ack = () => { try { localStorage.setItem('aios-meet-notif-acked', '1'); } catch (_) {} dlg.classList.add('hidden'); };
+  const no = $('notifNo'); if (no) no.addEventListener('click', ack);
+  const yes = $('notifYes'); if (yes) yes.addEventListener('click', async () => {
+    try { const p = await Notification.requestPermission(); if (p !== 'granted') ack(); } catch (_) { ack(); }
+  });
+  setTimeout(() => { dlg.classList.remove('hidden'); }, 1500);
+})();
 /* Native shell capture bridge (Android MediaProjection plugin):
    shell injects window.AIOSNativeCapture {start():Promise<void>, stop():Promise<void>},
    pushes frames as data URLs via window.__aiosNativeFrame(dataUrl), and signals
