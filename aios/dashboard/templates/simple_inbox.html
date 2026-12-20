@@ -11,9 +11,18 @@
     </div>
 </div>
 
-<div style="display:grid;grid-template-columns:320px 1fr;gap:1rem;height:calc(100vh - 180px);min-height:500px">
+<style>
+#inbox-grid.folded{grid-template-columns:1fr !important}
+#inbox-grid.folded #inbox-conv-panel{display:none}
+#inbox-fold-toggle svg{width:12px;height:12px;transition:transform .15s}
+#inbox-fold-toggle.folded svg{transform:rotate(-90deg)}
+</style>
+<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
+    <button type="button" id="inbox-fold-toggle" class="btn btn-ghost btn-sm" aria-expanded="true" aria-controls="inbox-conv-panel" title="Recolher lista de conversas" aria-label="Recolher lista de conversas"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg><span>Conversas</span></button>
+</div>
+<div id="inbox-grid" style="display:grid;grid-template-columns:320px 1fr;gap:1rem;height:calc(100vh - 216px);min-height:500px">
     <!-- Painel Esquerdo: Lista de Conversas -->
-    <div class="card" style="padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;overflow:hidden">
+    <div id="inbox-conv-panel" class="card" style="padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;overflow:hidden">
         <input type="text" id="filter-input" class="input" placeholder="Buscar por número ou mensagem..." oninput="filterList(this.value)">
 
         <div style="display:flex;gap:0.35rem;margin-bottom:0.25rem">
@@ -147,6 +156,29 @@ function setFilter(status) {
     });
 }
 
+// Fold/unfold the conversation list (declutter while reading); persists per browser.
+(function () {
+    var grid = document.getElementById('inbox-grid');
+    var btn = document.getElementById('inbox-fold-toggle');
+    if (!grid || !btn) return;
+    var KEY = 'aios_inbox_list_folded';
+    function apply(folded) {
+        grid.classList.toggle('folded', folded);
+        btn.classList.toggle('folded', folded);
+        btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+        var lbl = folded ? 'Expandir lista de conversas' : 'Recolher lista de conversas';
+        btn.setAttribute('aria-label', lbl);
+        btn.setAttribute('title', lbl);
+        if (window.aiosI18n) window.aiosI18n.apply(btn);
+    }
+    apply(localStorage.getItem(KEY) === '1');
+    btn.addEventListener('click', function () {
+        var folded = !grid.classList.contains('folded');
+        apply(folded);
+        localStorage.setItem(KEY, folded ? '1' : '0');
+    });
+})();
+
 // Rola para a última mensagem
 window.addEventListener('DOMContentLoaded', () => {
     const box = document.getElementById('messages-container');
@@ -171,7 +203,10 @@ window.aiosI18n.register({
   'Digite sua mensagem para o cliente no WhatsApp...': 'Escribe tu mensaje para el cliente en WhatsApp...',
   'Enviar no WhatsApp': 'Enviar por WhatsApp',
   'Selecione uma conversa': 'Selecciona una conversa',
-  'Clique em qualquer conversa na lista à esquerda para ler e responder.': 'Haz clic en cualquier conversa de la lista a la izquierda para leer y responder.'
+  'Clique em qualquer conversa na lista à esquerda para ler e responder.': 'Haz clic en cualquier conversa de la lista a la izquierda para leer y responder.',
+  'Conversas': 'Conversaciones',
+  'Recolher lista de conversas': 'Contraer lista de conversaciones',
+  'Expandir lista de conversas': 'Expandir lista de conversaciones'
 });
 </script>
 {% endblock %}

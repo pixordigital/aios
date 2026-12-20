@@ -587,6 +587,8 @@ window.aiosI18n.register({
   'Configurações':'Configuración',
   'Começar':'Comenzar',
   'Conversas':'Conversaciones',
+  'Recolher conversas':'Contraer conversaciones',
+  'Expandir conversas':'Expandir conversaciones',
   'Canais':'Canales',
   'Funis':'Embudos',
   'Aprovações':'Aprobaciones',
@@ -688,13 +690,15 @@ window.aiosI18n.register({
         <nav class="sidebar-nav">
             <div id="aios-chats-wrap">
                 <div class="nav-group-label" style="display:flex;align-items:center;justify-content:space-between">
-                    <span>Conversas <span id="aios-pending-badge"></span></span>
+                    <span style="display:flex;align-items:center;gap:0.3rem"><button type="button" id="aios-chats-toggle" class="aios-chats-toggle" aria-expanded="true" aria-controls="aios-chats-body" title="Recolher conversas" aria-label="Recolher conversas" style="background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;color:var(--text-tertiary);padding:0.1rem 0.3rem;cursor:pointer;display:inline-flex;align-items:center"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button>Conversas <span id="aios-pending-badge"></span></span>
                     <button type="button" id="aios-search-open" title="Buscar em tudo (Ctrl+K)" aria-label="Buscar em tudo" style="background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;color:var(--text-tertiary);font-size:0.65rem;padding:0.1rem 0.4rem;cursor:pointer">Ctrl+K</button>
                 </div>
-                <div id="aios-chats">
-                    <a class="aios-chat-row" href="/dashboard/conversations"><span class="nav-text text-sm text-secondary">Carregando conversas…</span></a>
+                <div id="aios-chats-body">
+                    <div id="aios-chats">
+                        <a class="aios-chat-row" href="/dashboard/conversations"><span class="nav-text text-sm text-secondary">Carregando conversas…</span></a>
+                    </div>
+                    <a href="/dashboard/conversations" class="aios-chat-more nav-text">Ver todas →</a>
                 </div>
-                <a href="/dashboard/conversations" class="aios-chat-more nav-text">Ver todas →</a>
             </div>
             {% if view_mode == 'simple' %}
         <div class="nav-group">
@@ -1070,6 +1074,9 @@ window.aiosI18n.register({
     .aios-chat-dot{width:8px;height:8px;border-radius:99px;background:var(--amber);flex-shrink:0}
     .aios-chat-more{display:block;padding:.3rem .5rem;font-size:.75rem;color:var(--accent)}
     .sidebar.collapsed #aios-chats-wrap{display:none}
+    #aios-chats-wrap.folded #aios-chats-body{display:none}
+    .aios-chats-toggle svg{width:12px;height:12px;transition:transform .15s}
+    #aios-chats-wrap.folded .aios-chats-toggle svg{transform:rotate(-90deg)}
     #aios-search-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;padding:12vh 1rem 1rem;z-index:200}
     #aios-search-overlay.open{display:flex}
     #aios-search-panel{width:100%;max-width:560px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden}
@@ -1091,6 +1098,29 @@ window.aiosI18n.register({
         var esc = window.esc || function (s) { return String(s == null ? '' : s); };
         var chatsEl = document.getElementById('aios-chats');
         var badgeEl = document.getElementById('aios-pending-badge');
+        // Fold/unfold the Conversas block (declutter); choice persists per browser.
+        var chatsWrap = document.getElementById('aios-chats-wrap');
+        var chatsToggle = document.getElementById('aios-chats-toggle');
+        var CHATS_FOLD_KEY = 'aios_sidebar_chats_folded';
+        function applyChatsFold(folded) {
+            if (!chatsWrap) return;
+            chatsWrap.classList.toggle('folded', folded);
+            if (chatsToggle) {
+                chatsToggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+                var lbl = folded ? 'Expandir conversas' : 'Recolher conversas';
+                chatsToggle.setAttribute('aria-label', lbl);
+                chatsToggle.setAttribute('title', lbl);
+                if (window.aiosI18n) window.aiosI18n.apply(chatsToggle);
+            }
+        }
+        if (chatsWrap && chatsToggle) {
+            applyChatsFold(localStorage.getItem(CHATS_FOLD_KEY) === '1');
+            chatsToggle.addEventListener('click', function () {
+                var folded = !chatsWrap.classList.contains('folded');
+                applyChatsFold(folded);
+                localStorage.setItem(CHATS_FOLD_KEY, folded ? '1' : '0');
+            });
+        }
         function fmtTime(iso) {
             if (!iso) return '';
             try { return new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; }
