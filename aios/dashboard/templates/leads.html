@@ -23,15 +23,16 @@
 {% elif prospect == 'error-no-orchestrator' %}
 <div class="card mb-4 text-sm" style="color:var(--red)">Nenhum agente Orchestrator ativo nesta organização — prospecção não iniciada.</div>
 {% elif prospect == 'error-invalid' %}
-<div class="card mb-4 text-sm" style="color:var(--red)">Dados inválidos — escolha uma área/CNAE e uma UF válida.</div>
+<div class="card mb-4 text-sm" style="color:var(--red)">Dados inválidos — escolha pelo menos uma área/CNAE e uma UF válida.</div>
 {% endif %}
 
 <div class="card mb-4" id="prospect-form-card" style="display:none">
   <form method="POST" action="/dashboard/leads/prospect" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end">
-    <div><label>Área</label>
-      <select class="input" name="area">
+    <div><label>Área (várias)</label>
+      <select class="input" name="area" multiple size="6">
         {% for key, label, codes in areas %}<option value="{{ key }}">{{ label }} ({{ codes }})</option>{% endfor %}
       </select>
+      <span class="text-xs text-tertiary">Ctrl/Cmd para selecionar várias áreas.</span>
     </div>
     <div style="width:130px"><label>ou CNAE</label><input class="input" name="cnae" placeholder="4120-4/00"></div>
     <div><label>UF</label>

@@ -1088,3 +1088,14 @@ class TestProspectMessage:
 
         assert _prospect_message(area="nope", uf="PB") == ("", "")
         assert _prospect_message(area="hospitais", uf="XX") == ("", "")
+
+    def test_multiple_areas(self):
+        from aios.dashboard.app import _prospect_message
+
+        batch, text = _prospect_message(area=["construtoras", "incorporadoras"], uf="PB")
+        assert "Construtoras, Incorporadoras" in text
+        from aios.core.br_empresas import CNAE_PRESETS
+        codes = ", ".join(", ".join(CNAE_PRESETS[a]) for a in ("construtoras", "incorporadoras"))
+        assert f"(CNAE {codes})" in text
+        assert batch.startswith("construtoras-pb-")
+        assert _prospect_message(area=[], uf="PB") == ("", "")

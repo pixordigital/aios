@@ -209,6 +209,41 @@ class TestTemplate:
         )
         assert again == []
 
+    async def test_seed_prospect_deals_multiple_areas(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Multi Area Org")
+        await test_session.commit()
+
+        def _emp(raiz, razao, cnae):
+            return BrEmpresa(
+                cnpj_raiz=raiz, razao_social=razao, porte="DEMAIS",
+                situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+                municipio="JOAO PESSOA", cnae_principal=cnae, cnaes_secundarios=[],
+                website="", capital_social_cents=1000, natureza_juridica="2062")
+
+        def _ct(raiz, email):
+            return BrContato(cnpj_raiz=raiz, tipo="email", valor=email,
+                              source="receita", confidence="public_found", status="active")
+
+        test_session.add_all([
+            _emp("10000001", "MULTI CONSTRUTORA LTDA", "4120-4/00"),
+            _emp("20000002", "MULTI HOSPITAL LTDA", "8610-1/01"),
+        ])
+        test_session.add_all([
+            _ct("10000001", "multi1@x.com"),
+            _ct("20000002", "multi2@x.com"),
+        ])
+        await test_session.commit()
+
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area=["construtoras", "hospitais"], uf="PB",
+            municipio="João Pessoa", qty=5, batch="multiarea1",
+        )
+        await test_session.commit()
+        assert {x["cnpj_raiz"] for x in seeded} == {"10000001", "20000002"}
+
     async def test_seed_hides_unvalidated_phone(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.core.br_empresas import BrContato, BrEmpresa
@@ -237,9 +272,6 @@ class TestTemplate:
         )
         await test_session.commit()
         assert len(seeded) == 1
-        row = (await test_session.execute(
-            select(CrmDeal).where(CrmDeal.id == seeded[0]["lead_id"])
-        )).scalar_one()
 
     async def test_seed_ranking_dedupe_and_ei_exclusion(self, test_session):
         import aios.dashboard.app as app_mod
@@ -279,8 +311,8 @@ class TestTemplate:
             test_session, org.id, "agent-1", area="construtoras", uf="PB",
             municipio="João Pessoa", qty=5, batch="rank2")
         await test_session.commit()
-        got = {x["cnpj_raiz"] for x in second}
         # 44444444 deduped globally by raiz; EI empresas (5555 natureza, 6666 razao) excluded
+        assert [x["cnpj_raiz"] for x in second] == ["33333333"]
 
     async def test_prospect_status_phases(self, test_session):
         import json as _json
@@ -437,7 +469,7 @@ class TestTemplate:
         monkeypatch.setattr(queue_mod, "enqueue_job", _fake_enqueue_job)
         req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id, user_id=""))
         resp = await app_mod.leads_prospect(
-            req, area="construtoras", cnae="", uf="PB", municipio_preset="",
+            req, area=["construtoras"], cnae="", uf="PB", municipio_preset="",
             municipio="João Pessoa", porte="", qty=2, notes="")
         assert resp.status_code == 303
         await test_session.rollback()
@@ -490,6 +522,13 @@ class TestTemplate:
         assert "/dashboard/leads/prospect-status?batch=" in html
         assert "setInterval(tick, 3000)" in html
         assert "prospect-done:" in html
+
+    def test_leads_template_prospect_area_multiselect(self):
+        from pathlib import Path
+
+        html = Path("aios/dashboard/templates/leads.html").read_text(encoding="utf-8")
+        assert '<select class="input" name="area" multiple' in html
+        assert "Ctrl/Cmd para selecionar várias áreas." in html
 
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod

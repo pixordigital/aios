@@ -6247,6 +6247,16 @@ _BR_AREA_LABELS = {
 _BR_MUNICIPIO_PRESETS = [("João Pessoa", "PB"), ("Cabedelo", "PB"), ("Recife", "PE"), ("Natal", "RN")]
 
 
+def _split_areas(area) -> list[str]:
+    """Normalize area param (str, list, or comma-separated str) to a list."""
+    if isinstance(area, (list, tuple, set)):
+        return [str(a).strip() for a in area if str(a).strip()]
+    s = str(area or "").strip()
+    if not s:
+        return []
+    return [p.strip() for p in s.split(",") if p.strip()]
+
+
 def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20, notes=""):
     """(batch, agent instruction) for the Nova Prospecção form. Empty batch = invalid."""
     import re as _re
@@ -6266,11 +6276,12 @@ def _prospect_message(area="", cnae="", uf="PB", municipio="", porte="", qty=20,
             from aios.core.br_empresas import CNAE_PRESETS
         except Exception:
             CNAE_PRESETS = {}
-        if area not in CNAE_PRESETS:
+        valid = [a for a in _split_areas(area) if a in CNAE_PRESETS]
+        if not valid:
             return "", ""
-        codes = ", ".join(CNAE_PRESETS[area])
-        label = _BR_AREA_LABELS.get(area, area)
-        slug = area
+        codes = ", ".join(", ".join(CNAE_PRESETS[a]) for a in valid)
+        label = ", ".join(_BR_AREA_LABELS.get(a, a) for a in valid)
+        slug = valid[0]
     batch = f"{_re.sub(r'[^a-z0-9]+', '-', slug.lower()).strip('-')}-{uf.lower()}-{datetime.now().strftime('%Y%m%d-%H%M')}"
     text = (
         "Execute a skill Prospector de Leads (leia com read_skill se precisar) para uma nova prospecção.\n"
@@ -6299,6 +6310,9 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
     import re as _re
     import unicodedata
 
+    _seed_areas = _split_areas(area)
+    _seed_area_desc = ", ".join(_BR_AREA_LABELS.get(a, a) for a in _seed_areas) if _seed_areas else (cnae or "")
+
     def _norm(s):
         return "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c)).lower()
 
@@ -6313,10 +6327,11 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
             from aios.core.br_empresas import CNAE_PRESETS
         except Exception:
             return []
-        for code in CNAE_PRESETS.get(area, ()):
-            d = _digits(code)
-            if d:
-                prefixes.append(d)
+        for a in _split_areas(area):
+            for code in CNAE_PRESETS.get(a, ()):
+                d = _digits(code)
+                if d:
+                    prefixes.append(d)
     if not prefixes:
         return []
     try:
@@ -6446,7 +6461,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                 "company": r.razao_social, "website": website,
                 "industry": f"CNAE {r.cnae_principal}", "location": f"{r.municipio}/{r.uf}",
                 "company_size": r.porte, "lead_status": "new", "batch": batch,
-                "icp": f"Seed base BR {area or cnae}/{uf_u}",
+                "icp": f"Seed base BR {_seed_area_desc}/{uf_u}",
                 "source_url": website or f"https://brasilapi.com.br/api/cnpj/v1/{_matriz(r.cnpj_raiz)}",
                 "notes": f"Seed automático da base BR própria (Receita/CNAE {r.cnae_principal}). Contato via cache compartilhado.{wa_note} Agente enriquece/atualiza a seguir.",
                 "found_by_agent_id": agent_id, "seed": True, "cnpj_raiz": r.cnpj_raiz,
@@ -6612,7 +6627,7 @@ async def leads_export(request: Request, q: str = "", status: str = "",
 
 
 @router.post("/leads/prospect")
-async def leads_prospect(request: Request, area: str = Form(""), cnae: str = Form(""),
+async def leads_prospect(request: Request, area: list[str] = Form([]), cnae: str = Form(""),
                          uf: str = Form("PB"), municipio_preset: str = Form(""),
                          municipio: str = Form(""), porte: str = Form(""),
                          qty: int = Form(20), notes: str = Form("")):
