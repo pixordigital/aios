@@ -6655,15 +6655,23 @@ async def leads_export(request: Request, q: str = "", status: str = "",
     )
 
 
-async def _revalidate_seed_lead_emails(db) -> dict:
-    """Re-check stored seed deals (source == LEAD_SOURCE): a stored
-    lead_email counts only if it is a cadastral (Receita) email or a
-    site-sourced email of a verified official site (any contacto with
-    validated=True for that raiz). Invalid emails are cleared.
-    Returns {"checked": n, "cleared": m, "kept": k}."""
+async def _revalidate_seed_leads(db) -> dict:
+    """Re-check every stored prospect deal (source == LEAD_SOURCE) against
+    the strict rules: lead_email counts only if cadastral (Receita) or
+    site-sourced on a verified site; lead_phone only if validated=True in
+    the base; extra website only if the site is verified (any validated
+    contato for the raiz). Invalid fields are cleared/replaced.
+    Returns {"checked", "emails_cleared", "emails_replaced",
+    "phones_cleared", "phones_replaced", "websites_cleared"}."""
+    import re as _re
+
+    from aios.core.br_empresas import BrContato
     from aios.db.models import CrmDeal
     from aios.tools.leads import LEAD_SOURCE
-    from aios.core.br_empresas import BrContato
+
+    def _num(v: str) -> str:
+        d = _re.sub(r"\D", "", v or "")
+        return d[2:] if d.startswith("55") and len(d) > 11 else d
 
     contatos_by_raiz: dict[str, list] = {}
     ct_rows = (await db.execute(
@@ -6671,28 +6679,36 @@ async def _revalidate_seed_lead_emails(db) -> dict:
     )).scalars().all()
     for c in ct_rows:
         contatos_by_raiz.setdefault(str(c.cnpj_raiz or ""), []).append(c)
-    checked = cleared = kept = 0
+    out = {"checked": 0, "emails_cleared": 0, "emails_replaced": 0,
+           "phones_cleared": 0, "phones_replaced": 0, "websites_cleared": 0}
     for row in (await db.execute(
         select(CrmDeal).where(CrmDeal.source == LEAD_SOURCE)
     )).scalars().all():
+        out["checked"] += 1
         raiz = str((row.extra_data or {}).get("cnpj_raiz") or "")
         cts = contatos_by_raiz.get(raiz, [])
         site_ok = any(getattr(c, "validated", None) is True for c in cts)
-        valid = [c for c in cts if c.tipo == "email" and c.confidence != "catchall"
-                 and (c.source == "receita" or (c.source == "site" and site_ok))]
-        valid_vals = {c.valor for c in valid}
-        checked += 1
-        if (row.lead_email or "").strip() in valid_vals:
-            kept += 1
-        else:
-            new_email = valid[0].valor if valid else ""
+        valid_emails = [c for c in cts if c.tipo == "email" and c.confidence != "catchall"
+                        and (c.source == "receita" or (c.source == "site" and site_ok))]
+        valid_phones = [c for c in cts if c.tipo in ("phone", "whatsapp")
+                        and getattr(c, "validated", None) is True]
+        if _num(row.lead_phone or "") not in {_num(c.valor or "") for c in valid_phones}:
+            new_phone = valid_phones[0].valor if valid_phones else ""
+            if new_phone != (row.lead_phone or ""):
+                row.lead_phone = new_phone
+                out["phones_cleared" if not new_phone else "phones_replaced"] += 1
+        if (row.lead_email or "").strip() not in {c.valor for c in valid_emails}:
+            new_email = valid_emails[0].valor if valid_emails else ""
             if new_email != (row.lead_email or ""):
                 row.lead_email = new_email
-            if not valid:
-                cleared += 1
-            else:
-                kept += 1
-    return {"checked": checked, "cleared": cleared, "kept": kept}
+                out["emails_cleared" if not new_email else "emails_replaced"] += 1
+        ex = row.extra_data or {}
+        if (ex.get("website") or "").strip() and not site_ok:
+            ex = dict(ex)
+            ex["website"] = ""
+            row.extra_data = ex
+            out["websites_cleared"] += 1
+    return out
 
 
 @router.post("/leads/prospect")

@@ -268,7 +268,7 @@ class TestTemplate:
         )
         assert seeded == []  # site-sourced email without verified site: hidden
 
-    async def test_revalidate_seed_lead_emails(self, test_session):
+    async def test_revalidate_seed_leads(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.db.models import CrmDeal
         from aios.tools.leads import LEAD_SOURCE
@@ -277,29 +277,39 @@ class TestTemplate:
         org = await _org(test_session, "Revalidate Email Org")
         await test_session.commit()
         d1 = CrmDeal(org_id=org.id, lead_name="CAD AST", stage="prospection", source=LEAD_SOURCE,
-                      agent_id=None, extra_data={"batch": "reval1", "cnpj_raiz": "1"})
+                      agent_id=None, extra_data={"batch": "reval1", "cnpj_raiz": "1",
+                                                  "website": "https://cadast.example.com"})
         d1.lead_email = "cadastral@x.com"
+        d1.lead_phone = "5583999990000"
         d2 = CrmDeal(org_id=org.id, lead_name="SITE ONLY", stage="prospection", source=LEAD_SOURCE,
-                      agent_id=None, extra_data={"batch": "reval2", "cnpj_raiz": "2"})
+                      agent_id=None, extra_data={"batch": "reval2", "cnpj_raiz": "2",
+                                                  "website": "https://sitemail.example.com"})
         d2.lead_email = "sitemail@example.com"
+        d2.lead_phone = "5583888887777"
         test_session.add_all([d1, d2])
         test_session.add_all([
             BrContato(cnpj_raiz="1", tipo="email", valor="cadastral@x.com",
                       source="receita", confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="1", tipo="phone", valor="5583999990000",
+                      source="site", confidence="public_found", status="active", validated=True),
             BrContato(cnpj_raiz="2", tipo="email", valor="sitemail@example.com",
                       source="site", confidence="public_found", status="active"),
         ])
         await test_session.commit()
 
-        summary = await app_mod._revalidate_seed_lead_emails(test_session)
+        summary = await app_mod._revalidate_seed_leads(test_session)
         await test_session.commit()
-        assert summary == {"checked": 2, "cleared": 1, "kept": 1}
+        assert summary["checked"] == 2
+        assert summary["emails_cleared"] == 1 and summary["phones_cleared"] == 1
+        assert summary["websites_cleared"] == 1
         d1 = (await test_session.execute(
             select(CrmDeal).where(CrmDeal.id == d1.id))).scalar_one()
         d2 = (await test_session.execute(
             select(CrmDeal).where(CrmDeal.id == d2.id))).scalar_one()
-        assert d1.lead_email == "cadastral@x.com"
-        assert d2.lead_email == ""
+        assert d1.lead_email == "cadastral@x.com" and d1.lead_phone == "5583999990000"
+        assert (d1.extra_data or {}).get("website") == "https://cadast.example.com"
+        assert d2.lead_email == "" and d2.lead_phone == ""
+        assert (d2.extra_data or {}).get("website") in ("", None)
 
     async def test_seed_discovers_website_for_record_without_site(self, test_session, monkeypatch):
         import aios.dashboard.app as app_mod
