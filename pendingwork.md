@@ -1,8 +1,141 @@
+### 2026-12-21 Paperclip RE → AIOS (single+multi) — doc entregue, nada implementado
+- FEITO: `ANALISE_PAPERCLIP_2026_12_21.md` — Paperclip (paperclipai/paperclip @1b145bff, MIT, clone /home/pixor/paperclip-re) é control plane p/ agentes externos; AIOS roda in-process, então só portar mecanismos. REA roteado p/ source-repo (ferramentas normais, sem REA binário).
+- JÁ TEM equivalente: claim atômico SharedTask, PLANS hard gate, PendingAction rico, routine fail-closed, hire c/ evidência, CredentialScope, skill lifecycle, team presets. GAPS: liveness plan_only/empty sem re-wake, comment-required, coalesce wakeup em memória (perde no deploy), goal ancestry fora do render_instruction, Budget.block_on_exceed informativo/não bloqueia + sem reservation (corrida paralela admitida em limits.py:155), sem review-stage entre agentes, sem reports_to por agente.
+- RECOMENDADO single-agent P0 (aguarda OK owner): liveness continuation+comment-required no proactive_event_job; goal ancestry via SELECT; coalesce persistente em DB. Multi P0: execution policy review em SharedTask + reservation/honrar block_on_exceed. NÃO copiar sprawl (377 tabelas/1575 services), dollars-only budget, árvore estrita obrigatória.
+- NÃO re-litigar: 1 agente só por padrão (arquivados não desarquivar); limites só PLANS reais; AIOS_INTERNAL_MODE separado.
+
+### 2026-12-21 OpenBot P0 round 2 IMPLEMENTADO + DEPLOYED (ec0fa0f)
+- FEITO (worktree wt-openbot-p0 → push FF main ec0fa0f sobre 187aeda → Coolify deploy 5kaujusfdh6dml9hp7lznaml finished; container imagem :ec0fa0f healthy; /health/ready via sslip all-ok — IP cru 178.105.181.38 volta HTTP 000, já conhecido): (1) Inbox única: needs_you ganha followups (crm_service.work_queue due, ordenado) + working (missões não-terminais) + waiting_count nos 2 homes; (2) Rings de uso vs PLANS (`aios/core/home_inbox.py:usage_rings`, partial `_usage_rings.html`, detalhe → billing/cost-calculator); (3) Page rail pinável em base.html (span Fixar por item, seção Fixados, localStorage `aios_pinned_nav`); (4) Proatividade: publisher `crm.deal_stalled` já existia (cron_scheduler 09:00 + AGENT_EVENTS) — adicionado gate por org `proactivity_paused` (Settings > toggle, POST /dashboard/settings/proactivity espelho workday) + instrução HITL explícita no render_event_instruction (draft sim, enviar ao lead nunca sem aprovação).
+- Testes: tests/test_openbot_p0_round2.py 9✓ (rings math/sentinels PLANS unlimited exatos — bug incial >=999999 matava tokens 50M, corrigido por dimensão; followups sort; toggle roundtrip c/ Referer CSRF; home 2 modos). JS node --check OK; ruff limpo.
+- Regressão: subset p0_ui+home_default+events_bus+cron_worker = 72✓ 3✗ — os 3 reproduzem IDÊNTICOS em origin limpo (187aeda): test_home_needs_you_panel_both_modes (default pro quebrou assert simple), test_agent_update_merges_extra_data (422 llm_config), test_cron_tick_registered (AttributeError __name__). PRÉ-EXISTENTES, não corrigidos aqui.
+- Deploy: token Coolify temp id32 criado via DB + DELETADO; PATCH git_commit_sha=ec0fa0f + POST /deploy?force=true. NÃO re-litigar.
+- PENDENTE: smoke visual logado prod (sem credencial nesta sessão) — conferir rings/inbox/pins recarregando /dashboard. P1 segue: MCP real, backup model por agente, fila visível, changelog/status.
+
+### 2026-12-21 OpenBot reanálise (delta desde 12/dez) — doc entregue + browser test FEITO, P0 não implementado
+- FEITO: `ANALISE_OPENBOT_2026_12_21.md` — delta verificado (home/pricing/teams/news + README openbot-hub/openbot) vs código AIOS (grep/graphify): já tem (needs-you, Ctrl+K, marketplace, quiet routines, preview home, meet_agent, fallback global, MCP caseiro); não tem (page rail, dock, settings abas, fila visível, anéis de uso, referral, changelog/status, backup model por agente).
+- NOVO no OpenBot desde 12/dez: proatividade default-on com prazo+alerta privado, `/meet` agente guest no Google Meet, MCP server real c/ keys escopadas+OAuth remoto, contrato de anexos por capability, Ask-about-screen, referral Dec02 c/ regras anti-fraude (10%/10%, renovação/parcelado 12×, threshold, reversão refund, mesmo-cartão-perde).
+- RECOMENDADO P0 (não implementado, aguarda OK owner): (1) proatividade com prazo via proactive_event_job+approvals (nunca enviar sem OK); (2) inbox única Needs you/Working/Waiting; (3) anéis de uso vs PLANS na home; (4) page rail pinável localStorage.
+- NÃO copiar: Electron/brower-use/NEAR/ask-about-screen (fora ICP + danger-full-access vs nosso HITL); nada de código deles (PolyForm Noncommercial).
+- NÃO re-litigar: sem preço R$ público; limites só de PLANS reais.
+- BROWSER TEST (21/dez noite, agent-browser sessão openbot21-*): doc §6 addendum. Verificado ao vivo: demo chat roteirizado c/ card "Answers sent" + Mermaid + arquivos; Threads (Needs you/Working/Waiting); Usage ($20.48, 75% cache hit); Marketplace in-app AGORA seedado; Settings>Proactivity (tópicos+servidores) e server settings>MCP access (convite one-time); widget agent-machine (troca provider muda mascote Claude/Codex/Gemini + LED + tasks; relógio Routines ao vivo); /app sign-in igual 12/dez (NÃO enviado código); pricing BRL Yearly R$348 vs Monthly R$435 (label "Yearly discount" persiste no Monthly — quirk cosmético). Screenshots /tmp/opencode/openbot21/. Recomendações §4 inalteradas.
+
+### 2026-12-20 Meet logged-in parity (week strip, device selects, join w/o media) — f7bb58e DEPLOYED
+- FEITO (`aios/dashboard/templates/_meet_app.html`): landing ganha `#weekStrip` (nav ‹ ›, day buttons, info por dia "Nenhuma reunião agendada para esta data", data da reunião ativa de `/api/meet/active`); preview ganha `#deviceRow` (Microfone/Câmera selects via `populateDeviceSelects`/enumerateDevices, re-adquire via `acquireLocalMedia` no change), `#btnJoinNoMedia` ("Entrar agora sem microfone e câmera") e `#otherJoin` ("Outras formas de entrar": Entrar com Google se disponível; Copiar link da reunião).
+- Testes novos: `test_meet_landing_week_strip_parity`, `test_meet_preview_device_selectors_and_join_without_media`, `test_meet_preview_other_join_options`; tests/test_meet.py 32 passed; node --check no JS novo quebrado; partial_css escopado mantido.
+- Doc `docs/REA_GOOGLE_MEET_LOGGEDIN_2026_12_20.md` seção 4 status atualizado.
+- DEPLOY: worktree /tmp/opencode/wt-meet2 branch feat/meet-loggedin-parity, commit f7bb58e084ae88117c97e0051316cae77c161e21 push origin/main fast-forward; Coolify app pixor-aios (i8piowvqwswdbp4ee6xddqre): PATCH sha (rota correta: /api/v1/applications/{uuid}, não /apps) + POST /api/v1/deploy?uuid=...&force=true → deployment 3xhjn1ufhvmqxrd9j4ukndk5 finished; app git_commit_sha = f7bb58e… confirmado.
+- NÃO: speaker picker; present-on-join/companion/phone-audio; notifications-permission dialog (browser prompt).
+- graphify update rodado (19799 nodes).
+
+### 2026-12-21 Billing page LIGADA em prod (owner quer ver gasto de tokens) + fix 500 DEPLOYED (3083bb3)
+- Pedido owner: ver quanto gastou em tokens → /dashboard/billing estava 404 (billing_enabled=false). Página billing.html = breakdown completo de tokens/custo (por agente, time, modelo, orçamento) e NÃO precisa de Stripe p/ renderizar.
+- FEITO: env `AIOS_BILLING_ENABLED=true` (runtime) criada no app Coolify i8piowvqwswdbp4ee6xddqre via API (env uuid upavlosq1vophgfzxkg10f4j) + restart (deployment st99vmwn... finished). Token API temp deletado.
+- BUG 500 ao abrir: billing.html linha 62 renderizava linha de oferta DESATIVADA (`format(economia)` — variável nunca passada; só economia_brl existe), marcada no próprio comentário como "disabled template / not-current-offer". Fix 3083bb3: linha removida, mantida só a linha de cálculo estimado guardada por `{% if roi_pct is not none %}`. Teste novo `TestBillingEnabled::test_billing_page_renders` (cookie aios_token + monkeypatch billing_enabled=True → 200) pina o render. billing+card_nav+readiness 14✓.
+- DEPLOY 3083bb3: worktree origin + push FF → Coolify deploy bn7o7aee... finished; container :3083bb3; /health/ready 200 all-ok; /dashboard/billing 303→login (enabled; 200 logado coberto pelo teste de render).
+- Efeito: card "Uso no mês" navega p/ /dashboard/billing (fallback cost-calculator só se desligar de novo); botão "Detalhar" e item sidebar "Cobrança" aparecem. `AIOS_INTERNAL_MODE` NÃO ligado de propósito (bypassa limites de plano em agents/teams/meet/limits — decisão separada). Sem Stripe keys: checkout/trial podem falhar se clicados; visualização de uso funciona.
+
+### 2026-12-20 Fix 404 ao tocar card de uso → /dashboard/billing DEPLOYED (c0544bf + 37a0d94)
+- Sintoma owner (screenshot celular, abos-e8i.pages.dev): card "Uso no mês" no dashboard → tap navega p/ /dashboard/billing → 404 JSON (billing_enabled=false, middleware fail-closed intencional em main.py:761).
+- Causa: `data-nav="/dashboard/billing"` SEM gate no card de uso (`dashboard.html:210`) e no stat-card "Custo Estimado no Mês" (`simple_home.html:38`). Botão "Detalhar" e sidebar já eram gated `{% if billing_enabled %}`; os data-nav não.
+- c0544bf: gate `{% if billing_enabled %}data-nav=...{% endif %}` nos 2 templates. Owner pediu o clique de volta → 37a0d94: `data-nav="{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}"` (billing quando ligado; senão página REAL de custos). Testes expandem o condicional Jinja e pinam ambos os branches (`tests/test_dashboard_card_nav.py`, 4✓).
+- DEPLOY: worktree limpo origin/main + pathspec diff → push fast-forward → Coolify token temp via DB (DELETADO após) → PATCH sha + POST /api/v1/deploy → deployments xmqwn8vy... (c0544bf) e ppmvrto4... (37a0d94) finished; container imagem :37a0d94, grep do fallback 1/1 nos 2 templates; /health/ready 200 all-ok; /dashboard/billing 404 (fail-closed intacto); /dashboard/cost-calculator 303 login (rota existe); pages.dev /dashboard 303 login.
+- NOTA: router Coolify do app = Host `178.105.181.38` (IP cru) — NÃO usar https://178.105.181.38.sslip.io p/ health/prod checks (sslip → "Site not available" 503; usar https://178.105.181.38/health/ready). ACME p/ IP falha no LE (rejeita identifier IP) — erros periódicos no log do coolify-proxy, pré-existentes.
+- LEGACY DUPLICADO DERRUBADO: após o deploy, /health/ready virou 503 `channels:down`. Causa: app antigo `pixor-aios-legacy-public` (Coolify uuid rvsqloxbiw1lhh9hkvsjktri, criado 2026-12-10, container rvsqloxbiw...-20261214T120448 UP 6 dias, sem domínio/traefik labels = órfão) rodava OUTRA instância AIOS pollando o MESMO bot Telegram (lease Redis vencia, 409 war; o log do legacy mostrava getUpdates 200 contínuo, o novo ficava mudo). Fix: parado via Coolify API (POST /applications/{uuid}/stop, token temp DB id 28 DELETADO após); container sumiu; ~100s depois o novo re-adquiriu o lease e /health/ready = 200 all-ok (channels ok). NÃO religar o legacy; se channels:down voltar, checar primeiro `docker ps` por outro container AIOS pollando o mesmo bot.
+- Tests: card_nav 5✓ + billing 7✓ (12 passed tree local). graphify update rodado.
+
+### 2026-12-20 Homepage managed-first DEPLOYED (abos-e8i.pages.dev)
+- FEITO: `website/index.html` — hero/badge/hero-note/meta/footer/CTA final reenquadrados p/ serviço gerenciado operado pela Pixor; seção #planos vira "Serviço gerenciado e limites" com cards Essencial/Completo (escopo, SEM preços públicos) + BYOK na descrição; limites PLANS reais intactos abaixo. Dict ES atualizado; JS `node --check` OK; `tests/test_pwa_pages_proxy.py` 8✓.
+- DEPLOY: `scripts/deploy-pages.sh` (de website/, projeto abos) com token `~/.config/cf-api-token` → deployment bb1acae3; verificado live: 10× "Serviço gerenciado", /dashboard 303 (Functions intactas). NÃO re-litigar: sem preços R$ públicos na home (decisão anti-ancoragem); limites técnicos seguem sincronizados com `aios/config.py:PLANS`.
+
+### 2026-12-20 Google Meet LOGGED-IN estudado (landing+menu+preview) — teardown feito
+- FEITO: owner logou via noVNC (Xvfb :98 + Chrome headed CDP 9223, profile meet-headed) depois que dashboard-canvas não levantou teclado Android. Estudo Craft Anything --deep via CDP 9223: landing meet.google.com/home logada (ev_fda54373: Join/New meeting, nav Meetings/Calls, week strip, dialog notificações), menu New meeting (ev_afce1675: Create for later / Start instant / Schedule in Calendar), preview (ev_3279d441: "Ready to join?", Join now, Other ways to join, device selectors, "Join now without microphone & camera"). NÃO entrou na call (sem devices no Xvfb + decisão).
+- Instant meeting CRIADA pelo clique de estudo na conta do owner (adhoc bih-iatv-sza, nunca joined — owner pode ignorar/apagar). Doc: docs/REA_GOOGLE_MEET_LOGGEDIN_2026_12_20.md (gaps vs AIOS: week-strip na landing, device selectors+fallback sem mic/cam no preview, Other ways to join, dialog notificações).
+- TEARDOWN: rota zz-dash.yaml removida, socat 4850/websockify/x11vnc/Chrome/Xvfb mortos, regra ufw bridge 4850 deletada, profile meet-headed DELETADO (sessão Google não persiste neste box — próximo estudo exige novo login), dashboard/sessão agent-browser fechados. Nada exposto.
+- PENDENTE: ship do doc via worktree (padrão usual; árvore principal divergente). In-call logged-in segue [docs-observed] (exige entrar na call com devices/fake media + OK do owner).
+
+### 2026-12-20 Sign-in Google Meet — browser compartilhado via dashboard+Traefik (rota final)
+- Falhas no caminho: 127.0.0.1:4848 no celular = localhost do celular; *.trycloudflare.com não resolve no DNS do celular (DNS_PROBE_POSSIBLE); porta pública 4849 = timeout (firewall externo Hetzner, mesmo com ufw allow).
+- ROTA QUE FUNCIONA (verificada de dentro do proxy + backend): `https://dash.178-105-181-38.sslip.io` (LE OK) → Traefik `zz-dash.yaml` (priority 3000) → socat host `10.0.1.1:4850` (regra ufw bridge br-3a5602534cdb) → dashboard 127.0.0.1:4848, reiniciado com `AGENT_BROWSER_DASHBOARD_ALLOWED_ORIGINS=https://dash.178-105-181-38.sslip.io`. URL privada com token entregue no chat (NÃO commitar/publicar); token muda a cada restart do dashboard.
+- VIEWPORT OK, TECLADO NÃO: dashboard serviu viewport no celular mas canvas não levanta teclado Android ("teclado nenhum") — dashboard abandonado para sign-in. Rota trocada para noVNC:
+- FEITO: apt x11vnc+novnc+websockify; Xvfb :98 1280x800; Chrome HEADED DISPLAY=:98 profile /tmp/opencode/meet-headed CDP 9223 em accounts.google.com; x11vnc :98→5900 localhost; websockify 127.0.0.1:6080; socat 10.0.1.1:4850 repointado 4848→6080 (regra ufw bridge e zz-dash.yaml intactos). Verificado de dentro do proxy: https://dash.../vnc.html 200 noVNC. URL owner: https://dash.178-105-181-38.sslip.io/vnc.html?autoconnect=true
+- PRÓXIMO: owner assina no noVNC (teclado do noVNC se soft key não abrir) e avisa "logado" → eu uso CDP 9223 (meet-headed) p/ meet.google.com logged-in. Pós-login: matar dashboard agent-browser (inútil agora) e limpar zz-dash+socat se owner quiser.
+- NÃO: credenciais nunca lidas por mim/Craft Anything; 4849/trycloudflare NÃO reabrir (mortos/ignorados).
+
+### 2026-12-20 Conversations sidebar fold (base + simple inbox) DEPLOYED (75415a3)
+- FEITO: `aios/dashboard/templates/base.html` bloco "Conversas" (`#aios-chats-wrap`) ganha botão chevron `#aios-chats-toggle` (aria-expanded/controls) que recolhe `#aios-chats-body` (lista + "Ver todas →"); badge de aprovações pendentes e Ctrl+K ficam visíveis dobrado; persiste `localStorage aios_sidebar_chats_folded`. `simple_inbox.html`: botão `#inbox-fold-toggle` sobre o grid recolhe painel esquerdo 320px (`#inbox-grid.folded` → 1fr, painel hidden), persiste `aios_inbox_list_folded`; altura ajustada −216px. i18n ES adicionado nos 2 templates.
+- VERIFICADO: `tests/test_conversations_sidebar_fold.py` (3✓) + card_nav/pwa 15 passed total; `node --check` nos 2 scripts extraídos OK; render Jinja stub OK. graphify update rodado (tree local).
+- DEPLOY: worktree limpo de origin/main (75415a3 = só os 2 templates + teste, sobre cec067a) push fast-forward → Coolify app pixor-aios (i8piowvqwswdbp4ee6xddqre): PATCH git_commit_sha + POST /api/v1/deploy (endpoint agora POST, GET=405) deployment 1nssjiq2cjzlrdullv48dc8d finished commit conferido; container prod imagem :75415a3… c/ toggle nos 2 templates (grep 4/4); /health/ready 200 all-ok. Auth API: Coolify local (host=dev box) exige Host header + Bearer = plain token (DB guarda sha256); token temporário criado via DB e DELETADO após deploy. Não verificado visual logado (sem credencial nesta sessão) — conferir visual só recarregar dashboard.
+
+### 2026-12-21 Multi-área na janela Nova Prospecção
+- FEITO: `aios/dashboard/templates/leads.html` select "Área" agora é multi (`<select name="area" multiple size="6">`) + hint "Ctrl/Cmd para selecionar várias áreas."; mensagem de erro atualizada ("pelo menos uma área/CNAE").
+- FEITO (v2): select múltiplo trocado por checkboxes de área (mais fácil de selecionar várias).
+- FEITO: `aios/dashboard/app.py` — novo `_split_areas()` (aceita str/list/comma); `_prospect_message` aceita lista de áreas (label/codes unidos, slug = primeira área, inválido se nenhuma válida); `_seed_prospect_deals` consome múltiplas áreas (prefixos CNAE unificados) e icp usa descrição unida.
+- FEITO: `leads_prospect` signature `area: list[str] = Form([])`; teste route atualizado (area=["construtoras"]); novos testes: `TestProspectMessage::test_multiple_areas` (tests/test_br_enrich.py), `test_seed_prospect_deals_multiple_areas` + `test_leads_template_prospect_area_multiselect` (tests/test_leads.py).
+- NÃO: CNAE manual ("ou CNAE") continua exclusivo (cnae > áreas); não há checkboxes — select múltiplo cobre o pedido.
+- Verificação: tests/test_leads.py 21 passed (incl. route + seed multi-área), tests/test_br_enrich.py -k ProspectMessage 4 passed.
+- PENDENTE deploy: árvore suja (mudanças paralelas de outras sessões) — deploy deve ser feito de worktree limpo origin (commit desta mudança no worktree, push, PATCH git_commit_sha + POST /api/v1/deploy no app pixor-aios; ver padrão nos itens anteriores de deploy).
+
+### 2026-12-21 Multi-área Nova Prospecção — DEPLOYED (2ae16bc)
+- FEITO: worktree /tmp/opencode/wt-prospect (origin/main 3083bb3) + pathspec diff (4 arquivos: aios/dashboard/app.py, aios/dashboard/templates/leads.html, tests/test_leads.py, tests/test_br_enrich.py) → commit 2ae16bc (push fast-forward origin/main). Select "Área" do form Nova Prospecção agora é múltiplo (Ctrl/Cmd) + backend aceita lista de áreas (_split_areas; _prospect_message label/codes unidos; _seed_prospect_deals prefixos CNAE unificados).
+- DEPLOY: app pixor-aios (i8piowvqwswdbp4ee6xddqre): PATCH git_commit_sha=2ae16bc… → POST /api/v1/deploy?uuid=...&force=true (deployment fx1bazgcxipdyrbm4yhdkjwz, status finished) → sha confirmado 2ae16bc…; container imagem :2ae16bc….
+- graphify update rodado (árvore suja local; deploy usou worktree limpo).
+
+### 2026-12-21 Multi-área v2 (checkboxes) — DEPLOYED (ac7eddd)
+- FEITO: commit ac7eddd ("style(leads): checkboxes para seleção múltipla de áreas na Nova Prospecção") — select múltiplo do form Nova Prospecção substituído por checkboxes de área (`name="area" value="{{ key }}"`) + hint "Escolha uma ou mais áreas (ou use \"ou CNAE\")."; teste template atualizado (15 template tests passed).
+- DEPLOY: PATCH git_commit_sha=ac7eddd… → POST /api/v1/deploy?uuid=...&force=true (deployment cx0kf01jwab9bt092qxy8fcg, finished) → sha confirmado ac7eddd…; /health/ready 200 all-ok.
+
+### 2026-12-21 Validação de e-mail no seed (Receita ou site verificado)
+- FEITO: `aios/dashboard/app.py` `_seed_prospect_deals`: e-mail conta só se source=="receita" (cadastral) OU source=="site" com website verificado (`_shown_website`); site-sourced sem site verificado fica oculto. `_rank_key`: `site_email` exige website verificado; `has_cadastral` = source=="receita".
+- FEITO: teste `test_seed_email_requires_site_verified_or_cadastral` (site email sem site verificado → seeded == []).
+- Testes: tests/test_leads.py 23 passed.
+- DEPLOY: commit 602a2a57679978f51e696874485e1a14d4319ab7 (push origin/main) → PATCH git_commit_sha + POST /api/v1/deploy?uuid=...&force=true (deployment kxk49ehtijaucywecy1oeurn, finished) → sha confirmado 602a2a5…; /health/ready 200 all-ok.
+
+### 2026-12-21 Revalidacao de leads existentes (email strict)
+- FEITO: `aios/dashboard/app.py` nova `_revalidate_seed_lead_emails(db)` — sobre deals `source == LEAD_SOURCE`, lead_email conta só se for e-mail cadastral (Receita) ou site-sourced com site verificado (contato validated da mesma raiz); senão é limpo.
+- FEITO: teste `test_revalidate_seed_lead_emails` (deal com e-mail site-only sem site verificado → lead_email limpo; deal com e-mail cadastral mantido).
+- Testes: tests/test_leads.py (rode junto aos demais; último run 23+1 passed).
+- DEPLOY pendente (commit a definir; PATCH sha + POST /api/v1/deploy?uuid=...&force=true no app pixor-aios).
+- DEPLOY: commit b954012e9460b9c0c05d74c1e10eb29755704c56 (push origin/main) → PATCH git_commit_sha + POST /api/v1/deploy?uuid=...&force=true (deployment i64dcllrpj6h236cpklxod6i, em andamento) → sha confirmado; /health/ready 200 all-ok.
+
+### 2026-12-21 Seed: website discovery via fontes publicas para registros sem site
+- FEITO: `aios/tools/br_enrich.py` novo `_discover_website_page(razao, cnpj14, ...)` (retorna página verificada url+html; `_discover_website` refeito em cima dele). `aios/dashboard/app.py` `_seed_prospect_deals`: para registros sem website verificado, descobre o site via `_discover_website_page` e aplica `_apply_phone_validation` nele (phones/WhatsApps do registro podem ganhar validated=True; website passa a ser exibido).
+- FEITO: teste `test_seed_discovers_website_for_record_without_site` (empresa sem website, phone cujo DDD/subscritor está no html fake; seed ganha phone+website).
+- Testes: tests/test_leads.py 25 passed.
+- DEPLOY: commit 7c6efdb97044e614d8b9f6937020efccaf9105b3 (push origin/main) → PATCH git_commit_sha + POST /api/v1/deploy?uuid=...&force=true (deployment jaieqr8jujxw5htmgjy7wrxs, finished) → sha confirmado 7c6efdb…; /health/ready 200 all-ok.
+
+### 2026-12-21 LLM verification gate no deep-dive (contatos só validados)
+- FEITO: `aios/tools/crm.py` — `_gate_prospect_contacts`: deals prospecção (source=lead_finder) via crm_update_deal só aceitam email/telefone que já constam validados na base da raiz (email Receita ou site com site verificado; phone/whatsapp validated=True). Proposta LLM inválida é descartada (`ignored_fields` no retorno). Novo campo `llm_confidence` (0-10) persiste em extra_data (anotação, nunca contato). Deals não-prospecção: passthrough.
+- FEITO: `aios/tasks/jobs.py` deep-dive: itens marcados [SEM SITE]/[SEM FONE VALIDADO]; instrução de passar URL descoberta ao br_enrich(website=...) como única forma de validar contatos novos; pede llm_confidence.
+- FEITO: `aios/dashboard/templates/leads.html` badge "LLM x/10" na coluna Score.
+- FEITO: testes — `test_crm_gate_prospect_contacts` + `test_crm_gate_passthrough_non_prospect` (test_leads), asserts de flags no teste do job (test_br_enrich), pin template llm_confidence. Ruff limpo.
+- DEPLOY: commit ef0283564f9d296f933f0d1e67342c2266be1d13 (push origin/main) → PATCH git_commit_sha + POST /api/v1/deploy?uuid=...&force=true (deployment bqhjidppmu9mk94epsbygdsg, finished) → sha confirmado ef02835…; /health/ready 200 all-ok. Testes: test_crm_tools+test_leads 63 passed; test_br_enrich job 1 passed.
+
+### 2026-12-21 Revalidacao completa dos records do menu Leads (prod)
+- FEITO: `_revalidate_seed_lead_emails` expandida → `_revalidate_seed_leads` (email+phone validado+website verificado) + teste atualizado. Deploy c8166e7.
+- BUG encontrado na 1a execucao em prod: funcao carregava TODOS os contatos ativos (4.069.814 linhas) → estourava statement_timeout 15s. Fix 344936c: filtra contatos pelas raizes dos deals do lote. Teste verde.
+- Execucao FEITA: deploy 344936c finished (deployment f3pybricbbm4cuwulkwcvlmi); docker exec no container :344936c → SUMMARY checked=20, emails_cleared=0, emails_replaced=0, phones_cleared=0, phones_replaced=0, websites_cleared=0 (todos os 20 records já conformes: seed/enrich já só listavam dados validados). Estado final: 20 deals, 20 com email, 3 com phone validado, 3 com website verificado. /health/ready 200 all-ok.
+
+### 2026-12-21 Re-enrich dos 20 records do lote incorporadoras-pb-20261220-1319
+- FEITO: br_enrich_leads_job enfileirado via docker exec no container :344936c (force=True re-crawl) — 4 chunks de 5 (~39-51s cada), processed=20; deep-dive encadeado rodou (conversation_turn_job ok 6.68s).
+- Resultado (sessao nova): 20/20 enriched_at recentes; cobertura inalterada — email=20, phone validado=3, website=3 (SPEs/micro sem site; re-crawl nao achou nada novo, consistente com auditorias anteriores).
+- NOTA monitoramento: poll na mesma sessao mostrou 1/20 por identity-map stale do SQLAlchemy (sem expire); logs do worker provaram conclusao real.
+
+### 2026-12-21 ProspectCrawl Fases 1+2 (map + scrape limpo + extract LLM)
+- Estudo REA do Firecrawl: docs/REA_FIRECRAWL_PROSPECTCRAWL_2026_12_21.md (Evidence ev_630be104…, bundle ~/.cache/rea/evidence/ff3051b2…json 136MB).
+- FEITO Fase 1: `aios/tools/br_enrich.py` — `_page_text()` (readability-lite bs4), `map_site()` (sitemap+índice+robots refs, fallback links), `_crawl_site(max_pages=8..60)` devolve text por página.
+- FEITO Fase 2: `_llm_extract_contacts()` (propostas tipadas c/ source_url de página buscada; formato validado) + merge no BrEnrichTool só quando extração determinística acha nada; tool nova `web_extract(urls, razao)`; wiring: TOOL_REGISTRY + action_policy (REVERSIBLE_INTERNAL) + template lead_finder + prompt deep-dive. JS render fallback NÃO feito (sem playwright no env — shortcut registrado, sob demanda).
+- FEITO: testes TestPageText/TestMapSite/TestCrawlMaxPages/TestLlmExtract/TestWebExtractTool (6 passed). Suítes completas em execução.
+- DEPLOY: commit 187aedad4e967f900ee1bc605bff496c92b5c052 (push origin/main) → PATCH git_commit_sha + POST /api/v1/deploy?uuid=...&force=true (deployment ey3vk58cqgizrka1agbvkxzr, finished) → sha confirmado 187aeda…; /health/ready 200 all-ok.
+- Testes: test_br_enrich 60 passed (incl. 6 novos + fakes _crawl_site atualizados p/ max_pages); test_capability_registry 11 passed; test_leads subset (template|gate|revalidate) 20 passed. Ruff limpo.
+- Smoke prod (docker exec :187aeda): WebExtractTool em diametralconstrucoes.com.br → ok, 2 fatos (phone 5583998896604 + email) com source_url da página.
+- Re-enrich do lote incorporadoras-pb-20261220-1319 com código novo: 20/20 fresh; cobertura validada inalterada (email=20, phone=3, site=3) — maioria sem site (extract não dispara sem crawl ok).
+- NÃO feito: render JS fallback (sem playwright no env; sob demanda).
 ### 2026-12-20 Meet parity round 2: notifications dialog + Cal link
 - FEITO (`aios/dashboard/templates/_meet_app.html`): dialog `#notifDialog` "Receive desktop notifications from Meet" (Not now / Allow notifications); "Not now" marca ack localStorage (`aios-meet-notif-acked`); Allow usa `Notification.requestPermission()`; "Outras formas de entrar" ganha link Agendar pelo calendário (`href="/dashboard/calendar"`).
 - Testes novos: `test_meet_notifications_dialog_and_other_join_extras`; tests/test_meet.py 33 passed; node --check no JS novo quebrado; partial_css escopado mantido.
 - NÃO: speaker picker (sem equivalente em getUserMedia); present-on-join/companion/phone-audio (não existem na web AIOS).
-- graphify update rodado.
+- graphify update rodado (19799 nodes).
+- DEPLOY: commit 5986946 (branch feat/meet-notif-dialog) push origin/main; origin/main depois ganhou c0544bf (fix billing nav, outra sessão); app pixor-aios: PATCH sha + POST /api/v1/deploy?uuid=...&force=true → deployment ld6xf2a95ryurnlrypfbluya finished; app sha c0544bf confirmado; container tem notifDialog (grep 2/2).
 
 ### 2026-12-20 Meet logged-in parity: week strip, preview device selects, join-without-media, other-join options
 - FEITO (`aios/dashboard/templates/_meet_app.html`, worktree base origin/main 75415a3): landing ganha `#weekStrip` (nav ‹ ›, day buttons da semana, info por dia "Nenhuma reunião agendada para esta data"; data da reunião ativa capturada de `/api/meet/active` via `meetActive`); preview ganha `#deviceRow` (Microfone/Câmera selects via `populateDeviceSelects`/enumerateDevices; mudança re-adquire mídias via `acquireLocalMedia`) + `#btnJoinNoMedia` ("Entrar agora sem microfone e câmera": stopLocalTracks + join sem tracks) + `#otherJoin` ("Outras formas de entrar": Entrar com Google só se googleBlock visível; Copiar link da reunião).
