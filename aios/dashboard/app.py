@@ -6673,17 +6673,22 @@ async def _revalidate_seed_leads(db) -> dict:
         d = _re.sub(r"\D", "", v or "")
         return d[2:] if d.startswith("55") and len(d) > 11 else d
 
-    contatos_by_raiz: dict[str, list] = {}
-    ct_rows = (await db.execute(
-        select(BrContato).where(BrContato.status == "active")
+    deals = (await db.execute(
+        select(CrmDeal).where(CrmDeal.source == LEAD_SOURCE)
     )).scalars().all()
-    for c in ct_rows:
-        contatos_by_raiz.setdefault(str(c.cnpj_raiz or ""), []).append(c)
+    raizes = {str((d.extra_data or {}).get("cnpj_raiz") or "") for d in deals} - {""}
+    contatos_by_raiz: dict[str, list] = {}
+    if raizes:
+        # Prod base holds millions of contatos — fetch only this batch's raizes.
+        ct_rows = (await db.execute(
+            select(BrContato).where(BrContato.status == "active",
+                                   BrContato.cnpj_raiz.in_(raizes))
+        )).scalars().all()
+        for c in ct_rows:
+            contatos_by_raiz.setdefault(str(c.cnpj_raiz or ""), []).append(c)
     out = {"checked": 0, "emails_cleared": 0, "emails_replaced": 0,
            "phones_cleared": 0, "phones_replaced": 0, "websites_cleared": 0}
-    for row in (await db.execute(
-        select(CrmDeal).where(CrmDeal.source == LEAD_SOURCE)
-    )).scalars().all():
+    for row in deals:
         out["checked"] += 1
         raiz = str((row.extra_data or {}).get("cnpj_raiz") or "")
         cts = contatos_by_raiz.get(raiz, [])
