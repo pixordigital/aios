@@ -6633,6 +6633,46 @@ async def leads_export(request: Request, q: str = "", status: str = "",
     )
 
 
+async def _revalidate_seed_lead_emails(db) -> dict:
+    """Re-check stored seed deals (source == LEAD_SOURCE): a stored
+    lead_email counts only if it is a cadastral (Receita) email or a
+    site-sourced email of a verified official site (any contacto with
+    validated=True for that raiz). Invalid emails are cleared.
+    Returns {"checked": n, "cleared": m, "kept": k}."""
+    from aios.db.models import CrmDeal
+    from aios.tools.leads import LEAD_SOURCE
+    from aios.core.br_empresas import BrContato
+
+    contatos_by_raiz: dict[str, list] = {}
+    ct_rows = (await db.execute(
+        select(BrContato).where(BrContato.status == "active")
+    )).scalars().all()
+    for c in ct_rows:
+        contatos_by_raiz.setdefault(str(c.cnpj_raiz or ""), []).append(c)
+    checked = cleared = kept = 0
+    for row in (await db.execute(
+        select(CrmDeal).where(CrmDeal.source == LEAD_SOURCE)
+    )).scalars().all():
+        raiz = str((row.extra_data or {}).get("cnpj_raiz") or "")
+        cts = contatos_by_raiz.get(raiz, [])
+        site_ok = any(getattr(c, "validated", None) is True for c in cts)
+        valid = [c for c in cts if c.tipo == "email" and c.confidence != "catchall"
+                 and (c.source == "receita" or (c.source == "site" and site_ok))]
+        valid_vals = {c.valor for c in valid}
+        checked += 1
+        if (row.lead_email or "").strip() in valid_vals:
+            kept += 1
+        else:
+            new_email = valid[0].valor if valid else ""
+            if new_email != (row.lead_email or ""):
+                row.lead_email = new_email
+            if not valid:
+                cleared += 1
+            else:
+                kept += 1
+    return {"checked": checked, "cleared": cleared, "kept": kept}
+
+
 @router.post("/leads/prospect")
 async def leads_prospect(request: Request, area: list[str] = Form([]), cnae: str = Form(""),
                          uf: str = Form("PB"), municipio_preset: str = Form(""),

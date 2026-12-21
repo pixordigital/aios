@@ -268,6 +268,39 @@ class TestTemplate:
         )
         assert seeded == []  # site-sourced email without verified site: hidden
 
+    async def test_revalidate_seed_lead_emails(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.db.models import CrmDeal
+        from aios.tools.leads import LEAD_SOURCE
+        from aios.core.br_empresas import BrContato
+
+        org = await _org(test_session, "Revalidate Email Org")
+        await test_session.commit()
+        d1 = CrmDeal(org_id=org.id, lead_name="CAD AST", stage="prospection", source=LEAD_SOURCE,
+                      agent_id=None, extra_data={"batch": "reval1", "cnpj_raiz": "1"})
+        d1.lead_email = "cadastral@x.com"
+        d2 = CrmDeal(org_id=org.id, lead_name="SITE ONLY", stage="prospection", source=LEAD_SOURCE,
+                      agent_id=None, extra_data={"batch": "reval2", "cnpj_raiz": "2"})
+        d2.lead_email = "sitemail@example.com"
+        test_session.add_all([d1, d2])
+        test_session.add_all([
+            BrContato(cnpj_raiz="1", tipo="email", valor="cadastral@x.com",
+                      source="receita", confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="2", tipo="email", valor="sitemail@example.com",
+                      source="site", confidence="public_found", status="active"),
+        ])
+        await test_session.commit()
+
+        summary = await app_mod._revalidate_seed_lead_emails(test_session)
+        await test_session.commit()
+        assert summary == {"checked": 2, "cleared": 1, "kept": 1}
+        d1 = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == d1.id))).scalar_one()
+        d2 = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == d2.id))).scalar_one()
+        assert d1.lead_email == "cadastral@x.com"
+        assert d2.lead_email == ""
+
     async def test_seed_hides_unvalidated_phone(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.core.br_empresas import BrContato, BrEmpresa
