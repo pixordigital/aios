@@ -42,7 +42,7 @@
     </div>
 </div>
 
-{% if needs_you and needs_you.approvals %}
+{% if needs_you and (needs_you.approvals or needs_you.followups or needs_you.working) %}
 <div class="card mb-4" style="border-left:4px solid var(--amber)">
     <div class="flex-between" style="margin-bottom:0.25rem">
         <h2 style="font-size:1rem;margin:0">Precisa da sua aprovação{% if needs_you.approval_count %} <span class="badge" style="background:var(--amber-subtle);color:var(--amber);border-color:var(--amber);font-size:0.7rem">{{ needs_you.approval_count }}</span>{% endif %}</h2>
@@ -60,8 +60,16 @@
         </div>
     </div>
     {% endfor %}
+    {% if needs_you.followups %}
+    <div class="text-sm" style="margin-top:0.5rem"><a href="/dashboard/crm">{{ needs_you.followup_count }} follow-up(s) vencido(s)</a> — {{ needs_you.followups[0].lead_name }}{% if needs_you.followups[0].days_overdue is not none %} ({{ needs_you.followups[0].days_overdue }}d){% endif %}</div>
+    {% endif %}
+    {% if needs_you.working %}
+    <div class="text-sm text-secondary" style="margin-top:0.25rem">{{ needs_you.working_count }} trabalho(s) em andamento</div>
+    {% endif %}
 </div>
 {% endif %}
+
+{% include "_usage_rings.html" %}
 
 <!-- WhatsApp Status Banner -->
 <div class="card mb-4" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-left:4px solid {% if whatsapp_connected %}var(--accent){% else %}var(--amber){% endif %}" data-nav="/dashboard/whatsapp">

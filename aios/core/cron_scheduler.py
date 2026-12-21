@@ -248,9 +248,15 @@ async def _crm_mql_stale_tick():
         from sqlalchemy import select
 
         from aios.core.events import publish as publish_event
+        from aios.core.home_inbox import proactivity_paused
 
         async with async_session() as sess:
-            orgs = (await sess.execute(select(Organization.id).where(Organization.is_active == True))).scalars().all()
+            org_rows = (await sess.execute(
+                select(Organization.id, Organization.extra_data).where(Organization.is_active == True)
+            )).all()
+        # Org-level proactivity pause (Settings): paused orgs publish no
+        # stall events, so no agent wakes up over stale deals.
+        orgs = [oid for oid, extra in org_rows if not proactivity_paused(extra)]
         for org_id in orgs:
             try:
                 async with async_session() as sess:

@@ -923,6 +923,11 @@ async def dashboard_home(request: Request):
             "approval_count": 0,
             "handover_count": kpi["handover_pending"],
             "unanswered_count": kpi["unanswered_questions"],
+            "followups": [],
+            "followup_count": 0,
+            "working": [],
+            "working_count": 0,
+            "waiting_count": 0,
         }
         try:
             from aios.db.models import PendingAction as _PA
@@ -965,6 +970,47 @@ async def dashboard_home(request: Request):
             )
         except Exception:
             logger.debug("needs-you query failed", exc_info=True)
+
+        # Inbox groups beyond approvals (OpenBot Threads pattern): follow-ups
+        # due from the CRM work queue (same derivation the proactive stall
+        # publisher uses) + missions still in flight.
+        try:
+            from aios.core import crm_service as _crm_svc
+            from aios.core.home_inbox import followups_from_work_queue, mission_items
+
+            _wq = await _crm_svc.work_queue(db, org_id, stale_days=7)
+            needs_you["followups"], needs_you["followup_count"] = followups_from_work_queue(_wq)
+        except Exception:
+            logger.debug("followups inbox failed", exc_info=True)
+        try:
+            needs_you["working"] = mission_items(_missions)
+            needs_you["working_count"] = int(kpi.get("mission_count") or len(needs_you["working"]))
+        except Exception:
+            needs_you["working"] = []
+            needs_you["working_count"] = 0
+        needs_you["waiting_count"] = (
+            int(needs_you.get("handover_count") or 0)
+            + int(needs_you.get("unanswered_count") or 0)
+            + int(needs_you.get("followup_count") or 0)
+        )
+
+        # Usage rings vs plan limits: PLANS is the enforceable source, so the
+        # rings show exactly what the run gate would block on.
+        usage_rings = []
+        try:
+            import datetime as _dt_r
+
+            from aios.config import PLANS as _PLANS
+            from aios.core.home_inbox import usage_rings as _make_rings
+
+            _plan_name = usage_monthly.get("plan") if isinstance(usage_monthly, dict) else None
+            usage_rings = _make_rings(
+                usage_monthly if isinstance(usage_monthly, dict) else None,
+                today_iso=_dt_r.date.today().isoformat(),
+                plan_limits=_PLANS.get(_plan_name or "", {}),
+            )
+        except Exception:
+            logger.debug("usage rings failed", exc_info=True)
 
         if request.cookies.get(VIEW_MODE_COOKIE, "pro") == "simple":
             wa_ch = (await db.execute(
@@ -1017,6 +1063,7 @@ async def dashboard_home(request: Request):
                 whatsapp_connected=whatsapp_connected,
                 assistants=agents,
                 needs_you=needs_you,
+                usage_rings=usage_rings,
             )
 
     return await _render("dashboard.html", request, title="Dashboard",
@@ -1032,7 +1079,7 @@ async def dashboard_home(request: Request):
                           )},
                    teams=teams, agents=agents, usage_monthly=usage_monthly,
                    goal_progress=goal_progress, current_month=month_label,
-                   kpi=kpi, needs_you=needs_you)
+                   kpi=kpi, needs_you=needs_you, usage_rings=usage_rings)
 
 
 # ─── Analytics Dashboard ───
@@ -7937,7 +7984,11 @@ async def settings_page(request: Request):
         secrets: dict[str, str] = {}
         weekly_report_email = ""
         pending_expiry_days = 7
+        proactivity_is_paused = False
         if org and isinstance(org.extra_data, dict):
+            from aios.core.home_inbox import proactivity_paused as _pp
+
+            proactivity_is_paused = _pp(org.extra_data)
             secrets = all_org_secrets(org.extra_data)
             weekly_report_email = org.extra_data.get("weekly_report_email", "")
             try:
@@ -7980,6 +8031,7 @@ async def settings_page(request: Request):
         secrets=secrets, masked=masked, has_key=has_key,
         pending_expiry_days=pending_expiry_days,
         workday_enabled=workday_enabled,
+        proactivity_paused=proactivity_is_paused,
         workday_agent_count=len(workday_agents),
         workday_active_total=len(active_agents),
         weekly_report_email=weekly_report_email,
@@ -8142,6 +8194,32 @@ async def settings_workday(request: Request):
         await db.commit()
     return RedirectResponse(
         f"/dashboard/settings?workday={'1' if enabled else '0'}", status_code=303
+    )
+
+
+@router.post("/settings/proactivity")
+async def settings_proactivity(request: Request):
+    """Master switch for proactive stall events (crm.deal_stalled).
+
+    Mirror of /settings/workday: its own endpoint so pausing proactive
+    wake-ups never couples to the secrets form. enabled=1 unpauses.
+    """
+    org_id = await _org_filter(request)
+    form = await request.form()
+    enabled = str(form.get("enabled", "")).lower() in ("1", "true", "on", "yes")
+    async with db_session() as db:
+        from aios.core.home_inbox import PROACTIVITY_PAUSED_KEY
+        from aios.db.models import Organization
+
+        org = await db.get(Organization, org_id)
+        if not org:
+            return RedirectResponse("/dashboard/settings", status_code=303)
+        data = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
+        data[PROACTIVITY_PAUSED_KEY] = not enabled
+        org.extra_data = data
+        await db.commit()
+    return RedirectResponse(
+        f"/dashboard/settings?proactivity={'1' if enabled else '0'}", status_code=303
     )
 
 

@@ -1659,7 +1659,7 @@ def render_event_instruction(ev) -> str:
     behaviour of every one of them.
     """
     payload = json.dumps(ev.payload, ensure_ascii=False, default=str)[:4000]
-    return (
+    text = (
         f"[event] {ev.event_type}\n"
         f"occurred_at: {ev.ts}\n"
         f"event_id: {ev.event_id}\n"
@@ -1671,6 +1671,17 @@ def render_event_instruction(ev) -> str:
         "If nothing needs action or reporting, reply with exactly "
         "[[no-update]] and nothing else — a quiet run ends silently."
     )
+    if ev.event_type == "crm.deal_stalled":
+        # Proactive follow-up (OpenBot pattern): prepare the move, but the
+        # human gate stays — a draft/nudge proposal goes through approval,
+        # never a message straight to the lead.
+        text += (
+            "\nThis is a stalled/follow-up-due deal. Prepare the next step "
+            "(draft message or proposal) and route it through the normal "
+            "approval/human gate. Never send anything to the lead without "
+            "approval."
+        )
+    return text
 
 
 async def event_consume_job(ctx, payload: dict | None = None):

@@ -214,6 +214,36 @@
     </div>
 
     <div class="card">
+      <div class="flex-between" style="align-items:flex-start;gap:1rem">
+        <div>
+          <h3 style="margin-bottom:0.125rem">Proatividade (follow-ups automáticos)</h3>
+          <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Deals parados ou com follow-up vencido avisam os agentes inscritos uma vez por dia. O agente prepara o próximo passo, mas nada vai pro cliente sem aprovação. Pausar aqui silencia esses avisos para toda a organização.</p>
+        </div>
+        <div>
+          <label class="toggle-switch" title="Ativar ou pausar a proatividade">
+            <input type="checkbox" id="proactivity-toggle" {% if not proactivity_paused %}checked{% endif %}
+                   onchange="toggleProactivity(this)"
+                   aria-label="Ativar proatividade de follow-ups">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+      <div style="display:flex;gap:1.5rem;margin-top:1rem;flex-wrap:wrap">
+        <div>
+          <div class="text-xs text-tertiary">Estado</div>
+          <div style="font-weight:600;color:{{ 'var(--green)' if not proactivity_paused else 'var(--text-tertiary)' }}">
+            {{ 'Ativa' if not proactivity_paused else 'Pausada' }}
+          </div>
+        </div>
+      </div>
+      {% if request.query_params.get('proactivity') %}
+        <div class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green);margin-top:0.75rem">
+          Proatividade {{ 'ativada' if request.query_params.get('proactivity') == '1' else 'pausada' }}
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
       <h3>Stripe / OAuth / Outros</h3>
       <div class="grid-2">
         <div><label>Stripe Secret <span class="text-tertiary">{{ masked.stripe_secret_key or '' }}</span></label><input class="input input-mono" name="stripe_secret_key" type="password" placeholder="{{ masked.stripe_secret_key or '' }}"></div>
@@ -296,6 +326,12 @@ async function toggleWorkday(el){
     await fetch('/dashboard/settings/workday',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({enabled: el.checked?'1':'0'})});
   }catch(e){}
   location.href='/dashboard/settings?workday='+(el.checked?'1':'0');
+}
+async function toggleProactivity(el){
+  try{
+    await fetch('/dashboard/settings/proactivity',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({enabled: el.checked?'1':'0'})});
+  }catch(e){}
+  location.href='/dashboard/settings?proactivity='+(el.checked?'1':'0');
 }
 function showBgOpts(){
   const v = document.querySelector('select[name="meet_bg_type"]').value;

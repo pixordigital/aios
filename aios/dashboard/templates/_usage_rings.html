@@ -1,0 +1,32 @@
+{% if usage_rings %}
+<style>
+#usageRings{display:flex;gap:1rem;flex-wrap:wrap}
+#usageRings .ring{text-align:center;min-width:104px}
+#usageRings .ring svg{transform:rotate(-90deg)}
+#usageRings .ring .ring-bg{stroke:var(--border)}
+#usageRings .ring .ring-fg{stroke:var(--accent);transition:stroke-dashoffset .4s ease}
+#usageRings .ring.warn .ring-fg{stroke:var(--amber)}
+#usageRings .ring .ring-pct{font-weight:700;font-size:.95rem}
+#usageRings .ring .ring-label{font-size:.72rem;color:var(--text-tertiary)}
+#usageRings .ring .ring-used{font-size:.72rem;color:var(--text-secondary)}
+</style>
+<section id="usageRings" class="card mb-4" aria-label="Uso do plano">
+    {% for r in usage_rings %}
+    {% set circ = 163.36 %}
+    <div class="ring{% if r.pct >= 75 %} warn{% endif %}">
+        <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="{{ r.label }}: {{ r.pct }}%">
+            <circle class="ring-bg" cx="32" cy="32" r="26" fill="none" stroke-width="5"/>
+            <circle class="ring-fg" cx="32" cy="32" r="26" fill="none" stroke-width="5"
+                    stroke-linecap="round" stroke-dasharray="{{ circ }}"
+                    stroke-dashoffset="{{ circ * (1 - r.pct / 100) }}"/>
+        </svg>
+        <div class="ring-pct">{{ r.pct }}%</div>
+        <div class="ring-label">{{ r.label }}</div>
+        <div class="ring-used">{{ r.used_display }} de {{ r.limit_display }}</div>
+    </div>
+    {% endfor %}
+    <div style="align-self:center;margin-left:auto">
+        <a href="{{ '/dashboard/billing' if billing_enabled else '/dashboard/cost-calculator' }}" class="btn btn-ghost btn-sm">Detalhar uso</a>
+    </div>
+</section>
+{% endif %}

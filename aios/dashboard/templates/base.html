@@ -587,6 +587,7 @@ window.aiosI18n.register({
   'Configurações':'Configuración',
   'Começar':'Comenzar',
   'Conversas':'Conversaciones',
+  'Fixados':'Fijados',
   'Recolher conversas':'Contraer conversaciones',
   'Expandir conversas':'Expandir conversaciones',
   'Canais':'Canales',
@@ -699,6 +700,10 @@ window.aiosI18n.register({
                     </div>
                     <a href="/dashboard/conversations" class="aios-chat-more nav-text">Ver todas →</a>
                 </div>
+            </div>
+            <div id="aios-pinned-wrap" style="display:none">
+                <div class="nav-group-label" data-i18n="Fixados">Fixados</div>
+                <div id="aios-pinned"></div>
             </div>
             {% if view_mode == 'simple' %}
         <div class="nav-group">
@@ -1074,6 +1079,13 @@ window.aiosI18n.register({
     .aios-chat-dot{width:8px;height:8px;border-radius:99px;background:var(--amber);flex-shrink:0}
     .aios-chat-more{display:block;padding:.3rem .5rem;font-size:.75rem;color:var(--accent)}
     .sidebar.collapsed #aios-chats-wrap{display:none}
+.aios-pin{margin-left:auto;font-size:.65rem;color:var(--text-tertiary);cursor:pointer;padding:.05rem .35rem;border-radius:6px;white-space:nowrap}
+.aios-pin:hover{color:var(--accent);background:var(--bg-hover)}
+.aios-pin.on{color:var(--accent)}
+.sidebar.collapsed .aios-pin{display:none}
+.aios-pinned-chip{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.aios-pin-x{color:var(--text-tertiary);font-size:.8rem;line-height:1;padding:0 .2rem}
+.aios-pin-x:hover{color:var(--accent)}
     #aios-chats-wrap.folded #aios-chats-body{display:none}
     .aios-chats-toggle svg{width:12px;height:12px;transition:transform .15s}
     #aios-chats-wrap.folded .aios-chats-toggle svg{transform:rotate(-90deg)}
@@ -1121,6 +1133,64 @@ window.aiosI18n.register({
                 localStorage.setItem(CHATS_FOLD_KEY, folded ? '1' : '0');
             });
         }
+        // Pinnable rail: user-fixed shortcuts above the module menu (OpenBot
+        // page-rail pattern). Pins persist per browser in localStorage.
+        var PIN_KEY = 'aios_pinned_nav';
+        var pinnedWrap = document.getElementById('aios-pinned-wrap');
+        var pinnedEl = document.getElementById('aios-pinned');
+        function readPins() {
+            try { var v = JSON.parse(localStorage.getItem(PIN_KEY) || '[]'); return Array.isArray(v) ? v : []; }
+            catch (e) { return []; }
+        }
+        function pinLabelOf(a) {
+            var t = a ? a.querySelector('.nav-text') : null;
+            return (((t ? t.textContent : (a ? a.textContent : '')) || '').trim().replace(/\s+/g, ' ')).slice(0, 40);
+        }
+        function renderPins() {
+            if (!pinnedWrap || !pinnedEl) return;
+            var pins = readPins();
+            pinnedWrap.style.display = pins.length ? '' : 'none';
+            pinnedEl.innerHTML = pins.map(function (p) {
+                return '<a class="aios-pinned-chip" href="' + esc(p.href) + '"><span class="nav-text">' + esc(p.label) + '</span>'
+                    + '<span class="aios-pin-x" data-unpin="' + esc(p.href) + '" title="Desafixar" aria-label="Desafixar">×</span></a>';
+            }).join('');
+            document.querySelectorAll('.sidebar-nav .nav-group a[data-pin-href]').forEach(function (a) {
+                var on = pins.some(function (p) { return p.href === a.getAttribute('data-pin-href'); });
+                var s = a.querySelector('[data-pin]');
+                if (s) { s.classList.toggle('on', on); s.textContent = on ? 'Fixado' : 'Fixar'; }
+            });
+        }
+        function markPinLinks() {
+            document.querySelectorAll('.sidebar-nav .nav-group a[href^="/dashboard"]').forEach(function (a) {
+                if (a.querySelector('[data-pin]')) return;
+                var href = a.getAttribute('href');
+                a.setAttribute('data-pin-href', href);
+                var s = document.createElement('span');
+                s.className = 'aios-pin nav-text';
+                s.setAttribute('data-pin', href);
+                s.setAttribute('role', 'button');
+                s.setAttribute('title', 'Fixar no topo da barra');
+                s.setAttribute('aria-label', 'Fixar no topo da barra');
+                s.textContent = 'Fixar';
+                a.appendChild(s);
+            });
+        }
+        markPinLinks();
+        renderPins();
+        document.addEventListener('click', function (ev) {
+            var pin = ev.target.closest ? ev.target.closest('[data-pin]') : null;
+            var unpin = ev.target.closest ? ev.target.closest('[data-unpin]') : null;
+            if (!pin && !unpin) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            var href = (pin && pin.getAttribute('data-pin')) || (unpin && unpin.getAttribute('data-unpin'));
+            var wasPinned = readPins().some(function (p) { return p.href === href; });
+            var pins = readPins().filter(function (p) { return p.href !== href; });
+            if (pin && !wasPinned) pins.push({ href: href, label: pinLabelOf(pin.closest('a')) });
+            try { localStorage.setItem(PIN_KEY, JSON.stringify(pins)); } catch (e) {}
+            renderPins();
+        }, true);
+
         function fmtTime(iso) {
             if (!iso) return '';
             try { return new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; }

@@ -74,8 +74,34 @@
         {% if needs_you.unanswered_count %}{{ needs_you.unanswered_count }} pergunta(s) sem resposta{% endif %}
     </div>
     {% endif %}
+    {% if needs_you.followups %}
+    <div style="margin-top:0.75rem">
+        <div class="text-xs" style="font-weight:600;color:var(--amber)">Follow-ups vencidos{% if needs_you.followup_count > needs_you.followups|length %} ({{ needs_you.followup_count }}){% endif %}</div>
+        {% for f in needs_you.followups %}
+        <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.375rem 0;border-top:1px solid var(--border)">
+            <div style="flex:1;min-width:220px" class="text-sm">
+                <a href="/dashboard/crm">{{ f.lead_name }}</a>
+                <span class="text-xs text-tertiary">· {{ f.stage }}{% if f.days_overdue is not none %} · {{ f.days_overdue }}d vencido{% endif %}</span>
+                {% if f.note %}<div class="text-xs text-secondary">{{ f.note }}</div>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if needs_you.working %}
+    <div style="margin-top:0.75rem">
+        <div class="text-xs" style="font-weight:600;color:var(--text-secondary)">Trabalhando agora{% if needs_you.working_count > needs_you.working|length %} ({{ needs_you.working_count }}){% endif %}</div>
+        {% for w in needs_you.working %}
+        <div class="text-sm" style="padding:0.25rem 0;border-top:1px solid var(--border)">
+            <a href="/dashboard/missions">{{ w.title }}</a> <span class="badge">{{ w.state }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 </section>
 {% endif %}
+
+{% include "_usage_rings.html" %}
 
 <!-- KPIs principais -->
 <div class="grid-4 mb-4">
