@@ -46,3 +46,12 @@ class TestBillingDisabled:
 
 def test_billing_disabled_by_default():
     assert settings.billing_enabled is False
+
+
+class TestBillingEnabled:
+    async def test_billing_page_renders(self, async_client: AsyncClient, auth_headers: dict, monkeypatch):
+        """Enabling billing must render, not 500 on an undefined template var."""
+        monkeypatch.setattr(settings, "billing_enabled", True)
+        async_client.cookies.set("aios_token", auth_headers["Authorization"].removeprefix("Bearer "))
+        response = await async_client.get("/dashboard/billing")
+        assert response.status_code == 200
