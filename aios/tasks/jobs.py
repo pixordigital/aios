@@ -3879,14 +3879,24 @@ async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, de
     items = []
     for d in deals:
         ex = d.extra_data or {}
-        items.append(f"{d.id} | {ex.get('cnpj_raiz', '')} | {d.lead_name}")
+        flags = []
+        if not (ex.get("website") or "").strip():
+            flags.append("SEM SITE")
+        if not (d.lead_phone or "").strip():
+            flags.append("SEM FONE VALIDADO")
+        tag = f" [{', '.join(flags)}]" if flags else ""
+        items.append(f"{d.id} | {ex.get('cnpj_raiz', '')} | {d.lead_name}{tag}")
     text = (
         f"Deep-dive de prospecção do lote {batch}: os {len(deals)} leads abaixo já foram enriquecidos "
         "deterministicamente (base BR + site). Para CADA lead (máx. 4 tool calls por lead): "
         "confirme o site oficial (web_search/http_get se faltar), busque sinais recentes "
         "(lançamentos, obras iniciadas, vagas/contratações, notícias — web_search \"{empresa} lançamento OR vagas OR contratação\"), "
         "identifique decisores quando públicos (páginas de equipe/sobre do site) e atualize o lead com crm_update_deal "
-        "(notes com achados+fontes, score ajustado justificado). NÃO crie duplicados (lead_save só p/ empresa nova fora do seed). "
+        "(notes com achados+fontes, score ajustado justificado, llm_confidence 0-10 = seu grau de certeza). "
+        "Leads marcados [SEM SITE]/[SEM FONE VALIDADO]: pesquise o site oficial (web_search \"{empresa} site oficial contato\") e "
+        "PASSE a URL ao br_enrich(website=...) — é a ÚNICA forma de validar contatos novos (eles só entram na base após verificação); "
+        "email/telefone escritos direto via crm_update_deal são aceitos somente se já validados na base (senão o campo é ignorado). "
+        "NÃO crie duplicados (lead_save só p/ empresa nova fora do seed). "
         "Termine exatamente com: lote pronto para revisão\n"
         + "\n".join(items)
     )

@@ -199,11 +199,73 @@ class CRMUpdateDealInput(BaseModel):
     agent_id: str = Field(default="", description="Reatribuir dono (agent_id)")
     team_id: str = Field(default="", description="Reatribuir time (team_id)")
     discount: float | None = Field(default=None, description="Desconto % aplicado (fica em auditoria, não bloqueia)")
+    llm_confidence: int | None = Field(default=None, description="Confiança da verificação 0-10 (anotação; nunca campo de contato)")
+
+
+async def _gate_prospect_contacts(s, org_id: str, deal_id: str, lead_email: str, lead_phone: str):
+    """Prospecção deals (source=lead_finder) only accept contact writes that
+    match validated base contatos of the deal's cnpj_raiz — the same rule the
+    seed uses (Receita cadastral email, or site email of a verified site;
+    phone/whatsapp with validated=True). LLM proposals that fail the gate are
+    dropped so br_enrich stays the only contact publisher. Returns
+    (email, phone, ignored_fields). Non-prospect deals pass through."""
+    from sqlalchemy import select as _sel
+
+    from aios.db.models import CrmDeal
+    from aios.tools.leads import LEAD_SOURCE
+
+    deal = (await s.execute(_sel(CrmDeal).where(
+        CrmDeal.id == deal_id, CrmDeal.org_id == org_id))).scalars().first()
+    if deal is None or (deal.source or "") != LEAD_SOURCE:
+        return lead_email, lead_phone, []
+    ignored: list[str] = []
+    raiz = str((deal.extra_data or {}).get("cnpj_raiz") or "")
+    if not raiz:
+        if lead_email:
+            ignored.append("lead_email")
+        if lead_phone:
+            ignored.append("lead_phone")
+        return None, None, ignored
+    from aios.core.br_empresas import BrContato
+
+    cts = (await s.execute(_sel(BrContato).where(
+        BrContato.cnpj_raiz == raiz, BrContato.status == "active"))).scalars().all()
+    site_ok = any(getattr(c, "validated", None) is True for c in cts)
+    email, phone = lead_email, lead_phone
+    if lead_email:
+        import re as _re
+
+        ok = any(
+            c.tipo == "email"
+            and (c.valor or "").strip().lower() == lead_email.strip().lower()
+            and ((c.source or "") == "receita" or ((c.source or "") == "site" and site_ok))
+            for c in cts)
+        if not ok:
+            ignored.append("lead_email")
+            email = None
+    if lead_phone:
+        import re as _re
+
+        def _num(v: str) -> str:
+            d = _re.sub(r"\D", "", v or "")
+            return d[2:] if d.startswith("55") and len(d) > 11 else d
+
+        dg = _num(lead_phone)
+        ok = any(
+            c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True
+            and _num(c.valor or "") == dg
+            for c in cts)
+        if not ok:
+            ignored.append("lead_phone")
+            phone = None
+    return email, phone, ignored
 
 
 class CRMUpdateTool(BaseTool):
     name = "crm_update_deal"
     description = ("Atualiza deal no CRM: etapa, valor, score, dados do lead e dono. "
+                   "Em leads de prospecção, email/telefone só entram se já estiverem "
+                   "validados na base (use br_enrich para descobrir/validar contatos novos). "
                    "Entre etapas abertas o agente move livremente; fechamento e "
                    "valor acima do teto passam por aprovação do runtime.")
     input_model = CRMUpdateDealInput
@@ -213,6 +275,7 @@ class CRMUpdateTool(BaseTool):
                   lead_name: str = "", lead_email: str = "",
                   lead_phone: str = "", agent_id: str = "",
                   team_id: str = "", discount: float | None = None,
+                  llm_confidence: int | None = None,
                   _hitl_approved_action: dict | None = None) -> dict:
         # HITL lives in the runtime gate + engine proof; this tool never
         # creates its own PendingAction. `_hitl_approved_action` is accepted
@@ -222,22 +285,32 @@ class CRMUpdateTool(BaseTool):
         if not org_id:
             return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
         me = _agent_id(self)
+        ignored_fields: list[str] = []
+        extra: dict | None = None
+        if llm_confidence is not None:
+            extra = {"llm_confidence": max(0, min(10, int(llm_confidence)))}
         try:
             from aios.core import crm_service
             from aios.db.engine import async_session
 
             async with async_session() as s:
+                if lead_email or lead_phone:
+                    lead_email, lead_phone, ignored_fields = await _gate_prospect_contacts(
+                        s, org_id, deal_id, lead_email, lead_phone)
                 deal, changed = await crm_service.update_deal(
                     s, org_id, deal_id, stage=stage or None, value=value, score=score,
                     lead_name=lead_name or None, lead_email=lead_email or None,
                     lead_phone=lead_phone or None, agent_id=agent_id or None,
                     team_id=team_id or None, notes=notes or None, discount_pct=discount,
+                    extra_data=extra,
                     changed_by=me, changed_by_type="agent", actor_id=me or "")
                 await s.commit()
                 result = {"ok": True, "provider": "internal", "deal_id": deal.id,
                           "stage": deal.stage, "value": deal.value,
                           "updated_fields": changed,
                           "message": "nada a alterar" if not changed else "ok"}
+                if ignored_fields:
+                    result["ignored_fields"] = ignored_fields
         except LookupError:
             return {"ok": False, "error": "deal não encontrado"}
         except ValueError as e:

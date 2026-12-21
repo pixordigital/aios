@@ -341,6 +341,80 @@ class TestTemplate:
         assert row.lead_phone == "5583999990000"
         assert row.lead_email == ""
 
+    async def test_crm_gate_prospect_contacts(self, test_session):
+        """Gate: prospect deals accept only validated-base contacts via
+        crm_update_deal (Receita email / verified-site email / validated
+        phone) — LLM-invented contacts are dropped, llm_confidence persists."""
+        from aios.core.br_empresas import BrContato
+        from aios.core.tools import ToolEngine
+
+        org = await _org(test_session, "Gate Org")
+        await test_session.commit()
+        d1 = CrmDeal(org_id=org.id, lead_name="GATED", stage="prospection",
+                     source="lead_finder", extra_data={"cnpj_raiz": "50000005"})
+        d2 = CrmDeal(org_id=org.id, lead_name="SITE ONLY", stage="prospection",
+                     source="lead_finder", extra_data={"cnpj_raiz": "60000006"})
+        test_session.add_all([d1, d2])
+        test_session.add_all([
+            BrContato(cnpj_raiz="50000005", tipo="email", valor="ok@x.com",
+                      source="receita", confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="50000005", tipo="email", valor="site@x.com",
+                      source="site", confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="50000005", tipo="phone", valor="5583999990000",
+                      source="site", confidence="public_found", status="active", validated=True),
+            BrContato(cnpj_raiz="50000005", tipo="phone", valor="5583888887777",
+                      source="receita", confidence="public_found", status="active"),
+            BrContato(cnpj_raiz="60000006", tipo="email", valor="onlysite@x.com",
+                      source="site", confidence="public_found", status="active"),
+        ])
+        await test_session.commit()
+        d1_id, d2_id = d1.id, d2.id
+
+        eng = ToolEngine(["crm_update_deal"], org_id=org.id)
+        tool = eng.tools["crm_update_deal"]
+        tool._org_id = org.id
+
+        # Receita email + validated phone (national format) accepted; llm_confidence persists.
+        r1 = await tool.run(deal_id=d1_id, lead_email="ok@x.com",
+                            lead_phone="(83) 99999-0000", llm_confidence=7)
+        assert r1["ok"] is True and "ignored_fields" not in r1
+        # Invented email + unvalidated phone dropped.
+        r2 = await tool.run(deal_id=d1_id, lead_email="invented@x.com",
+                            lead_phone="5583888887777")
+        assert r2["ignored_fields"] == ["lead_email", "lead_phone"]
+        # Site email accepted when the site is verified (validated contato exists).
+        r3 = await tool.run(deal_id=d1_id, lead_email="site@x.com")
+        assert r3["ok"] is True and "ignored_fields" not in r3
+        # Site email on a raiz with no verified site: dropped.
+        r4 = await tool.run(deal_id=d2_id, lead_email="onlysite@x.com")
+        assert r4["ignored_fields"] == ["lead_email"]
+
+        test_session.expire_all()
+        f1 = await test_session.get(CrmDeal, d1_id)
+        f2 = await test_session.get(CrmDeal, d2_id)
+        assert f1.lead_email == "site@x.com" and f1.lead_phone == "(83) 99999-0000"
+        assert (f1.extra_data or {}).get("llm_confidence") == 7
+        assert f2.lead_email in ("", None)
+
+    async def test_crm_gate_passthrough_non_prospect(self, test_session):
+        from aios.core.tools import ToolEngine
+
+        org = await _org(test_session, "Gate Pass Org")
+        await test_session.commit()
+        d = CrmDeal(org_id=org.id, lead_name="NORMAL", stage="mql", source="manual",
+                    extra_data={})
+        test_session.add(d)
+        await test_session.commit()
+        did = d.id
+        eng = ToolEngine(["crm_update_deal"], org_id=org.id)
+        tool = eng.tools["crm_update_deal"]
+        tool._org_id = org.id
+        r = await tool.run(deal_id=did, lead_email="anyone@x.com")
+        assert r["ok"] is True and "ignored_fields" not in r
+        test_session.expire_all()
+        f = await test_session.get(CrmDeal, did)
+        assert f.lead_email == "anyone@x.com"
+
     async def test_seed_hides_unvalidated_phone(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.core.br_empresas import BrContato, BrEmpresa
@@ -626,6 +700,7 @@ class TestTemplate:
         html = Path("aios/dashboard/templates/leads.html").read_text(encoding="utf-8")
         assert 'type="checkbox" name="area"' in html
         assert "Escolha uma ou mais áreas" in html
+        assert "llm_confidence" in html
 
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod

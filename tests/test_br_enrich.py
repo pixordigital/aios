@@ -1013,6 +1013,9 @@ class TestEnrichLeadsJob:
         )
         assert captured["name"] == "aios.tasks.jobs.conversation_turn_job"
         assert "Deep-dive" in captured["turn"]["text"] and "jobtest1" in captured["turn"]["text"]
+        # deal had no website/phone at enrich time: deep-dive flags it as a research target
+        assert "SEM SITE" in captured["turn"]["text"] and "SEM FONE VALIDADO" in captured["turn"]["text"]
+        assert "br_enrich(website=" in captured["turn"]["text"] and "llm_confidence" in captured["turn"]["text"]
         assert out["processed"] == 1 and out["total"] == 1
         test_session.expire_all()
         row = await test_session.get(CrmDeal, deal_id)

@@ -153,7 +153,7 @@
               {% if not d.lead_email and not d.lead_phone %}<span class="text-xs text-tertiary">a descobrir</span>{% endif %}
               {% if d.lead_email and d.lead_phone and ex.get('website') %}<span class="badge" style="font-size:0.65rem;color:var(--green)">Completo</span>{% elif d.lead_email and d.lead_phone %}<span class="badge" style="font-size:0.65rem;color:var(--cyan)">Quase completo</span>{% endif %}
             </td>
-            <td style="padding:0.5rem"><span class="badge" style="min-width:36px">{{ d.score }}</span></td>
+            <td style="padding:0.5rem"><span class="badge" style="min-width:36px">{{ d.score }}</span>{% if ex.get('llm_confidence') is not none %}<div class="text-xs text-tertiary">LLM {{ ex.get('llm_confidence') }}/10</div>{% endif %}</td>
             <td style="padding:0.5rem">
               {% set st = ex.get('lead_status', 'new') %}
               <span class="badge" style="font-size:0.65rem;{% if st == 'approved' %}color:var(--green){% elif st == 'rejected' %}color:var(--red){% elif st == 'sent_to_sdr' %}color:var(--cyan){% endif %}">{{ st }}</span>
