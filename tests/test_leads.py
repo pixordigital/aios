@@ -527,8 +527,8 @@ class TestTemplate:
         from pathlib import Path
 
         html = Path("aios/dashboard/templates/leads.html").read_text(encoding="utf-8")
-        assert '<select class="input" name="area" multiple' in html
-        assert "Ctrl/Cmd para selecionar várias áreas." in html
+        assert 'type="checkbox" name="area"' in html
+        assert "Escolha uma ou mais áreas" in html
 
     async def test_dashboard_delete_selected_only_own_org(self, test_session):
         import aios.dashboard.app as app_mod

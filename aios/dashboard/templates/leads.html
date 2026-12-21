@@ -28,11 +28,13 @@
 
 <div class="card mb-4" id="prospect-form-card" style="display:none">
   <form method="POST" action="/dashboard/leads/prospect" style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end">
-    <div><label>Área (várias)</label>
-      <select class="input" name="area" multiple size="6">
-        {% for key, label, codes in areas %}<option value="{{ key }}">{{ label }} ({{ codes }})</option>{% endfor %}
-      </select>
-      <span class="text-xs text-tertiary">Ctrl/Cmd para selecionar várias áreas.</span>
+    <div style="flex:2;min-width:180px"><label>Área (várias)</label>
+      {% for key, label, codes in areas %}
+      <label style="display:flex;gap:0.375rem;align-items:baseline;font-size:0.75rem">
+        <input type="checkbox" name="area" value="{{ key }}"> {{ label }} ({{ codes }})
+      </label>
+      {% endfor %}
+      <span class="text-xs text-tertiary">Escolha uma ou mais áreas (ou use "ou CNAE").</span>
     </div>
     <div style="width:130px"><label>ou CNAE</label><input class="input" name="cnae" placeholder="4120-4/00"></div>
     <div><label>UF</label>
