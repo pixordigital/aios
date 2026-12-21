@@ -514,7 +514,7 @@ def _patch_fetch(monkeypatch, norm):
 
 
 def _patch_crawl(monkeypatch, html=_PAGE_HTML, status="ok"):
-    async def fake_crawl(website, deadline=None):
+    async def fake_crawl(website, deadline=None, max_pages=8):
         return {"status": status, "website": "https://empresa.com.br",
                 "pages": [{"url": "https://empresa.com.br/contato", "html": html}] if status == "ok" else [],
                 "pages_fetched": 1 if status == "ok" else 0, "pages_skipped_robots": 0}
@@ -561,7 +561,7 @@ class TestBrEnrich:
         await test_session.commit()
         seen: list = []
 
-        async def fake_crawl(website, deadline=None):
+        async def fake_crawl(website, deadline=None, max_pages=8):
             seen.append(website)
             return {"status": "ok", "website": website,
                     "pages": [{"url": website + "/contato", "html": _PAGE_HTML}],
@@ -938,7 +938,7 @@ class TestSiteDiscovery:
 
         seen: list = []
 
-        async def fake_crawl(website, deadline=None):
+        async def fake_crawl(website, deadline=None, max_pages=8):
             seen.append(website)
             return {"status": "ok", "website": website,
                     "pages": [{"url": website + "/contato", "html": _PAGE_HTML}],
@@ -1102,3 +1102,118 @@ class TestProspectMessage:
         assert f"(CNAE {codes})" in text
         assert batch.startswith("construtoras-pb-")
         assert _prospect_message(area=[], uf="PB") == ("", "")
+
+
+class TestPageText:
+    def test_strips_boilerplate_keeps_content(self):
+        from aios.tools.br_enrich import _page_text
+
+        html = ("<html><head><title>Empresa</title><style>.x{}</style></head><body>"
+                "<nav>menu contato sobre</nav><header>topo barra</header>"
+                "<main><h1>Empresa XYZ</h1><p>Fale conosco: contato@xyz.com.br</p></main>"
+                "<footer>rodapé legal</footer><script>evil()</script></body></html>")
+        text = _page_text(html)
+        assert "Empresa XYZ" in text and "contato@xyz.com.br" in text
+        assert "menu contato" not in text and "rodapé" not in text and "evil" not in text
+
+
+class TestMapSite:
+    async def test_sitemap_enumeration_filters(self, monkeypatch):
+        import aios.tools.br_enrich as br_mod
+
+        async def fake_get(client, url):
+            if url.endswith("robots.txt"):
+                return {"status": 200, "body": "Sitemap: https://mapx.com/sitemap.xml\n",
+                        "url": url, "content_type": "text/plain"}
+            if url.endswith("sitemap.xml"):
+                body = ("<urlset>"
+                        "<url><loc>https://mapx.com/</loc></url>"
+                        "<url><loc>https://mapx.com/contato</loc></url>"
+                        "<url><loc>https://other.com/x</loc></url>"
+                        "<url><loc>https://mapx.com/logo.png</loc></url>"
+                        "</urlset>")
+                return {"status": 200, "body": body, "url": url, "content_type": "text/xml"}
+            return {"status": 404, "body": "", "url": url, "content_type": ""}
+
+        monkeypatch.setattr(br_mod, "_get", fake_get)
+        out = await br_mod.map_site("https://mapx.com/")
+        assert out["source"] == "sitemap"
+        assert out["urls"] == ["https://mapx.com/", "https://mapx.com/contato"]
+
+
+class TestCrawlMaxPages:
+    async def test_max_pages_and_text(self, monkeypatch):
+        import aios.tools.br_enrich as br_mod
+
+        async def fake_get(client, url):
+            if url.endswith("robots.txt"):
+                return {"status": 200, "body": "", "url": url, "content_type": "text/plain"}
+            body = "<html><body><main>Empresa contato@x.com <a href='/contato'>c</a></main></body></html>"
+            return {"status": 200, "body": body, "url": url, "content_type": "text/html"}
+
+        monkeypatch.setattr(br_mod, "_get", fake_get)
+        res = await br_mod._crawl_site("https://crawlx.com/", max_pages=2)
+        assert res["pages_fetched"] == 2
+        assert all(p.get("text") for p in res["pages"])
+
+
+class TestLlmExtract:
+    async def test_filters_and_normalizes(self, monkeypatch):
+        import json as _json
+
+        import aios.tools.br_enrich as br_mod
+
+        payload = {"contatos": [
+            {"tipo": "email", "valor": "JOAO@X.COM", "person_name": "João Silva",
+             "person_role": "Sócio", "source_url": "https://x.com/contato"},
+            {"tipo": "email", "valor": "not-an-email", "person_name": "",
+             "person_role": "", "source_url": "https://x.com/contato"},
+            {"tipo": "phone", "valor": "(83) 99999-0000", "person_name": "",
+             "person_role": "", "source_url": "https://x.com/contato"},
+            {"tipo": "whatsapp", "valor": "5583888887777", "person_name": "",
+             "person_role": "", "source_url": "https://evil.example.com/"},
+        ]}
+
+        async def fake_chat(messages, model="openai/gpt-4o-mini"):
+            return "prefixo " + _json.dumps(payload) + " sufixo"
+
+        monkeypatch.setattr(br_mod, "_llm_chat", fake_chat)
+        pages = [{"url": "https://x.com/contato", "html": "", "text": "texto da página"}]
+        facts = await br_mod._llm_extract_contacts(pages, "EMPRESA X LTDA")
+        assert [f["tipo"] for f in facts] == ["email", "phone"]
+        assert facts[0]["valor"] == "joao@x.com" and facts[0]["person_name"] == "João Silva"
+        assert facts[1]["valor"] == "5583999990000"
+
+    async def test_non_json_returns_empty(self, monkeypatch):
+        import aios.tools.br_enrich as br_mod
+
+        async def fake_chat(messages, model="openai/gpt-4o-mini"):
+            return "não sei"
+
+        monkeypatch.setattr(br_mod, "_llm_chat", fake_chat)
+        pages = [{"url": "https://x.com/", "html": "", "text": "algo"}]
+        assert await br_mod._llm_extract_contacts(pages, "X") == []
+
+
+class TestWebExtractTool:
+    async def test_run_returns_facts(self, monkeypatch):
+        import json as _json
+
+        import aios.tools.br_enrich as br_mod
+
+        async def fake_get(client, url):
+            body = "<html><body><main>Contato: joao@x.com</main></body></html>"
+            return {"status": 200, "body": body, "url": url, "content_type": "text/html"}
+
+        async def fake_chat(messages, model="openai/gpt-4o-mini"):
+            return _json.dumps({"contatos": [
+                {"tipo": "email", "valor": "joao@x.com", "person_name": "João",
+                 "person_role": "", "source_url": "https://x.com/contato"}]})
+
+        monkeypatch.setattr(br_mod, "_get", fake_get)
+        monkeypatch.setattr(br_mod, "_llm_chat", fake_chat)
+        tool = br_mod.WebExtractTool()
+        out = await tool.run(urls=["https://x.com/contato"], razao="EMPRESA X LTDA")
+        assert out["ok"] is True
+        assert out["facts"][0]["valor"] == "joao@x.com"
+        assert out["pages"][0]["chars"] > 0

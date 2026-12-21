@@ -559,11 +559,87 @@ def _norm_url(url: str) -> str:
     return f"{p.scheme}://{(p.hostname or '').lower()}{path}"
 
 
-async def _crawl_site(website: str, deadline: float | None = None) -> dict:
+def _page_text(html_text: str) -> str:
+    """Readable page text (prospectcrawl scrape-lite): drop script/style/nav/
+    header/footer/aside/form boilerplate, collapse whitespace."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html_text or "", "html.parser")
+    for tag in soup(["script", "style", "nav", "header", "footer", "aside", "form", "noscript", "svg"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+
+
+async def map_site(website: str, deadline: float | None = None) -> dict:
+    """Enumerate same-origin URLs (Firecrawl /map equivalent): sitemap.xml
+    (with one index level) + robots.txt Sitemap refs; homepage keyworded
+    links as fallback. Returns {website, urls, source}."""
+    if deadline is None:
+        deadline = time.monotonic() + 15
+    site = (website or "").strip()
+    if not site:
+        return {"website": "", "urls": [], "source": "none"}
+    if "://" not in site:
+        site = "https://" + site
+    parsed = urlparse(site)
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    origin_key = _origin_key(site)
+    urls: list[str] = []
+    seen: set[str] = set()
+
+    def _add(u: str) -> None:
+        nu = _norm_url(u)
+        if nu and nu not in seen and _origin_key(u) == origin_key and not _ASSET_RE.search(urlparse(u).path):
+            seen.add(nu)
+            urls.append(_html.unescape(u).strip())
+
+    async with httpx.AsyncClient(headers={"User-Agent": _UA}, follow_redirects=False) as client:
+        sm_urls = [urljoin(origin, "/sitemap.xml")]
+        try:
+            rb = await _get(client, urljoin(origin, "/robots.txt"))
+            for line in (rb.get("body") or "").splitlines():
+                if line.lower().startswith("sitemap:"):
+                    ref = line.split(":", 1)[1].strip()
+                    if ref and ref not in sm_urls:
+                        sm_urls.append(ref)
+        except Exception:
+            pass
+        source = "sitemap"
+        fetched = 0
+        queue = list(sm_urls)
+        while queue and fetched < 6 and time.monotonic() < deadline and len(urls) < 2000:
+            sm_url = queue.pop(0)
+            got = await _get(client, sm_url)
+            fetched += 1
+            if got.get("status") != 200:
+                continue
+            body = got.get("body") or ""
+            locs = [_html.unescape(x).strip() for x in re.findall(r"<loc>\s*(.*?)</loc>", body, re.I)]
+            if "<sitemapindex" in body.lower():
+                for loc in locs[:10]:
+                    if loc not in queue:
+                        queue.append(loc)
+                continue
+            for loc in locs:
+                _add(loc)
+                if len(urls) >= 2000:
+                    break
+        if not urls and time.monotonic() < deadline:
+            source = "links"
+            home = await _get(client, urljoin(origin, "/"))
+            if home.get("status") == 200:
+                _add(home.get("url") or urljoin(origin, "/"))
+                for href in re.findall(r'href\s*=\s*"([^"]+)"', home.get("body") or "", re.I):
+                    _add(urljoin(home.get("url") or origin, _html.unescape(href)))
+    return {"website": origin, "urls": urls, "source": source if urls else "none"}
+
+
+async def _crawl_site(website: str, deadline: float | None = None, max_pages: int = 8) -> dict:
     """Robots-respecting same-origin crawl: seeds + sitemap + keyworded homepage links.
 
     Returns {status: ok|site_unreachable|robots_blocked, website, pages:
-    [{url, html}], pages_fetched, pages_skipped_robots}. At most 8 fetches.
+    [{url, html, text}], pages_fetched, pages_skipped_robots}. At most
+    max_pages fetches (default 8, cap 60).
     """
     if deadline is None:
         deadline = time.monotonic() + 15
@@ -607,7 +683,8 @@ async def _crawl_site(website: str, deadline: float | None = None) -> dict:
             pass
         attempts = 0
         disallowed = 0
-        while queue and attempts < 8 and time.monotonic() < deadline:
+        _max = max(1, min(60, int(max_pages or 8)))
+        while queue and attempts < _max and time.monotonic() < deadline:
             url = queue.pop(0)
             if not robots.can_fetch(_UA, url):
                 result["pages_skipped_robots"] += 1
@@ -620,7 +697,8 @@ async def _crawl_site(website: str, deadline: float | None = None) -> dict:
             ctype = (got.get("content_type") or "").lower()
             if ctype and "html" not in ctype:
                 continue
-            result["pages"].append({"url": got.get("url") or url, "html": got.get("body") or ""})
+            result["pages"].append({"url": got.get("url") or url, "html": got.get("body") or "",
+                                    "text": _page_text(got.get("body") or "")})
             result["pages_fetched"] += 1
             if result["pages_fetched"] == 1:
                 result["website"] = got.get("url") or url
@@ -781,6 +859,91 @@ def _extract_page(page_url: str, html_text: str, socios: list[dict]) -> dict:
 
     persons = [{"name": p["name"], "role": p.get("role", "")} for p in jsonld if p.get("name")]
     return {"emails": emails, "phones": phones, "linkedin": linkedin, "jsonld_persons": persons}
+
+
+_EXTRACT_MODEL = "openai/gpt-4o-mini"
+
+
+async def _llm_chat(messages: list[dict], model: str = _EXTRACT_MODEL) -> str:
+    from aios.core.providers import get_provider
+
+    prov = get_provider(model)
+    res = await prov.chat(messages, model=model, temperature=0, max_tokens=1500)
+    return (res or {}).get("content") or ""
+
+
+async def _llm_extract_contacts(pages: list[dict], razao: str = "") -> list[dict]:
+    """LLM extraction over cleaned page text -> typed contact proposals with
+    source_url. Proposals ONLY: callers must run them through the strict
+    validators (_site_matches / _apply_phone_validation) before persisting.
+    Facts whose source_url was not a fetched page, or whose value fails
+    format checks, are dropped."""
+    import json as _json
+
+    chunks: list[str] = []
+    urls: set[str] = set()
+    budget = 30000
+    for pg in pages or []:
+        txt = ((pg.get("text") or "") or _page_text(pg.get("html", "")))[:6000]
+        if not txt.strip():
+            continue
+        url = pg.get("url", "") or ""
+        urls.add(url)
+        chunks.append(f"URL: {url}\n{txt}")
+        budget -= len(txt)
+        if budget <= 0:
+            break
+    if not chunks:
+        return []
+    system = (
+        "Você extrai contatos públicos de páginas de empresa. Responda SOMENTE JSON: "
+        '{"contatos": [{"tipo": "email|phone|whatsapp", "valor": "...", '
+        '"person_name": "...", "person_role": "...", "source_url": "<URL da página>"}]}. '
+        "Só inclua contatos literalmente presentes no texto; nunca invente. "
+        "source_url deve ser exatamente a URL do bloco onde o contato aparece."
+    )
+    user = (f"Empresa: {razao or '(desconhecida)'}\n\n" + "\n\n".join(chunks))
+    try:
+        raw = await _llm_chat([{"role": "system", "content": system},
+                               {"role": "user", "content": user}])
+    except Exception:
+        return []
+    i, j = raw.find("{"), raw.rfind("}")
+    if i < 0 or j <= i:
+        return []
+    try:
+        data = _json.loads(raw[i:j + 1])
+    except Exception:
+        return []
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for f in data.get("contatos") or []:
+        if not isinstance(f, dict):
+            continue
+        tipo = str(f.get("tipo") or "").strip().lower()
+        valor = str(f.get("valor") or "").strip()
+        surl = str(f.get("source_url") or "").strip()
+        if surl not in urls or not valor:
+            continue  # evidence must be a fetched page
+        if tipo == "email":
+            valor = valor.lower()
+            if not _EMAIL_RE.fullmatch(valor):
+                continue
+        elif tipo in ("phone", "whatsapp"):
+            valor = _norm_phone(valor) or ""
+            if not valor:
+                continue
+        else:
+            continue
+        key = (tipo, valor)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"tipo": tipo, "valor": valor,
+                    "person_name": str(f.get("person_name") or "").strip()[:200],
+                    "person_role": str(f.get("person_role") or "").strip()[:200],
+                    "source_url": surl})
+    return out
 
 
 # --- SMTP probing (sync smtplib, run in a thread) ------------------------------
@@ -1305,6 +1468,7 @@ class BrEnrichInput(BaseModel):
     cnpj: str = Field(description="CNPJ completo (14 dígitos) ou raiz de 8 dígitos, com ou sem máscara")
     force: bool = Field(default=False, description="Ignora o cache de 90 dias e refaz Receita + site")
     website: str = Field(default="", description="Site oficial descoberto via web_search p/ crawlar (persiste na base compartilhada)")
+    max_pages: int = Field(default=8, description="Páginas do site a crawlar (1-60; default 8)")
 
 
 class BrEnrichTool(BaseTool):
@@ -1315,7 +1479,7 @@ class BrEnrichTool(BaseTool):
     )
     input_model = BrEnrichInput
 
-    async def run(self, cnpj: str, force: bool = False, website: str = "") -> dict:
+    async def run(self, cnpj: str, force: bool = False, website: str = "", max_pages: int = 8) -> dict:
         org_id = _org(self)
         if not org_id:
             return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
@@ -1444,7 +1608,7 @@ class BrEnrichTool(BaseTool):
             crawl = {"status": "no_site", "website": website, "pages": [],
                      "pages_fetched": 0, "pages_skipped_robots": 0}
             if website:
-                crawl = await _crawl_site(website, deadline)
+                crawl = await _crawl_site(website, deadline, max_pages=max_pages)
             crawl_status = crawl.get("status") or "no_site"
             if crawl_status != "ok":
                 warnings.append(crawl_status if crawl_status in
@@ -1462,6 +1626,23 @@ class BrEnrichTool(BaseTool):
                 jsonld_persons.extend(ext["jsonld_persons"])
             if crawl_status == "ok" and not public_emails:
                 warnings.append("no_public_email")
+            # LLM extract fallback (prospectcrawl): only when deterministic
+            # extraction found nothing on a fetched site. Facts are proposals
+            # — they join the same _add/_apply_phone_validation pipeline.
+            if crawl_status == "ok" and not public_emails and not public_phones:
+                try:
+                    _facts = await _llm_extract_contacts(
+                        crawl.get("pages") or [],
+                        str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""))
+                except Exception:
+                    _facts = []
+                for _f in _facts:
+                    if _f["tipo"] == "email":
+                        public_emails.append({"email": _f["valor"], "person_name": _f.get("person_name", ""),
+                                              "person_role": _f.get("person_role", ""), "source_url": _f["source_url"]})
+                    else:
+                        public_phones.append({"tipo": _f["tipo"], "valor": _f["valor"], "source_url": _f["source_url"]})
+
             for rec in public_emails:
                 socio, _sc = _match_socio(rec.get("person_name", ""), socios_list) if rec.get("person_name") else (None, 0.0)
                 _add("email", rec["email"], "site", rec.get("source_url", ""),
@@ -1598,5 +1779,40 @@ class BrEnrichTool(BaseTool):
             }
 
 
+class WebExtractInput(BaseModel):
+    urls: list[str] = Field(description="1-5 URLs públicas p/ extrair contatos (páginas já públicas)")
+    razao: str = Field(default="", description="Razão social da empresa (contexto p/ casar pessoas)")
+
+
+class WebExtractTool(BaseTool):
+    name = "web_extract"
+    description = (
+        "ProspectCrawl extract: busca páginas, limpa o texto e extrai contatos tipados "
+        "(email/fone/WhatsApp/pessoas) via LLM, com source_url por fato. São PROPOSTAS — "
+        "persista via br_enrich(website=...) p/ validar na base. ~15s."
+    )
+    input_model = WebExtractInput
+
+    async def run(self, urls: list[str] | None = None, razao: str = "") -> dict:
+        targets = [u.strip() for u in (urls or []) if (u or "").strip()][:5]
+        if not targets:
+            return {"ok": False, "error": "informe ao menos 1 URL"}
+        pages: list[dict] = []
+        async with httpx.AsyncClient(headers={"User-Agent": _UA}, follow_redirects=False) as client:
+            for u in targets:
+                url = u if "://" in u else "https://" + u
+                got = await _get(client, url)
+                if got.get("status") != 200:
+                    continue
+                body = got.get("body") or ""
+                pages.append({"url": got.get("url") or url, "html": body, "text": _page_text(body)})
+        if not pages:
+            return {"ok": False, "error": "nenhuma URL acessível (status != 200)"}
+        facts = await _llm_extract_contacts(pages, razao or "")
+        return {"ok": True, "facts": facts,
+                "pages": [{"url": pg["url"], "chars": len(pg.get("text") or "")} for pg in pages]}
+
+
 TOOL_REGISTRY["br_search"] = {"code_reference": "aios.tools.br_enrich.BrSearchTool"}
 TOOL_REGISTRY["br_enrich"] = {"code_reference": "aios.tools.br_enrich.BrEnrichTool"}
+TOOL_REGISTRY["web_extract"] = {"code_reference": "aios.tools.br_enrich.WebExtractTool"}

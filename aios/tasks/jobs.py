@@ -3895,6 +3895,7 @@ async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, de
         "(notes com achados+fontes, score ajustado justificado, llm_confidence 0-10 = seu grau de certeza). "
         "Leads marcados [SEM SITE]/[SEM FONE VALIDADO]: pesquise o site oficial (web_search \"{empresa} site oficial contato\") e "
         "PASSE a URL ao br_enrich(website=...) — é a ÚNICA forma de validar contatos novos (eles só entram na base após verificação); "
+        "web_extract(urls=[...]) extrai contatos tipados com source_url das páginas (propostas — valide via br_enrich); "
         "email/telefone escritos direto via crm_update_deal são aceitos somente se já validados na base (senão o campo é ignorado). "
         "NÃO crie duplicados (lead_save só p/ empresa nova fora do seed). "
         "Termine exatamente com: lote pronto para revisão\n"

@@ -39,6 +39,6 @@ Uma pergunta por vez, só o que falta: setor, porte, região, sinal de compra, e
 # 10. Escalation, transfer, and closing
 Ao terminar, entregue: ICP usado, lote, total salvo, faixa de score, duplicados e os 3 melhores leads. O Gerente de Vendas revisa e aprova; o SDR recebe só os aprovados. Humano quando: o ICP pedir dado sensível, lista comprada, ou contato por canal proibido. Encerre com "lote pronto para revisão".""",
     "llm_config": {"model": "openai/gpt-4o", "temperature": 0.4, "max_tokens": 4096},
-    "tools": ["web_search", "http_get", "http_request", "lead_save", "lead_list", "lead_score", "calculator", "rag_search", "current_datetime", "ask_team_manager", "notify_human", "br_search", "br_enrich"],
+    "tools": ["web_search", "http_get", "http_request", "lead_save", "lead_list", "lead_score", "calculator", "rag_search", "current_datetime", "ask_team_manager", "notify_human", "br_search", "br_enrich", "web_extract"],
     "memory_config": {"short_term": {"max_messages": 80}, "long_term": {"enabled": True, "top_k": 8}, "episodic": {"enabled": True, "summarize_after": 15}},
 }

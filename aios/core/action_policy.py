@@ -82,6 +82,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     # reversible/internal drafts or low-risk internal writes
     "lead_save": ActionClass.REVERSIBLE_INTERNAL,
     "br_enrich": ActionClass.REVERSIBLE_INTERNAL,
+    "web_extract": ActionClass.REVERSIBLE_INTERNAL,
     "lead_review": ActionClass.REVERSIBLE_INTERNAL,
     "crm_set_follow_up": ActionClass.REVERSIBLE_INTERNAL,
     "code": ActionClass.REVERSIBLE_INTERNAL,
