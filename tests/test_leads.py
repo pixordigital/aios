@@ -244,6 +244,30 @@ class TestTemplate:
         await test_session.commit()
         assert {x["cnpj_raiz"] for x in seeded} == {"10000001", "20000002"}
 
+    async def test_seed_email_requires_site_verified_or_cadastral(self, test_session):
+        import aios.dashboard.app as app_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Site Email Org")
+        await test_session.commit()
+        test_session.add(BrEmpresa(
+            cnpj_raiz="30000003", razao_social="SITE EMAIL LTDA", porte="DEMAIS",
+            situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+            municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+            website="https://siteemail.example.com",
+        ))
+        test_session.add(BrContato(
+            cnpj_raiz="30000003", tipo="email", valor="sitemail@example.com",
+            source="site", confidence="public_found", status="active",
+        ))
+        await test_session.commit()
+
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="siteemail1",
+        )
+        assert seeded == []  # site-sourced email without verified site: hidden
+
     async def test_seed_hides_unvalidated_phone(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.core.br_empresas import BrContato, BrEmpresa

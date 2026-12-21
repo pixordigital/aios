@@ -6412,10 +6412,13 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
 
     def _rank_key(r):
         cts = _contatos_by_raiz.get(r.cnpj_raiz, [])
-        site_email = any(c.tipo == "email" and c.source == "site" and c.confidence == "public_found" for c in cts)
+        # Site-sourced emails count only with a verified official site
+        # (_shown_website); cadastral (Receita) emails are trusted.
+        site_email = (bool(_shown_website(r))
+                      and any(c.tipo == "email" and c.source == "site" and c.confidence == "public_found" for c in cts))
         # Only validated phones count — unvalidated numbers are never listed.
         has_phone = any(c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True for c in cts)
-        has_cadastral = any(c.tipo == "email" and c.confidence != "catchall" for c in cts)
+        has_cadastral = any(c.tipo == "email" and c.source == "receita" for c in cts)
         tier = 3 if (_shown_website(r) or has_phone or site_email) else 2 if has_cadastral else 1
         # already-crawled beats raw capital within a tier; operating
         # companies beat SPE project vehicles (similar names: pick the
@@ -6431,15 +6434,19 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         if r.cnpj_raiz in seen_raizs:
             continue  # global dedupe by raiz — never reseed the same company
         contatos = _contatos_by_raiz.get(r.cnpj_raiz, [])
-        emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"]
-        emails.sort(key=lambda c: 0 if c.source == "site" else 1)
+        # Strict email rule (mirrors phone/website): cadastral (Receita)
+        # emails count; site-sourced emails count only when the official
+        # site is verified (website shown).
+        website = _shown_website(r)
+        emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"
+                  and (c.source == "receita" or (c.source == "site" and bool(website)))]
+        emails.sort(key=lambda c: 0 if c.source == "receita" else 1)
         # Strict: only validated phones (proven on the verified official site)
         # may be listed; everything else stays hidden (no phone shown).
         phones = [c for c in contatos if c.tipo in ("phone", "whatsapp") and getattr(c, "validated", None) is True]
         phones.sort(key=lambda c: 0 if c.tipo == "whatsapp" else 1)
         email = emails[0].valor if emails else ""
         phone = phones[0].valor if phones else ""
-        website = _shown_website(r)
         if not (email or phone or website):
             continue
         if email and email.lower() in seen_emails:
