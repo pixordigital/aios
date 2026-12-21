@@ -393,6 +393,12 @@ def _site_matches(html: str, razao: str, cnpj_digits: str = "", municipio: str =
 async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None, municipio: str = "") -> str:
     """Deterministic site discovery (search engines are unreliable/poisoned
     from datacenter IPs): try candidate domains, fetch, verify CNPJ/razao."""
+    page = await _discover_website_page(razao, cnpj14, email, deadline, municipio)
+    return (page or {}).get("url") or ""
+
+
+async def _discover_website_page(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None, municipio: str = "") -> dict | None:
+    """Like _discover_website but returns the verified page (url + html)."""
     if deadline is None:
         deadline = time.monotonic() + 15
     candidates = _discover_candidates(razao, email)
@@ -404,8 +410,8 @@ async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadl
             if got.get("status") != 200:
                 continue
             if _site_matches(got.get("body") or "", razao, cnpj14, municipio):
-                return got.get("url") or f"https://{cand}"
-    return ""
+                return {"url": got.get("url") or f"https://{cand}", "html": got.get("body") or ""}
+    return None
 
 
 # --- Receita via BrasilAPI ---------------------------------------------------

@@ -301,6 +301,46 @@ class TestTemplate:
         assert d1.lead_email == "cadastral@x.com"
         assert d2.lead_email == ""
 
+    async def test_seed_discovers_website_for_record_without_site(self, test_session, monkeypatch):
+        import aios.dashboard.app as app_mod
+        import aios.tools.br_enrich as br_enrich_mod
+        from aios.core.br_empresas import BrContato, BrEmpresa
+
+        org = await _org(test_session, "Discover Site Org")
+        await test_session.commit()
+        test_session.add(BrEmpresa(
+            cnpj_raiz="40000004", razao_social="DISCOVER SITE LTDA", porte="DEMAIS",
+            situacao="ATIVA", situacao_codigo="02", is_active=True, uf="PB",
+            municipio="JOAO PESSOA", cnae_principal="4120-4/00", cnaes_secundarios=[],
+            website="", capital_social_cents=1000, natureza_juridica="2062"))
+        test_session.add(BrContato(
+            cnpj_raiz="40000004", tipo="phone", valor="5583999990000",
+            source="receita", confidence="public_found", status="active"))
+        await test_session.commit()
+
+        razao = "DISCOVER SITE LTDA"
+        cnpj = "40000004"
+        muni = "JOAO PESSOA"
+        phone = "5583999990000"
+        html = f"<html><title>{razao}</title> CNPJ {cnpj} {muni} telefone {phone}</html>"
+
+        async def _fake_page(razao, cnpj14="", email="", deadline=None, municipio=""):
+            return {"url": "https://discover-site.example.com/", "html": html}
+
+        monkeypatch.setattr(br_enrich_mod, "_discover_website_page", _fake_page)
+
+        seeded = await app_mod._seed_prospect_deals(
+            test_session, org.id, "agent-1", area="construtoras", uf="PB",
+            municipio="João Pessoa", qty=5, batch="discov1",
+        )
+        await test_session.commit()
+        assert len(seeded) == 1
+        row = (await test_session.execute(
+            select(CrmDeal).where(CrmDeal.id == seeded[0]["lead_id"])
+        )).scalar_one()
+        assert row.lead_phone == "5583999990000"
+        assert row.lead_email == ""
+
     async def test_seed_hides_unvalidated_phone(self, test_session):
         import aios.dashboard.app as app_mod
         from aios.core.br_empresas import BrContato, BrEmpresa

@@ -6438,6 +6438,28 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         # emails count; site-sourced emails count only when the official
         # site is verified (website shown).
         website = _shown_website(r)
+        if not website and not (r.website or "").strip():
+            # No verified site yet: discover the official site from public
+            # sources (razao/CNPJ/cidade candidates) and validate the
+            # record's contatos against it.
+            try:
+                from aios.tools.br_enrich import _discover_website_page, _apply_phone_validation
+                page = await _discover_website_page(
+                    r.razao_social or "", str(r.cnpj_raiz or ""),
+                    municipio=r.municipio or "")
+            except Exception:
+                page = None
+            if page:
+                c_dicts = [{"tipo": c.tipo, "valor": c.valor, "source": c.source} for c in contatos]
+                _apply_phone_validation(
+                    c_dicts, [page], r.razao_social or "",
+                    str(r.cnpj_raiz or ""), r.municipio or "")
+                for c, d in zip(contatos, c_dicts):
+                    if "validated" in d:
+                        setattr(c, "validated", bool(d["validated"]))
+                if not (r.website or "").strip():
+                    r.website = page["url"]
+                website = _shown_website(r)
         emails = [c for c in contatos if c.tipo == "email" and c.confidence != "catchall"
                   and (c.source == "receita" or (c.source == "site" and bool(website)))]
         emails.sort(key=lambda c: 0 if c.source == "receita" else 1)
