@@ -20,8 +20,14 @@
     <button type="button" class="btn btn-ghost btn-sm" id="ui-language-org" style="margin-top:0.375rem">Também definir como padrão da organização</button>
   </div>
 
+  <div id="settings-tabs" role="tablist" aria-label="Seções de configurações" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:1rem">
+    <button type="button" class="btn btn-primary btn-sm" data-settings-tab="servicos" role="tab" aria-selected="true">Serviços &amp; chaves</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="agentes" role="tab" aria-selected="false">Agentes</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="operacao" role="tab" aria-selected="false">Operação</button>
+  </div>
+
   <form method="POST" action="/dashboard/settings/save" id="settings-form" style="display:flex;flex-direction:column;gap:1rem">
-    <div class="card">
+    <div class="card" data-settings-group="servicos">
       <h3 style="margin-bottom:0.125rem">LLM — Provedores</h3>
       <p class="text-xs text-tertiary" style="margin:0 0 1rem">Pelo menos 1 obrigatória para agentes rodarem live. OpenRouter recomendado (agrega todos modelos).</p>
       <div class="grid-2">
@@ -43,7 +49,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" data-settings-group="servicos">
       <h3>Storage — S3 / Supabase</h3>
       <p class="text-xs text-tertiary" style="margin:0.125rem 0 1rem">Deixe vazio para usar <code>local</code> (/data). Preencha para S3/R2.</p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
@@ -59,7 +65,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" data-settings-group="servicos">
       <h3>SMTP — E-mail</h3>
       <p class="text-xs text-tertiary">Relatório semanal: <input class="input" type="email" name="weekly_report_email" value="{{ weekly_report_email or '' }}" placeholder="{{ user.email if user is defined else 'admin@empresa.com' }}"> Se vazio, usamos o primeiro administrador da organização. Se SMTP não estiver configurado, o envio aparece como indisponível no relatório; o Slack continua funcionando.</p>
       <div class="grid-2">
@@ -71,7 +77,7 @@
       </div>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--accent)">
+    <div class="card" style="border-left:3px solid var(--accent)" data-settings-group="operacao">
       <h3>Agendamento</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Agendamento nativo do AIOS: crie tipos de evento na <a href="/dashboard/calendar">Agenda</a> e compartilhe o link público <code>/book/seu-slug</code> — clientes escolhem horário sem sair do AIOS.</p>
       <div style="display:flex;gap:0.75rem;align-items:end;flex-wrap:wrap;max-width:560px">
@@ -149,7 +155,7 @@
       </div>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--amber)">
+    <div class="card" style="border-left:3px solid var(--amber)" data-settings-group="operacao">
       <h3>Alertas — Expiração por organização</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Alertas `PendingAction` (Deal Desk) expiram automaticamente. Padrão 7 dias, configurável por negócio.</p>
       <div style="display:flex;gap:0.75rem;align-items:end;max-width:320px">
@@ -159,7 +165,7 @@
       <p class="text-xs text-tertiary" style="margin-top:0.5rem">Alert-only: expira para `expired`, nunca bloqueia. Validação humana obrigatória.</p>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--border-accent)">
+    <div class="card" style="border-left:3px solid var(--border-accent)" data-settings-group="agentes">
       <div class="flex-between">
         <div>
           <h3 style="margin-bottom:0.125rem">Jornada Diária dos Agentes</h3>
@@ -213,7 +219,7 @@
       {% endif %}
     </div>
 
-    <div class="card">
+    <div class="card" data-settings-group="agentes">
       <div class="flex-between" style="align-items:flex-start;gap:1rem">
         <div>
           <h3 style="margin-bottom:0.125rem">Proatividade (follow-ups automáticos)</h3>
@@ -243,7 +249,7 @@
       {% endif %}
     </div>
 
-    <div class="card">
+    <div class="card" data-settings-group="servicos">
       <h3>Stripe / OAuth / Outros</h3>
       <div class="grid-2">
         <div><label>Stripe Secret <span class="text-tertiary">{{ masked.stripe_secret_key or '' }}</span></label><input class="input input-mono" name="stripe_secret_key" type="password" placeholder="{{ masked.stripe_secret_key or '' }}"></div>
@@ -333,6 +339,23 @@ async function toggleProactivity(el){
   }catch(e){}
   location.href='/dashboard/settings?proactivity='+(el.checked?'1':'0');
 }
+// Settings tabs (OpenBot grouped-settings pattern): cards stay in the same
+// form — hidden tabs still submit; only visibility changes.
+(function(){
+  var bar=document.getElementById('settings-tabs'); if(!bar) return;
+  var tabs=[].slice.call(bar.querySelectorAll('[data-settings-tab]'));
+  var cards=[].slice.call(document.querySelectorAll('#settings-form [data-settings-group]'));
+  function activate(name){
+    tabs.forEach(function(b){
+      var on=b.getAttribute('data-settings-tab')===name;
+      b.classList.toggle('btn-primary',on); b.classList.toggle('btn-ghost',!on);
+      b.setAttribute('aria-selected', on?'true':'false');
+    });
+    cards.forEach(function(c){ c.style.display = c.getAttribute('data-settings-group')===name ? '' : 'none'; });
+  }
+  tabs.forEach(function(b){ b.addEventListener('click',function(){ activate(b.getAttribute('data-settings-tab')); }); });
+  activate('servicos');
+})();
 function showBgOpts(){
   const v = document.querySelector('select[name="meet_bg_type"]').value;
   ['bgBlurOpts','bgColorOpts','bgStockOpts','bgCustomOpts'].forEach(id => {

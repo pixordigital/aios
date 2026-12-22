@@ -1096,6 +1096,10 @@ window.aiosI18n.register({
     #aios-chats-wrap.folded #aios-chats-body{display:none}
     .aios-chats-toggle svg{width:12px;height:12px;transition:transform .15s}
     #aios-chats-wrap.folded .aios-chats-toggle svg{transform:rotate(-90deg)}
+    .aios-group-toggle{background:none;border:0;color:var(--text-tertiary);cursor:pointer;padding:0;display:inline-flex;align-items:center}
+    .aios-group-toggle svg{width:12px;height:12px;transition:transform .15s}
+    .nav-group.folded .aios-group-toggle svg{transform:rotate(-90deg)}
+    .nav-group.folded>a{display:none}
     #aios-search-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;padding:12vh 1rem 1rem;z-index:200}
     #aios-search-overlay.open{display:flex}
     #aios-search-panel{width:100%;max-width:560px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden}
@@ -1142,6 +1146,41 @@ window.aiosI18n.register({
                 localStorage.setItem(CHATS_FOLD_KEY, folded ? '1' : '0');
             });
         }
+        // Collapsible module groups: the current page's group starts open,
+        // the rest folded; per-group choice persists. Ctrl+K finds all.
+        var GROUP_KEY = 'aios_nav_groups_folded';
+        function readGroupPrefs() {
+            try { var v = JSON.parse(localStorage.getItem(GROUP_KEY) || '{}'); return (v && typeof v === 'object') ? v : {}; }
+            catch (e) { return {}; }
+        }
+        (function initNavGroups() {
+            var prefs = readGroupPrefs();
+            document.querySelectorAll('.sidebar-nav .nav-group').forEach(function (g) {
+                var label = g.querySelector('.nav-group-label');
+                if (!label || label.querySelector('.aios-group-toggle')) return;
+                var slug = (label.textContent || '').trim().toLowerCase().replace(/\s+/g, '-').slice(0, 32);
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'aios-group-toggle';
+                btn.setAttribute('aria-label', 'Expandir ou recolher grupo');
+                btn.innerHTML = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>';
+                label.insertBefore(btn, label.firstChild);
+                function apply(folded) {
+                    g.classList.toggle('folded', folded);
+                    btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+                }
+                var hasActive = !!g.querySelector('a.active');
+                var folded = Object.prototype.hasOwnProperty.call(prefs, slug) ? !!prefs[slug] : !hasActive;
+                apply(folded);
+                btn.addEventListener('click', function () {
+                    var nowFolded = !g.classList.contains('folded');
+                    apply(nowFolded);
+                    prefs[slug] = nowFolded;
+                    try { localStorage.setItem(GROUP_KEY, JSON.stringify(prefs)); } catch (e) {}
+                });
+            });
+        })();
+
         // Pinnable rail: user-fixed shortcuts above the module menu (OpenBot
         // page-rail pattern). Pins persist per browser in localStorage.
         var PIN_KEY = 'aios_pinned_nav';
