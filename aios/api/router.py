@@ -47,6 +47,7 @@ from .agent_db import router as agent_db_router
 from .swarm import router as swarm_router
 from .sparc import router as sparc_router
 from .ocp import router as ocp_router
+from .prospect_crawl import router as prospect_crawl_router
 from .capabilities import router as capabilities_router
 from .innovation import router as innovation_router
 from .lia import router as lia_router
@@ -63,6 +64,7 @@ api_router.include_router(agent_db_router)
 api_router.include_router(swarm_router)
 api_router.include_router(sparc_router)
 api_router.include_router(ocp_router)
+api_router.include_router(prospect_crawl_router)
 api_router.include_router(capabilities_router)
 api_router.include_router(innovation_router)
 api_router.include_router(lia_router)

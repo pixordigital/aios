@@ -3624,6 +3624,13 @@ async def verify_fleet_job(ctx, payload: dict):
     return await run_fleet_verification(payload)
 
 
+async def prospect_crawl_job(ctx, payload: dict | None = None):
+    """ProspectCrawl map/scrape/crawl job (Fase 3 arq job)."""
+    from aios.core.prospect_crawl import run_prospect_crawl
+
+    return await run_prospect_crawl(payload or {})
+
+
 async def owner_escalation_job(ctx):
     """Telegram copy for owner messages past their 15-min ack window."""
     from aios.core.owner_notify import escalate_due
@@ -4122,6 +4129,7 @@ FUNCTIONS = [
     night_shift_job,
     owner_escalation_job,
     verify_fleet_job,
+    prospect_crawl_job,
 ]
 
 
