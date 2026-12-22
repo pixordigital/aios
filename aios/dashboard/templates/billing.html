@@ -36,7 +36,7 @@
         </div>
         <div style="text-align:right">
             {% if internal_mode %}<span class="badge" style="background:var(--cyan-dim);color:var(--cyan);border-color:var(--cyan)">sem cobrança</span>
-            {% elif subscription_id %}<span class="badge" style="border-color:var(--green);color:var(--green)">Assinatura ativa</span>{% else %}<span class="badge">Sem assinatura</span>{% endif %}
+            {% elif subscription_id %}<span class="badge" style="border-color:var(--green);color:var(--green)">Assinatura ativa</span>{% elif current_plan == 'unlimited' %}<span class="badge" style="border-color:var(--green);color:var(--green)">Ilimitado ativo</span>{% else %}<span class="badge">Sem assinatura</span>{% endif %}
             {% if not internal_mode %}<div style="font-size:0.6875rem;color:var(--text-tertiary);margin-top:0.25rem">ID: {{subscription_id[:12] if subscription_id else '—'}}</div>{% endif %}
         </div>
     </div>
@@ -215,13 +215,13 @@
             <div style="font-size:0.6875rem;color:var(--text-tertiary)">Ciclo atual</div><div style="font-weight:600">{{monthly.period}}</div><div style="font-size:0.75rem;color:var(--text-secondary)">{{monthly.day_of_month}}/{{monthly.days_in_month}} dias decorridos</div>
         </div>
         <div style="background:var(--accent-subtle);border:1px solid var(--accent-border);border-radius:6px;padding:0.75rem">
-            <div style="font-size:0.6875rem;color:var(--text-tertiary)">Próxima fatura</div><div style="font-weight:700;color:var(--accent)">{{monthly.next_billing}}</div><div style="font-size:0.75rem">em {{monthly.remaining_days}} dias — estimado <strong>R$ {{"%.2f"|format(monthly.forecast_cost*5.5)}}</strong></div>
+            {% if current_plan == 'unlimited' %}<div style="font-size:0.6875rem;color:var(--text-tertiary)">Cobrança</div><div style="font-weight:700;color:var(--accent)">Sem próxima fatura</div><div style="font-size:0.75rem">Plano Ilimitado — sem cobrança Stripe; valor exibido é só estimativa de custo de tokens.</div>{% else %}<div style="font-size:0.6875rem;color:var(--text-tertiary)">Próxima fatura</div><div style="font-weight:700;color:var(--accent)">{{monthly.next_billing}}</div><div style="font-size:0.75rem">em {{monthly.remaining_days}} dias — estimado <strong>R$ {{"%.2f"|format(monthly.forecast_cost*5.5)}}</strong></div>{% endif %}
         </div>
         <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.75rem">
-            <div style="font-size:0.6875rem;color:var(--text-tertiary)">O que está incluso</div><div style="font-size:0.8125rem">Plano {{plans.get(current_plan, {}).get('name', current_plan)}} já pago. Uso dentro do limite não gera extra. Excedente = upgrade ou pay-per-token (enterprise).</div>
+            <div style="font-size:0.6875rem;color:var(--text-tertiary)">O que está incluso</div><div style="font-size:0.8125rem">Plano {{plans.get(current_plan, {}).get('name', current_plan)}} já pago. Uso dentro do limite não gera extra. {% if current_plan == 'unlimited' %}Sem teto de tokens/mensagens no plano.{% else %}Excedente = upgrade ou pay-per-token (enterprise).{% endif %}</div>
         </div>
     </div>
-    {% if not subscription_id %}
+    {% if not subscription_id and current_plan == 'free' %}
     <div style="margin-top:0.75rem;padding:0.5rem 0.75rem;background:var(--amber-subtle);border:1px solid var(--amber);border-radius:6px;font-size:0.8125rem">Você está no plano gratuito. Para uso contínuo e maior limite, faça upgrade abaixo. Sem surpresa: só paga na virada do ciclo.</div>
     {% endif %}
 </div>
@@ -237,9 +237,13 @@
             <div style="font-size:0.75rem;color:var(--text-tertiary);margin-bottom:0.5rem">Ilustrativo, não preço configurado nem fatura — se lotar limite: ~R$ {{"%.0f"|format(info.max_tokens_per_month * 0.00015 * 5.5)}} (mini) / R$ {{"%.0f"|format(info.max_tokens_per_month * 0.005 * 5.5)}} (4o)</div>
             {% if name == current_plan and subscription_id %}
             <button class="btn btn-ghost btn-sm w-full" onclick="manageSubscription()">Gerenciar assinatura</button>
+            {% elif name == current_plan %}
+            <div style="font-size:0.75rem;color:var(--text-tertiary);text-align:center">Plano atual</div>
+            {% elif current_plan == 'unlimited' %}
+            <div style="font-size:0.75rem;color:var(--text-tertiary);text-align:center">Incluso no Ilimitado</div>
             {% elif name != 'free' %}
             <button class="btn btn-primary btn-sm w-full" onclick="upgrade('{{ name }}')">Fazer upgrade → {{name}}</button>
-            {% else %}<div style="font-size:0.75rem;color:var(--text-tertiary);text-align:center">Plano atual</div>{% endif %}
+            {% endif %}
         </div>
         {% endif %}
         {% endfor %}
@@ -275,6 +279,7 @@ window.aiosI18n.register({
     'dias)': 'días)',
     'sem cobrança': 'sin facturación',
     'Assinatura ativa': 'Suscripción activa',
+    'Ilimitado ativo': 'Ilimitado activo',
     'Sem assinatura': 'Sin suscripción',
     'Projeção indica estouro do plano:': 'La proyección indica exceso del plan:',
     'tokens projetados >': 'tokens proyectados >',
@@ -395,7 +400,12 @@ window.aiosI18n.register({
     'dias — estimado': 'días — estimado',
     'O que está incluso': 'Qué está incluido',
     'Plano': 'Plan',
-    'já pago. Uso dentro do limite não gera extra. Excedente = upgrade ou pay-per-token (enterprise).': 'ya pagado. El uso dentro del límite no genera extra. Excedente = upgrade o pay-per-token (enterprise).',
+    'já pago. Uso dentro do limite não gera extra.': 'ya pagado. El uso dentro del límite no genera extra.',
+    'Sem teto de tokens/mensagens no plano.': 'Sin límite de tokens/mensajes en el plan.',
+    'Excedente = upgrade ou pay-per-token (enterprise).': 'Excedente = upgrade o pago por token (enterprise).',
+    'Cobrança': 'Cobro',
+    'Sem próxima fatura': 'Sin próxima factura',
+    'Plano Ilimitado — sem cobrança Stripe; valor exibido é só estimativa de custo de tokens.': 'Plan Ilimitado — sin cobro Stripe; el valor mostrado es solo una estimación del costo de tokens.',
     'Você está no plano gratuito. Para uso contínuo e maior limite, faça upgrade abaixo. Sem surpresa: só paga na virada do ciclo.': 'Estás en el plan gratuito. Para uso continuo y mayor límite, haz upgrade abajo. Sin sorpresas: solo pagas al cambiar de ciclo.',
     'Planos disponíveis': 'Planes disponibles',
     'msg/dia ·': 'msg/día ·',
@@ -406,6 +416,7 @@ window.aiosI18n.register({
     '(4o)': '(4o)',
     'Gerenciar assinatura': 'Gestionar suscripción',
     'Fazer upgrade →': 'Hacer upgrade →',
+    'Incluso no Ilimitado': 'Incluido en Ilimitado',
     'Plano atual': 'Plan actual'
 });
 </script>

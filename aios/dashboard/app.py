@@ -4670,7 +4670,9 @@ async def billing_page(request: Request):
         org = await db.get(Organization, org_id)
         agent_count = (await db.execute(select(func.count(Agent.id)).where(Agent.org_id == org_id))).scalar() or 0
         team_count = (await db.execute(select(func.count(Team.id)).where(Team.org_id == org_id))).scalar() or 0
-    current_plan = org.extra_data.get("plan", "free") if org else "free"
+    # Pixor owner org is always Ilimitado — read path must not trust a stale
+    # extra_data.plan (before_flush only fires on ORM writes).
+    current_plan = "unlimited" if org and is_pixor_slug(org.slug) else ((org.extra_data or {}).get("plan", "free") if org else "free")
     plan_limits = PLANS.get(current_plan, PLANS["free"])
 
     from aios.core.limits import (

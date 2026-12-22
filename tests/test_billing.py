@@ -55,3 +55,20 @@ class TestBillingEnabled:
         async_client.cookies.set("aios_token", auth_headers["Authorization"].removeprefix("Bearer "))
         response = await async_client.get("/dashboard/billing")
         assert response.status_code == 200
+
+
+def test_billing_pixor_unlimited_display():
+    """Pixor org (always Ilimitado, no Stripe sub) must not render as free/starter:
+    free-plan banner gated on plan, current-plan card wins over upgrade buttons,
+    and the read path forces unlimited for the pixor slug."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    tpl = (root / "aios/dashboard/templates/billing.html").read_text()
+    app = (root / "aios/dashboard/app.py").read_text()
+
+    assert "not subscription_id and current_plan == 'free'" in tpl
+    assert tpl.index("elif name == current_plan %}") < tpl.index("Fazer upgrade")
+    assert "Incluso no Ilimitado" in tpl
+    assert "Sem próxima fatura" in tpl
+    assert '"unlimited" if org and is_pixor_slug(org.slug)' in app
