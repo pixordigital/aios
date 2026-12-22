@@ -1,5 +1,11 @@
 # pendingwork archive — done items (retrieve via grep/graphify, never read full at session start)
 
+### 2026-12-22 Provider switch auto + leftovers (1dae4b5, 38015fe) IMPLEMENTADO + DEPLOYED (38015fe)
+- DEPLOY: commits 1dae4b5 (provider switch auto+manual) e 38015fe (quality eval, provision_managed_org, slack webhook service, docs, .gitattributes) → push FF main → Coolify deploy fxixorwjd0acmvrcsfrh0w6y finished commit 38015fe; container :38015fe20c healthy; /health/ready all-ok.
+- FEITO: (1) provider switch baileys<->meta: `aios/core/whatsapp/provider_switch.py` (`target_provider` threshold 40, `switch_channel_provider`, `evaluate_provider_switches`) + wiring `/dashboard/whatsapp/risco` e `POST /channels/{cid}/provider-toggle` (`aios/dashboard/app.py`); (2) `aios/core/quality_eval.py` `judge_quality` (LLM judge + heuristic; heurístico detecta claims de corte cortada/truncada/incompleta); (3) `scripts/provision_managed_org.py` provision idempotente de org gerenciada; (4) `slack-webhook/` servidor Slack HMAC v0; (5) docs `MANAGED_SERVICE.md`, contrato rascunho `docs/contracts/MANAGED_SERVICE_CONTRACT_DRAFT.md`, REA Firecrawl/Meet Backgrounds; (6) `.gitattributes` (`graphify-out/graph.json merge=graphify`).
+- Testes: test_provider_switch 13✓, test_quality_eval 4✓ (incl. fix heurístico truncada), test_provision_managed_org 3✓, test_menu_simulation (simulação offline, sem testes pytest).
+- NÃO feito de propósito: `rea/` (1.2G clone tool, não commitado); graphify-out wiki/reflections (gerados; .gitattributes marca merge=graphify).
+
 ### 2026-12-22 UI fase 2 (agent_form prompt-first + nav de seções) DEPLOYED (045b88d)
 - FEITO (agent_form.html só; mesmo form/campos por baixo): (1) card prompt-first SÓ na criação (`#prompt-first-card`): chips de cenário (WhatsApp/leads/agenda/recuperação/suporte) + textarea livre; "Revisar e configurar" preenche business_description, solution_key e nome (se vazio), força modo simples e scrolla pro painel. (2) `#agent-sections-nav` sticky âncora p/ Básicas/Prompt/Modelo/Ferramentas/Skills/Memória (ids sec-* com scroll-margin).
 - Commit 045b88d rebased sobre e27a8db (origin avançou com Paperclip P2 8da35ad durante a fase) → push FF main → Coolify deploy chqyzomvvg7vh6vhsxra3yid finished; container :045b88d healthy; /health/ready sslip all-ok; marcadores no container OK; token temp id37 DELETADO.
