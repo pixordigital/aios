@@ -1,5 +1,11 @@
 # pendingwork archive — done items (retrieve via grep/graphify, never read full at session start)
 
+### 2026-12-22 ProspectCrawl Fase 3 (HTTP facade) IMPLEMENTADO (9e77b2e)
+- FEITO: `aios/core/prospect_crawl.py` — `start_prospect_crawl(mode, website, url, max_pages)` valida (mode ∈ map|scrape|crawl; map/crawl precisam de website; scrape precisa de url), gera job_id `pc:…`, enfileira arq job `aios.tasks.jobs.prospect_crawl_job` (timeout 900s) e persiste estado (Redis+memória, TTL 1d); `run_prospect_crawl` (job body) seta status running→done e roda: map → `map_site`, scrape → fetch do url + `_page_text`, crawl → `_crawl_site(max_pages)`. Fallback in-process quando Redis indisponível.
+- API: `aios/api/prospect_crawl.py` (router registrado em aios/api/router.py): POST /api/prospectcrawl/start {mode, website?, url?, max_pages?}, GET /api/prospectcrawl/{job_id} (404 se job não encontrado).
+- Testes: tests/test_prospect_crawl.py 5✓ (validação, enqueue arq com payload/timeout, run map c/ fake de map_site, run scrape c/ _get/_page_text fakes).
+- NÃO feito de propósito: render JS fallback (Fase 2, sem browser no env); /scrape é página única (fetch + _page_text), não crawl.
+
 ### 2026-12-22 Provider switch auto + leftovers (1dae4b5, 38015fe) IMPLEMENTADO + DEPLOYED (38015fe)
 - DEPLOY: commits 1dae4b5 (provider switch auto+manual) e 38015fe (quality eval, provision_managed_org, slack webhook service, docs, .gitattributes) → push FF main → Coolify deploy fxixorwjd0acmvrcsfrh0w6y finished commit 38015fe; container :38015fe20c healthy; /health/ready all-ok.
 - FEITO: (1) provider switch baileys<->meta: `aios/core/whatsapp/provider_switch.py` (`target_provider` threshold 40, `switch_channel_provider`, `evaluate_provider_switches`) + wiring `/dashboard/whatsapp/risco` e `POST /channels/{cid}/provider-toggle` (`aios/dashboard/app.py`); (2) `aios/core/quality_eval.py` `judge_quality` (LLM judge + heuristic; heurístico detecta claims de corte cortada/truncada/incompleta); (3) `scripts/provision_managed_org.py` provision idempotente de org gerenciada; (4) `slack-webhook/` servidor Slack HMAC v0; (5) docs `MANAGED_SERVICE.md`, contrato rascunho `docs/contracts/MANAGED_SERVICE_CONTRACT_DRAFT.md`, REA Firecrawl/Meet Backgrounds; (6) `.gitattributes` (`graphify-out/graph.json merge=graphify`).
