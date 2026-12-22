@@ -587,6 +587,7 @@ window.aiosI18n.register({
   'Configurações':'Configuración',
   'Começar':'Comenzar',
   'Conversas':'Conversaciones',
+  'Agentes':'Agentes',
   'Fixados':'Fijados',
   'Recolher conversas':'Contraer conversaciones',
   'Expandir conversas':'Expandir conversaciones',
@@ -689,6 +690,12 @@ window.aiosI18n.register({
             </div>
         </div>
         <nav class="sidebar-nav">
+            <div id="aios-agents-wrap">
+                <div class="nav-group-label" data-i18n="Agentes">Agentes</div>
+                <div id="aios-agents">
+                    <a class="aios-chat-row" href="/dashboard/agents"><span class="nav-text text-sm text-secondary">Carregando agentes…</span></a>
+                </div>
+            </div>
             <div id="aios-chats-wrap">
                 <div class="nav-group-label" style="display:flex;align-items:center;justify-content:space-between">
                     <span style="display:flex;align-items:center;gap:0.3rem"><button type="button" id="aios-chats-toggle" class="aios-chats-toggle" aria-expanded="true" aria-controls="aios-chats-body" title="Recolher conversas" aria-label="Recolher conversas" style="background:var(--bg-hover);border:1px solid var(--border);border-radius:6px;color:var(--text-tertiary);padding:0.1rem 0.3rem;cursor:pointer;display:inline-flex;align-items:center"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg></button>Conversas <span id="aios-pending-badge"></span></span>
@@ -1109,6 +1116,8 @@ window.aiosI18n.register({
     (function () {
         var esc = window.esc || function (s) { return String(s == null ? '' : s); };
         var chatsEl = document.getElementById('aios-chats');
+        var agentsEl = document.getElementById('aios-agents');
+        var agentsWrap = document.getElementById('aios-agents-wrap');
         var badgeEl = document.getElementById('aios-pending-badge');
         // Fold/unfold the Conversas block (declutter); choice persists per browser.
         var chatsWrap = document.getElementById('aios-chats-wrap');
@@ -1204,6 +1213,22 @@ window.aiosI18n.register({
                         badgeEl.innerHTML = j.pending_approvals > 0
                             ? '<a href="/dashboard/approvals" class="badge" style="display:inline-flex;background:var(--amber-subtle);color:var(--amber);border-color:var(--amber);font-size:0.65rem;text-decoration:none;vertical-align:middle" title="Aprovações pendentes">' + j.pending_approvals + '</a>'
                             : '';
+                    }
+                    // Agent switcher: active agents on top; click opens the
+                    // agent's filtered inbox. Amber dot = needs a human.
+                    if (agentsEl) {
+                        if (!j.agents || !j.agents.length) {
+                            if (agentsWrap) agentsWrap.style.display = 'none';
+                        } else {
+                            agentsEl.innerHTML = j.agents.map(function (a) {
+                                var ini = (a.name || '?').split(/\s+/).map(function (w) { return w[0]; }).slice(0, 2).join('').toUpperCase();
+                                var adot = a.needs_you ? '<span class="aios-chat-dot" title="Precisa de você"></span>' : '';
+                                return '<a class="aios-chat-row" href="/dashboard/conversations?agent_id=' + esc(a.id) + '">'
+                                    + '<span class="aios-chat-avatar">' + esc(ini) + '</span>'
+                                    + '<span class="nav-text" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</span>'
+                                    + adot + '</a>';
+                            }).join('');
+                        }
                     }
                     if (!j.chats || !j.chats.length) {
                         chatsEl.innerHTML = '<div class="nav-text text-sm text-secondary" style="padding:.4rem .5rem">Nenhuma conversa ainda.</div>';

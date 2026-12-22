@@ -1200,7 +1200,33 @@ async def sidebar_chats(request: Request):
                     "updated_at": c.updated_at.isoformat() if c.updated_at else None,
                 }
             )
-    return JSONResponse({"chats": chats, "pending_approvals": pending_total})
+        # Sidebar agent switcher (OpenBot pattern, adapted): active agents
+        # with a needs-you dot when any of their conversations waits on a
+        # human. Clicking an agent opens its filtered inbox.
+        agents_rows = (
+            await db.execute(
+                select(Agent)
+                .where(Agent.org_id == org_id, Agent.status == "active")
+                .order_by(Agent.name)
+            )
+        ).scalars().all()
+        agent_needs: set[str] = set()
+        if agents_rows:
+            for _aid, _extra in (
+                await db.execute(
+                    select(Conversation.agent_id, Conversation.extra_data).where(
+                        Conversation.org_id == org_id,
+                        Conversation.agent_id.in_([a.id for a in agents_rows]),
+                    )
+                )
+            ).all():
+                _ex = _extra or {}
+                if (_ex.get("handover") or {}).get("status") == "human" or _ex.get("unanswered_questions"):
+                    agent_needs.add(_aid)
+        agents = [
+            {"id": a.id, "name": a.name, "needs_you": a.id in agent_needs} for a in agents_rows
+        ]
+    return JSONResponse({"chats": chats, "pending_approvals": pending_total, "agents": agents})
 
 
 @router.get("/search")
@@ -3294,11 +3320,13 @@ async def team_delete(request: Request, tid: str):
 # ─── Conversations, Channels (unchanged) ───
 
 @router.get("/conversations", response_class=HTMLResponse)
-async def conversation_list(request: Request, q: str = "", page: int = 1):
+async def conversation_list(request: Request, q: str = "", page: int = 1, agent_id: str = ""):
     org_id = await _org_filter(request)
     per = 20
     async with db_session() as db:
         base = select(Conversation).where(Conversation.org_id == org_id)
+        if agent_id:
+            base = base.where(Conversation.agent_id == agent_id)
         if q:
             base = base.where((Conversation.channel.ilike(f"%{q}%")) | (Conversation.external_id.ilike(f"%{q}%")))
         total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
@@ -3306,7 +3334,7 @@ async def conversation_list(request: Request, q: str = "", page: int = 1):
         for conv in convs:
             cnt = (await db.execute(select(func.count(Message.id)).where(Message.conversation_id == conv.id))).scalar() or 0
             conv._msg_count = cnt
-    return await _render("conversations.html", request, title="Conversas", conversations=convs, q=q, page=page, total=total, per=per)
+    return await _render("conversations.html", request, title="Conversas", conversations=convs, q=q, page=page, total=total, per=per, agent_id=agent_id)
 
 
 @router.post("/conversations/{conv_id}/handover")
