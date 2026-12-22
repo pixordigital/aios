@@ -56,6 +56,7 @@
     <form method="POST" action="/dashboard/evolution/{{name}}/delete" style="display:inline" onsubmit="return confirm(window.aiosI18n.t('Excluir')+' {{name}}?')"><button class="btn btn-ghost btn-sm" style="color:var(--red)">Excluir</button></form>
   </div>
   <div style="font-size:0.6875rem;color:var(--text-tertiary)">Webhook: <span class="font-mono">/api/whatsapp/webhook/evolution/{{name}}</span></div>
+  {% if ch and ch.id %}<form method="POST" action="/dashboard/channels/{{ch.id}}/provider-toggle" style="display:inline"><button class="btn btn-ghost btn-sm">{% if ch.config.get('provider','baileys') == 'baileys' %}Trocar para Meta{% else %}Voltar ao Baileys{% endif %}</button></form>{% endif %}
 </div>
 {% endfor %}
 </div>
