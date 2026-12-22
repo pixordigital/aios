@@ -3499,7 +3499,7 @@ async def channel_new_form(request: Request):
 
 
 @router.get("/channels/{cid}/edit", response_class=HTMLResponse)
-async def channel_edit_form(request: Request, cid: str):
+async def channel_edit_form(request: Request, cid: str, error: str = ""):
     org_id = await _org_filter(request)
     async with db_session() as db:
         channel = await db.get(ChannelConnection, cid)
@@ -3525,7 +3525,7 @@ async def channel_edit_form(request: Request, cid: str):
         agent_id=channel.agent_id,
         team_id=channel.team_id,
     )
-    return await _render("channel_form.html", request, title="Editar Canal", channel=channel_view, agents=agents, teams=teams)
+    return await _render("channel_form.html", request, title="Editar Canal", channel=channel_view, agents=agents, teams=teams, error=error)
 
 
 @router.post("/channels/{cid}/provider-toggle")
@@ -3548,9 +3548,17 @@ async def channel_provider_toggle(request: Request, cid: str):
         res = await switch_channel_provider(channel, target)
         if res.get("ok"):
             await db.commit()
-    # Failure renders as a redirect with the reason: returning a template from
-    # a POST without response_class=HTMLResponse came back as JSON-encoded HTML.
-    return RedirectResponse(f"/dashboard/channels?msg={quote(res.get('message') or 'Switch falhou.')}", status_code=303)
+    if not res.get("ok"):
+        # Keep the user where the fix lives: the channel form has the Meta
+        # credentials the switch needs (and shows the reason).
+        return RedirectResponse(
+            f"/dashboard/channels/{cid}/edit?error={quote(res.get('message') or 'Switch falhou.')}",
+            status_code=303,
+        )
+    # Back to the page the button was on (WhatsApp instances or channel form).
+    path = urlsplit(request.headers.get("referer") or "").path
+    back = path if path.startswith("/dashboard") else "/dashboard/whatsapp"
+    return RedirectResponse(f"{back}?msg={quote(res.get('message') or '')}", status_code=303)
 
 
 CHANNEL_CONFIG_FIELDS = {
@@ -7756,7 +7764,7 @@ async def knowledge_promote(request: Request, record_id: str):
 
 # ─── WhatsApp (Gateway unificado: Evolution engine + wrapper) ───
 @router.get("/whatsapp", response_class=HTMLResponse)
-async def whatsapp_gateway_page(request: Request):
+async def whatsapp_gateway_page(request: Request, msg: str = ""):
     from aios.core.evolution_api import evo_fetch_instances
     instances = await evo_fetch_instances()
     org_id = await _org_filter(request)
@@ -7777,7 +7785,7 @@ async def whatsapp_gateway_page(request: Request):
         mine = {c.config.get("instance") for c in chans if c.config}
         instances = [i for i in instances if i.get("_name") in mine]
     gateway = {"mode": "unificado"}
-    return await _render("whatsapp_instances.html", request, title="WhatsApp", instances=instances, chan_map=chan_map, gateway=gateway)
+    return await _render("whatsapp_instances.html", request, title="WhatsApp", instances=instances, chan_map=chan_map, gateway=gateway, msg=msg)
 
 
 @router.post("/whatsapp/draft-send")

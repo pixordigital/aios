@@ -221,6 +221,47 @@ class TestProviderToggleRoute:
             follow_redirects=False,
         )
         assert response.status_code == 303
-        assert response.headers["location"].startswith("/dashboard/channels?msg=")
-        assert "%20" in response.headers["location"]  # reason was quoted, not dropped
+        # Goes to the channel form (where the Meta credentials live), not the
+        # channels list, and the reason survives quoting.
+        assert response.headers["location"].startswith(
+            f"/dashboard/channels/{chan.id}/edit?error="
+        )
         assert "Meta" in response.headers["location"]
+
+    @pytest.mark.asyncio
+    async def test_toggle_success_returns_to_referring_page(
+        self, test_db_session, test_org, test_user, auth_client, monkeypatch
+    ):
+        from datetime import datetime, timezone
+
+        import jwt
+
+        from aios.config import settings
+        from aios.core.whatsapp import provider_switch
+        from aios.db.models import ChannelConnection
+
+        token = jwt.encode(
+            {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+             "iat": datetime.now(timezone.utc)},
+            settings.jwt_secret, algorithm="HS256",
+        )
+        auth_client.cookies.set("aios_token", token)
+        chan = ChannelConnection(
+            org_id=test_org.id, channel_type="evolution", label="w",
+            config={"instance": "base", "provider": "baileys"},
+            is_active=True,
+        )
+        test_db_session.add(chan)
+        await test_db_session.commit()
+
+        async def fake_switch(row, target):
+            return {"ok": True, "action": "ready", "instance": "base-meta", "message": "pronta"}
+
+        monkeypatch.setattr(provider_switch, "switch_channel_provider", fake_switch)
+        response = await auth_client.post(
+            f"/dashboard/channels/{chan.id}/provider-toggle",
+            headers={"referer": "http://test/dashboard/whatsapp"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/dashboard/whatsapp?msg=pronta"
