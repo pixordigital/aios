@@ -783,7 +783,7 @@ async def advance_business_run(db, run_task_id: str, actor_id: str) -> dict[str,
             )
             if not verdict.ok:
                 raise ExecutionDenied(f"auto-review blocked: {verdict.reason}")
-        result = execute_controlled_business_action(
+        result = await execute_controlled_business_action(
             adapter=step.adapter or "",
             action=step.action or "",
             payload=payload,

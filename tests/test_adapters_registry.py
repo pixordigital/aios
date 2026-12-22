@@ -22,7 +22,7 @@ EXPECTED_ADAPTERS = {
 }
 
 
-def test_default_registry_registered_but_not_approved():
+async def test_default_registry_registered_but_not_approved():
     registry = build_business_execution_registry()
 
     for name in EXPECTED_ADAPTERS:
@@ -34,7 +34,7 @@ def test_default_registry_registered_but_not_approved():
     assert registry.get("crm_internal") is None
 
     with pytest.raises(ExecutionDenied, match="adapter not approved"):
-        registry.execute(
+        await registry.execute(
             adapter="email_resend",
             action="send_email",
             payload={"to": "a@b.test", "subject": "hi", "body": "hello"},
@@ -42,7 +42,7 @@ def test_default_registry_registered_but_not_approved():
         )
 
 
-def test_sandbox_sender_and_approved_allows_execute():
+async def test_sandbox_sender_and_approved_allows_execute():
     sent: list[dict] = []
 
     def sandbox_sender(*, action, payload, idempotency_key):
@@ -58,7 +58,7 @@ def test_sandbox_sender_and_approved_allows_execute():
     assert adapter is not None
     assert adapter.approved is True
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "user@example.test", "subject": "Sandbox", "body": "hello"},
@@ -72,7 +72,7 @@ def test_sandbox_sender_and_approved_allows_execute():
     assert sent[0]["idempotency_key"] == "idem-sandbox-ok"
 
 
-def test_native_present_as_primary_calendar():
+async def test_native_present_as_primary_calendar():
     registry = build_business_execution_registry()
 
     cal = registry.get("calendar_native")
@@ -85,7 +85,7 @@ def test_native_present_as_primary_calendar():
     assert registry.get("calendar_calcom") is None
 
 
-def test_typed_settings_csv_approves_only_with_config():
+async def test_typed_settings_csv_approves_only_with_config():
     sent: list[dict] = []
     settings = SimpleNamespace(
         execution_approved_adapters="email_resend",
@@ -100,7 +100,7 @@ def test_typed_settings_csv_approves_only_with_config():
     email = registry.get("email_resend")
     assert email is not None and email.approved is True
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "u@example.test", "subject": "s", "body": "b"},
@@ -110,7 +110,7 @@ def test_typed_settings_csv_approves_only_with_config():
     assert len(sent) == 1
 
     with pytest.raises(ExecutionDenied, match="not approved"):
-        registry.execute(
+        await registry.execute(
             adapter="whatsapp_evolution",
             action="send_text",
             payload={"recipient": "5511", "org_id": "org1", "approved": True, "text": "hi"},
@@ -118,7 +118,7 @@ def test_typed_settings_csv_approves_only_with_config():
         )
 
 
-def test_per_adapter_flag_denied_when_missing_config():
+async def test_per_adapter_flag_denied_when_missing_config():
     settings = SimpleNamespace(execution_adapter_email_resend_approved=True)
     registry = build_business_execution_registry(settings=settings)
 
@@ -131,7 +131,7 @@ def test_per_adapter_flag_denied_when_missing_config():
     ]
 
     with pytest.raises(ExecutionDenied, match="not approved"):
-        registry.execute(
+        await registry.execute(
             adapter="email_resend",
             action="send_email",
             payload={"to": "u@example.test", "subject": "s", "body": "b"},
@@ -139,7 +139,7 @@ def test_per_adapter_flag_denied_when_missing_config():
         )
 
 
-def test_native_approval_reports_missing_client():
+async def test_native_approval_reports_missing_client():
     settings = SimpleNamespace(
         execution_adapter_calendar_native_approved=True,
         # no client wired
@@ -162,7 +162,7 @@ def test_native_approval_reports_missing_client():
     assert cal_ok is not None and cal_ok.approved is True
 
 
-def test_registry_wires_real_whatsapp_sender_when_approved_and_configured():
+async def test_registry_wires_real_whatsapp_sender_when_approved_and_configured():
     from types import SimpleNamespace as _SN
 
     settings = _SN(
@@ -178,7 +178,7 @@ def test_registry_wires_real_whatsapp_sender_when_approved_and_configured():
     assert callable(getattr(wa, "sender", None))
 
 
-def test_registry_wires_real_email_sender_when_approved_and_configured():
+async def test_registry_wires_real_email_sender_when_approved_and_configured():
     from types import SimpleNamespace as _SN
 
     settings = _SN(
@@ -193,7 +193,7 @@ def test_registry_wires_real_email_sender_when_approved_and_configured():
     assert callable(getattr(email, "sender", None))
 
 
-def test_registry_wires_injected_native_client_when_approved():
+async def test_registry_wires_injected_native_client_when_approved():
     from types import SimpleNamespace as _SN
 
     settings = _SN(
@@ -210,7 +210,7 @@ def test_registry_wires_injected_native_client_when_approved():
     assert getattr(cal, "client", None) is not None
 
 
-def test_registry_no_real_sender_without_approval():
+async def test_registry_no_real_sender_without_approval():
     from types import SimpleNamespace as _SN
 
     settings = _SN(

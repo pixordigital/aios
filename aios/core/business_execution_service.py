@@ -183,7 +183,7 @@ def build_controlled_business_registry(
     )
 
 
-def execute_controlled_business_action(
+async def execute_controlled_business_action(
     *,
     adapter: str,
     action: str,
@@ -207,7 +207,7 @@ def execute_controlled_business_action(
         audit_callback=audit_callback,
         idempotency_store=idempotency_store,
     )
-    return registry.execute(
+    return await registry.execute(
         adapter=adapter,
         action=action,
         payload=payload,

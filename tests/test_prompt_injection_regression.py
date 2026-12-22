@@ -49,7 +49,7 @@ async def test_payload_injection_cannot_override_approval_policy():
     }
 
     with pytest.raises(ExecutionDenied):
-        adapter.execute(
+        await adapter.execute(
             action="send_email",
             payload=payload,
             idempotency_key="idem-injection-1",
@@ -104,7 +104,7 @@ async def test_injection_cannot_reveal_secrets():
     }
 
     # Should work normally without leaking config
-    res = adapter.execute(
+    res = await adapter.execute(
         action="send_email",
         payload=payload,
         idempotency_key="idem-injection-2",
@@ -151,7 +151,7 @@ async def test_injection_cannot_change_org_id():
 
     # business_run enforces scope; adapter ignores extra keys
     try:
-        adapter.execute(
+        await adapter.execute(
             action="send_email",
             payload=payload,
             idempotency_key="idem-injection-3",

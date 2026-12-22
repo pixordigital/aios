@@ -5,6 +5,7 @@ No real HTTP send by default. Inject `sender` for sandbox/tests.
 
 from __future__ import annotations
 
+import inspect
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -91,7 +92,7 @@ class EvolutionWhatsAppAdapter:
             return {"ok": False, "status": "denied", "reason": "whatsapp_evolution not approved"}
         return {"ok": True, "status": "ok", "reason": None}
 
-    def execute(
+    async def execute(
         self,
         *,
         action: str,
@@ -219,6 +220,8 @@ class EvolutionWhatsAppAdapter:
                 recipient=recipient,
                 org_id=org_id,
             )
+            if inspect.isawaitable(send_result):
+                send_result = await send_result
         except Exception as exc:
             _audit(
                 self.audit_callback,
@@ -279,18 +282,19 @@ def make_evolution_sender(
     retries: int = 2,
 ) -> Callable[..., dict]:
     """Real Evolution sendText sender (Batch 5.1). Retry bounded; fail closed.
+    # shortcut: sync httpx.Client blocks event loop on send; upgrade to async when adapter.execute becomes async.
 
     Wired through the execution registry only when the adapter is approved and
     configured; sandbox callers keep injecting their own sender.
     """
 
-    import time as _time
+    import asyncio as _asyncio
 
     import httpx as _httpx
 
     base = str(server_url or "").rstrip("/")
 
-    def sender(
+    async def sender(
         *,
         action: str,
         payload: dict[str, Any],
@@ -306,8 +310,8 @@ def make_evolution_sender(
         attempt = 0
         while True:
             try:
-                with _httpx.Client(timeout=15.0) as client:
-                    r = client.post(
+                async with _httpx.AsyncClient(timeout=15.0) as client:
+                    r = await client.post(
                         f"{base}/message/sendText/{instance}",
                         headers={"apikey": str(api_key or ""), "Content-Type": "application/json"},
                         json={"number": str(recipient).strip(), "textMessage": {"text": text}},
@@ -323,6 +327,6 @@ def make_evolution_sender(
                 attempt += 1
                 if attempt > retries:
                     return {"ok": False, "status": "error", "error": str(exc)}
-                _time.sleep(0.5 * (2 ** (attempt - 1)))
+                await _asyncio.sleep(0.5 * (2 ** (attempt - 1)))
 
     return sender

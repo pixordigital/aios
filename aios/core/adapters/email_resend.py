@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import inspect
 from typing import Any, Callable
 
 from aios.core.business_execution import ExecutionDenied, ExecutionResult
@@ -62,7 +63,7 @@ class ResendEmailAdapter:
         """Batch 5.1 health: fail-closed config/approval probe. No network."""
         return _email_health(self.config, approved=bool(self.approved))
 
-    def execute(
+    async def execute(
         self,
         *,
         action: str,
@@ -156,6 +157,8 @@ class ResendEmailAdapter:
             payload=send_payload,
             idempotency_key=key,
         )
+        if inspect.isawaitable(sender_result):
+            sender_result = await sender_result
 
         result = ExecutionResult(
             ok=True,
@@ -192,18 +195,19 @@ def make_resend_sender(
     retries: int = 2,
 ) -> Callable[..., dict]:
     """Real Resend HTTP sender (Batch 5.1). Retry bounded; fail closed.
+    # shortcut: sync httpx.Client blocks event loop on send; upgrade to async when adapter.execute becomes async.
 
     Wired through the execution registry only when the adapter is approved and
     configured; sandbox callers keep injecting their own sender.
     """
 
-    import time as _time
+    import asyncio as _asyncio
 
     import httpx as _httpx
 
     endpoint = "https://api.resend.com/emails"
 
-    def sender(
+    async def sender(
         *,
         action: str,
         payload: dict[str, Any],
@@ -223,8 +227,8 @@ def make_resend_sender(
         attempt = 0
         while True:
             try:
-                with _httpx.Client(timeout=20.0) as client:
-                    r = client.post(
+                async with _httpx.AsyncClient(timeout=20.0) as client:
+                    r = await client.post(
                         endpoint,
                         headers={
                             "Authorization": f"Bearer {str(api_key or '')}",
@@ -243,6 +247,6 @@ def make_resend_sender(
                 attempt += 1
                 if attempt > retries:
                     return {"ok": False, "status": "error", "error": str(exc)}
-                _time.sleep(0.5 * (2 ** (attempt - 1)))
+                await _asyncio.sleep(0.5 * (2 ** (attempt - 1)))
 
     return sender

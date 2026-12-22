@@ -686,6 +686,21 @@ async def _process_inbound_once(
                     raise
             await db.refresh(conv)
 
+        # Handoff-back trigger while the conversation is in human mode: the
+        # trigger ("volta pro bot") is an internal instruction, not content
+        # the customer should see. Reset handover to bot and drop the
+        # message row; the agent resumes on the next real message.
+        from aios.core.handover import get_handover, set_handover
+        from aios.core.whatsapp_guard import is_handover_return
+
+        if is_handover_return(text or "") and get_handover(conv).get("status") == "human":
+            set_handover(conv, "bot")
+            try:
+                await db.commit()
+            except Exception:
+                await db.rollback()
+            return
+
         # save inbound message
         # Provider message id -> idempotency key. Webhook retries (Slack sends
         # event retries, Evolution redelivers) used to insert a duplicate row
@@ -950,6 +965,26 @@ async def _process_inbound_once(
                     "public_web crm backstop failed conv=%s",
                     getattr(conv, "id", "?"), exc_info=True,
                 )
+
+        # Human takeover (WhatsApp coexistence): the owner on the phone
+        # takes over the conversation (own-number message).
+        from aios.core.handover import apply_inbound_handover, get_handover
+        from aios.core.whatsapp_guard import get_own_number
+
+        _before = get_handover(conv)
+        _skip_agent = apply_inbound_handover(
+            conv,
+            own_number=get_own_number(conn),
+            contact=contact,
+            text=text,
+        )
+        if get_handover(conv) != _before:
+            try:
+                await db.commit()
+            except Exception:
+                await db.rollback()
+        if _skip_agent:
+            return
 
         # resolve agent or team (both-bound: org's active setup decides —
         # 'multi' prefers the team, 'single'/default prefers the agent)

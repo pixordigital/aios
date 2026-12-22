@@ -14,14 +14,14 @@ NEW_ADAPTERS = [
 
 
 @pytest.mark.parametrize("name,action,_missing", NEW_ADAPTERS)
-def test_new_rails_default_unapproved_fail_closed(name: str, action: str, _missing: str):
+async def test_new_rails_default_unapproved_fail_closed(name: str, action: str, _missing: str):
     registry = build_business_execution_registry()
     adapter = registry.get(name)
     assert adapter is not None
     assert adapter.approved is False
 
     with pytest.raises(ExecutionDenied, match="not approved"):
-        registry.execute(
+        await registry.execute(
             adapter=name,
             action=action,
             payload={"org_id": "org1"},
@@ -30,7 +30,7 @@ def test_new_rails_default_unapproved_fail_closed(name: str, action: str, _missi
 
 
 @pytest.mark.parametrize("name,action,missing_key", NEW_ADAPTERS)
-def test_new_rails_requested_without_sandbox_reports_missing(name: str, action: str, missing_key: str):
+async def test_new_rails_requested_without_sandbox_reports_missing(name: str, action: str, missing_key: str):
     settings = SimpleNamespace(**{f"execution_adapter_{name}_approved": True})
     registry = build_business_execution_registry(settings=settings)
     adapter = registry.get(name)
@@ -40,7 +40,7 @@ def test_new_rails_requested_without_sandbox_reports_missing(name: str, action: 
 
 
 @pytest.mark.parametrize("name,action,_missing", NEW_ADAPTERS)
-def test_new_rails_sandbox_sender_executes_stub(name: str, action: str, _missing: str):
+async def test_new_rails_sandbox_sender_executes_stub(name: str, action: str, _missing: str):
     sent: list[dict] = []
 
     def sandbox_sender(**kw):
@@ -54,7 +54,7 @@ def test_new_rails_sandbox_sender_executes_stub(name: str, action: str, _missing
     assert adapter.approved is True
     assert getattr(adapter, "sandbox_mode", False) is True
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter=name,
         action=action,
         payload={"org_id": "org1", "ref": "x"},
@@ -71,7 +71,7 @@ def test_new_rails_sandbox_sender_executes_stub(name: str, action: str, _missing
 
 
 @pytest.mark.parametrize("name,action,_missing", NEW_ADAPTERS)
-def test_new_rails_missing_idempotency_fail_closed(name: str, action: str, _missing: str):
+async def test_new_rails_missing_idempotency_fail_closed(name: str, action: str, _missing: str):
     settings = SimpleNamespace(execution_approved_adapters=name)
     registry = build_business_execution_registry(settings=settings, sandbox_senders={name: lambda **_: {"id": "1"}})
     adapter = registry.get(name)
@@ -81,7 +81,7 @@ def test_new_rails_missing_idempotency_fail_closed(name: str, action: str, _miss
 
 
 @pytest.mark.parametrize("name,_action,_missing", NEW_ADAPTERS)
-def test_new_rails_unsupported_action_fail_closed(name: str, _action: str, _missing: str):
+async def test_new_rails_unsupported_action_fail_closed(name: str, _action: str, _missing: str):
     settings = SimpleNamespace(execution_approved_adapters=name)
     registry = build_business_execution_registry(settings=settings, sandbox_senders={name: lambda **_: {"id": "1"}})
     adapter = registry.get(name)

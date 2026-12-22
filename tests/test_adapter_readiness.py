@@ -1,7 +1,7 @@
 """Per-adapter readiness report (configured/approved/missing_config)."""
 
 
-def test_adapter_readiness_reports_configured_approved_missing():
+async def test_adapter_readiness_reports_configured_approved_missing():
     from aios.core.adapters.registry import adapter_readiness
 
     out = adapter_readiness(settings=None, db=None, approved_adapters=[])
@@ -13,7 +13,7 @@ def test_adapter_readiness_reports_configured_approved_missing():
         assert isinstance(row["missing_config"], list), name
 
 
-def test_resend_adapter_sandbox_canary_rollback_no_external_effects():
+async def test_resend_adapter_sandbox_canary_rollback_no_external_effects():
     """Sandbox→canary→rollback: sandbox called, canary uses separate sandbox sender,
     rollback restores fail-closed, no external side effects."""
     from aios.core.adapters.email_resend import ResendEmailAdapter, make_resend_sender
@@ -32,7 +32,7 @@ def test_resend_adapter_sandbox_canary_rollback_no_external_effects():
 
     # Sandbox pass
     adapter = ResendEmailAdapter(approved=True, config=cfg, sender=sandbox_sender)
-    res = adapter.execute(
+    res = await adapter.execute(
         action="send_email",
         payload={"to": "a@b.com", "subject": "s", "body": "x"},
         idempotency_key="idem-sandbox",
@@ -43,7 +43,7 @@ def test_resend_adapter_sandbox_canary_rollback_no_external_effects():
 
     # Canary uses separate sandbox sender (no live send)
     canary_adapter = ResendEmailAdapter(approved=True, config=cfg, sender=canary_sender)
-    res2 = canary_adapter.execute(
+    res2 = await canary_adapter.execute(
         action="send_email",
         payload={"to": "a@b.com", "subject": "s", "body": "x"},
         idempotency_key="idem-canary",
@@ -54,7 +54,7 @@ def test_resend_adapter_sandbox_canary_rollback_no_external_effects():
     # Rollback / fail-closed: unapproved stays denied
     blocked_adapter = ResendEmailAdapter(approved=False, config=cfg, sender=canary_sender)
     try:
-        blocked_adapter.execute(
+        await blocked_adapter.execute(
             action="send_email",
             payload={"to": "a@b.com", "subject": "s", "body": "x"},
             idempotency_key="idem-blocked",

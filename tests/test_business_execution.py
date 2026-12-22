@@ -41,11 +41,11 @@ class DryRunAdapter:
         )
 
 
-def test_unconfigured_adapter_fails_closed():
+async def test_unconfigured_adapter_fails_closed():
     registry = ExecutionRegistry(idempotency_store=None, require_durable_idempotency=False)
 
     with pytest.raises(ExecutionDenied, match="not configured"):
-        registry.execute(
+        await registry.execute(
             adapter="missing",
             action="invoice.create",
             payload={"customer": "acme", "org_id": "org1"},
@@ -53,12 +53,12 @@ def test_unconfigured_adapter_fails_closed():
         )
 
 
-def test_unapproved_adapter_fails_closed():
+async def test_unapproved_adapter_fails_closed():
     registry = ExecutionRegistry(idempotency_store=None, require_durable_idempotency=False)
     registry.register(DryRunAdapter(approved=False))
 
     with pytest.raises(ExecutionDenied, match="not approved"):
-        registry.execute(
+        await registry.execute(
             adapter="dry_run",
             action="invoice.create",
             payload={"customer": "acme", "org_id": "org1"},
@@ -66,12 +66,12 @@ def test_unapproved_adapter_fails_closed():
         )
 
 
-def test_idempotency_key_required_for_side_effect():
+async def test_idempotency_key_required_for_side_effect():
     registry = ExecutionRegistry(idempotency_store=None, require_durable_idempotency=False)
     registry.register(DryRunAdapter())
 
     with pytest.raises(ExecutionDenied, match="idempotency_key required"):
-        registry.execute(
+        await registry.execute(
             adapter="dry_run",
             action="invoice.create",
             payload={"customer": "acme", "org_id": "org1"},
@@ -79,7 +79,7 @@ def test_idempotency_key_required_for_side_effect():
         )
 
 
-def test_audit_callback_called():
+async def test_audit_callback_called():
     events: list[dict[str, Any]] = []
     registry = ExecutionRegistry(
         audit_callback=events.append,
@@ -88,7 +88,7 @@ def test_audit_callback_called():
     )
     registry.register(DryRunAdapter())
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="dry_run",
         action="invoice.create",
         payload={"customer": "acme", "org_id": "org1"},
@@ -104,12 +104,12 @@ def test_audit_callback_called():
     )
 
 
-def test_configured_dry_run_adapter_returns_ok():
+async def test_configured_dry_run_adapter_returns_ok():
     adapter = DryRunAdapter()
     registry = ExecutionRegistry(idempotency_store=None, require_durable_idempotency=False)
     registry.register(adapter)
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="dry_run",
         action="invoice.create",
         payload={"customer": "acme", "org_id": "org1"},

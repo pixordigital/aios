@@ -7,10 +7,11 @@ idempotency key. All decisions emit an audit callback.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol, runtime_checkable
+from typing import Any, Awaitable, Callable, Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ class ExecutionAdapter(Protocol):
         action: str,
         payload: dict[str, Any],
         idempotency_key: str,
-    ) -> ExecutionResult: ...
+    ) -> "ExecutionResult | Awaitable[ExecutionResult]": ...
 
 
 class InMemoryIdempotencyStore:
@@ -167,7 +168,7 @@ class ExecutionRegistry:
         )
         return ExecutionDenied(reason)
 
-    def execute(
+    async def execute(
         self,
         *,
         adapter: str,
@@ -291,6 +292,8 @@ class ExecutionRegistry:
                 payload=data,
                 idempotency_key=key,
             )
+            if inspect.isawaitable(result):
+                result = await result
         except Exception as exc:
             self._idempotency_fail(
                 key=key,

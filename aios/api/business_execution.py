@@ -84,7 +84,7 @@ async def execute_business_action(
 
     store = getattr(request.app.state, "business_idempotency_store", None)
     try:
-        result = execute_controlled_business_action(
+        result = await execute_controlled_business_action(
             adapter=body.adapter,
             action=body.action,
             payload=payload,

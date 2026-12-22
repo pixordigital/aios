@@ -638,3 +638,39 @@ async def guard_send(
 
 def human_handover_needed(text: str) -> bool:
     return any(k in text.lower() for k in ["humano", "pessoa", "atendente", "falar com alguém"])
+
+
+# Own-number lookup for a ChannelConnection (config carries the instance's
+# number under these keys depending on provider: baileys uses "number",
+# meta uses "meta_phone_id").
+_OWN_NUMBER_KEYS = ("number", "meta_phone_id", "phone", "from_number")
+
+
+def get_own_number(conn) -> str:
+    cfg = getattr(conn, "config", None) or {}
+    if not isinstance(cfg, dict):
+        return ""
+    for key in _OWN_NUMBER_KEYS:
+        value = cfg.get(key)
+        if value:
+            return str(value)
+    return ""
+
+
+# Phrases the human sends on the WhatsApp to hand the conversation back to
+# the agent ("volta pro bot", "deixa com o agente", ...).
+_HANDOVER_RETURN_TRIGGERS = (
+    "volta pro bot",
+    "volta ao bot",
+    "volta pro agente",
+    "volta ao agente",
+    "deixa com o agente",
+    "deixa com o bot",
+    "voltar pro bot",
+    "voltar ao bot",
+)
+
+
+def is_handover_return(text: str) -> bool:
+    low = (text or "").lower()
+    return any(k in low for k in _HANDOVER_RETURN_TRIGGERS)

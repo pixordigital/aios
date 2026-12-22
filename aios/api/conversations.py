@@ -6,6 +6,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 
 from aios.core.agent import AgentRuntime
+from aios.core.handover import get_handover as get_handover_state, set_handover
 from aios.core.limits import check_org_limits, track_usage
 from aios.core.orchestrator import TeamOrchestrator, _agent_has_model
 from aios.db.backend import get_db_backend, DatabaseBackend
@@ -155,7 +156,7 @@ async def semantic_search(q: str = "", top_k: int = 10, db: DatabaseBackend = De
 @router.get("/{conversation_id}/handover")
 async def get_handover(conversation_id: str, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id)):
     conv = await _get_conversation(db, org_id, conversation_id, source="conversations.api.get_handover")
-    h = (conv.extra_data or {}).get("handover", {"status": "bot"})
+    h = get_handover_state(conv)
     pending = []
     try:
         from sqlalchemy import select as _sel
@@ -173,14 +174,10 @@ async def get_handover(conversation_id: str, db: DatabaseBackend = Depends(get_d
 async def post_handover(conversation_id: str, body: dict, db: DatabaseBackend = Depends(get_db_backend), org_id: str = Depends(get_org_id), user=Depends(get_current_user)):
     conv = await _get_conversation(db, org_id, conversation_id, actor_id=user.id, actor_type="human", source="conversations.api.post_handover")
     action = body.get("action", "take")
-    extra = dict(conv.extra_data or {})
-    h = dict(extra.get("handover", {}))
     if action == "take":
-        h.update({"status": "human", "human_id": user.id, "at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()})
+        h = set_handover(conv, "human", human_id=user.id)
     else:
-        h.update({"status": "bot", "human_id": None, "at": None})
-    extra["handover"] = h
-    conv.extra_data = extra
+        h = set_handover(conv, "bot")
     await db.commit()
     return {"handover": h}
 

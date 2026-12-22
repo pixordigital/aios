@@ -22,37 +22,37 @@ def _payload(**overrides: Any) -> dict[str, Any]:
     return base
 
 
-def test_missing_config_fails_closed_not_configured():
+async def test_missing_config_fails_closed_not_configured():
     adapter = ResendEmailAdapter(approved=True, config={}, sender=lambda **_: {"id": "msg"})
     with pytest.raises(ExecutionDenied, match="not_configured"):
-        adapter.execute(
+        await adapter.execute(
             action="send_email",
             payload=_payload(),
             idempotency_key="idem-cfg",
         )
 
 
-def test_missing_approval_fails_closed():
+async def test_missing_approval_fails_closed():
     adapter = ResendEmailAdapter(approved=False, config=_cfg(), sender=lambda **_: {"id": "msg"})
     with pytest.raises(ExecutionDenied, match="approval|hitl"):
-        adapter.execute(
+        await adapter.execute(
             action="send_email",
             payload=_payload(),
             idempotency_key="idem-approval",
         )
 
 
-def test_idempotency_required():
+async def test_idempotency_required():
     adapter = ResendEmailAdapter(approved=True, config=_cfg(), sender=lambda **_: {"id": "msg"})
     with pytest.raises(ExecutionDenied, match="idempotency_key required"):
-        adapter.execute(
+        await adapter.execute(
             action="send_email",
             payload=_payload(),
             idempotency_key="",
         )
 
 
-def test_approved_sandbox_sender_ok_and_audit():
+async def test_approved_sandbox_sender_ok_and_audit():
     calls: list[dict[str, Any]] = []
 
     def sender(**kwargs: Any) -> dict[str, Any]:
@@ -60,7 +60,7 @@ def test_approved_sandbox_sender_ok_and_audit():
         return {"id": "sandbox-msg-1"}
 
     adapter = ResendEmailAdapter(approved=True, config=_cfg(), sender=sender)
-    result = adapter.execute(
+    result = await adapter.execute(
         action="send_email",
         payload=_payload(),
         idempotency_key="idem-ok",
@@ -94,24 +94,24 @@ class _FakeResponse:
 
 
 def _install_fake_client(monkeypatch, handler):
-    class _FakeClient:
+    class _FakeAsyncClient:
         def __init__(self, *a, **k):
             pass
 
-        def post(self, url, **kw):
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, **kw):
             handler(url, kw)
             return _FakeResponse(200, {"id": "email-1"})
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
 
 
-def test_make_resend_sender_ok(monkeypatch):
+async def test_make_resend_sender_ok(monkeypatch):
     calls: list[tuple] = []
 
     def handler(url, kw):
@@ -120,7 +120,7 @@ def test_make_resend_sender_ok(monkeypatch):
     _install_fake_client(monkeypatch, handler)
     sender = make_resend_sender(api_key="rk-test", from_email="noreply@example.com")
 
-    result = sender(
+    result = await sender(
         action="send_email",
         payload={"to": "user@example.com", "subject": "Hello", "body": "Hi"},
         idempotency_key="idem-resend-1",
@@ -135,7 +135,7 @@ def test_make_resend_sender_ok(monkeypatch):
     assert kw["json"]["text"] == "Hi"
 
 
-def test_make_resend_sender_retries_then_ok(monkeypatch):
+async def test_make_resend_sender_retries_then_ok(monkeypatch):
     attempts = {"n": 0}
 
     def handler(url, kw):
@@ -146,7 +146,7 @@ def test_make_resend_sender_retries_then_ok(monkeypatch):
     _install_fake_client(monkeypatch, handler)
     sender = make_resend_sender(api_key="rk-test", from_email="noreply@example.com", retries=2)
 
-    result = sender(
+    result = await sender(
         action="send_email",
         payload={"to": "user@example.com", "subject": "Hello", "body": "Hi"},
         idempotency_key="idem-resend-2",
@@ -156,10 +156,10 @@ def test_make_resend_sender_retries_then_ok(monkeypatch):
     assert attempts["n"] == 2
 
 
-def test_make_resend_sender_denies_missing_body():
+async def test_make_resend_sender_denies_missing_body():
     sender = make_resend_sender(api_key="rk-test", from_email="noreply@example.com")
 
-    result = sender(
+    result = await sender(
         action="send_email",
         payload={"to": "user@example.com", "subject": "Hello", "body": ""},
         idempotency_key="idem-resend-3",

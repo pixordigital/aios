@@ -6,14 +6,14 @@ from aios.core.adapters.registry import build_business_execution_registry
 from aios.core.business_execution import ExecutionDenied
 
 
-def test_billing_stripe_default_unapproved_fail_closed():
+async def test_billing_stripe_default_unapproved_fail_closed():
     registry = build_business_execution_registry()
     adapter = registry.get("billing_stripe")
     assert adapter is not None
     assert adapter.approved is False
 
     with pytest.raises(ExecutionDenied, match="not approved"):
-        registry.execute(
+        await registry.execute(
             adapter="billing_stripe",
             action="create_payment_intent",
             payload={"org_id": "org1", "amount_cents": 100},
@@ -21,7 +21,7 @@ def test_billing_stripe_default_unapproved_fail_closed():
         )
 
 
-def test_billing_stripe_requested_without_sandbox_mode_reports_missing_and_stays_unapproved():
+async def test_billing_stripe_requested_without_sandbox_mode_reports_missing_and_stays_unapproved():
     settings = SimpleNamespace(
         execution_adapter_billing_stripe_approved=True,
         stripe_secret_key="sk_test_123",
@@ -34,7 +34,7 @@ def test_billing_stripe_requested_without_sandbox_mode_reports_missing_and_stays
     assert "AIOS_STRIPE_SANDBOX_MODE/sandbox sender" in registry.missing_config.get("billing_stripe", [])
 
 
-def test_billing_stripe_sandbox_sender_approved_executes_stub():
+async def test_billing_stripe_sandbox_sender_approved_executes_stub():
     sent: list[dict] = []
 
     def sandbox_sender(**kw):
@@ -51,7 +51,7 @@ def test_billing_stripe_sandbox_sender_approved_executes_stub():
     assert adapter.approved is True
     assert getattr(adapter, "sandbox_mode", False) is True
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="billing_stripe",
         action="create_payment_intent",
         payload={"org_id": "org1", "amount_cents": 1000, "currency": "usd"},

@@ -39,19 +39,19 @@ class _CountingAdapter:
         )
 
 
-def test_registry_duplicate_claim_returns_duplicate_not_reexecute():
+async def test_registry_duplicate_claim_returns_duplicate_not_reexecute():
     adapter = _CountingAdapter()
     store = InMemoryIdempotencyStore()
     registry = ExecutionRegistry(audit_callback=lambda e: None, idempotency_store=store)
     registry.register(adapter)
 
-    first = registry.execute(
+    first = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
         idempotency_key="idem-dup",
     )
-    second = registry.execute(
+    second = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
@@ -64,12 +64,12 @@ def test_registry_duplicate_claim_returns_duplicate_not_reexecute():
     assert adapter.calls == 1
 
 
-def test_controlled_registry_fail_closed_without_explicit_approval():
+async def test_controlled_registry_fail_closed_without_explicit_approval():
     registry = build_controlled_business_registry(
         settings=SimpleNamespace(), idempotency_store=InMemoryIdempotencyStore()
     )
     with pytest.raises(ExecutionDenied, match="not approved|not configured"):
-        registry.execute(
+        await registry.execute(
             adapter="email_resend",
             action="send_email",
             payload={
@@ -83,7 +83,7 @@ def test_controlled_registry_fail_closed_without_explicit_approval():
         )
 
 
-def test_controlled_service_requires_idempotency_for_side_effect():
+async def test_controlled_service_requires_idempotency_for_side_effect():
     settings = SimpleNamespace(
         execution_approved_adapters="email_resend",
         resend_api_key="rk-test",
@@ -91,7 +91,7 @@ def test_controlled_service_requires_idempotency_for_side_effect():
         business_idempotency_required=False,
     )
     with pytest.raises(ExecutionDenied, match="idempotency_key required"):
-        execute_controlled_business_action(
+        await execute_controlled_business_action(
             adapter="email_resend",
             action="send_email",
             payload={"to": "u@example.test", "subject": "s", "body": "b", "org_id": "org1"},
@@ -101,7 +101,7 @@ def test_controlled_service_requires_idempotency_for_side_effect():
         )
 
 
-def test_controlled_service_executes_only_with_explicit_approval_and_config():
+async def test_controlled_service_executes_only_with_explicit_approval_and_config():
     sent = []
 
     def sender(**kw):
@@ -122,7 +122,7 @@ def test_controlled_service_executes_only_with_explicit_approval_and_config():
     assert adapter is not None
     adapter.sender = sender
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "u@example.test", "subject": "s", "body": "b", "org_id": "org1"},
@@ -133,7 +133,7 @@ def test_controlled_service_executes_only_with_explicit_approval_and_config():
     assert len(sent) == 1
 
 
-def test_process_local_idempotency_store_singleton(monkeypatch, tmp_path):
+async def test_process_local_idempotency_store_singleton(monkeypatch, tmp_path):
     import aios.core.business_execution_service as svc_mod
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'idem.db'}"
@@ -148,7 +148,7 @@ def test_process_local_idempotency_store_singleton(monkeypatch, tmp_path):
     assert is_business_idempotency_durable(store) is True
 
 
-def test_db_idempotency_store_atomic_claim_and_replay(tmp_path):
+async def test_db_idempotency_store_atomic_claim_and_replay(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'claim.db'}"
@@ -163,7 +163,7 @@ def test_db_idempotency_store_atomic_claim_and_replay(tmp_path):
     assert rec2 is not None and rec2.status == "completed"
 
 
-def test_registry_durable_duplicate_replays_stored_result(tmp_path):
+async def test_registry_durable_duplicate_replays_stored_result(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'replay.db'}"
@@ -172,13 +172,13 @@ def test_registry_durable_duplicate_replays_stored_result(tmp_path):
     registry = ExecutionRegistry(audit_callback=lambda e: None, idempotency_store=store)
     registry.register(adapter)
 
-    first = registry.execute(
+    first = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
         idempotency_key="idem-durable",
     )
-    second = registry.execute(
+    second = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
@@ -192,7 +192,7 @@ def test_registry_durable_duplicate_replays_stored_result(tmp_path):
     assert adapter.calls == 1
 
 
-def test_db_store_survives_restart(tmp_path):
+async def test_db_store_survives_restart(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'restart.db'}"
@@ -206,7 +206,7 @@ def test_db_store_survives_restart(tmp_path):
     assert rec is not None
 
 
-def test_controlled_side_effect_fails_closed_without_durable_store(monkeypatch):
+async def test_controlled_side_effect_fails_closed_without_durable_store(monkeypatch):
     import aios.core.business_execution_service as svc_mod
 
     settings = SimpleNamespace(
@@ -224,7 +224,7 @@ def test_controlled_side_effect_fails_closed_without_durable_store(monkeypatch):
     monkeypatch.setattr("aios.core.business_idempotency.DBIdempotencyStore.from_settings", _boom)
 
     with pytest.raises(ExecutionDenied, match="durable idempotency store required"):
-        execute_controlled_business_action(
+        await execute_controlled_business_action(
             adapter="email_resend",
             action="send_email",
             payload={"to": "u@example.test", "subject": "s", "body": "b", "org_id": "org1"},
@@ -233,7 +233,7 @@ def test_controlled_side_effect_fails_closed_without_durable_store(monkeypatch):
         )
 
 
-def test_controlled_allows_in_memory_when_explicitly_opted_out(monkeypatch):
+async def test_controlled_allows_in_memory_when_explicitly_opted_out(monkeypatch):
     import aios.core.business_execution_service as svc_mod
 
     sent = []
@@ -259,7 +259,7 @@ def test_controlled_allows_in_memory_when_explicitly_opted_out(monkeypatch):
     adapter = registry.get("email_resend")
     assert adapter is not None
     adapter.sender = sender
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "u@example.test", "subject": "s", "body": "b", "org_id": "org1"},
@@ -269,7 +269,7 @@ def test_controlled_allows_in_memory_when_explicitly_opted_out(monkeypatch):
     assert is_business_idempotency_durable(svc_mod.get_business_idempotency_store(settings=settings)) is False
 
 
-def test_controlled_side_effect_requires_org_scope():
+async def test_controlled_side_effect_requires_org_scope():
     settings = SimpleNamespace(
         execution_approved_adapters="email_resend",
         resend_api_key="rk-test",
@@ -277,7 +277,7 @@ def test_controlled_side_effect_requires_org_scope():
         business_idempotency_required=False,
     )
     with pytest.raises(ExecutionDenied, match="org_id required"):
-        execute_controlled_business_action(
+        await execute_controlled_business_action(
             adapter="email_resend",
             action="send_email",
             payload={"to": "u@example.test", "subject": "s", "body": "b"},
@@ -287,7 +287,7 @@ def test_controlled_side_effect_requires_org_scope():
         )
 
 
-def test_inflight_duplicate_processing_does_not_reexecute(tmp_path):
+async def test_inflight_duplicate_processing_does_not_reexecute(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'inflight.db'}"
@@ -299,7 +299,7 @@ def test_inflight_duplicate_processing_does_not_reexecute(tmp_path):
     adapter = _CountingAdapter()
     registry = ExecutionRegistry(audit_callback=lambda e: None, idempotency_store=store)
     registry.register(adapter)
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
@@ -327,7 +327,7 @@ def _backdate_processing(store, *, key: str, org_id: str, age_seconds: int) -> N
         s.commit()
 
 
-def test_stale_processing_duplicate_fails_closed_no_reexecute(tmp_path):
+async def test_stale_processing_duplicate_fails_closed_no_reexecute(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'stale.db'}"
@@ -341,7 +341,7 @@ def test_stale_processing_duplicate_fails_closed_no_reexecute(tmp_path):
     adapter = _CountingAdapter()
     registry = ExecutionRegistry(audit_callback=lambda e: None, idempotency_store=store)
     registry.register(adapter)
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
@@ -357,7 +357,7 @@ def test_stale_processing_duplicate_fails_closed_no_reexecute(tmp_path):
     assert rec is not None and rec.status == "processing"
 
 
-def test_reclaim_stale_processing_marks_failed_no_reexecute(tmp_path):
+async def test_reclaim_stale_processing_marks_failed_no_reexecute(tmp_path):
     from aios.core.business_idempotency import DBIdempotencyStore
 
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'reclaim.db'}"
@@ -382,7 +382,7 @@ def test_reclaim_stale_processing_marks_failed_no_reexecute(tmp_path):
     adapter = _CountingAdapter()
     registry = ExecutionRegistry(audit_callback=lambda e: None, idempotency_store=store)
     registry.register(adapter)
-    result = registry.execute(
+    result = await registry.execute(
         adapter="email_resend",
         action="send_email",
         payload={"to": "a@b.test", "org_id": "org1"},
@@ -394,7 +394,7 @@ def test_reclaim_stale_processing_marks_failed_no_reexecute(tmp_path):
     assert adapter.calls == 0
 
 
-def test_service_reclaim_stale_business_idempotency_processing(tmp_path):
+async def test_service_reclaim_stale_business_idempotency_processing(tmp_path):
     import aios.core.business_execution_service as svc_mod
     from aios.core.business_idempotency import DBIdempotencyStore
 

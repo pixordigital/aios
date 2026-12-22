@@ -653,9 +653,8 @@ async def dashboard_csrf(request: Request, call_next):
         origin_ok = any(candidate.startswith(o) for o in origins)
         # shortcut: any *.pages.dev host passes (proxy previews rotate subdomains);
         # hostname-suffix check, not substring — "pages.dev.evil.com" must not pass.
-        host = urlparse(candidate).hostname or ""
-        if not origin_ok and (host == "pages.dev" or host.endswith(".pages.dev")):
-            origin_ok = True
+        # shortcut: pages.dev previews accepted only via x-public-host attestation
+        # (below); referer host alone is not enough — CSRF.
         # Pages Function proxy attests the public host via x-public-host:
         # Workers fetch drops Referer/Origin (forbidden headers) and
         # cloudflared/Traefik overwrite X-Forwarded-Host, so the candidate

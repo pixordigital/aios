@@ -18,7 +18,7 @@ def _base_payload(**overrides: Any) -> dict[str, Any]:
     return payload
 
 
-def test_missing_config_fails_closed():
+async def test_missing_config_fails_closed():
     adapter = EvolutionWhatsAppAdapter(
         approved=True,
         server_url="",
@@ -26,7 +26,7 @@ def test_missing_config_fails_closed():
         sender=lambda **_: {"ok": True},
     )
 
-    result = adapter.execute(
+    result = await adapter.execute(
         action="send_text",
         payload=_base_payload(),
         idempotency_key="idem-config",
@@ -37,7 +37,7 @@ def test_missing_config_fails_closed():
     assert "not_configured" in result.detail
 
 
-def test_missing_approval_fails_closed():
+async def test_missing_approval_fails_closed():
     adapter = EvolutionWhatsAppAdapter(
         approved=False,
         server_url="http://evolution:8080",
@@ -45,7 +45,7 @@ def test_missing_approval_fails_closed():
         sender=lambda **_: {"ok": True},
     )
 
-    result = adapter.execute(
+    result = await adapter.execute(
         action="send_text",
         payload=_base_payload(approved=False),
         idempotency_key="idem-approval",
@@ -56,7 +56,7 @@ def test_missing_approval_fails_closed():
     assert "approval" in result.detail.lower()
 
 
-def test_approved_injected_sender_returns_ok_and_audit_called():
+async def test_approved_injected_sender_returns_ok_and_audit_called():
     events: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
 
@@ -72,7 +72,7 @@ def test_approved_injected_sender_returns_ok_and_audit_called():
         audit_callback=events.append,
     )
 
-    result = adapter.execute(
+    result = await adapter.execute(
         action="send_text",
         payload=_base_payload(),
         idempotency_key="idem-ok",
@@ -89,7 +89,7 @@ def test_approved_injected_sender_returns_ok_and_audit_called():
     assert any(e.get("event") == "whatsapp_evolution.result" and e.get("ok") is True for e in events)
 
 
-def test_idempotency_required():
+async def test_idempotency_required():
     adapter = EvolutionWhatsAppAdapter(
         approved=True,
         server_url="http://evolution:8080",
@@ -97,7 +97,7 @@ def test_idempotency_required():
         sender=lambda **_: {"ok": True},
     )
 
-    result = adapter.execute(
+    result = await adapter.execute(
         action="send_text",
         payload=_base_payload(),
         idempotency_key="",
@@ -118,24 +118,24 @@ class _FakeResponse:
 
 
 def _install_fake_client(monkeypatch, handler):
-    class _FakeClient:
+    class _FakeAsyncClient:
         def __init__(self, *a, **k):
             pass
 
-        def post(self, url, **kw):
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, **kw):
             handler(url, kw)
             return _FakeResponse(200, {"messages": [{"key": {"id": "wamid.1"}}]})
 
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
 
 
-def test_make_evolution_sender_ok(monkeypatch):
+async def test_make_evolution_sender_ok(monkeypatch):
     calls: list[tuple] = []
 
     def handler(url, kw):
@@ -144,7 +144,7 @@ def test_make_evolution_sender_ok(monkeypatch):
     _install_fake_client(monkeypatch, handler)
     sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k", instance="pixor")
 
-    result = sender(
+    result = await sender(
         action="send_text",
         payload={"recipient": "5511", "text": "oi"},
         idempotency_key="idem-real",
@@ -159,7 +159,7 @@ def test_make_evolution_sender_ok(monkeypatch):
     assert kw["headers"]["apikey"] == "k"
 
 
-def test_make_evolution_sender_retries_then_ok(monkeypatch):
+async def test_make_evolution_sender_retries_then_ok(monkeypatch):
     attempts = {"n": 0}
 
     def handler(url, kw):
@@ -170,7 +170,7 @@ def test_make_evolution_sender_retries_then_ok(monkeypatch):
     _install_fake_client(monkeypatch, handler)
     sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k", retries=2)
 
-    result = sender(
+    result = await sender(
         action="send_text",
         payload={"recipient": "5511", "text": "oi"},
         idempotency_key="idem-real-retry",
@@ -182,10 +182,10 @@ def test_make_evolution_sender_retries_then_ok(monkeypatch):
     assert attempts["n"] == 2
 
 
-def test_make_evolution_sender_denies_missing_text():
+async def test_make_evolution_sender_denies_missing_text():
     sender = make_evolution_sender(server_url="http://evolution:8080", api_key="k")
 
-    result = sender(
+    result = await sender(
         action="send_text",
         payload={"recipient": "5511", "text": ""},
         idempotency_key="idem-real-denied",

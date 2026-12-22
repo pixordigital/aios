@@ -10,13 +10,13 @@ from aios.core.adapters.registry import build_business_execution_registry
 from aios.core.business_execution import ExecutionDenied
 
 
-def test_accounting_erp_fail_closed_by_default():
+async def test_accounting_erp_fail_closed_by_default():
     adapter = AccountingErpAdapter()
     with pytest.raises(ExecutionDenied, match="not_configured"):
         adapter.execute(action="sync_invoice", payload={"invoice_id": "inv-1"}, idempotency_key="idem-erp-1")
 
 
-def test_accounting_erp_requires_approval_and_sandbox():
+async def test_accounting_erp_requires_approval_and_sandbox():
     adapter = AccountingErpAdapter(
         approved=False,
         sandbox_mode=False,
@@ -27,7 +27,7 @@ def test_accounting_erp_requires_approval_and_sandbox():
         adapter.execute(action="sync_invoice", payload={}, idempotency_key="idem-erp-2")
 
 
-def test_accounting_erp_sandbox_stub_executes_without_external_calls():
+async def test_accounting_erp_sandbox_stub_executes_without_external_calls():
     calls = []
     audit = []
 
@@ -54,13 +54,13 @@ def test_accounting_erp_sandbox_stub_executes_without_external_calls():
     assert any(e["event"] == "accounting_erp.result" for e in audit)
 
 
-def test_fiscal_provider_fail_closed_by_default():
+async def test_fiscal_provider_fail_closed_by_default():
     adapter = FiscalProviderAdapter()
     with pytest.raises(ExecutionDenied, match="not_configured"):
         adapter.execute(action="issue_document_stub", payload={"doc": "nfe"}, idempotency_key="idem-fiscal-1")
 
 
-def test_fiscal_provider_requires_approval_and_sandbox():
+async def test_fiscal_provider_requires_approval_and_sandbox():
     adapter = FiscalProviderAdapter(
         approved=False,
         sandbox_mode=False,
@@ -71,7 +71,7 @@ def test_fiscal_provider_requires_approval_and_sandbox():
         adapter.execute(action="issue_document_stub", payload={}, idempotency_key="idem-fiscal-2")
 
 
-def test_fiscal_provider_sandbox_stub_executes_without_real_emission():
+async def test_fiscal_provider_sandbox_stub_executes_without_real_emission():
     calls = []
 
     def sender(*, action, payload, idempotency_key):
@@ -94,17 +94,17 @@ def test_fiscal_provider_sandbox_stub_executes_without_real_emission():
     assert len(calls) == 1
 
 
-def test_registry_registers_new_adapters_fail_closed():
+async def test_registry_registers_new_adapters_fail_closed():
     registry = build_business_execution_registry()
     for name in ("accounting_erp", "fiscal_provider"):
         adapter = registry.get(name)
         assert adapter is not None
         assert adapter.approved is False
         with pytest.raises(ExecutionDenied, match="adapter not approved"):
-            registry.execute(adapter=name, action="get_sync_status" if name == "accounting_erp" else "get_document_status", payload={}, idempotency_key=f"idem-{name}")
+            await registry.execute(adapter=name, action="get_sync_status" if name == "accounting_erp" else "get_document_status", payload={}, idempotency_key=f"idem-{name}")
 
 
-def test_registry_accounting_erp_requires_sandbox_mode():
+async def test_registry_accounting_erp_requires_sandbox_mode():
     settings = SimpleNamespace(
         execution_adapter_accounting_erp_approved=True,
         accounting_erp_api_key="k",
@@ -117,7 +117,7 @@ def test_registry_accounting_erp_requires_sandbox_mode():
     assert "AIOS_ACCOUNTING_ERP_SANDBOX_MODE/sandbox sender" in registry.missing_config.get("accounting_erp", [])
 
 
-def test_registry_fiscal_sandbox_sender_approved_executes_stub():
+async def test_registry_fiscal_sandbox_sender_approved_executes_stub():
     calls = []
     settings = SimpleNamespace(execution_approved_adapters="fiscal_provider")
     registry = build_business_execution_registry(
@@ -127,7 +127,7 @@ def test_registry_fiscal_sandbox_sender_approved_executes_stub():
     adapter = registry.get("fiscal_provider")
     assert adapter is not None and adapter.approved is True
 
-    result = registry.execute(
+    result = await registry.execute(
         adapter="fiscal_provider",
         action="issue_document_stub",
         payload={"doc_type": "nfe"},
