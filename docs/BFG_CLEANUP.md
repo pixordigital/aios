@@ -8,10 +8,10 @@ O repositório **pixordigital/aios** está **PUBLIC** (`gh repo view --json isPr
 
 | Secret | Valor antigo (vazado) | Valor novo (rotacionado) |
 |--------|----------------------|-------------------------|
-| `POSTGRES_PASSWORD` | `[REDACTED]...` | `[REDACTED]` |
-| `REDIS_PASSWORD` | `[REDACTED]...` | `[REDACTED]` |
-| `JWT_SECRET` | `[REDACTED]...` | `[REDACTED]` |
-| `ADMIN_MASTER_KEY` | (vazado) | `[REDACTED]399db3461d35875e7b207e0b3eb61f2f040cc1544d8ca74d02b6d902` |
+| `POSTGRES_PASSWORD` | `[REDACTED]` | `[REDACTED]` |
+| `REDIS_PASSWORD` | `[REDACTED]` | `[REDACTED]` |
+| `JWT_SECRET` | `[REDACTED]` | `[REDACTED]` |
+| `ADMIN_MASTER_KEY` | `[REDACTED]` | `[REDACTED]` |
 
 **Commit seguro base:** `f328da5` (primeiro commit sem secrets no código atual)
 
@@ -32,11 +32,7 @@ alias bfg="java -jar ~/bfg-1.14.0.jar"
 ### 2. Criar arquivo de padrões (`patterns.txt`)
 ```text
 # Senhas reais (substitua pelos valores reais vazados do seu .env antigo)
-[REDACTED]
-[REDACTED]
-[REDACTED]
-[REDACTED]399db3461d35875e7b207e0b3eb61f2f040cc1544d8ca74d02b6d902
-[REDACTED]
+# patterns redacted
 ```
 
 ### 3. Clonar repo **mirror** (bare, sem working tree)
@@ -69,7 +65,7 @@ git push --force --tags
 ### 7. Verificar
 ```bash
 # Confirmar que secrets não aparecem mais
-git log --all --oneline --grep="[REDACTED]\|[REDACTED]\|[REDACTED]\|[REDACTED]" | head -5
+git log --all --oneline --grep="SECRET" | head -5
 # Deve retornar vazio
 ```
 
@@ -116,7 +112,7 @@ git checkout f328da5 -b clean-main
 ### 2. Verificar que não há secrets no código atual
 ```bash
 # grep por padrões de secret no working tree
-grep -r "[REDACTED]\|[REDACTED]\|[REDACTED]\|[REDACTED]\|eefc34b" . --exclude-dir=.git
+grep -r "SECRET" . --exclude-dir=.git
 # Deve retornar vazio
 ```
 
