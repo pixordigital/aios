@@ -105,6 +105,53 @@ async function verifyFromDetail(btn){
     <input type="hidden" name="agent_id" value="{{ agent.id if agent else '' }}">
 
     {% if not agent %}
+    <!-- ── Prompt-first: descreva o trabalho em uma frase (FASE 2) ── -->
+    <div class="card mb-4" id="prompt-first-card">
+      <h2 class="mb-2">Descreva o trabalho do agente</h2>
+      <p class="text-xs text-tertiary mb-2">Uma frase basta — preenchemos a configuração rápida abaixo para você revisar antes de salvar. Nada é criado sem o seu OK.</p>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.75rem" id="prompt-first-chips">
+        <button type="button" class="btn btn-ghost btn-sm" data-prompt-chip="Atender clientes no WhatsApp, tirar dúvidas e transferir para humano quando necessário." data-solution="whatsapp_atendente" data-name="Atendente WhatsApp">Atender no WhatsApp</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-prompt-chip="Qualificar leads, entender a necessidade e avançar a venda no CRM." data-solution="sdr_vendedor" data-name="Qualificador de Leads">Qualificar leads</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-prompt-chip="Agendar horários, confirmar presença e lembrar compromissos." data-solution="agendador" data-name="Agendador">Agendar horários</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-prompt-chip="Recuperar vendas paradas, fazer pós-venda e pedir avaliação." data-solution="recuperador" data-name="Recuperador de Vendas">Recuperar vendas</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-prompt-chip="Dar suporte técnico: diagnosticar o problema e escalar quando não resolver." data-solution="" data-name="Suporte Técnico">Suporte técnico</button>
+      </div>
+      <textarea id="prompt-first-input" class="input" rows="2" placeholder="Ex: Atender clientes da minha loja no WhatsApp e agendar visitas..."></textarea>
+      <div class="flex-between mt-2" style="align-items:center">
+        <span class="text-xs text-tertiary">Aplica no modo Simples — no Avançado, revise tudo no Prompt do sistema.</span>
+        <button type="button" class="btn btn-primary btn-sm" id="prompt-first-apply" onclick="applyPromptFirst()">Revisar e configurar</button>
+      </div>
+    </div>
+    <script>
+      document.querySelectorAll('#prompt-first-chips [data-prompt-chip]').forEach(function(b){
+        b.addEventListener('click', function(){
+          document.getElementById('prompt-first-input').value = b.getAttribute('data-prompt-chip');
+          document.getElementById('prompt-first-input').dataset.solution = b.getAttribute('data-solution') || '';
+          document.getElementById('prompt-first-input').dataset.agentName = b.getAttribute('data-name') || '';
+          document.getElementById('prompt-first-input').focus();
+        });
+      });
+      function applyPromptFirst(){
+        var inp = document.getElementById('prompt-first-input');
+        var txt = (inp.value || '').trim();
+        if(!txt){ inp.focus(); return; }
+        var bd = document.querySelector('[name="business_description"]');
+        if(bd) bd.value = txt;
+        var sol = inp.dataset.solution;
+        if(sol){
+          var sel = document.querySelector('[name="solution_key"]');
+          if(sel) sel.value = sol;
+        }
+        var nameEl = document.getElementById('name');
+        if(nameEl && !nameEl.value.trim()){
+          nameEl.value = inp.dataset.agentName || txt.split(/\s+/).slice(0, 4).join(' ');
+        }
+        if(typeof setMode === 'function') setMode('simple');
+        var panel = document.getElementById('simple-panel');
+        if(panel) panel.scrollIntoView({behavior: 'smooth', block: 'start'});
+      }
+    </script>
+
     <!-- ── Seletor de Modo (apenas ao criar novo agente) ── -->
     <div class="card mb-4" id="mode-selector-card">
       <h2 class="mb-3">Como você quer configurar?</h2>
@@ -191,10 +238,19 @@ async function verifyFromDetail(btn){
       </div>
     </div>
     {% endif %}
+    <nav id="agent-sections-nav" aria-label="Seções do agente" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.75rem;position:sticky;top:0.5rem;z-index:5;background:var(--bg);padding:0.4rem 0">
+      <a class="btn btn-ghost btn-sm" href="#sec-basicas">Básicas</a>
+      <a class="btn btn-ghost btn-sm" href="#sec-prompt">Prompt</a>
+      <a class="btn btn-ghost btn-sm" href="#sec-modelo">Modelo</a>
+      <a class="btn btn-ghost btn-sm" href="#sec-ferramentas">Ferramentas</a>
+      <a class="btn btn-ghost btn-sm" href="#sec-skills">Skills</a>
+      <a class="btn btn-ghost btn-sm" href="#sec-memoria">Memória</a>
+    </nav>
+    <style>#sec-basicas,#sec-prompt,#sec-modelo,#sec-ferramentas,#sec-memoria{scroll-margin-top:5.5rem}#sec-skills{scroll-margin-top:5.5rem}</style>
     <div id="agent-form-grid" style="display:grid;grid-template-columns:2fr 1fr;gap:1rem;height:calc(100vh - 120px);min-height:700px">
 
         <div class="flex-col gap-4" style="flex:1;display:flex;flex-direction:column;height:100%">
-            <div class="card" style="flex:0 0 auto">
+            <div class="card" style="flex:0 0 auto" id="sec-basicas">
                 <h2 class="mb-3">Informações básicas</h2>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
                     <div>
@@ -212,7 +268,7 @@ async function verifyFromDetail(btn){
                 </div>
             </div>
 
-            <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+            <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0" id="sec-prompt">
                 <div class="flex-between mb-3" style="flex:0 0 auto">
                     <h2>Prompt do sistema</h2>
                     <div style="display:flex;gap:0.5rem;align-items:center">
@@ -268,7 +324,7 @@ async function verifyFromDetail(btn){
                 <script>function toggleAutonomous(v){ document.getElementById('autonomous-fields').style.opacity=v?1:0.4; document.getElementById('autonomous-fields').style.pointerEvents=v?'auto':'none'; }</script>
             </div>
 
-            <div class="card" style="flex:0 0 auto">
+            <div class="card" style="flex:0 0 auto" id="sec-modelo">
                 <h2 class="mb-3">Model</h2>
                 <style>@media(max-width:640px){.model-grid{grid-template-columns:1fr!important}.model-grid .model-search-wrap{grid-column:1}}#model-dropdown.open{display:block!important}</style>
                 <div class="model-grid" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:1rem">
@@ -328,7 +384,7 @@ async function verifyFromDetail(btn){
                 </div>
             </div>
 
-            <div class="card">
+            <div class="card" id="sec-ferramentas">
                 <h2 class="mb-3">Ferramentas</h2>
                 <div>
                     <label>Ferramentas</label>
@@ -355,7 +411,7 @@ async function verifyFromDetail(btn){
                 </div>
             </div>
 
-            <div class="card" id="skills-card">
+            <div class="card" id="sec-skills">
                 <div class="flex-between mb-2">
                     <h2 class="mb-0">Skills — Importar da internet</h2>
                     <span class="text-xs text-tertiary">Auto-injetadas top-5 por similaridade</span>
@@ -377,7 +433,7 @@ async function verifyFromDetail(btn){
                 {% endif %}
             </div>
 
-            <div class="card">
+            <div class="card" id="sec-memoria">
                 <h2 class="mb-3">Memória</h2>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
                     <div>
