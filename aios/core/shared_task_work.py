@@ -20,6 +20,7 @@ from aios.governance.ocp import (
     DepartmentMember,
     SharedTask,
     authorize,
+    can_agent_work_task,
     grant_is_valid,
     record_org_event,
     transition_task,
@@ -376,6 +377,12 @@ async def _conversation(db, task: SharedTask, agent: Agent) -> Conversation | No
 async def _run_agent(
     db, agent: Agent, conv_id: str, instruction: str, attribution: dict | None = None
 ) -> str:
+    from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+    if is_external_agent(agent):
+        return await ExternalHttpAgent(agent, attribution=attribution).run(
+            conv_id, instruction, db
+        )
     gov = agent.governance_config or {}
     if gov.get("autonomous", True) or gov.get("autonomy") == "autonomous":
         from aios.core.autonomous_agent import AutonomousAgent
@@ -457,6 +464,10 @@ async def run_shared_task(db, task_id: str, role: str | None = None) -> dict:
     if agent is None:
         await _notify_owner(task, f"No active agent for '{task.title}'. Needs your assignment.", "blocker")
         return {"blocked": "no_agent", "task_id": task_id}
+
+    if not can_agent_work_task(task, agent.id):
+        await _notify_owner(task, f"'{task.title}' é privada e este agente não está na lista de acesso.", "blocker")
+        return {"blocked": "private_agent", "task_id": task_id}
 
     allowed, reason = await may_work(db, task, agent)
     if not allowed:

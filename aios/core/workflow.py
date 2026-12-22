@@ -638,7 +638,11 @@ class WorkflowEngine:
                 _is_auto = _gov.get("autonomous", True) or _gov.get("autonomy") == "autonomous"
             except Exception:
                 _is_auto = True
-            if _is_auto:
+            from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+            if is_external_agent(agent_model):
+                runtime = ExternalHttpAgent(agent_model, attribution={"workflow_node_id": str(getattr(node, "id", "") or "")})
+            elif _is_auto:
                 from aios.core.autonomous_agent import AutonomousAgent
                 runtime: AutonomousAgent | AgentRuntime = AutonomousAgent(agent_model, self._db_factory)
             else:

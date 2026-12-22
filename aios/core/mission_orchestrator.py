@@ -308,6 +308,14 @@ class MissionOrchestrator:
                 continue
 
             owner_type, owner_id = await self._resolve_owner(task)
+            _mission_vis = (self.mission.extra_data or {}).get("visibility")
+            _permissions = (
+                {"visibility": "private",
+                 "agent_ids": [str(x) for x in (_mission_vis.get("agent_ids") or [])],
+                 "user_ids": [str(x) for x in (_mission_vis.get("user_ids") or [])]}
+                if isinstance(_mission_vis, dict) and _mission_vis.get("visibility") == "private"
+                else {}
+            )
             shared = SharedTask(
                 id=str(uuid.uuid4()),
                 org_id=self.mission.org_id,
@@ -320,6 +328,7 @@ class MissionOrchestrator:
                 owner_type=owner_type,
                 owner_id=owner_id,
                 expected_deliverable=task.expected_deliverable,
+                permissions=_permissions,
                 inputs={
                     "mission_id": self.mission.id,
                     "mission_task_key": task.task_key,

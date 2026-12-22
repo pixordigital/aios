@@ -22,6 +22,8 @@ from aios.governance.ocp import (
     TransitionError,
     approval_bridge_metadata,
     authorize,
+    can_user_see_task,
+    task_visibility,
     decide,
     decision_level,
     execute_decision,
@@ -129,6 +131,7 @@ def _task(task: SharedTask) -> dict:
         "blocked_reason": task.blocked_reason,
         "execution_policy": getattr(task, "execution_policy", None),
         "execution_state": getattr(task, "execution_state", None),
+        "visibility": task_visibility(task),
         "audit_history": task.audit_history or [],
     }
 
@@ -544,6 +547,7 @@ async def list_tasks(
     offset: int = Query(0, ge=0),
     db: DatabaseBackend = Depends(get_db_backend),
     org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
 ):
     query = select(SharedTask).where(SharedTask.org_id == org_id)
     if status:
@@ -565,10 +569,15 @@ async def list_tasks(
             (SharedTask.responsible_department_id == my_dept) | (SharedTask.requesting_department_id == my_dept)
         )
     rows = (await db.execute(
-        query.order_by(SharedTask.updated_at.desc()).limit(limit + 1).offset(offset)
+        query.order_by(SharedTask.updated_at.desc())
     )).scalars().all()
-    truncated = len(rows) > limit
-    return {"items": [_task(t) for t in rows[:limit]], "truncated": truncated}
+    # Private tasks: only listed users (and the org founder/owner) see them.
+    org_row = await db.get(Organization, org_id)
+    founder = _is_founder(user, org_row)
+    visible = [t for t in rows if can_user_see_task(t, user.id, is_founder=founder)]
+    page = visible[offset:offset + limit + 1]
+    truncated = len(page) > limit
+    return {"items": [_task(t) for t in page[:limit]], "truncated": truncated}
 
 
 @router.post("/tasks")
@@ -589,6 +598,18 @@ async def create_task(
         await _require_grant_if_policy(db, org_id=org_id, subject_type=actor_type, subject_id=actor_id,
                                        action="task:create", resource_type="department",
                                        resource_id=body.get("responsible_department_id"), user=user, org=org)
+    _vis = body.get("visibility") if isinstance(body.get("visibility"), dict) else None
+    _permissions: dict = {}
+    if _vis:
+        _user_ids = [str(x) for x in (_vis.get("user_ids") or []) if str(x).strip()]
+        if str(user.id) not in _user_ids:
+            _user_ids.append(str(user.id))
+        _permissions = {
+            "visibility": "private",
+            "agent_ids": [str(x) for x in (_vis.get("agent_ids") or []) if str(x).strip()],
+            "user_ids": _user_ids,
+        }
+
     from aios.core.shared_task_work import normalize_execution_policy
 
     _raw_policy = body.get("execution_policy")
@@ -608,6 +629,7 @@ async def create_task(
         owner_id=body.get("owner_id"),
         expected_deliverable=body.get("expected_deliverable", ""),
         execution_policy=_execution_policy,
+        permissions=_permissions,
     )
     db.add(task)
     await db.flush()

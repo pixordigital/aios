@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Body, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -162,6 +162,23 @@ async def create_agent(
     await log_audit(db, org_id, "agent.create", "agent", user_id=user.id, resource_id=agent.id)
 
     return agent
+
+
+@router.post("/external/callback")
+async def external_agent_callback(body: dict, request: Request):
+    """Result delivery for async external_http agents (per-run token)."""
+    from aios.core.external_agent import verify_and_store_callback
+
+    task_id = str(body.get("task_id") or "")
+    if not task_id:
+        raise HTTPException(422, detail="task_id required")
+    token = request.headers.get("x-aios-callback-token") or str(body.get("token") or "")
+    ok = await verify_and_store_callback(
+        task_id, token, body.get("output"), body.get("error")
+    )
+    if not ok:
+        raise HTTPException(403, detail="invalid or expired callback token")
+    return {"ok": True}
 
 
 @router.get("", response_model=PageResponse[AgentOut])

@@ -1053,10 +1053,18 @@ async def _process_inbound_once(
             if not reply_text and len(available) > 1:
                 for agent in available:
                     try:
-                        runtime = AgentRuntime(agent, actor_user_id=seat_user_id or _guest_actor_id(extra, user_id))
-                        _apply_public_allowlist(runtime, extra)
-                        await _inject_public_section(runtime, extra, conv.id)
-                        reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
+                        from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+                        if is_external_agent(agent):
+                            reply_text = await _run_with_typing(
+                                ExternalHttpAgent(agent).run(conv.id, text, db),
+                                conn, agent_or_team, db, extra.get("chat_id"),
+                            )
+                        else:
+                            runtime = AgentRuntime(agent, actor_user_id=seat_user_id or _guest_actor_id(extra, user_id))
+                            _apply_public_allowlist(runtime, extra)
+                            await _inject_public_section(runtime, extra, conv.id)
+                            reply_text = await _run_with_typing(runtime.run(conv.id, text, db), conn, agent_or_team, db, extra.get("chat_id"))
                         if reply_text:
                             break
                     except Exception:
@@ -1064,7 +1072,14 @@ async def _process_inbound_once(
         else:  # Agent — 100% autônomo com HITL
             gov = (getattr(agent_or_team, "governance_config", None) or {})
             is_autonomous = gov.get("autonomous", True) or gov.get("autonomy") == "autonomous"
-            if is_autonomous:
+            from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+            if is_external_agent(agent_or_team):
+                reply_text = await _run_with_typing(
+                    ExternalHttpAgent(agent_or_team).run(conv.id, text, db),
+                    conn, agent_or_team, db, extra.get("chat_id"),
+                )
+            elif is_autonomous:
                 from aios.core.autonomous_agent import AutonomousAgent
                 auto = AutonomousAgent(agent_or_team)
                 _apply_public_allowlist(auto.runtime, extra)
@@ -1908,7 +1923,14 @@ async def proactive_event_job(ctx, payload: dict):
 
                 # Same execution path as inbound runs, so governance, model routing,
                 # memory and tool guards behave identically for proactive work.
-                if is_autonomous:
+                from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+                if is_external_agent(agent):
+                    runner_ext = ExternalHttpAgent(agent)
+                    out = await runner_ext.run("", instruction, sess)
+                    provenance = None
+                    run_tool_calls = 0
+                elif is_autonomous:
                     from aios.core.autonomous_agent import AutonomousAgent
 
                     runner = AutonomousAgent(agent)

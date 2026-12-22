@@ -161,6 +161,37 @@ class SharedTask(Base, TimestampMixin):
     __table_args__ = (Index("ix_shared_task_dept_status", "org_id", "responsible_department_id", "status"),)
 
 
+def task_visibility(task) -> dict | None:
+    """Private-task allowlist from permissions, or None when public.
+
+    Shape: permissions={"visibility": "private", "agent_ids": [...],
+    "user_ids": [...]}. An empty agent_ids list means any otherwise
+    authorized agent may work it; an empty user_ids list means only the
+    org founder/owner sees it in listings.
+    """
+    perms = getattr(task, "permissions", None)
+    if not isinstance(perms, dict) or perms.get("visibility") != "private":
+        return None
+    return {
+        "agent_ids": [str(x) for x in (perms.get("agent_ids") or []) if str(x).strip()],
+        "user_ids": [str(x) for x in (perms.get("user_ids") or []) if str(x).strip()],
+    }
+
+
+def can_user_see_task(task, user_id, *, is_founder: bool = False) -> bool:
+    vis = task_visibility(task)
+    if vis is None or is_founder:
+        return True
+    return str(user_id or "") in vis["user_ids"]
+
+
+def can_agent_work_task(task, agent_id) -> bool:
+    vis = task_visibility(task)
+    if vis is None or not vis["agent_ids"]:
+        return True
+    return str(agent_id or "") in vis["agent_ids"]
+
+
 class OrgGoal(Base, TimestampMixin):
     """Department or organizational goal with a measurable target."""
 

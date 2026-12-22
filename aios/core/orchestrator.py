@@ -12,6 +12,10 @@ from aios.core.agent import AgentRuntime, is_failed_run
 
 def _get_runtime(agent, db=None):
     """Return AutonomousAgent if autonomous else AgentRuntime."""
+    from aios.core.external_agent import ExternalHttpAgent, is_external_agent
+
+    if is_external_agent(agent):
+        return ExternalHttpAgent(agent)
     try:
         gov = getattr(agent, "governance_config", None) or {}
         is_auto = gov.get("autonomous", True) or gov.get("autonomy") == "autonomous"

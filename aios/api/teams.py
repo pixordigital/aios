@@ -188,3 +188,66 @@ async def assign_agents(
         "agents": [{"id": a.id, "name": a.name, "agent_type": a.agent_type} for a in team.agents],
         "created_at": str(team.created_at) if team.created_at else None,
     }
+
+
+@router.get("/{team_id}/package")
+async def export_team_package_route(
+    team_id: str,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    """Export a portable team package (secret-scrubbed)."""
+    from aios.core.team_package import export_team_package
+
+    await _get_team_or_404(
+        db, team_id, org_id,
+        actor_id=user.id,
+        source="teams.api.export_package",
+    )
+    try:
+        return await export_team_package(db, org_id, team_id)
+    except ValueError as exc:
+        raise HTTPException(404, detail=str(exc)) from exc
+
+
+@router.post("/package/preview")
+async def preview_team_package_route(
+    body: dict,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    from aios.core.team_package import preview_team_package
+
+    try:
+        return await preview_team_package(db, org_id, body.get("package") or body)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+
+
+@router.post("/package/import")
+async def import_team_package_route(
+    body: dict,
+    db: DatabaseBackend = Depends(get_db_backend),
+    org_id: str = Depends(get_org_id),
+    user=Depends(get_current_user),
+):
+    """Import a team package. Agents/skills land paused unless activate=true."""
+    from aios.core.team_package import import_team_package
+
+    try:
+        result = await import_team_package(
+            db, org_id, body.get("package") or body,
+            collision=str(body.get("collision") or "rename"),
+            activate=bool(body.get("activate", False)),
+        )
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    await db.commit()
+    await log_audit(
+        db, org_id, "team.package_import", "team", user_id=user.id,
+        resource_id=result["team_id"],
+        details={"created_agents": len(result["created_agents"]), "activated": result["activated"]},
+    )
+    return result

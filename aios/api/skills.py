@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from aios.api.deps import get_current_user
 from aios.core.skills import skill_store
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Organization, Skill, SkillVersion, User
+from aios.db.models import Agent, EvalRun, Organization, Skill, SkillVersion, User
 from aios.governance.security import record_cross_tenant_block_if_mismatch
 from aios.governance.skill_lifecycle import SkillLifecycleError, transition_skill
 
@@ -225,6 +225,62 @@ async def restore_skill_version(
         tags=ver.tags or [],
     )
     return {"ok": True, "restored_from_version": ver.version}
+
+
+class SkillTestRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    agent_id: str | None = None
+
+
+async def _run_skill_test_output(agent, instruction: str, db) -> str:
+    """One behavioral test run of a skill against an agent (Skill Studio)."""
+    from aios.core.agent import AgentRuntime
+
+    return await AgentRuntime(agent).run("", instruction, db)
+
+
+@router.post("/{skill_id}/test")
+async def test_skill(
+    skill_id: str,
+    body: SkillTestRequest,
+    user: User = Depends(get_current_user),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    """Run the skill's instructions against an agent with a test prompt.
+
+    Records an EvalRun (avg_score 1/0 by non-empty, non-failure output) so
+    test history survives re-runs of the same skill.
+    """
+    skill = await skill_store.get(skill_id, org_id=user.org_id)
+    if not skill:
+        await _raise_skill_not_found_or_cross_tenant(
+            db=db, skill_id=skill_id, user=user, source="skills.api.test_skill"
+        )
+    if not (skill.content or "").strip():
+        raise HTTPException(422, "skill has no content to test")
+    agent_id = body.agent_id or skill.agent_id or skill.id
+    agent = await db.get(Agent, agent_id)
+    if not agent or str(agent.org_id) != str(user.org_id):
+        raise HTTPException(422, "test requires an agent in this org (skill.agent_id or agent_id)")
+    from aios.core.agent import is_failed_run
+
+    instruction = f"{skill.content}\n\n---\nTest request:\n{body.prompt}"
+    output = await _run_skill_test_output(agent, instruction, db)
+    ok = bool((output or "").strip()) and not is_failed_run(output)
+    er = EvalRun(
+        agent_id=agent.id,
+        org_id=user.org_id,
+        judge_model=str((agent.llm_config or {}).get("model") or ""),
+        avg_score=1.0 if ok else 0.0,
+        results=[{
+            "skill_id": skill_id, "prompt": body.prompt[:2000],
+            "output": str(output or "")[:4000], "ok": ok,
+        }],
+        extra_data={"kind": "skill_test", "skill_id": skill_id},
+    )
+    db.add(er)
+    await db.commit()
+    return {"ok": ok, "eval_run_id": er.id, "output": str(output or "")[:4000], "avg_score": er.avg_score}
 
 
 @router.post("/{skill_id}/apply")

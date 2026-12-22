@@ -394,6 +394,12 @@ class AgentRuntime:
         self._hitl_value_threshold = float(gov.get("hitl_value_threshold", 5000) or 0)
         self._hitl_discount_threshold = float(gov.get("hitl_discount_threshold", 10) or 0)
         self._hitl_tools = set(gov.get("hitl_tools") or [])
+        # Per-connection gateway modes: ask => always HITL, deny => blocked.
+        from aios.core.connection_permissions import connection_permission_sets
+
+        _ask_tools, _deny_tools = connection_permission_sets(gov)
+        self._hitl_tools |= _ask_tools
+        self._denied_tools |= _deny_tools
         # Numeric autonomy (governance/autonomy.py levels 0-4). Explicit
         # gov int wins; string ask* maps to 0 (human-only, as before);
         # everything else (incl. default draft) maps to 1.
