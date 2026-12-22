@@ -14,8 +14,10 @@
   <div class="flex" style="gap:0.375rem">
     <a href="/dashboard/whatsapp/templates/connect" class="btn btn-ghost btn-sm">WABA</a>
     <a href="/dashboard/whatsapp/templates/new" class="btn btn-primary btn-sm">+ Novo template</a>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('wa-send-draft').showModal()">Enviar (rascunho → aprovação)</button>
   </div>
 </div>
+{% include '_whatsapp_send_draft_dialog.html' %}
 
 {% if not connection %}
   <div class="alert alert-warning mb-4">
@@ -105,6 +107,7 @@ window.aiosI18n.register({
   'Templates WhatsApp': 'Plantillas WhatsApp',
   'Rascunhe, valide, envie ao Meta e acompanhe o status da revisão.': 'Redacte, valide, envíe a Meta y supervise el estado de la revisión.',
   '+ Novo template': '+ Nueva plantilla',
+  'Enviar (rascunho → aprovação)': 'Enviar (borrador → aprobación)',
   'Sem WABA conectada.': 'Sin WABA conectada.',
   'Templates pertencem a uma WhatsApp Business Account. Conecte a sua para começar.': 'Las plantillas pertenecen a una WhatsApp Business Account. Conecte la suya para comenzar.',
   'Nome': 'Nombre',
