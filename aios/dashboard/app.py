@@ -3528,6 +3528,33 @@ async def channel_edit_form(request: Request, cid: str):
     return await _render("channel_form.html", request, title="Editar Canal", channel=channel_view, agents=agents, teams=teams)
 
 
+@router.post("/channels/{cid}/provider-toggle")
+async def channel_provider_toggle(request: Request, cid: str):
+    """Manual provider switch for an Evolution channel (baileys <-> meta)."""
+    from aios.api.deps import get_dashboard_user
+    user = await get_dashboard_user(request)
+    if not user:
+        return RedirectResponse("/dashboard/login", status_code=303)
+    org_id = await _org_filter(request)
+    from aios.core.secrets import decrypt_channel_config
+    from aios.core.whatsapp.provider_switch import switch_channel_provider
+
+    async with db_session() as db:
+        channel = await db.get(ChannelConnection, cid)
+        if not channel or channel.org_id != org_id:
+            return RedirectResponse("/dashboard/channels", status_code=303)
+        current = (decrypt_channel_config(channel.config or {}) if channel.config else {}).get("provider") or "baileys"
+        target = "meta" if current == "baileys" else "baileys"
+        res = await switch_channel_provider(channel, target)
+        if not res.get("ok"):
+            return await _render(
+                "channels.html", request, title="Canais",
+                channels=[], error=res.get("message") or "Switch falhou.",
+            )
+        await db.commit()
+    return RedirectResponse(f"/dashboard/channels?msg={quote(res.get('message') or '')}", status_code=303)
+
+
 CHANNEL_CONFIG_FIELDS = {
     "evolution": ["config_evo_server", "config_evo_key", "config_evo_instance", "config_evo_provider", "config_evo_meta_token", "config_evo_meta_phone", "config_evo_meta_waba", "config_evo_meta_template", "config_evo_meta_lang"],
     "slack": ["config_slack_token", "config_slack_secret"],
@@ -7820,6 +7847,13 @@ async def whatsapp_risk_page(request: Request):
     from aios.core.whatsapp.anti_ban.signals import gather_counts
 
     org_id = await _org_filter(request)
+    # Auto provider switch: flip channels to Meta when their Baileys
+    # instance risk rises, back to Baileys when it falls below threshold.
+    from aios.core.whatsapp.provider_switch import evaluate_provider_switches
+    try:
+        await evaluate_provider_switches(org_id)
+    except Exception:
+        logger.warning("provider switch evaluation failed", exc_info=True)
     async with db_session() as db:
         rows = (await db.execute(
             select(ChannelConnection).where(
