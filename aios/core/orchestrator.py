@@ -123,6 +123,19 @@ Available agents:
 __AGENT_LIST__"""
 
 
+def _roster_lines(agents, exclude_ids) -> str:
+    """Team roster with escalation parent, for manager/supervisor prompts."""
+    name_by_id = {a.id: a.name for a in agents}
+    lines = []
+    for a in agents:
+        if a.id in exclude_ids:
+            continue
+        mgr = getattr(a, "reports_to", None)
+        suffix = f", reports to {name_by_id[mgr]}" if mgr in name_by_id else ""
+        lines.append(f"- {a.name} (type: {a.agent_type}{suffix})")
+    return "\n".join(lines)
+
+
 def _supervisor_prompt(agent_list: str) -> str:
     return _SUPERVISOR_SYSTEM_PROMPT.replace("__AGENT_LIST__", agent_list)
 
@@ -942,7 +955,7 @@ Plan from Orchestrator:
 {plan}
 
 Available team members:
-{chr(10).join(f"- {a.name} (type: {a.agent_type})" for a in self.agents if a.id != orch.id and a.id != self.team.manager_agent_id)}
+{_roster_lines(self.agents, {orch.id, self.team.manager_agent_id})}
 
 Respond with JSON:
 {{
@@ -1388,7 +1401,7 @@ Plan from Orchestrator:
 {plan}
 
 Available team members:
-{chr(10).join(f"- {a.name} (type: {a.agent_type})" for a in self.agents if a.id != orch.id and a.id != self.team.manager_agent_id)}
+{_roster_lines(self.agents, {orch.id, self.team.manager_agent_id})}
 
 Respond with JSON:
 {{

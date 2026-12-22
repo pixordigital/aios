@@ -114,6 +114,46 @@ async def load_org_context(db, task: SharedTask, agent: Agent, limit: int = 3) -
     return lines
 
 
+async def _goal_ancestry(db, task: SharedTask) -> list[str]:
+    """Mission + goal chain above this task, root-ward. Org-checked.
+
+    The task row already carries mission_id -> goal_id -> parent goal; the
+    agent only sees them if deterministic code puts them in the instruction.
+    Bounded depth, missing/cross-org links stop the walk silently.
+    """
+    mission_id = getattr(task, "mission_id", None)
+    if not mission_id:
+        return []
+    try:
+        from aios.governance.mission import Mission
+        from aios.governance.ocp import OrgGoal
+
+        mission = await db.get(Mission, mission_id)
+        if not mission or str(mission.org_id) != str(task.org_id):
+            return []
+        lines = [f"Mission: {mission.title or mission.id}"]
+        if mission.objective:
+            lines.append(f"Mission objective: {mission.objective}")
+        if mission.desired_outcome:
+            lines.append(f"Desired outcome: {mission.desired_outcome}")
+        seen: set[str] = set()
+        goal_id = mission.goal_id
+        while goal_id and goal_id not in seen and len(seen) < 10:
+            seen.add(str(goal_id))
+            goal = await db.get(OrgGoal, goal_id)
+            if not goal or str(goal.org_id) != str(task.org_id):
+                break
+            metric = ""
+            if goal.metric_name or goal.target is not None:
+                metric = f" (metric {goal.metric_name or '?'}: {goal.current} -> {goal.target})"
+            lines.append(f"Goal: {goal.title}{metric}")
+            goal_id = goal.parent_id
+        return lines
+    except Exception:
+        logger.debug("shared_task: goal ancestry unavailable for task %s", task.id, exc_info=True)
+        return []
+
+
 async def render_instruction(db, task: SharedTask, agent: Agent) -> str:
     parts = [
         f"Task: {task.title}",
@@ -122,12 +162,184 @@ async def render_instruction(db, task: SharedTask, agent: Agent) -> str:
         "Work only inside your role. If this needs a decision or capacity outside "
         "your scope, call notify_human with the context and options instead of "
         "guessing or committing anything.",
+        "Finish with durable progress in your reply: what you did, the evidence, "
+        "and the next action. If blocked, name who or what unblocks you. "
+        "A plan announced without action does not count as done.",
     ]
+    ancestry = await _goal_ancestry(db, task)
+    if ancestry:
+        parts.append("Why this work exists:\n" + "\n".join(ancestry))
     context = await load_org_context(db, task, agent)
     if context:
         parts.append("Company context:\n" + "\n".join(context))
     if task.inputs:
         parts.append("Context: " + str(task.inputs)[:2000])
+    return "\n\n".join(parts)
+
+
+# --- Execution policy: runtime-enforced review/approval stages -----------
+
+MAX_POLICY_CYCLES = 3
+
+
+def normalize_execution_policy(policy) -> list[dict]:
+    """Validate a task execution_policy into clean single-participant stages."""
+    if not isinstance(policy, dict):
+        return []
+    stages: list[dict] = []
+    for raw in policy.get("stages") or []:
+        if not isinstance(raw, dict):
+            continue
+        stype = str(raw.get("type") or "review").strip().lower()
+        if stype not in ("review", "approval"):
+            continue
+        agent_id = str(raw.get("agent_id") or "").strip() or None
+        user_id = str(raw.get("user_id") or "").strip() or None
+        if agent_id:
+            user_id = None
+        if not agent_id and not user_id:
+            continue
+        stage = {"type": stype, "agent_id": agent_id, "user_id": user_id}
+        if stage not in stages:
+            stages.append(stage)
+    return stages
+
+
+def parse_review_decision(output) -> str:
+    """Last DECISION token wins; no token = not approved (fail closed)."""
+    import re
+
+    matches = re.findall(r"DECISION:\s*(approved|changes_requested)", str(output or ""), flags=re.I)
+    if not matches:
+        return "changes_requested"
+    return matches[-1].lower()
+
+
+def _policy_state(task: SharedTask) -> dict:
+    st = getattr(task, "execution_state", None)
+    return dict(st) if isinstance(st, dict) else {}
+
+
+def _advance_stage(task: SharedTask, state: dict, stages: list[dict], actor_id: str, start_idx: int) -> tuple[str, str | None]:
+    """Route from in_progress to the next stage. Returns (outcome, dispatch_role)."""
+    decisions = list(state.get("decisions") or [])
+    executor = state.get("executor_agent_id")
+    idx = start_idx
+    while idx < len(stages):
+        stage = stages[idx]
+        pid = stage.get("agent_id") or stage.get("user_id")
+        if stage.get("agent_id") and pid == executor:
+            decisions.append({
+                "stage_index": idx, "stage_type": stage.get("type"), "actor_id": "system",
+                "outcome": "skipped_self_review", "reason": "executor cannot review own work",
+                "at": _now().isoformat(),
+            })
+            idx += 1
+            continue
+        state["decisions"] = decisions
+        state["current_index"] = idx
+        state["resume_executor"] = False
+        if stage.get("agent_id"):
+            state["status"] = "pending"
+            state["current_participant_agent_id"] = pid
+            task.owner_type = "agent"
+            task.owner_id = pid
+            transition_task(task, "review", "agent", actor_id, f"execution-policy {stage.get('type')} routed")
+            task.execution_state = state
+            return "awaiting_agent_review", "review"
+        state["status"] = "awaiting_human"
+        state.pop("current_participant_agent_id", None)
+        task.owner_type = "human"
+        task.owner_id = pid
+        transition_task(task, "review", "agent", actor_id, f"execution-policy {stage.get('type')} routed to human")
+        task.execution_state = state
+        return "awaiting_human", None
+    state["decisions"] = decisions
+    state["current_index"] = idx
+    state["status"] = "completed"
+    state["resume_executor"] = False
+    state.pop("current_participant_agent_id", None)
+    task.owner_type = "human"
+    task.owner_id = None
+    transition_task(task, "review", "agent", actor_id, "execution-policy stages completed")
+    task.execution_state = state
+    return "completed", None
+
+
+def _route_after_execute(task: SharedTask, state: dict, stages: list[dict], executor_id: str) -> tuple[str, str | None]:
+    if not state or state.get("executor_agent_id") != executor_id:
+        state = {
+            "executor_agent_id": executor_id, "current_index": 0, "decisions": [],
+            "cycles": 0, "status": "pending", "resume_executor": False,
+        }
+    else:
+        state = dict(state)
+        state["resume_executor"] = False
+    return _advance_stage(task, state, stages, executor_id, int(state.get("current_index") or 0))
+
+
+def _route_after_review(task: SharedTask, state: dict, stages: list[dict], actor_id: str, outcome: str, reason: str) -> tuple[str, str | None]:
+    decisions = list(state.get("decisions") or [])
+    idx = int(state.get("current_index") or 0)
+    decisions.append({
+        "stage_index": idx,
+        "stage_type": stages[idx].get("type") if idx < len(stages) else None,
+        "actor_id": actor_id, "outcome": outcome, "reason": str(reason)[:1000],
+        "at": _now().isoformat(),
+    })
+    state["decisions"] = decisions
+    if outcome != "approved":
+        cycles = int(state.get("cycles") or 0) + 1
+        state["cycles"] = cycles
+        if cycles > MAX_POLICY_CYCLES:
+            state["status"] = "exhausted"
+            state["resume_executor"] = False
+            task.owner_type = "human"
+            task.owner_id = None
+            transition_task(task, "review", "agent", actor_id, "execution-policy cycles exhausted")
+            task.execution_state = state
+            return "exhausted", None
+        state["status"] = "changes_requested"
+        state["resume_executor"] = True
+        task.owner_type = "agent"
+        task.owner_id = state.get("executor_agent_id")
+        transition_task(task, "review", "agent", actor_id, "changes requested")
+        task.execution_state = state
+        return "changes_requested", "execute"
+    return _advance_stage(task, state, stages, actor_id, idx + 1)
+
+
+async def _dispatch_policy_role(task: SharedTask, role: str | None) -> None:
+    if not role:
+        return
+    from aios.tasks.queue import enqueue_task
+
+    job = await enqueue_task(
+        "aios.tasks.jobs.run_shared_task_job",
+        {"task_id": task.id, "org_id": task.org_id, "execution_role": role},
+    )
+    if job is None:
+        logger.warning("shared_task: policy dispatch enqueue failed task=%s role=%s", task.id, role)
+
+
+async def render_review_instruction(db, task: SharedTask, agent: Agent) -> str:
+    last_run = (task.inputs or {}).get("ocp_last_run") or {}
+    deliverable = str(last_run.get("output") or "(no deliverable recorded)")
+    parts = [
+        f"Review task: {task.title}",
+        f"Objective: {task.objective or task.title}",
+        f"Expected deliverable: {task.expected_deliverable or 'a short written result'}",
+        "You are the reviewer, not the executor. Judge only whether the "
+        "deliverable below meets the objective and expected deliverable. "
+        "Do not redo the work yourself.",
+        f"Deliverable to review:\n{deliverable[:6000]}",
+        "End with exactly one decision line: 'DECISION: approved' if it "
+        "meets the expected deliverable, otherwise "
+        "'DECISION: changes_requested' followed by what must change.",
+    ]
+    ancestry = await _goal_ancestry(db, task)
+    if ancestry:
+        parts.append("Why this work exists:\n" + "\n".join(ancestry))
     return "\n\n".join(parts)
 
 
@@ -200,18 +412,46 @@ def _record(db, task: SharedTask, event_type: str, actor_id: str, payload: dict)
     )
 
 
-async def run_shared_task(db, task_id: str) -> dict:
+async def run_shared_task(db, task_id: str, role: str | None = None) -> dict:
     """Claim and run one ready task. Caller owns the final commit/rollback.
 
     Returns a small status dict; never raises for business outcomes (missing
     agent, missing grant, HITL, agent failure) — those become `blocked` tasks
     with an owner notification, not worker crashes.
+
+    Modes: execute (ready, or review with resume_executor after a changes
+    request) and review (execution-policy stage routed to this agent).
     """
     task = await db.get(SharedTask, task_id)
     if not task:
         return {"skipped": "task_not_found"}
-    if task.status != "ready":
-        return {"skipped": f"status:{task.status}"}
+
+    state = _policy_state(task)
+    stages = normalize_execution_policy(getattr(task, "execution_policy", None))
+    executor_id = str(state.get("executor_agent_id") or "")
+    participant_id = str(state.get("current_participant_agent_id") or "")
+    is_review = role == "review" or (
+        state.get("status") == "pending"
+        and bool(task.owner_id)
+        and str(task.owner_id) == participant_id
+        and bool(participant_id)
+        and str(task.owner_id) != executor_id
+    )
+    is_resume = (
+        not is_review
+        and bool(state.get("resume_executor"))
+        and bool(task.owner_id)
+        and str(task.owner_id) == executor_id
+    )
+    mode = "review" if is_review else "execute"
+    if is_review or is_resume:
+        if task.status not in ("ready", "review"):
+            return {"skipped": f"status:{task.status}"}
+        claim_from = task.status
+    else:
+        if task.status != "ready":
+            return {"skipped": f"status:{task.status}"}
+        claim_from = "ready"
 
     agent = await resolve_agent(db, task)
     if agent is None:
@@ -227,21 +467,25 @@ async def run_shared_task(db, task_id: str) -> dict:
     history = list(task.audit_history or [])
     history.append({
         "at": _now().isoformat(),
-        "from": "ready",
+        "from": claim_from,
         "to": "in_progress",
         "actor_type": "agent",
         "actor_id": agent.id,
-        "reason": "dispatched by shared task work loop",
+        "reason": (
+            "execution-policy review dispatched" if is_review
+            else "execution-policy resume dispatched" if is_resume
+            else "dispatched by shared task work loop"
+        ),
     })
     claimed = await db.execute(
         update(SharedTask)
-        .where(SharedTask.id == task.id, SharedTask.status == "ready")
+        .where(SharedTask.id == task.id, SharedTask.status == claim_from)
         .values(status="in_progress", audit_history=history, updated_at=_now())
     )
     if claimed.rowcount != 1:
         return {"skipped": "already_claimed", "task_id": task_id}
     await db.refresh(task)
-    _record(db, task, "task.dispatched", agent.id, {"agent_id": agent.id})
+    _record(db, task, "task.dispatched", agent.id, {"agent_id": agent.id, "role": mode})
 
     conv = await _conversation(db, task, agent)
     if conv is None:
@@ -250,7 +494,18 @@ async def run_shared_task(db, task_id: str) -> dict:
             "shared_task: task %s skipped (org limit) for agent %s", task.id, agent.id
         )
         return {"skipped": "org_limit", "task_id": task.id}
-    instruction = await render_instruction(db, task, agent)
+    if is_review:
+        instruction = await render_review_instruction(db, task, agent)
+    else:
+        instruction = await render_instruction(db, task, agent)
+        if is_resume:
+            decisions = state.get("decisions") or []
+            last_reason = str(decisions[-1].get("reason") or "") if decisions else ""
+            if last_reason:
+                instruction += f"\n\nChanges requested by the reviewer:\n{last_reason[:2000]}"
+            state = dict(state)
+            state["resume_executor"] = False
+            task.execution_state = state
     db.add(Message(
         conversation_id=conv.id,
         org_id=task.org_id,
@@ -284,24 +539,81 @@ async def run_shared_task(db, task_id: str) -> dict:
         return {"blocked": "run_failed", "task_id": task_id}
 
     hitl = HITL_MARKER in (output or "")
-    status = "blocked" if hitl else "review"
-    task.inputs = {
-        **(task.inputs or {}),
-        "ocp_last_run": {"status": status, "agent_id": agent.id, "output": str(output)[:4000]},
-    }
-    transition_task(
-        task, status, "agent", agent.id,
-        reason="approval required" if hitl else "deliverable ready for coordinator review",
-    )
+    if hitl:
+        task.inputs = {
+            **(task.inputs or {}),
+            "ocp_last_run": {"status": "blocked", "agent_id": agent.id, "output": str(output)[:4000], "role": mode},
+        }
+        transition_task(task, "blocked", "agent", agent.id, reason="approval required")
+        db.add(Message(
+            conversation_id=conv.id,
+            org_id=task.org_id,
+            role="assistant",
+            content=str(output)[:8000],
+        ))
+        _record(db, task, "task.blocked", agent.id, {"status": "blocked", "role": mode})
+        await db.commit()
+        await _notify_owner(task, f"'{task.title}' paused for your approval.", "blocker")
+        return {"ok": True, "status": "blocked", "task_id": task_id}
+
     db.add(Message(
         conversation_id=conv.id,
         org_id=task.org_id,
         role="assistant",
         content=str(output)[:8000],
     ))
-    _record(db, task, "task.blocked" if hitl else "task.ready_for_review", agent.id, {"status": status})
-    await db.commit()
 
-    if hitl:
-        await _notify_owner(task, f"'{task.title}' paused for your approval.", "blocker")
-    return {"ok": True, "status": status, "task_id": task_id}
+    if is_review:
+        decision = parse_review_decision(output)
+        task.inputs = {
+            **(task.inputs or {}),
+            "ocp_last_run": {
+                "status": f"review_{decision}", "agent_id": agent.id,
+                "output": str(output)[:4000], "role": "review",
+            },
+        }
+        routed, dispatch_role = _route_after_review(
+            task, state, stages, agent.id, decision, str(output)[:1000]
+        )
+        _record(db, task, "task.review_decision", agent.id, {"decision": decision, "route": routed})
+        await db.commit()
+        await _dispatch_policy_role(task, dispatch_role)
+        if routed == "exhausted":
+            await _notify_owner(
+                task,
+                f"'{task.title}' review loop exhausted after {MAX_POLICY_CYCLES} cycles — needs your decision.",
+                "blocker",
+            )
+        return {
+            "ok": True, "status": task.status, "task_id": task_id,
+            "mode": "review", "decision": decision, "execution_policy": routed,
+        }
+
+    if stages:
+        task.inputs = {
+            **(task.inputs or {}),
+            "ocp_last_run": {
+                "status": "review", "agent_id": agent.id,
+                "output": str(output)[:4000], "role": "execute",
+            },
+        }
+        routed, dispatch_role = _route_after_execute(task, state, stages, agent.id)
+        _record(db, task, "task.policy_routed", agent.id, {"route": routed})
+        await db.commit()
+        await _dispatch_policy_role(task, dispatch_role)
+        return {
+            "ok": True, "status": task.status, "task_id": task_id,
+            "mode": "execute", "execution_policy": routed,
+        }
+
+    task.inputs = {
+        **(task.inputs or {}),
+        "ocp_last_run": {"status": "review", "agent_id": agent.id, "output": str(output)[:4000]},
+    }
+    transition_task(
+        task, "review", "agent", agent.id,
+        reason="deliverable ready for coordinator review",
+    )
+    _record(db, task, "task.ready_for_review", agent.id, {"status": "review"})
+    await db.commit()
+    return {"ok": True, "status": "review", "task_id": task_id}

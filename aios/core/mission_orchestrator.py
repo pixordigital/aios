@@ -136,6 +136,20 @@ def _shared_task_status(mission_task: MissionTask) -> str | None:
     }.get(mission_task.status)
 
 
+def _policy_owns_review(shared) -> bool:
+    """True while an execution-policy agent stage owns the deliverable.
+
+    `review` normally maps to a completed mission task (human still checks
+    later); with a pending agent stage or an executor resume in flight the
+    deliverable is not settled yet, so collect must keep it running and
+    must not run _verify against it.
+    """
+    st = getattr(shared, "execution_state", None)
+    if not isinstance(st, dict):
+        return False
+    return st.get("status") == "pending" or bool(st.get("resume_executor"))
+
+
 class MissionOrchestrator:
     def __init__(self, db, mission: Mission):
         self.db = db
@@ -397,6 +411,13 @@ class MissionOrchestrator:
             transition_task(
                 shared, "ready", "system", "mission_verifier", "verification retry"
             )
+            _st = getattr(shared, "execution_state", None)
+            if isinstance(_st, dict) and _st.get("executor_agent_id"):
+                # Policy routing may have overwritten the owner with a
+                # reviewer/human; a verification retry belongs to the executor.
+                shared.owner_type = "agent"
+                shared.owner_id = _st["executor_agent_id"]
+                shared.execution_state = {**_st, "resume_executor": False}
         shared.blocked_reason = ""
         shared.inputs = {
             **(shared.inputs or {}),
@@ -477,8 +498,10 @@ class MissionOrchestrator:
                 counts["pending"] += 1
                 continue
             mapped = _shared_task_status(shared)
+            if shared.status == "review" and _policy_owns_review(shared):
+                mapped = "running"
             if mapped is not None and mapped != task.status:
-                if shared.status == "review" and task.status not in MISSION_TASK_TERMINAL:
+                if shared.status == "review" and not _policy_owns_review(shared) and task.status not in MISSION_TASK_TERMINAL:
                     await self._verify(task, shared)
                     # A retry leaves the shared task ready; a block leaves it blocked.
                     mapped = _shared_task_status(shared)

@@ -1432,7 +1432,7 @@ async def run_shared_task_job(ctx, payload: dict):
         from aios.db.backend import db_session
 
         async with db_session(org_id=org_id or None) as db:
-            return await run_shared_task(db, task_id)
+            return await run_shared_task(db, task_id, role=payload.get("execution_role"))
     except Exception as exc:
         if attempt < 3:
             from aios.tasks.queue import get_redis_pool
@@ -1582,6 +1582,63 @@ async def mission_tick_job(ctx, payload: dict | None = None):
         return out
 
 
+STALE_SHARED_TASK_TIMEOUT_S = 1800
+
+
+async def stale_shared_task_watchdog_job(ctx, payload: dict | None = None):
+    """Block SharedTasks stuck in_progress past the timeout.
+
+    The claim is atomic, but a worker dying mid-run leaves the task
+    in_progress forever. This sweep marks it blocked (coordinator can
+    send it back via blocked->ready) and notifies the owner.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from aios.core.shared_task_work import _record
+    from aios.db.engine import async_session as _sess
+    from aios.governance.ocp import SharedTask, TransitionError, transition_task
+
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
+        seconds=STALE_SHARED_TASK_TIMEOUT_S
+    )
+    blocked: list[tuple[str, str, str]] = []
+    async with _sess() as sess:
+        rows = (
+            await sess.execute(
+                select(SharedTask)
+                .where(SharedTask.status == "in_progress", SharedTask.updated_at < cutoff)
+                .limit(50)
+            )
+        ).scalars().all()
+        for task in rows:
+            try:
+                transition_task(
+                    task, "blocked", "system", "stale_watchdog",
+                    f"stuck in_progress > {STALE_SHARED_TASK_TIMEOUT_S}s (worker died after claim?)",
+                )
+            except TransitionError:
+                continue
+            _record(sess, task, "task.blocked", "stale_watchdog", {"reason": "stale_watchdog"})
+            blocked.append((str(task.org_id), str(task.title or ""), str(task.id)))
+        await sess.commit()
+    for org_id, title, task_id in blocked:
+        try:
+            from aios.core.owner_notify import deliver_owner
+
+            await deliver_owner(
+                org_id,
+                f"[OCP task {task_id}] '{title}' travada em execução por mais de "
+                f"{STALE_SHARED_TASK_TIMEOUT_S}s — marcada blocked. Reenvie quando quiser retomar.",
+                urgency="blocker",
+                requires_ack=True,
+            )
+        except Exception:
+            logger.exception("stale watchdog: owner notification failed for task %s", task_id)
+    return {"blocked_stale": len(blocked)}
+
+
 async def workflow_run_job(ctx, payload: dict):
     wf_id = payload.get("workflow_id")
     run_id = payload.get("run_id")
@@ -1668,6 +1725,9 @@ def render_event_instruction(ev) -> str:
         "if it needs action, use your tools and do it now; if it needs no "
         "action, do nothing. Do not ask for confirmation unless a tool "
         "requires approval. "
+        "Leave durable progress in your reply — what you did and the next "
+        "action — so the run leaves a trace even if interrupted. A plan "
+        "announced without action does not count as done. "
         "If nothing needs action or reporting, reply with exactly "
         "[[no-update]] and nothing else — a quiet run ends silently."
     )
@@ -1737,7 +1797,10 @@ async def proactive_event_job(ctx, payload: dict):
                 # Re-check the subscription: it may have been removed between
                 # publish and dispatch, and a stale run must not execute.
                 # Default event bindings (AGENT_EVENTS inverse) also count.
-                if not agent_matches_event(agent, ev.event_type):
+                # Direct wakes (wakeup_agent, liveness continuation, approval
+                # decision) name this exact agent — subscription re-check
+                # would skip them for agents without a matching binding.
+                if not payload.get("_direct_wake") and not agent_matches_event(agent, ev.event_type):
                     logger.info(
                         "proactive_event_job: %s no longer matches %s", agent_id, ev.event_type
                     )
@@ -1832,6 +1895,14 @@ async def proactive_event_job(ctx, payload: dict):
                         }
 
                 instruction = render_event_instruction(ev)
+                liveness_meta = payload.get("_liveness") if isinstance(payload.get("_liveness"), dict) else {}
+                liveness_attempt = int(liveness_meta.get("attempt") or 0)
+                if liveness_attempt:
+                    instruction += (
+                        f"\n\n[liveness continuation {liveness_attempt}: the previous run "
+                        f"ended as {liveness_meta.get('reason') or 'plan_only'} without acting. "
+                        "Execute the work now with your tools; do not reply with a plan only.]"
+                    )
                 gov = agent.governance_config or {}
                 is_autonomous = gov.get("autonomous", True) or gov.get("autonomy") == "autonomous"
 
@@ -1843,6 +1914,7 @@ async def proactive_event_job(ctx, payload: dict):
                     runner = AutonomousAgent(agent)
                     out = await runner.run("", instruction, sess)
                     provenance = getattr(runner.runtime, "stage_provenance", None)
+                    run_tool_calls = getattr(runner.runtime, "last_tool_calls", 0)
                 else:
                     from aios.core.agent import AgentRuntime
 
@@ -1851,6 +1923,7 @@ async def proactive_event_job(ctx, payload: dict):
                     runtime = AgentRuntime(agent)
                     out = await runtime.run("", instruction)
                     provenance = getattr(runtime, "stage_provenance", None)
+                    run_tool_calls = getattr(runtime, "last_tool_calls", 0)
 
                 # Same screening as the inbound path: a failure notice or HITL
                 # reflection is not a result. Publishing it would mark the event
@@ -1871,6 +1944,63 @@ async def proactive_event_job(ctx, payload: dict):
 
                 if is_quiet_result(out):
                     return {"ok": True, "quiet": True, "agent_id": agent_id}
+
+                # Liveness: a plan-only/empty run did not act. Re-wake the
+                # same agent on the same event a bounded number of times;
+                # on exhaustion surface needs-attention instead of letting
+                # the event die silently as a "completed" no-op.
+                from aios.core.run_liveness import (
+                    MAX_LIVENESS_CONTINUATIONS,
+                    classify_run_liveness,
+                )
+
+                liveness = classify_run_liveness(out, run_tool_calls)
+                if liveness in ("plan_only", "empty_response"):
+                    if liveness_attempt < MAX_LIVENESS_CONTINUATIONS:
+                        from aios.tasks.queue import enqueue_job
+
+                        cont_payload = {
+                            **payload,
+                            "_direct_wake": True,
+                            "_liveness": {
+                                "attempt": liveness_attempt + 1,
+                                "reason": liveness,
+                                "source_event_id": ev.event_id,
+                            },
+                        }
+                        # Original dispatch already passed routine gating;
+                        # re-gating the continuation on the same idempotency
+                        # key would dead-end it as a duplicate side effect.
+                        cont_payload.pop("routine", None)
+                        await enqueue_job(
+                            "aios.tasks.jobs.proactive_event_job", cont_payload
+                        )
+                        return {
+                            "ok": True,
+                            "liveness_continuation": True,
+                            "liveness_attempt": liveness_attempt + 1,
+                            "agent_id": agent_id,
+                        }
+                    await publish(
+                        "agent.needs_attention",
+                        org_id,
+                        {
+                            "agent_id": agent_id,
+                            "agent_name": agent.name,
+                            "source_event": ev.event_type,
+                            "source_event_id": ev.event_id,
+                            "liveness": liveness,
+                            "continuations_exhausted": MAX_LIVENESS_CONTINUATIONS,
+                            "output": str(out)[:1000],
+                        },
+                        actor_id=agent_id,
+                        idempotency_key=f"{ev.idempotency_key}:{agent_id}:liveness:{liveness}",
+                    )
+                    return {
+                        "ok": False,
+                        "liveness_exhausted": liveness,
+                        "agent_id": agent_id,
+                    }
 
                 # Emit what the agent did so downstream automations can react too.
                 await publish(
@@ -3952,6 +4082,7 @@ FUNCTIONS = [
     agent_run,
     run_shared_task_job,
     mission_tick_job,
+    stale_shared_task_watchdog_job,
     conversation_turn_job,
     workflow_run_job,
     quota_alert_job,

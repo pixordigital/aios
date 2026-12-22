@@ -629,12 +629,16 @@ async def create_from_template(tpl_id: str, body: dict = {}, db: DatabaseBackend
         prev_id = node.id
     trig_cfg = dict(cast(dict, tpl.get("trigger", {})))
     ttype = trig_cfg.pop("type", "webhook")
+    _pol = {
+        "concurrency_policy": trig_cfg.get("concurrency_policy") if trig_cfg.get("concurrency_policy") in ("skip_if_active", "coalesce_if_active", "always_enqueue") else "skip_if_active",
+        "catch_up_policy": trig_cfg.get("catch_up_policy") if trig_cfg.get("catch_up_policy") in ("skip_missed", "enqueue_missed_with_cap") else "skip_missed",
+    }
     if ttype == "webhook":
-        trig = AutomationTrigger(workflow_id=wf.id, org_id=org_id, type="webhook", name=trig_cfg.get("name",""), config=trig_cfg, webhook_path=f"wh_{uuid.uuid4().hex[:16]}", is_active=True)
+        trig = AutomationTrigger(workflow_id=wf.id, org_id=org_id, type="webhook", name=trig_cfg.get("name",""), config=trig_cfg, webhook_path=f"wh_{uuid.uuid4().hex[:16]}", is_active=True, **_pol)
         db.add(trig)
     elif ttype == "cron":
         cron_expr = trig_cfg.get("cron", "0 9 * * *")
-        trig = AutomationTrigger(workflow_id=wf.id, org_id=org_id, type="cron", name=trig_cfg.get("name",""), config=trig_cfg, cron_expr=cron_expr, is_active=True)
+        trig = AutomationTrigger(workflow_id=wf.id, org_id=org_id, type="cron", name=trig_cfg.get("name",""), config=trig_cfg, cron_expr=cron_expr, is_active=True, **_pol)
         try:
             from croniter import croniter
             trig.next_run_at = croniter(cron_expr, datetime.now(timezone.utc)).get_next(datetime)

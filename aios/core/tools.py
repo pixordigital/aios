@@ -211,7 +211,9 @@ class ToolEngine:
     ) -> str:
         if db is not None and self.org_id:
             from aios.core.limits import check_org_limits
-            allowed, reason = await check_org_limits(self.org_id, db)
+            allowed, reason = await check_org_limits(
+                self.org_id, db, agent_id=self.agent_id or None
+            )
             if not allowed:
                 raise ToolExecutionError(reason)
         from aios.core.action_policy import is_denied, load_org_deny_tools

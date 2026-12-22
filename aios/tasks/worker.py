@@ -29,6 +29,7 @@ from .jobs import (
     monthly_report_job,
     night_shift_job,
     owner_escalation_job,
+    stale_shared_task_watchdog_job,
     template_status_reconcile_job,
     weekly_report_job,
     weekly_standup_job,
@@ -354,6 +355,7 @@ class WorkerSettings:
         # 03:00 UTC nightly maintenance/reporting. Read-only; no customer mutation.
         cron(night_shift_job, hour=3, minute=0),
         cron(owner_escalation_job, minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}),
+        cron(stale_shared_task_watchdog_job, minute={2, 7, 12, 17, 22, 27, 32, 37, 42, 47, 52, 57}),
         cron(weekly_standup_job, hour=9, minute=0),  # daily trigger, self-skips unless Monday
         cron(weekly_report_job, hour=10, minute=0),  # founder report, Mondays 07:00 BRT (10:00 UTC)
         cron(monthly_report_job, hour=10, minute=0),  # founder report, 1st of month 07:00 BRT (10:00 UTC)

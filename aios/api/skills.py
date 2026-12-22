@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from aios.api.deps import get_current_user
 from aios.core.skills import skill_store
 from aios.db.backend import DatabaseBackend, get_db_backend
-from aios.db.models import Organization, Skill, User
+from aios.db.models import Organization, Skill, SkillVersion, User
 from aios.governance.security import record_cross_tenant_block_if_mismatch
 from aios.governance.skill_lifecycle import SkillLifecycleError, transition_skill
 
@@ -145,7 +145,86 @@ async def transition_skill_route(
     except SkillLifecycleError as exc:
         raise HTTPException(400, str(exc)) from exc
     await skill_store.update(skill_id, org_id=user.org_id, status=changed.status)
+    if changed.status == "published":
+        # Immutable publish snapshot — restore source for this skill.
+        from sqlalchemy import func as _func
+        from sqlalchemy import select as _select
+
+        _cnt = (await db.execute(
+            _select(_func.count(SkillVersion.id)).where(SkillVersion.skill_id == skill_id)
+        )).scalar() or 0
+        db.add(SkillVersion(
+            skill_id=skill_id,
+            org_id=user.org_id,
+            version=int(_cnt) + 1,
+            name=skill.name,
+            description=skill.description or "",
+            content=skill.content or "",
+            skill_type=skill.skill_type or "tool_pattern",
+            input_schema=skill.input_schema or {},
+            tags=skill.tags or [],
+            status="published",
+            created_by=user.id,
+        ))
+        await db.commit()
     return {"id": skill_id, "status": changed.status, "actor": user.id}
+
+
+@router.get("/{skill_id}/versions")
+async def list_skill_versions(
+    skill_id: str,
+    user: User = Depends(get_current_user),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    skill = await skill_store.get(skill_id, org_id=user.org_id)
+    if not skill:
+        await _raise_skill_not_found_or_cross_tenant(
+            db=db, skill_id=skill_id, user=user, source="skills.api.list_skill_versions"
+        )
+    from sqlalchemy import select as _select
+
+    rows = (await db.execute(
+        _select(SkillVersion)
+        .where(SkillVersion.skill_id == skill_id, SkillVersion.org_id == user.org_id)
+        .order_by(SkillVersion.version.desc())
+    )).scalars().all()
+    return [
+        {
+            "id": v.id, "version": v.version, "name": v.name, "status": v.status,
+            "created_by": v.created_by,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+            "content_chars": len(v.content or ""),
+        }
+        for v in rows
+    ]
+
+
+@router.post("/{skill_id}/versions/{version_id}/restore")
+async def restore_skill_version(
+    skill_id: str,
+    version_id: str,
+    user: User = Depends(get_current_user),
+    db: DatabaseBackend = Depends(get_db_backend),
+):
+    skill = await skill_store.get(skill_id, org_id=user.org_id)
+    if not skill:
+        await _raise_skill_not_found_or_cross_tenant(
+            db=db, skill_id=skill_id, user=user, source="skills.api.restore_skill_version"
+        )
+    ver = await db.get(SkillVersion, version_id)
+    if not ver or ver.skill_id != skill_id or str(ver.org_id) != str(user.org_id):
+        raise HTTPException(404, "Skill version not found")
+    await skill_store.update(
+        skill_id,
+        org_id=user.org_id,
+        name=ver.name,
+        description=ver.description,
+        content=ver.content,
+        skill_type=ver.skill_type,
+        input_schema=ver.input_schema or {},
+        tags=ver.tags or [],
+    )
+    return {"ok": True, "restored_from_version": ver.version}
 
 
 @router.post("/{skill_id}/apply")

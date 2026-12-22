@@ -52,6 +52,7 @@ async def _tick():
                     # workflow ran twice and the customer got every automated message
                     # twice. A conditional UPDATE is the lock -- the loser sees
                     # rowcount 0 and skips.
+                    prev_due_at = trig.next_run_at
                     try:
                         from sqlalchemy import update as _update
                         _claim = await sess.execute(
@@ -75,16 +76,50 @@ async def _tick():
                     if str(getattr(wf, "org_id", "") or "") != str(trig.org_id):
                         logger.warning("cron trigger %s skipped: workflow org mismatch", trig.id)
                         continue
-                    run = WorkflowRun(workflow_id=wf.id, org_id=trig.org_id, status="pending", inputs={"input": json.dumps({"trigger": "cron", "trigger_id": trig.id, "cron": trig.cron_expr}), "trigger_id": trig.id})
-                    sess.add(run)
-                    await sess.commit()
-                    await sess.refresh(run)
-                    try:
-                        from aios.tasks.queue import enqueue_job
-                        await enqueue_job("aios.tasks.jobs.workflow_run_job", {"workflow_id": wf.id, "run_id": run.id})
-                    except Exception:
-                        logger.exception("cron enqueue failed for trigger %s", trig.id)
-                    logger.info("cron triggered workflow %s run %s", wf.id, run.id)
+                    # Concurrency policy: the claim above already consumed this
+                    # slot. skip/coalesce both decline to stack a second run
+                    # while one is active (coalesce logs the intent; a DAG run
+                    # cannot merge inputs mid-flight — ponytail shortcut).
+                    concurrency = str(getattr(trig, "concurrency_policy", "") or "skip_if_active")
+                    if concurrency in ("skip_if_active", "coalesce_if_active"):
+                        _active = (await sess.execute(
+                            select(WorkflowRun.id).where(
+                                WorkflowRun.workflow_id == wf.id,
+                                WorkflowRun.status.in_(("pending", "running")),
+                            ).limit(1)
+                        )).first()
+                        if _active:
+                            logger.info(
+                                "cron trigger %s %s: active run exists",
+                                trig.id, concurrency,
+                            )
+                            continue
+                    runs_to_create = 1
+                    if (
+                        str(getattr(trig, "catch_up_policy", "") or "skip_missed") == "enqueue_missed_with_cap"
+                        and prev_due_at is not None
+                        and trig.cron_expr
+                    ):
+                        try:
+                            _nxt = croniter(trig.cron_expr, prev_due_at).get_next(datetime)
+                            _missed = 0
+                            while _nxt <= now and _missed < 2:
+                                _missed += 1
+                                _nxt = croniter(trig.cron_expr, _nxt).get_next(datetime)
+                            runs_to_create = 1 + _missed
+                        except Exception:
+                            logger.warning("cron catch-up calc failed for trigger %s", trig.id)
+                    for _run_idx in range(runs_to_create):
+                        run = WorkflowRun(workflow_id=wf.id, org_id=trig.org_id, status="pending", inputs={"input": json.dumps({"trigger": "cron", "trigger_id": trig.id, "cron": trig.cron_expr}), "trigger_id": trig.id, "catch_up_index": _run_idx})
+                        sess.add(run)
+                        await sess.commit()
+                        await sess.refresh(run)
+                        try:
+                            from aios.tasks.queue import enqueue_job
+                            await enqueue_job("aios.tasks.jobs.workflow_run_job", {"workflow_id": wf.id, "run_id": run.id})
+                        except Exception:
+                            logger.exception("cron enqueue failed for trigger %s", trig.id)
+                        logger.info("cron triggered workflow %s run %s", wf.id, run.id)
             finally:
                 if rls_token is not None:
                     reset_rls_org_id(rls_token)

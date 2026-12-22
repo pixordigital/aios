@@ -207,10 +207,70 @@ class ApprovalManager:
         ok = await self._decide(action_id, "approved", decided_by, org_id)
         if ok and not had_waiter and action_id not in self._pending:
             await self._replay_orphan(action_id, decided_by, org_id)
+            await self._wake_agent_on_decision(action_id, "approved", decided_by, org_id)
         return ok
 
     async def reject(self, action_id: str, decided_by: str = "", org_id: str = "") -> bool:
-        return await self._decide(action_id, "rejected", decided_by, org_id)
+        had_waiter = action_id in self._pending
+        ok = await self._decide(action_id, "rejected", decided_by, org_id)
+        if ok and not had_waiter and action_id not in self._pending:
+            await self._wake_agent_on_decision(action_id, "rejected", decided_by, org_id)
+        return ok
+
+    @staticmethod
+    async def _wake_agent_on_decision(action_id: str, status: str, decided_by: str, org_id: str) -> None:
+        """Wake the requesting agent when nobody was waiting on this decision.
+
+        A live waiter resumes inline; an orphan approval (run already ended,
+        e.g. a plan approval parked by request_plan_approval) would otherwise
+        decide into the void. Replay tools execute directly instead, and
+        routine side-effect approvals dispatch their own job — both skipped.
+        """
+        try:
+            from aios.db.engine import async_session
+            from aios.db.models import PendingAction as DBAction
+            from aios.tasks.queue import get_redis_pool
+
+            async with async_session() as sess:
+                row = await sess.get(DBAction, action_id)
+                if not row or row.status != status or not row.agent_id:
+                    return
+                if org_id and str(row.org_id or "") != str(org_id):
+                    return
+                if row.tool_name in _REPLAY_TOOLS or row.tool_name == "routine_side_effect_approve":
+                    return
+                evidence = row.evidence if isinstance(row.evidence, dict) else {}
+                plan_hash = str(evidence.get("plan_hash") or "")
+                instruction = (
+                    f"[approval decided] id={action_id} outcome={status} by={decided_by} "
+                    f"tool={row.tool_name} task={row.task_id or '-'} "
+                    f"summary={str(row.context_summary or '')[:500]}. "
+                    "Act on this decision now: proceed if approved, adjust if rejected. "
+                    "If a linked task is resolved by this decision, close it; otherwise "
+                    "comment why it stays open."
+                )
+                if plan_hash:
+                    instruction += (
+                        f" This approval is bound to plan_hash={plan_hash}: only execute "
+                        "that exact plan; if the plan changed, request approval again."
+                    )
+                pool = await get_redis_pool()
+                await pool.enqueue_job(
+                    "aios.tasks.jobs.proactive_event_job",
+                    {
+                        "event": {
+                            "event_type": "agent.approval_decided",
+                            "event_id": f"approval-{action_id}",
+                            "payload": {"instruction": instruction},
+                        },
+                        "agent_id": row.agent_id,
+                        "org_id": row.org_id,
+                        "_direct_wake": True,
+                    },
+                    _job_id=f"approval-wake:{action_id}:{status}",
+                )
+        except Exception:
+            logger.debug("approval wake failed for %s", action_id, exc_info=True)
 
     async def _decide(
         self, action_id: str, status: str, decided_by: str, org_id: str

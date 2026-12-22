@@ -49,6 +49,29 @@ def _validate_autonomy_gate(gov: dict | None, *, previous: dict | None = None) -
         raise HTTPException(422, "autonomy requires supervision: runs_completed >= 1 and approved_by")
 
 
+async def _validate_reports_to(db, org_id: str, reports_to: str | None, agent_id: str | None = None) -> None:
+    """Escalation parent must exist in-org, be someone else, and not cycle."""
+    if not reports_to:
+        return
+    if agent_id and reports_to == agent_id:
+        raise HTTPException(422, detail="reports_to cannot be the agent itself")
+    mgr = await db.get(Agent, reports_to)
+    if not mgr or str(mgr.org_id) != str(org_id):
+        raise HTTPException(422, detail="reports_to invalid or belongs to another org")
+    seen = {str(agent_id)} if agent_id else set()
+    cur = mgr
+    for _ in range(50):
+        parent_id = getattr(cur, "reports_to", None)
+        if not parent_id:
+            return
+        if str(parent_id) in seen:
+            raise HTTPException(422, detail="reports_to would create a cycle")
+        seen.add(str(parent_id))
+        cur = await db.get(Agent, parent_id)
+        if not cur or str(cur.org_id) != str(org_id):
+            return
+
+
 async def _get_agent_or_404(
     db: DatabaseBackend,
     agent_id: str,
@@ -97,6 +120,8 @@ async def create_agent(
             raise HTTPException(403, detail=f"quota max_agents {max_agents} for {plan}")
     if "governance_config" in body.model_fields_set:
         _validate_autonomy_gate(body.governance_config)
+    if body.reports_to:
+        await _validate_reports_to(db, org_id, body.reports_to)
     _dup = (await db.execute(
         select(Agent.id).where(Agent.org_id == org_id, Agent.name == body.name)
     )).scalars().first()
@@ -124,6 +149,7 @@ async def create_agent(
         # a fully autonomous HITL agent — the opposite of what it asked for.
         governance_config=body.governance_config or {},
         extra_data=body.extra_data or {},
+        reports_to=body.reports_to or None,
     )
     db.add(agent)
     try:
@@ -245,6 +271,8 @@ async def update_agent(
             raise HTTPException(409, detail="agent name already exists in this organization")
     if "governance_config" in update_data and isinstance(update_data["governance_config"], dict):
         _validate_autonomy_gate(update_data["governance_config"], previous=agent.governance_config)
+    if "reports_to" in update_data:
+        await _validate_reports_to(db, org_id, update_data.get("reports_to"), agent_id=agent.id)
     if "llm_config" in update_data and isinstance(update_data["llm_config"], dict):
         merged = dict(agent.llm_config or {})
         merged.update(update_data["llm_config"])

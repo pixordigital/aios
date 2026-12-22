@@ -143,6 +143,9 @@ class Agent(Base, TimestampMixin, OrgScopedMixin):
     governance_config: Mapped[dict] = mapped_column(JSON, default=dict)
     extra_data: Mapped[dict] = mapped_column(JSON, default=dict)  # project_path, custom config
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    # Escalation chain (multi-agent): NULL = root of its org/team. Team-level
+    # manager_agent_id remains the routing singleton; this is per-agent.
+    reports_to: Mapped[str | None] = mapped_column(ForeignKey("agents.id"), nullable=True, index=True)
 
     organization = relationship("Organization", back_populates="agents")
     instances = relationship("AgentInstance", back_populates="agent")
@@ -581,6 +584,23 @@ class AgentVersion(Base, TimestampMixin):
     change_note: Mapped[str] = mapped_column(Text, default="")
 
 
+class SkillVersion(Base, TimestampMixin):
+    """Immutable snapshot of a skill at publish time (restore source)."""
+    __tablename__ = "skill_versions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    skill_id: Mapped[str] = mapped_column(ForeignKey("skills.id"), index=True)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    name: Mapped[str] = mapped_column(String(255))
+    description: Mapped[str] = mapped_column(Text, default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    skill_type: Mapped[str] = mapped_column(String(50), default="tool_pattern")
+    input_schema: Mapped[dict] = mapped_column(JSON, default=dict)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="published")
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
 class Workflow(Base, TimestampMixin, OrgScopedMixin):
     """DAG workflow definition."""
     __tablename__ = "workflows"
@@ -670,6 +690,11 @@ class AutomationTrigger(Base, TimestampMixin):
     event_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     last_run_at: Mapped[datetime | None] = mapped_column(nullable=True)
     next_run_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Routine firing policies (cron): skip_if_active (default, matches the
+    # claim-advance behaviour) | coalesce_if_active | always_enqueue;
+    # catch-up for missed runs: skip_missed (default) | enqueue_missed_with_cap.
+    concurrency_policy: Mapped[str] = mapped_column(String(30), default="skip_if_active")
+    catch_up_policy: Mapped[str] = mapped_column(String(30), default="skip_missed")
 
 
 class Credential(Base, TimestampMixin, OrgScopedMixin):

@@ -102,6 +102,7 @@ class AgentCreate(BaseModel):
     memory_config: dict = Field(default_factory=lambda: dict(_AGENT_MEMORY_DEFAULT))
     governance_config: dict = Field(default_factory=lambda: dict(_GOVERNANCE_DEFAULT))
     extra_data: dict = Field(default_factory=dict)  # project_path, custom config
+    reports_to: str | None = None  # escalation parent agent in same org; None = root
 
     @field_validator("tools")
     @classmethod
@@ -152,6 +153,7 @@ class AgentUpdate(BaseModel):
     governance_config: dict | None = None
     extra_data: dict | None = None  # project_path, custom config, event_subscriptions
     status: str | None = Field(default=None, max_length=20)
+    reports_to: str | None = None  # escalation parent; explicit null clears
 
     @field_validator("extra_data")
     @classmethod
@@ -226,6 +228,7 @@ class AgentOut(BaseModel):
     governance_config: dict
     extra_data: dict
     status: str
+    reports_to: str | None = None
     org_id: str
     created_at: datetime | None = None
     updated_at: datetime | None = None

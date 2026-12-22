@@ -151,6 +151,11 @@ class SharedTask(Base, TimestampMixin):
     expected_deliverable: Mapped[str] = mapped_column(Text, default="")
     permissions: Mapped[dict] = mapped_column(JSON, default=dict)
     budget_id: Mapped[str | None] = mapped_column(ForeignKey("budgets.id"), nullable=True)
+    # Runtime-enforced review/approval stages after the executor finishes:
+    # {"stages":[{"type":"review"|"approval","agent_id":..,"user_id":..}, ...]}
+    # execution_state tracks current stage/decisions (see shared_task_work).
+    execution_policy: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    execution_state: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     blocked_reason: Mapped[str] = mapped_column(Text, default="")
     audit_history: Mapped[list] = mapped_column(JSON, default=list)
     __table_args__ = (Index("ix_shared_task_dept_status", "org_id", "responsible_department_id", "status"),)

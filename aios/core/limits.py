@@ -1,10 +1,13 @@
 """Usage tracking and plan limit enforcement per org.
 
-The per-run gate is best-effort, not a run-long reservation: it reads the
-usage counters under a short row lock, then the authoritative increment happens
-in `track_usage` at the end of the turn. That bounds the read-then-act race
-without holding the lock across a model call (which used to serialize every
-concurrent turn of one org).
+The per-run gate reads the usage counters under a short row lock, then the
+authoritative increment happens in `track_usage` at the end of the turn.
+Holding that lock across a model call used to serialize every concurrent
+turn of one org, so instead the run-start gate (reserve=True) also records
+a short-lived Redis reservation — an estimate of this run's tokens — and
+later gates count in-flight reservations beside recorded spend. The
+reservation is an estimate with a TTL, not a settlement: when the real
+usage lands in `track_usage` the recorded counters take over.
 """
 
 import logging
@@ -152,14 +155,92 @@ def seat_allows_model(
     return any(str(m) == str(model) for m in allowed)
 
 
-async def check_org_limits(org_id: str, db, user_id: str | None = None, model: str | None = None) -> tuple[bool, str]:
+# --- Per-run reservations (Redis sorted set, TTL window) -------------------
+# Estimate, not settlement: tokens are guessed from the org's own average
+# run this month (clamped), holds expire after the window, and recorded
+# UsageRecord counters remain authoritative once track_usage lands.
+RUN_RESERVE_DEFAULT_TOKENS = 16_000
+RUN_RESERVE_MIN_TOKENS = 4_000
+RUN_RESERVE_MAX_TOKENS = 50_000
+RUN_RESERVE_WINDOW_S = 600
+
+
+def _reserve_key(org_id: str) -> str:
+    return f"aios:reserve:{org_id}:{date.today().strftime('%Y%m')}"
+
+
+def _estimate_run_tokens(monthly_tokens: int, monthly_calls: int) -> int:
+    if monthly_calls and monthly_tokens:
+        avg = monthly_tokens // max(1, monthly_calls)
+        return int(min(RUN_RESERVE_MAX_TOKENS, max(RUN_RESERVE_MIN_TOKENS, avg)))
+    return RUN_RESERVE_DEFAULT_TOKENS
+
+
+async def _run_reserve_holds(org_id: str) -> int:
+    """Tokens held by in-flight runs inside the reservation window."""
+    try:
+        import time as _time
+
+        from aios.tasks.queue import get_redis_pool
+
+        pool = await get_redis_pool()
+        now = _time.time()
+        key = _reserve_key(org_id)
+        await pool.zremrangebyscore(key, "-inf", now - RUN_RESERVE_WINDOW_S)
+        rows = await pool.zrangebyscore(key, now - RUN_RESERVE_WINDOW_S, "+inf", withscores=True)
+        total = 0
+        for row in rows or []:
+            member = row[0] if isinstance(row, (list, tuple)) else row
+            if isinstance(member, bytes):
+                member = member.decode()
+            total += int(str(member).split(":", 1)[0] or 0)
+        return total
+    except Exception:
+        return 0
+
+
+async def _reserve_run(org_id: str, tokens: int) -> None:
+    try:
+        import time as _time
+
+        from aios.tasks.queue import get_redis_pool
+
+        pool = await get_redis_pool()
+        key = _reserve_key(org_id)
+        await pool.zadd(key, {f"{int(tokens)}:{_uuid.uuid4().hex}": _time.time()})
+        await pool.expire(key, RUN_RESERVE_WINDOW_S + 60)
+    except Exception:
+        pass
+
+
+async def _agent_monthly_spend_brl(usage_db, org_id: str, agent_ids: list[str], start_month: str, cost_per_token_usd: float) -> float:
+    """Agent-scoped spend estimate: AgentMetric tokens x org avg cost/token."""
+    if not agent_ids:
+        return 0.0
+    from aios.db.models import AgentMetric
+
+    tokens = (await usage_db.execute(
+        select(func.coalesce(func.sum(AgentMetric.tokens), 0)).where(
+            AgentMetric.org_id == org_id,
+            AgentMetric.agent_id.in_(agent_ids),
+            AgentMetric.hour >= start_month,
+        )
+    )).scalar() or 0
+    return float(tokens) * float(cost_per_token_usd or 0.0) * _fx()
+
+
+async def check_org_limits(org_id: str, db, user_id: str | None = None, model: str | None = None, agent_id: str | None = None, reserve: bool = False) -> tuple[bool, str]:
     """Check if org can execute another agent run. Returns (allowed, reason).
 
     Best-effort SELECT FOR UPDATE on today's UsageRecord row reduces
     double-spending on concurrent runs. The lock lives in its own short
     transaction (`_usage_session`), not on the caller's turn session, so it is
     released before the model call instead of after the first response.
-    No run-long atomicity is claimed; `track_usage` is authoritative.
+    `track_usage` remains authoritative for recorded spend. With
+    reserve=True (the per-run gate in AgentRuntime) a passing check also
+    records a Redis reservation estimated from this org's average run, so
+    parallel runs started together cannot all pass against the same
+    remaining headroom. `agent_id` enables agent/team-scoped Budget gates.
 
     user_id + model plumb the per-seat allowlist gate; unset -> org plan governs.
     """
@@ -222,6 +303,8 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
     max_cost_brl: float | None = float(_mc) if isinstance(_mc, (int, float)) else None
     monthly_tokens_val: int | None = None
     monthly_spend_usd = 0.0
+    est_run_tokens = RUN_RESERVE_DEFAULT_TOKENS
+    cost_per_token_usd = 0.0
 
     if max_msgs != 99999 or max_tokens != 999999999 or (max_cost_brl and max_cost_brl != 999999):
         # Lock the current day's usage row (creates if missing) to prevent races.
@@ -269,44 +352,85 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
                     func.coalesce(func.sum(UsageRecord.llm_tokens), 0),
                     func.coalesce(func.sum(UsageRecord.cost_usd), 0),
                     func.coalesce(func.sum(UsageRecord.whatsapp_cost_usd), 0),
+                    func.coalesce(func.sum(UsageRecord.llm_calls), 0),
                 ).where(UsageRecord.org_id == org_id, UsageRecord.date >= start_month)
             )).one()
             monthly_tokens_val = int(agg[0])
             monthly_spend_usd = float(agg[1]) + float(agg[2])
+            from aios.config import MODEL_COST_UNKNOWN_PER_1K
 
-            # Check monthly token limit (sum from start of month)
+            cost_per_token_usd = (
+                monthly_spend_usd / monthly_tokens_val
+                if monthly_tokens_val
+                else float(MODEL_COST_UNKNOWN_PER_1K) / 1000.0
+            )
+            est_run_tokens = _estimate_run_tokens(
+                monthly_tokens_val, int(agg[3] or 0) if len(agg) > 3 else 0
+            )
+            holds_tokens = await _run_reserve_holds(org_id)
+
+            # Check monthly token limit (sum from start of month), counting
+            # in-flight run reservations so parallel starts share one headroom.
             if max_tokens != 999999999:
-                if monthly_tokens_val >= max_tokens:
+                if monthly_tokens_val + holds_tokens >= max_tokens:
                     return False, f"Monthly token limit reached ({max_tokens}/{plan_name} plan)"
 
             # Check monthly cost guardrail (BRL estimate: USD * 5.5)
             if max_cost_brl and max_cost_brl != 999999:
-                total_brl = monthly_spend_usd * _fx()
+                total_brl = (monthly_spend_usd + holds_tokens * cost_per_token_usd) * _fx()
                 if total_brl >= max_cost_brl:
                     return False, f"Teto custo estimado R${max_cost_brl:.0f} atingido (uso R${total_brl:.2f} no mês) — plano {plan_name}. Upgrade em /dashboard/billing"
 
-            # Budget check — informativo, nunca bloqueia (usuário pode pagar mais). Apenas alerta.
-            # creation (one_off) e operation (monthly) são só forecast/controle, não gate.
+            # Budget check: alerts at 80%+ always; blocks only when the owner
+            # set block_on_exceed (default True on create). creation budgets
+            # stay forecast-only. Agent/team-scoped budgets need agent_id and
+            # spend via AgentMetric tokens x org avg cost/token (estimate).
             try:
-                from aios.db.models import Budget
+                from aios.db.models import Budget, team_agents
 
                 budgets = (await usage_db.execute(select(Budget).where(Budget.org_id == org_id))).scalars().all()
-                alertable = [b for b in budgets if b.type != "creation" and not (b.scope and b.scope.get("agents"))]
-                if alertable:
-                    spent_brl = monthly_spend_usd * _fx()
-                    for b in alertable:
-                        pct = (spent_brl / b.amount_brl * 100) if b.amount_brl else 0
-                        if pct >= 80:
-                            logger.warning("Budget %s %s%% org %s (R$%.2f/R$%.0f)", b.name, round(pct), org_id, spent_brl, b.amount_brl)
-                            # alerta 80/90/100 sem bloquear
-                            try:
-                                from aios.tasks.queue import enqueue_job
+                operational = [b for b in budgets if b.type != "creation"]
+                org_spent_brl = monthly_spend_usd * _fx()
+                for b in operational:
+                    scope = b.scope or {}
+                    scoped_agents = [str(a) for a in (scope.get("agents") or [])]
+                    scoped_teams = [str(t) for t in (scope.get("teams") or [])]
+                    if scoped_agents:
+                        if not agent_id or agent_id not in scoped_agents:
+                            continue
+                        spent_brl = await _agent_monthly_spend_brl(
+                            usage_db, org_id, scoped_agents, start_month, cost_per_token_usd
+                        )
+                    elif scoped_teams:
+                        member_ids = [
+                            str(r) for r in (await usage_db.execute(
+                                select(team_agents.c.agent_id).where(
+                                    team_agents.c.team_id.in_(scoped_teams)
+                                )
+                            )).scalars().all()
+                        ]
+                        if not agent_id or agent_id not in member_ids:
+                            continue
+                        spent_brl = await _agent_monthly_spend_brl(
+                            usage_db, org_id, member_ids, start_month, cost_per_token_usd
+                        )
+                    else:
+                        spent_brl = org_spent_brl
+                    if not b.amount_brl:
+                        continue
+                    pct = spent_brl / b.amount_brl * 100
+                    if getattr(b, "block_on_exceed", True) and spent_brl >= b.amount_brl:
+                        return False, f"Budget '{b.name}' atingido (R${spent_brl:.2f}/R${b.amount_brl:.0f}) — ajuste em /dashboard/billing"
+                    if pct >= 80:
+                        logger.warning("Budget %s %s%% org %s (R$%.2f/R$%.0f)", b.name, round(pct), org_id, spent_brl, b.amount_brl)
+                        try:
+                            from aios.tasks.queue import enqueue_job
 
-                                await enqueue_job("aios.tasks.jobs.budget_alert_job", {"org_id": org_id, "budget_id": b.id, "pct": round(pct), "spent_brl": spent_brl})
-                            except Exception:
-                                pass
+                            await enqueue_job("aios.tasks.jobs.budget_alert_job", {"org_id": org_id, "budget_id": b.id, "pct": round(pct), "spent_brl": spent_brl})
+                        except Exception:
+                            pass
             except Exception:
-                pass
+                logger.debug("budget check failed (plan gate still applies)", exc_info=True)
 
     # soft limit warnings (80/90) without blocking
     try:
@@ -323,6 +447,8 @@ async def check_org_limits(org_id: str, db, user_id: str | None = None, model: s
                 _aio.create_task(_send_quota_alert(org_id, pct, plan_name))
     except Exception:
         pass
+    if reserve and monthly_tokens_val is not None:
+        await _reserve_run(org_id, est_run_tokens)
     return True, ""
 
 

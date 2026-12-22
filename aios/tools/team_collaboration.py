@@ -416,6 +416,67 @@ class NotifyHumanTool(BaseTool):
         )
 
 
+class RequestPlanApprovalInput(BaseModel):
+    plan: str = Field(description="O plano completo em texto, como será executado se aprovado.")
+    title: str = Field(default="", description="Título curto do plano. Opcional.")
+    conversation_id: str = Field(default="", description="Conversa atual, se houver. Opcional.")
+
+
+class RequestPlanApprovalTool(BaseTool):
+    name = "request_plan_approval"
+    description = (
+        "Pede a aprovação do dono para um plano ANTES de executá-lo. Use quando "
+        "o trabalho é longo, caro ou irreversível e precisa de OK explícito. "
+        "O pedido fica vinculado ao hash exato do plano: se o plano mudar, "
+        "peça de novo. Não execute o plano até ser acordado com a decisão."
+    )
+    input_model = RequestPlanApprovalInput
+
+    async def run(self, plan: str = "", title: str = "", conversation_id: str = "") -> dict[str, Any]:
+        import hashlib
+
+        from aios.db.engine import async_session
+        from aios.db.models import PendingAction
+
+        org_id = _require_org(self._org_id)
+        text = (plan or "").strip()
+        if not text:
+            return {"ok": False, "error": "plan is required"}
+        plan_hash = hashlib.sha256(text.encode()).hexdigest()
+        async with async_session() as sess:
+            pa = PendingAction(
+                org_id=org_id,
+                agent_id=self._agent_id or None,
+                conversation_id=(conversation_id or "").strip() or None,
+                tool_name="request_plan_approval",
+                tool_args={"plan": text[:8000], "title": (title or "").strip()},
+                action_type="plan_approval",
+                context_summary=(
+                    f"Plano aguarda aprovação: {(title or '').strip() or text[:120]}"
+                ),
+                status="pending",
+                requester=self._agent_id or None,
+                evidence={"plan_hash": plan_hash, "plan": text[:8000]},
+            )
+            sess.add(pa)
+            await sess.commit()
+            pending_id = pa.id
+        return {
+            "ok": True,
+            "pending_approval_id": pending_id,
+            "plan_hash": plan_hash,
+            "message": (
+                "owner approval requested for this exact plan; do not execute "
+                "it until you are woken with the decision"
+            ),
+        }
+
+
+TOOL_REGISTRY["request_plan_approval"] = {
+    "code_reference": "aios.tools.team_collaboration.RequestPlanApprovalTool"
+}
+
+
 async def _team_id(org_id: str, name: str) -> str | None:
     from aios.db.engine import async_session
 

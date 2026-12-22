@@ -414,6 +414,9 @@ class AgentRuntime:
         assert_paid_workflow_contract(agent)
         self.stage = bind_agent_stage(agent)
         self.stage_provenance = None
+        # Tool calls in the most recent stream run; proactive liveness
+        # classification reads this (0 + plan-only text = plan_only).
+        self.last_tool_calls = 0
         self._stage_timeout = None
         if self.stage is not None:
             manifest = self.stage.manifest
@@ -850,7 +853,9 @@ class AgentRuntime:
         if db is not None:
             from aios.core.limits import check_org_limits as _chk
             try:
-                _allowed, _reason = await _chk(self.agent.org_id, db)
+                _allowed, _reason = await _chk(
+                    self.agent.org_id, db, agent_id=self.agent.id, reserve=True
+                )
             except Exception as _e:
                 logger.error("check_org_limits failed for org %s: %s", self.agent.org_id, _e)
                 _allowed, _reason = False, "usage check unavailable"
@@ -1385,6 +1390,7 @@ class AgentRuntime:
                     if actual_usage["input_tokens"] or actual_usage["output_tokens"]
                     else total_tokens
                 )
+                self.last_tool_calls = total_tool_calls
                 telemetry.record(self.agent.id, self.agent.org_id, response_ms=response_ms, tokens=billed_tokens, tool_calls=total_tool_calls)
                 if db is not None:
                     from aios.core.limits import track_usage

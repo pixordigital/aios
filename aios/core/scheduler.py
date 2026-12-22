@@ -276,6 +276,84 @@ _DEFAULT_COALESCE_WINDOW_S = 30.0
 _pending_wakeups: dict = {}
 
 
+def _wakeup_redis_key(coalesce_key: str) -> str:
+    return f"aios:wakeup:{coalesce_key}"
+
+
+def _normalize_pending(ent) -> dict | None:
+    """Pending entry as {deadline_wall, org_id, count, latest} or None.
+
+    Accepts the legacy in-process tuple (deadline_monotonic, org, count,
+    latest) still seeded by tests/older code, and the dict form stored by
+    current code and Redis.
+    """
+    import time as _time
+
+    if ent is None:
+        return None
+    if isinstance(ent, dict):
+        return {
+            "deadline_wall": float(ent.get("deadline_wall") or 0),
+            "org_id": ent.get("org_id") or "",
+            "count": int(ent.get("count") or 0),
+            "latest": ent.get("latest") or "",
+        }
+    try:
+        deadline_mono, org_id, count, latest = ent
+    except (TypeError, ValueError):
+        return None
+    remaining = max(0.0, float(deadline_mono) - _time.monotonic())
+    return {
+        "deadline_wall": (_time.time() + remaining) if remaining else 0.0,
+        "org_id": org_id or "",
+        "count": int(count or 0),
+        "latest": latest or "",
+    }
+
+
+async def _coalesce_load(coalesce_key: str) -> dict | None:
+    """Latest known pending entry: in-process dict first, then Redis.
+
+    Redis is what makes coalescing survive a restart and agree across
+    workers; the dict stays as same-process fast path and fallback when
+    Redis is unreachable.
+    """
+    ent = _normalize_pending(_pending_wakeups.get(coalesce_key))
+    if ent is not None:
+        return ent
+    try:
+        import json as _json
+
+        from aios.tasks.queue import get_redis_pool
+
+        pool = await get_redis_pool()
+        raw = await pool.get(_wakeup_redis_key(coalesce_key))
+        if raw:
+            if isinstance(raw, bytes):
+                raw = raw.decode()
+            return _normalize_pending(_json.loads(raw))
+    except Exception:
+        pass
+    return None
+
+
+async def _coalesce_store(coalesce_key: str, entry: dict, window_seconds: float) -> None:
+    _pending_wakeups[coalesce_key] = entry
+    try:
+        import json as _json
+
+        from aios.tasks.queue import get_redis_pool
+
+        pool = await get_redis_pool()
+        await pool.set(
+            _wakeup_redis_key(coalesce_key),
+            _json.dumps(entry),
+            ex=max(1, int(window_seconds)),
+        )
+    except Exception:
+        pass
+
+
 async def wakeup_agent(agent_id, org_id, instruction, *, event_id=None, priority="normal",
                        coalesce_key=None, window_seconds=_DEFAULT_COALESCE_WINDOW_S):
     """Wake an agent (AIOS business OS): enqueue a proactive event job.
@@ -283,24 +361,30 @@ async def wakeup_agent(agent_id, org_id, instruction, *, event_id=None, priority
     Budget-first: refuses to enqueue while the org is over its monthly limit.
     Coalesce: within `window_seconds`, repeated calls with the same
     `coalesce_key` update the instruction and return without enqueueing —
-    one LLM run per window instead of per event.
+    one LLM run per window instead of per event. The pending entry lives
+    in Redis (dict fallback), so a deploy mid-window no longer loses the
+    merged wakeups nor fires them twice from two workers.
     """
     import time as _time
     import uuid as _uuid
 
     from aios.tasks.queue import enqueue_job
 
-    now = _time.monotonic()
-    if coalesce_key:
-        ent = _pending_wakeups.get(coalesce_key)
-        if ent and ent[0] > now:
-            d, ent_org, count, latest = ent
-            merged = f"{latest}\n---\n{instruction}" if latest else instruction
-            _pending_wakeups[coalesce_key] = (d, org_id or ent_org, count + 1, merged)
-            return {"ok": True, "coalesced": True, "count": count + 1, "agent_id": agent_id}
-        if ent:
-            # Expired: flush before new window starts.
-            _pending_wakeups.pop(coalesce_key, None)
+    now_wall = _time.time()
+    pending = await _coalesce_load(coalesce_key) if coalesce_key else None
+    if coalesce_key and pending and pending["deadline_wall"] > now_wall:
+        merged = f"{pending['latest']}\n---\n{instruction}" if pending["latest"] else instruction
+        await _coalesce_store(
+            coalesce_key,
+            {
+                "deadline_wall": pending["deadline_wall"],
+                "org_id": org_id or pending["org_id"],
+                "count": pending["count"] + 1,
+                "latest": merged,
+            },
+            window_seconds,
+        )
+        return {"ok": True, "coalesced": True, "count": pending["count"] + 1, "agent_id": agent_id}
 
     try:
         from aios.core.limits import get_monthly_usage
@@ -319,15 +403,16 @@ async def wakeup_agent(agent_id, org_id, instruction, *, event_id=None, priority
         logger.debug("wakeup_agent: budget check failed (enqueue anyway)", exc_info=True)
 
     count = 0
-    if coalesce_key:
-        # Consume the pending entry so no double-fire on flush.
-        ent = _pending_wakeups.pop(coalesce_key, None)
-        if ent and ent[0] > now:
-            _, org_id, count, latest = ent
-            if latest:
-                instruction = latest
-            if count > 1:
-                instruction = f"[{count} wakeups coalesced within {window_seconds:g}s]\n{instruction}"
+    if coalesce_key and pending:
+        # Expired window: flush the coalesced instruction(s) into this run
+        # instead of dropping them (the old in-memory path lost `latest`
+        # when it popped the entry twice).
+        count = pending["count"]
+        org_id = org_id or pending["org_id"]
+        if pending["latest"]:
+            instruction = f"{pending['latest']}\n---\n{instruction}"
+        if count > 1:
+            instruction = f"[{count} wakeups coalesced within {window_seconds:g}s]\n{instruction}"
 
     eid = event_id or f"wakeup-{_uuid.uuid4().hex[:12]}"
     await enqueue_job(
@@ -340,11 +425,21 @@ async def wakeup_agent(agent_id, org_id, instruction, *, event_id=None, priority
             },
             "agent_id": agent_id,
             "org_id": org_id,
+            "_direct_wake": True,
         },
         priority=priority,
     )
     if coalesce_key:
         # Store the pending entry so subsequent calls within the window coalesce.
-        _pending_wakeups[coalesce_key] = (now + window_seconds, org_id, count or 1, instruction)
+        await _coalesce_store(
+            coalesce_key,
+            {
+                "deadline_wall": now_wall + window_seconds,
+                "org_id": org_id or "",
+                "count": (count + 1) if pending else 1,
+                "latest": instruction,
+            },
+            window_seconds,
+        )
     return {"ok": True, "coalesced": bool(coalesce_key and count > 1),
             "agent_id": agent_id, "event_id": eid, "count": count or 0}

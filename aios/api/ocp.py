@@ -127,6 +127,8 @@ def _task(task: SharedTask) -> dict:
         "deadline": task.deadline.isoformat() if task.deadline else None,
         "expected_deliverable": task.expected_deliverable,
         "blocked_reason": task.blocked_reason,
+        "execution_policy": getattr(task, "execution_policy", None),
+        "execution_state": getattr(task, "execution_state", None),
         "audit_history": task.audit_history or [],
     }
 
@@ -587,6 +589,14 @@ async def create_task(
         await _require_grant_if_policy(db, org_id=org_id, subject_type=actor_type, subject_id=actor_id,
                                        action="task:create", resource_type="department",
                                        resource_id=body.get("responsible_department_id"), user=user, org=org)
+    from aios.core.shared_task_work import normalize_execution_policy
+
+    _raw_policy = body.get("execution_policy")
+    _execution_policy = (
+        {"stages": normalize_execution_policy(_raw_policy)}
+        if isinstance(_raw_policy, dict)
+        else None
+    )
     task = SharedTask(
         org_id=org_id,
         title=title,
@@ -597,6 +607,7 @@ async def create_task(
         owner_type=body.get("owner_type"),
         owner_id=body.get("owner_id"),
         expected_deliverable=body.get("expected_deliverable", ""),
+        execution_policy=_execution_policy,
     )
     db.add(task)
     await db.flush()
@@ -630,6 +641,18 @@ async def transition(
         transition_task(task, target, actor_type, actor_id, body.get("reason", ""))
     except TransitionError as exc:
         raise HTTPException(400, str(exc)) from exc
+    _st = getattr(task, "execution_state", None)
+    if isinstance(_st, dict) and _st:
+        if target == "completed":
+            task.execution_state = {**_st, "status": "completed", "resume_executor": False}
+        elif target == "in_progress" and _st.get("executor_agent_id"):
+            # Coordinator send-back: hand work to the executor via the only
+            # legal path to ready; dispatch below runs it as a resume.
+            task.owner_type = "agent"
+            task.owner_id = _st["executor_agent_id"]
+            task.execution_state = {**_st, "resume_executor": True}
+            transition_task(task, "blocked", actor_type, actor_id, "execution-policy send-back")
+            transition_task(task, "ready", actor_type, actor_id, "execution-policy send-back")
     record_org_event(db, org_id=org_id, event_type="task.transitioned", actor_type=actor_type, actor_id=actor_id,
                      entity_type="shared_task", entity_id=task.id,
                      payload={"from": task.audit_history[-1]["from"] if task.audit_history else None,
