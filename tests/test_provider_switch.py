@@ -184,3 +184,43 @@ class TestEvaluateProviderSwitches:
         assert actions == []
         assert calls == []
 
+
+
+class TestProviderToggleRoute:
+    @pytest.mark.asyncio
+    async def test_toggle_without_meta_credentials_redirects_with_reason(
+        self, test_db_session, test_org, test_user, auth_client
+    ):
+        """Regression: the route rendered a template from a POST without
+        response_class, so the browser got JSON-encoded HTML instead of a page."""
+        from datetime import datetime, timezone
+
+        import jwt
+
+        from aios.config import settings
+        from aios.db.models import ChannelConnection
+
+        token = jwt.encode(
+            {"sub": test_user.id, "org": test_user.org_id, "type": "access",
+             "iat": datetime.now(timezone.utc)},
+            settings.jwt_secret, algorithm="HS256",
+        )
+        auth_client.cookies.set("aios_token", token)
+
+        chan = ChannelConnection(
+            org_id=test_org.id, channel_type="evolution", label="w",
+            config={"instance": "base", "provider": "baileys",
+                    "server_url": "http://evolution:8080", "api_key": "k"},
+            is_active=True,
+        )
+        test_db_session.add(chan)
+        await test_db_session.commit()
+        response = await auth_client.post(
+            f"/dashboard/channels/{chan.id}/provider-toggle",
+            headers={"referer": "http://test/dashboard/channels"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"].startswith("/dashboard/channels?msg=")
+        assert "%20" in response.headers["location"]  # reason was quoted, not dropped
+        assert "Meta" in response.headers["location"]

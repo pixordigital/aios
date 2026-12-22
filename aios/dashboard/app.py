@@ -3546,13 +3546,11 @@ async def channel_provider_toggle(request: Request, cid: str):
         current = (decrypt_channel_config(channel.config or {}) if channel.config else {}).get("provider") or "baileys"
         target = "meta" if current == "baileys" else "baileys"
         res = await switch_channel_provider(channel, target)
-        if not res.get("ok"):
-            return await _render(
-                "channels.html", request, title="Canais",
-                channels=[], error=res.get("message") or "Switch falhou.",
-            )
-        await db.commit()
-    return RedirectResponse(f"/dashboard/channels?msg={quote(res.get('message') or '')}", status_code=303)
+        if res.get("ok"):
+            await db.commit()
+    # Failure renders as a redirect with the reason: returning a template from
+    # a POST without response_class=HTMLResponse came back as JSON-encoded HTML.
+    return RedirectResponse(f"/dashboard/channels?msg={quote(res.get('message') or 'Switch falhou.')}", status_code=303)
 
 
 CHANNEL_CONFIG_FIELDS = {
@@ -3564,7 +3562,7 @@ CHANNEL_CONFIG_FIELDS = {
 }
 
 
-@router.post("/channels/save")
+@router.post("/channels/save", response_class=HTMLResponse)
 async def channel_save(
     request: Request,
     channel_id: str = Form(""), label: str = Form(...), channel_type: str = Form(...),
@@ -4863,7 +4861,7 @@ async def files_upload(request: Request):
     return RedirectResponse("/dashboard/files", status_code=303)
 
 
-@router.get("/files/{art_id}/view")
+@router.get("/files/{art_id}/view", response_class=HTMLResponse)
 async def files_view(request: Request, art_id: str):
     org_id = await _org_filter(request)
     from aios.core.storage import read_artifact_text
@@ -5795,7 +5793,7 @@ async def billing_trial(request: Request):
             await db.commit()
     return RedirectResponse("/dashboard/billing?trial=ok", status_code=303)
 
-@router.post("/wizard/create")
+@router.post("/wizard/create", response_class=HTMLResponse)
 async def wizard_create(request: Request, phone: str = Form(...), vertical: str = Form("support")):
     org_id = await _org_filter(request)
     from aios.templates import apply_template
@@ -5867,7 +5865,7 @@ async def lojista_page(request: Request):
     from aios.templates.solutions import SOLUTIONS
     return await _render("lojista.html", request, title="Começar em 1 minuto", solutions=SOLUTIONS)
 
-@router.post("/lojista/create")
+@router.post("/lojista/create", response_class=HTMLResponse)
 async def lojista_create(request: Request, phone: str = Form(...), solution: str = Form(...), business: str = Form(...)):
     org_id = await _org_filter(request)
     from aios.templates import apply_template
@@ -7632,7 +7630,7 @@ async def knowledge_page(request: Request):
     )
 
 
-@router.post("/knowledge/ingest")
+@router.post("/knowledge/ingest", response_class=HTMLResponse)
 async def knowledge_ingest(request: Request):
     from aios.api.deps import get_dashboard_user
     from aios.governance.knowledge import CLASSIFICATIONS, KNOWLEDGE_KINDS, KnowledgeRecord, validate_provenance
