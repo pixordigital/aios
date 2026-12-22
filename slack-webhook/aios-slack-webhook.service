@@ -1,0 +1,18 @@
+[Unit]
+Description=AIOS Slack Webhook
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pixor_aios/slack-webhook
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=10
+Environment=SLACK_SIGNING_SECRET=CHANGE_ME
+Environment=SLACK_BOT_TOKEN=xoxb-CHANGE_ME
+Environment=OPENCODE_DIR=/opt/pixor_aios
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

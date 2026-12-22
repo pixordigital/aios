@@ -1,0 +1,15 @@
+{
+  "name": "aios-slack-webhook",
+  "version": "1.0.0",
+  "description": "Slack Socket Mode bridge: Slack mentions -> opencode agents -> threaded replies",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@slack/bolt": "^3.22.0"
+  }
+}
