@@ -39,7 +39,10 @@ def voice_config(channel_config: dict | None = None) -> dict:
         "vapi_phone_number_id": c.get("vapi_phone_number_id") or settings.vapi_phone_number_id,
         "retell_api_key": c.get("retell_api_key") or settings.retell_api_key,
         "retell_agent_id": c.get("retell_agent_id") or settings.retell_agent_id,
-        "tts_url": (c.get("tts_url") or settings.voice_tts_url or "").rstrip("/"),
+        # Base URL of the TTS server, without /v1: the caller appends
+        # /v1/audio/speech. Admins and .env examples historically set a base
+        # ending in /v1, which produced /v1/v1/audio/speech (404).
+        "tts_url": (c.get("tts_url") or settings.voice_tts_url or "").rstrip("/").removesuffix("/v1"),
         "stt_url": (c.get("stt_url") or settings.voice_stt_url or "").rstrip("/"),
         "bridge_url": (c.get("bridge_url") or settings.voice_bridge_url or "").rstrip("/"),
         "from_number": c.get("from_number") or settings.voice_from_number,

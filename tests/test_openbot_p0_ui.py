@@ -156,6 +156,8 @@ async def test_home_needs_you_panel_both_modes(
 ):
     await _seed_org_chats(test_session, test_org)
     async_client.cookies.set("aios_token", _cookie_for(test_user))
+    # Default view mode is "pro"; pin "simple" explicitly for the first assert.
+    async_client.cookies.set("aios_view_mode", "simple")
 
     simple = await async_client.get("/dashboard/")
     assert simple.status_code == 200, simple.text

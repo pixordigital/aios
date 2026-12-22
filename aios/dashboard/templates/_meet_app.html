@@ -1226,6 +1226,11 @@ class BackgroundManager {
       this.outputStream.getTracks().forEach(t => t.stop());
       this.outputStream = null;
     }
+    if (this.sourceVideo) {
+      this.sourceVideo.pause();
+      this.sourceVideo.srcObject = null;
+      this.sourceVideo = null;
+    }
   }
 
   fxActive() {
@@ -1249,10 +1254,10 @@ class BackgroundManager {
   applyBackground() {
     this.applyUISettings();
     if (this.currentBg.type === 'none' && !this.fxActive()) {
-      if (this.isProcessing) this.restoreOriginalTrack();
+      if (this.isProcessing && !this._restoring) this.restoreOriginalTrack();
       return;
     }
-    if (!this.isProcessing && this.segmentation && state.camTrack && state.room) {
+    if (!this.isProcessing && !this._restoring && this.segmentation && state.camTrack && state.room) {
       this.replaceVideoTrack();
     }
   }
@@ -1260,16 +1265,22 @@ class BackgroundManager {
   async restoreOriginalTrack() {
     this.stopProcessing();
     if (!this.originalStreamTrack || !state.camTrack || !state.room) return;
+    this._restoring = true;
     try {
       const oldTrack = state.camTrack;
       await state.room.localParticipant.unpublishTrack(oldTrack);
-      state.camTrack = new LocalVideoTrack(this.originalStreamTrack);
+      // Publish a clone: LiveKit stops a track on unpublish, and the pipeline
+      // source track must survive so the next background cycle isn't black.
+      state.camTrack = new LocalVideoTrack(this.originalStreamTrack.clone());
+      this.originalStreamTrack = null;
       await state.room.localParticipant.publishTrack(state.camTrack, {name: 'cam'});
       if (!state.camOn) state.camTrack.mute().catch(() => {});
       renderLocalTile();
       if (state.camTrack && state.camOn) attachTrack('local', state.name, true, state.camTrack);
     } catch (e) {
       console.error('Background restore failed:', e);
+    } finally {
+      this._restoring = false;
     }
   }
 

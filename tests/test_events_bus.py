@@ -1131,6 +1131,8 @@ async def test_agent_update_merges_extra_data_instead_of_replacing(test_session,
         name="Merge",
         org_id=test_org.id,
         status="active",
+        # active requires a model (PUT invariant); this test is about extra_data
+        llm_config={"model": "openai/gpt-4o-mini"},
         extra_data={"project_path": "/srv/keepme", "phone": "+5511999999999"},
     )
     test_session.add(agent)

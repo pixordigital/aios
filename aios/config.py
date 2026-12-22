@@ -190,7 +190,7 @@ class Settings(BaseSettings):
     # default pointed at "http://voice-tts:8000", a service that is not deployed
     # anywhere, so an unset VOICE_TTS_URL produced a connection error against a
     # host that could never exist.
-    voice_tts_url: str = "http://voice-tts-kokoro:8880/v1"
+    voice_tts_url: str = "http://voice-tts-kokoro:8880"  # no /v1: caller appends /v1/audio/speech
     # Empty by default on purpose. No STT service runs unless the opt-in
     # `voice-stt` compose profile is started, so a non-empty default made
     # VoiceChannel.test() print "+ STT configurado" and /api/voice/providers
