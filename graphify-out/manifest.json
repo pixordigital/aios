@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1797984651.8955173,
-    "seen": 1797985572.9798543,
-    "ast_hash": "3a93a1e05b9517eff544993fade47905",
+    "mtime": 1798032437.2305555,
+    "seen": 1798033523.177107,
+    "ast_hash": "cc800230cb1d0c2d6cdba72ad4641750",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -3060,9 +3060,9 @@
     "semantic_hash": ""
   },
   "tests/test_leads.py": {
-    "mtime": 1797902840.7322285,
-    "seen": 1797928795.1281939,
-    "ast_hash": "eba161b9aec7c482e9894fe0ffdaf8b8",
+    "mtime": 1798030632.9214761,
+    "seen": 1798031953.5902908,
+    "ast_hash": "d92d63d532b10c5883e917281cd6bd08",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/leads.html": {
@@ -6576,9 +6576,9 @@
     "semantic_hash": ""
   },
   "aios/tools/br_enrich.py": {
-    "mtime": 1798028874.9983525,
-    "seen": 1798029651.1753109,
-    "ast_hash": "4690821f234f8948f29b77ef780e3850",
+    "mtime": 1798032430.1962588,
+    "seen": 1798033523.177396,
+    "ast_hash": "8d58fa6685c7bfbede3e7395e1129a33",
     "semantic_hash": ""
   },
   "alembic/versions/mb2d3e4f5a6b7_sales_coach.py": {
@@ -6600,9 +6600,9 @@
     "semantic_hash": ""
   },
   "tests/test_br_enrich.py": {
-    "mtime": 1798028880.9016013,
-    "seen": 1798029651.176554,
-    "ast_hash": "fc53f722f8740077c180a145b54b3a9e",
+    "mtime": 1798032440.0216732,
+    "seen": 1798033523.1782143,
+    "ast_hash": "2da93416906e3be93b9bdcf2b7608802",
     "semantic_hash": ""
   },
   "tests/test_coach.py": {
@@ -7470,9 +7470,9 @@
     "semantic_hash": ""
   },
   "pendingwork-archive.md": {
-    "mtime": 1798021942.068994,
-    "seen": 1798022153.843536,
-    "ast_hash": "75f438222b6dd8018a1f85006d8b13ef",
+    "mtime": 1798035212.850594,
+    "seen": 1798035256.1612782,
+    "ast_hash": "119a586d0dc67883ab430d7c9b81a50c",
     "semantic_hash": ""
   },
   "aios/core/quality_eval.py": {
@@ -7701,6 +7701,12 @@
     "mtime": 1798016204.6920853,
     "seen": 1798016769.2872345,
     "ast_hash": "0991b257b0aa61eaa3993193f7333fa1",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_125200_cea769b5_achar_e_validar_telefones_dos_records_spe_sem_phon.md": {
+    "mtime": 1798030320.5393043,
+    "seen": 1798031953.6133394,
+    "ast_hash": "16a743aefe4a936369916bba79aa6b44",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {
