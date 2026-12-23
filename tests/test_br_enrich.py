@@ -939,6 +939,17 @@ class TestSiteDiscovery:
         c3 = _discover_candidates("TERRAVIVA EMPREENDIMENTOS LTDA", "fabiano1707@gmail.com")
         assert "gmail.com" not in c3
         assert c3[0] == "terravivaempreendimentos.com.br"
+        # multi-email raiz: picker skips freemail/accountant, takes corporate
+        from aios.tools.br_enrich import _pick_disc_email
+
+        picked = _pick_disc_email([
+            "embracoconstrutora@gmail.com",
+            "contadora.karina@gmail.com",
+            "contatojp@construtoraembraco.com.br",
+        ])
+        assert picked == "contatojp@construtoraembraco.com.br"
+        assert _pick_disc_email(["a@gmail.com"]) == "a@gmail.com"
+        assert _pick_disc_email([]) == ""
 
     def test_site_matches_by_cnpj_and_tokens(self):
         from aios.tools.br_enrich import _site_matches

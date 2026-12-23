@@ -6556,8 +6556,8 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
             # sources (razao/CNPJ/cidade candidates) and validate the
             # record's contatos against it.
             try:
-                from aios.tools.br_enrich import _discover_website_page, _apply_phone_validation
-                _rec_email = next((c.valor for c in contatos if c.tipo == "email" and c.source == "receita"), "")
+                from aios.tools.br_enrich import _apply_phone_validation, _discover_website_page, _pick_disc_email
+                _rec_email = _pick_disc_email([c.valor for c in contatos if c.tipo == "email" and c.source == "receita"])
                 _rec_phones = [c.valor for c in contatos if c.tipo in ("phone", "whatsapp")]
                 page = await _discover_website_page(
                     r.razao_social or "", str(r.cnpj_raiz or ""), _rec_email,

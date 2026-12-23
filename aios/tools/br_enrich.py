@@ -304,6 +304,27 @@ def _domain_of(email: str) -> str:
     return (email or "").rsplit("@", 1)[-1].lower()
 
 
+_FREEMAIL_SUFFIXES = ("gmail.", "outlook.", "hotmail.", "yahoo.", "bol.com.br", "uol.com.br", "icloud.", "proton.")
+
+
+def _usable_email_domain(email: str) -> bool:
+    dom = _domain_of(email or "")
+    return bool(dom and "." in dom
+                and not any(x in dom for x in ("contab", "assessoria", "escritorio"))
+                and not any(x in dom for x in _FREEMAIL_SUFFIXES))
+
+
+def _pick_disc_email(emails) -> str:
+    """First cadastral email whose domain can host a site discovery attempt
+    (corporate domain; freemail/accountant domains skipped). A raiz may
+    carry several Receita emails — an arbitrary .first() can pick gmail."""
+    vals = [str(e or "") for e in (emails or []) if e]
+    for e in vals:
+        if _usable_email_domain(e):
+            return e
+    return vals[0] if vals else ""
+
+
 def _suppressed(suppr: dict, *, email="", phone="", domain="", raiz="") -> bool:
     if email and email.lower() in suppr["email"]:
         return True
@@ -346,9 +367,7 @@ def _discover_candidates(razao: str, email: str = "") -> list[str]:
             out.append(dom)
 
     dom = _domain_of(email or "")
-    _FREEMAIL = ("gmail.", "outlook.", "hotmail.", "yahoo.", "bol.com.br", "uol.com.br", "icloud.", "proton.")
-    if dom and "." in dom and not any(x in dom for x in ("contab", "assessoria", "escritorio")) \
-            and not any(x in dom for x in _FREEMAIL):
+    if _usable_email_domain(email or ""):
         _add(dom)
     toks = _razao_tokens(razao)
     variants: list[str] = []
@@ -1638,8 +1657,8 @@ class BrEnrichTool(BaseTool):
                 # email is already in our base — discovery must still try
                 # its domain (parent-brand sites for SPEs live there).
                 _disc_email = str(norm.get("email_receita") or _cached_email or "")
-                if not _disc_email:
-                    _row = (
+                if not _disc_email or not _usable_email_domain(_disc_email):
+                    _rows = (
                         await db.execute(
                             select(br.BrContato).where(
                                 br.BrContato.cnpj_raiz == raiz,
@@ -1648,8 +1667,10 @@ class BrEnrichTool(BaseTool):
                                 br.BrContato.status == "active",
                             )
                         )
-                    ).scalars().first()
-                    _disc_email = str(getattr(_row, "valor", "") or "") if _row else ""
+                    ).scalars().all()
+                    _picked = _pick_disc_email([getattr(r, "valor", "") for r in _rows])
+                    if _picked:
+                        _disc_email = _picked
                 _found_page = await _discover_website_page(
                     str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""),
                     cnpj14, _disc_email, deadline,
