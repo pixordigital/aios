@@ -369,6 +369,7 @@ def _discover_candidates(razao: str, email: str = "") -> list[str]:
     dom = _domain_of(email or "")
     if _usable_email_domain(email or ""):
         _add(dom)
+        _add("lp." + dom)   # landing-page subdomain (campaign sites, e.g. TECHNE)
     toks = _razao_tokens(razao)
     variants: list[str] = []
     if toks:
@@ -561,14 +562,75 @@ async def _fetch_receita(cnpj14: str) -> dict:
 
 # ----site crawl ---------------------------------------------------------------
 
+_BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+}
+
+_pw_browser = None
+_pw_lock: asyncio.Lock | None = None
+
+
+async def _get_browser(url: str) -> dict | None:
+    """Headless-Chromium fetch for WAF/Cloudflare-challenge pages (403 to
+    httpx). Graceful no-op when playwright/browser is unavailable in the
+    runtime (prod container today) — returns None and callers keep the
+    httpx result. Disable with AIOS_CRAWLER_BROWSER=0."""
+    import os as _os
+
+    if _os.environ.get("AIOS_CRAWLER_BROWSER", "auto").lower() in ("0", "off", "false"):
+        return None
+    if check_url(url):
+        return None
+    global _pw_browser, _pw_lock
+    try:
+        from playwright.async_api import async_playwright
+    except Exception:
+        return None
+    try:
+        if _pw_lock is None:
+            _pw_lock = asyncio.Lock()
+        async with _pw_lock:
+            if _pw_browser is None:
+                _pw = await async_playwright().start()
+                _pw_browser = await _pw.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
+            page = await _pw_browser.new_page(user_agent=_BROWSER_HEADERS["User-Agent"])
+            try:
+                resp = await page.goto(url, wait_until="load", timeout=20000)
+                body = await page.content()
+                status = resp.status if resp is not None else 200
+                return {"status": status, "body": body[:_BODY_CAP], "url": page.url or url,
+                        "content_type": "text/html"}
+            finally:
+                await page.close()
+    except Exception:
+        return None
+
+
 async def _get(client: httpx.AsyncClient, url: str) -> dict:
-    """Fetch one URL: manual redirects (<=3, SSRF-checked each hop), 256KB body cap."""
+    """Fetch one URL: manual redirects (<=3, SSRF-checked each hop), 256KB body cap.
+    On 401/403/429 (bot/WAF block) retry once with full browser headers, then
+    once via headless Chromium when available (_get_browser)."""
+    res = await _get_chain(client, url)
+    if res.get("status") in (401, 403, 429):
+        res2 = await _get_chain(client, url, extra_headers=_BROWSER_HEADERS)
+        if res2.get("status") == 200:
+            return res2
+        browsed = await _get_browser(res2.get("url") or url)
+        if browsed is not None and browsed.get("status") == 200:
+            return browsed
+        return res2 if res2.get("status") is not None else res
+    return res
+
+
+async def _get_chain(client: httpx.AsyncClient, url: str, extra_headers: dict | None = None) -> dict:
     current = url
     for _ in range(4):
         if check_url(current):
             return {"status": None, "body": "", "url": current, "content_type": ""}
         try:
-            async with client.stream("GET", current, follow_redirects=False, timeout=8) as r:
+            async with client.stream("GET", current, follow_redirects=False, timeout=8, headers=extra_headers) as r:
                 if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
                     current = urljoin(current, r.headers["location"])
                     continue

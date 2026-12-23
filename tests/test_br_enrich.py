@@ -855,6 +855,50 @@ class TestWaValidation:
         assert d["validated"] is False
 
 
+class TestCrawlerRetry:
+    async def test_get_retries_with_browser_headers_on_403(self):
+        from aios.tools.br_enrich import _get
+
+        class _Resp:
+            def __init__(self, code):
+                self.status_code = code
+                self.headers = {}
+
+            async def aiter_bytes(self):
+                yield b"<html>ok</html>"
+
+        class _CM:
+            def __init__(self, resp):
+                self._r = resp
+
+            async def __aenter__(self):
+                return self._r
+
+            async def __aexit__(self, *a):
+                return False
+
+        class _FakeClient:
+            def __init__(self, codes):
+                self.codes = list(codes)
+                self.seen = []
+
+            def stream(self, method, url, follow_redirects=None, timeout=None, headers=None):
+                self.seen.append(headers)
+                return _CM(_Resp(self.codes.pop(0)))
+
+        client = _FakeClient([403, 200])
+        res = await _get(client, "https://www.alvo.com.br/")
+        assert res["status"] == 200
+        assert client.seen[0] is None
+        assert client.seen[1]["User-Agent"].startswith("Mozilla/5.0")
+
+    async def test_get_browser_disabled_by_env(self, monkeypatch):
+        from aios.tools.br_enrich import _get_browser
+
+        monkeypatch.setenv("AIOS_CRAWLER_BROWSER", "0")
+        assert await _get_browser("https://www.alvo.com.br/") is None
+
+
 class TestCrawlHelpers:
     def test_async_fetcher_not_shadowed_by_accessor(self):
         # Regression: a sync `_get` accessor once shadowed the async `_get`
@@ -930,6 +974,8 @@ class TestSiteDiscovery:
 
         c = _discover_candidates("VEGUS CONSTRUTORA E INCORPORADORA LTDA", "contato@vegus.com.br")
         assert c[0] == "vegus.com.br"
+        # landing-page/www subdomains of the cadastral domain follow immediately
+        assert c[1] == "lp.vegus.com.br"
         assert "vegusconstrutora.com.br" in c
         # accountant e-mail domain is not a candidate
         c2 = _discover_candidates("ACME LTDA", "contato@contabexemplo.com.br")
