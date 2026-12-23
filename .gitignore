@@ -46,3 +46,7 @@ graphify-out/.chunk*.json
 .tmp-skills/
 # nested clone (reverse-engineer-anything) — reference only
 rea/
+
+# graphify transient
+graphify-out/.pending_changes
+graphify-out/.rebuild.lock
