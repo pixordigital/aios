@@ -41,3 +41,8 @@ graphify-out/20*/
 graphify-out/.graphify_*
 graphify-out/.needs_update
 graphify-out/.chunk*.json
+
+# npx skills TMPDIR (disk) — local scratch
+.tmp-skills/
+# nested clone (reverse-engineer-anything) — reference only
+rea/

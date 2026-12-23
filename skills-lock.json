@@ -1,18 +1,25 @@
 {
-  "version": 2,
   "skills": {
     "VibeSec-Skill": {
-      "source": "behisecc/vibesec-skill",
-      "sourceType": "github",
+      "computedHash": "26b3cfd476848b3e4ec29c79bb1a814b68388c4679b71ec93db7dca47979a7d5",
       "skillPath": "SKILL.md",
-      "computedHash": "26b3cfd476848b3e4ec29c79bb1a814b68388c4679b71ec93db7dca47979a7d5"
+      "source": "behisecc/vibesec-skill",
+      "sourceType": "github"
     },
     "baoyu-youtube-transcript": {
-      "source": "JimLiu/baoyu-skills",
       "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
-      "sourceType": "github",
+      "computedHash": "91f17e97ca2b82a6a34fc9fd30710121d9f93907982af75f9b8eef244af620e0",
       "skillPath": "skills/baoyu-youtube-transcript/SKILL.md",
-      "computedHash": "91f17e97ca2b82a6a34fc9fd30710121d9f93907982af75f9b8eef244af620e0"
+      "source": "JimLiu/baoyu-skills",
+      "sourceType": "github"
+    },
+    "gcloud": {
+      "commit": "800a8dc94c0853ddf23b9efd788eb95390b3f8e6",
+      "computedHash": "01a95ed63ad5fd695d7bf61f513d5d7fcd6567b588e3cb1eeb3fc5d38691d97c",
+      "skillPath": "skills/cloud/gcloud/SKILL.md",
+      "source": "google/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
