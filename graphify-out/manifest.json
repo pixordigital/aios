@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1798037865.206443,
-    "seen": 1798038053.5263062,
-    "ast_hash": "480dd8ec3582e5c3275a00093269c531",
+    "mtime": 1798055683.130862,
+    "seen": 1798055769.4749749,
+    "ast_hash": "292d76a821187123790b4dcf394159a8",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -840,9 +840,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "aios/main.py": {
-    "mtime": 1797984208.062797,
-    "seen": 1797985572.980022,
-    "ast_hash": "1df844cfba068d9609968b7550eba5cb",
+    "mtime": 1798050860.9504898,
+    "seen": 1798051258.2294385,
+    "ast_hash": "e131fde7229859c442241889a549c9c3",
     "semantic_hash": ""
   },
   "aios/qa/__init__.py": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": "0ed29bd0c2e548b6131dbec837c95074"
   },
   "pyproject.toml": {
-    "mtime": 1797902840.6772263,
-    "seen": 1797928795.086026,
-    "ast_hash": "01ace059f7ba373c1bc1b0e26d618940",
+    "mtime": 1798052590.389424,
+    "seen": 1798052796.9248288,
+    "ast_hash": "daa8cf8c56d398fa834a16af4ab997f8",
     "semantic_hash": ""
   },
   "rebuild-coolify.sh": {
@@ -3066,9 +3066,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/leads.html": {
-    "mtime": 1797902839.699185,
-    "seen": 1797928795.128963,
-    "ast_hash": "c41d74724056197dd2e2dba1a742f9c1",
+    "mtime": 1798055707.5878935,
+    "seen": 1798055769.4787953,
+    "ast_hash": "6bb07a387edf656a078fd9e35eb4e582",
     "semantic_hash": ""
   },
   "aios/icm/__init__.py": {
@@ -3744,9 +3744,9 @@
     "semantic_hash": ""
   },
   "aios/api/ocp.py": {
-    "mtime": 1797902838.3751292,
-    "seen": 1797928795.0837717,
-    "ast_hash": "2eff69766c921ebee94426928feee0d8",
+    "mtime": 1798055652.2175581,
+    "seen": 1798055769.473944,
+    "ast_hash": "fc42abf9895ae3d4039fd26d0b24bbb3",
     "semantic_hash": ""
   },
   "tests/test_ocp_api.py": {
@@ -7470,9 +7470,9 @@
     "semantic_hash": ""
   },
   "pendingwork-archive.md": {
-    "mtime": 1798035827.5525157,
-    "seen": 1798035929.4077911,
-    "ast_hash": "a6e08ed18ffb93e759bbc08d6dd88032",
+    "mtime": 1798038788.4913766,
+    "seen": 1798038831.1547184,
+    "ast_hash": "c3406c948fef15c39148e8f05bbe8288",
     "semantic_hash": ""
   },
   "aios/core/quality_eval.py": {
@@ -7719,6 +7719,30 @@
     "mtime": 1798035834.2541678,
     "seen": 1798035929.4077742,
     "ast_hash": "82758fee7fb786866f58822e86c940da",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_151312_7b2a32f7_cria_um_crawler_nosso_pro_aios_extrair_phones_de_f.md": {
+    "mtime": 1798038792.224534,
+    "seen": 1798051258.231829,
+    "ast_hash": "182389621369e864c8380e1c483f62ff",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_182902_c70728df_audit_repository_for_leaked_secrets_and_applicatio.md": {
+    "mtime": 1798050542.9010768,
+    "seen": 1798051258.231832,
+    "ast_hash": "2ca61326acbcc55f071374fe5f0ea210",
+    "semantic_hash": ""
+  },
+  "docs/AIOS_BUSINESS_AND_COMMERCIAL_READINESS_ANALYSIS.md": {
+    "mtime": 1798054809.647541,
+    "seen": 1798055769.4790306,
+    "ast_hash": "e3a5c0528f066e966d7bb8213e75ae99",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_194110_09a798fe_what_is_still_missing_for_aios_to_help_run_the_own.md": {
+    "mtime": 1798054870.5245526,
+    "seen": 1798055769.4793031,
+    "ast_hash": "77efbe7d2ff8721b7fd349996d1af306",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {

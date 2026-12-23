@@ -41,16 +41,17 @@ from aios.governance.ocp import (
 router = APIRouter(prefix="/api/ocp", tags=["ocp"])
 
 
-async def _dispatch_task_if_agent(task: SharedTask, org_id: str) -> None:
+async def _dispatch_task_if_agent(task: SharedTask, org_id: str) -> bool:
     """Hand a ready agent-owned task to the worker. Humans keep their own tasks."""
     if task.status != "ready" or task.owner_type == "human":
-        return
+        return False
     from aios.tasks.queue import enqueue_task
 
-    await enqueue_task(
+    job = await enqueue_task(
         "aios.tasks.jobs.run_shared_task_job",
         {"task_id": task.id, "org_id": org_id},
     )
+    return job is not None
 
 
 def _is_founder(user, org) -> bool:

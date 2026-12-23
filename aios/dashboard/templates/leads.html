@@ -3,7 +3,7 @@
 <div class="flex-between mb-4">
   <div>
     <h1>Leads — Prospecção</h1>
-    <p class="text-sm text-secondary">O Prospector pesquisa, o Gerente de Vendas revisa, o SDR contata. Nada sai daqui sem revisão.</p>
+    <p class="text-sm text-secondary">O Prospector pesquisa, o Gerente revisa, o SDR qualifica e prepara um rascunho. Contato externo exige aprovação humana.</p>
   </div>
   <div style="display:flex;gap:0.5rem">
     <a class="btn btn-ghost btn-sm" href="/dashboard/leads/export?{{ request.url.query }}">Exportar CSV</a>
@@ -11,6 +11,20 @@
     <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('prospect-form-card').style.display='block'">＋ Nova Prospecção</button>
   </div>
 </div>
+
+{% if handoff == 'queued' %}
+<div class="card mb-4 text-sm" role="status" style="border-left:3px solid var(--green)">Tarefa de qualificação encaminhada ao SDR. Nenhuma mensagem foi enviada ao prospect.</div>
+{% elif handoff == 'already' %}
+<div class="card mb-4 text-sm" role="status">Os leads selecionados já têm tarefa de qualificação do SDR. Nenhuma tarefa duplicada foi criada.</div>
+{% elif handoff == 'queue-unavailable' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--amber)">A tarefa foi salva, mas o worker não confirmou o despacho. Ela permanece pronta para retomada pela operação; nenhum contato externo foi enviado.</div>
+{% elif handoff == 'select-sdr' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--amber)">Selecione um SDR ativo para receber os leads selecionados.</div>
+{% elif handoff == 'invalid-sdr' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--red)">O SDR selecionado não está ativo nesta organização. Atualize a página e tente novamente.</div>
+{% elif handoff == 'rejected-lead' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--red)">A seleção inclui um lead rejeitado. Remova-o antes de encaminhar ao SDR.</div>
+{% endif %}
 
 <div class="card mb-4" id="prospect-progress" data-batch="{{ batch }}" style="display:none">
   <div class="text-sm mb-2" id="prospect-progress-label">Prospecção iniciada{% if batch %} — lote <b>{{ batch }}</b>{% endif %}. Pesquisando e enriquecendo leads…</div>
@@ -68,7 +82,7 @@
   <div class="stat-card"><p class="stat-label">Total</p><p class="stat-value">{{ total }}</p><span class="text-xs text-tertiary">no CRM como prospecção</span></div>
   <div class="stat-card"><p class="stat-label">Aguardando revisão</p><p class="stat-value">{{ counts.get('new', 0) }}</p><span class="text-xs text-tertiary">status new</span></div>
   <div class="stat-card"><p class="stat-label">Aprovados</p><p class="stat-value">{{ counts.get('approved', 0) }}</p><span class="text-xs text-tertiary">revisados pelo gerente</span></div>
-  <div class="stat-card"><p class="stat-label">No SDR</p><p class="stat-value">{{ counts.get('sent_to_sdr', 0) }}</p><span class="text-xs text-tertiary">MQL, primeiro toque</span></div>
+  <div class="stat-card"><p class="stat-label">No SDR</p><p class="stat-value">{{ counts.get('sent_to_sdr', 0) }}</p><span class="text-xs text-tertiary">tarefa de qualificação</span></div>
 </div>
 
 <div class="card mb-4">
@@ -250,7 +264,7 @@ function deleteOne(id) {
 })();
 window.aiosI18n.register({
   'Leads — Prospecção': 'Leads — Prospección',
-  'O Prospector pesquisa, o Gerente de Vendas revisa, o SDR contata. Nada sai daqui sem revisão.': 'El Prospector investiga, el Gerente de Ventas revisa, el SDR contacta. Nada sale de aquí sin revisión.',
+  'O Prospector pesquisa, o Gerente revisa, o SDR qualifica e prepara um rascunho. Contato externo exige aprovação humana.': 'El Prospector investiga, el gerente revisa, el SDR califica y prepara un borrador. El contacto externo requiere aprobación humana.',
   'Exportar CSV': 'Exportar CSV',
   '+ Prospector': '+ Prospector',
   'Total': 'Total',

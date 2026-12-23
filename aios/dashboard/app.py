@@ -6634,12 +6634,15 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
 
 @router.get("/leads", response_class=HTMLResponse)
 async def leads_page(request: Request, q: str = "", status: str = "",
-                     batch: str = "", industry: str = "", min_score: int = 0, prospect: str = ""):
+                     batch: str = "", industry: str = "", min_score: int = 0,
+                     prospect: str = "", handoff: str = ""):
     org_id = await _org_filter(request)
     async with db_session() as db:
         rows = (await db.execute(_lead_rows_sync(org_id))).scalars().all()
         agents = (await db.execute(
-            select(Agent).where(Agent.org_id == org_id, Agent.agent_type == "sdr").order_by(Agent.name)
+            select(Agent).where(
+                Agent.org_id == org_id, Agent.agent_type == "sdr", Agent.status == "active"
+            ).order_by(Agent.name)
         )).scalars().all()
     leads = _lead_filter(rows, q, status, batch, industry, min_score)
     counts: dict[str, int] = {}
@@ -6658,6 +6661,7 @@ async def leads_page(request: Request, q: str = "", status: str = "",
         leads=leads, counts=counts, batches=batches, industries=industries,
         agents=agents, q=q, status=status, batch=batch, industry=industry,
         min_score=min_score, total=len(rows), prospect=prospect,
+        handoff=handoff,
         areas=areas, ufs=_BR_UFS, municipio_presets=_BR_MUNICIPIO_PRESETS,
     )
 
@@ -6674,26 +6678,127 @@ async def leads_send(request: Request, ids: str = Form(""), sdr_agent_id: str = 
         return RedirectResponse("/dashboard/leads", status_code=303)
     from aios.db.models import Agent as _Ag, CrmDeal
     from aios.tools.leads import LEAD_SOURCE
+    from aios.governance.ocp import SharedTask, record_org_event, transition_task
+
+    actor_id = str(getattr(request.state, "user_id", "") or "") or "dashboard"
+    tasks_to_dispatch: list[tuple[SharedTask, str]] = []
     async with db_session() as db:
-        if sdr_agent_id:
-            sdr = await db.get(_Ag, sdr_agent_id)
-            if not sdr or sdr.org_id != org_id or sdr.agent_type != "sdr":
-                sdr_agent_id = ""
+        sdr_rows = (await db.execute(
+            select(_Ag).where(
+                _Ag.org_id == org_id, _Ag.agent_type == "sdr", _Ag.status == "active"
+            ).order_by(_Ag.name, _Ag.id)
+        )).scalars().all()
+        sdr_by_id = {a.id: a for a in sdr_rows}
+        selected_sdr = sdr_by_id.get(sdr_agent_id) if sdr_agent_id else None
+        if sdr_agent_id and selected_sdr is None:
+            return RedirectResponse("/dashboard/leads?handoff=invalid-sdr", status_code=303)
         rows = (await db.execute(
             select(CrmDeal).where(CrmDeal.org_id == org_id,
                                   CrmDeal.source == LEAD_SOURCE,
-                                  CrmDeal.id.in_(wanted))
+                                  CrmDeal.id.in_(wanted)).with_for_update()
         )).scalars().all()
-        for d in rows:
-            ex = dict(d.extra_data or {})
-            ex["lead_status"] = "sent_to_sdr"
-            ex["assigned_at"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
-            d.extra_data = ex
-            d.stage = "mql"
-            if sdr_agent_id:
-                d.agent_id = sdr_agent_id
+
+        # Resolve every owner before changing any lead. An omitted SDR is only
+        # unambiguous when the lead already has an active SDR or this org has
+        # exactly one active SDR.
+        assignments: list[tuple[CrmDeal, _Ag]] = []
+        for deal in rows:
+            extra = dict(deal.extra_data or {})
+            if extra.get("lead_status") == "rejected":
+                return RedirectResponse("/dashboard/leads?handoff=rejected-lead", status_code=303)
+            if extra.get("lead_status") == "sent_to_sdr" and extra.get("sdr_task_id"):
+                continue  # replay of the same handoff is a no-op
+            sdr = selected_sdr or sdr_by_id.get(str(deal.agent_id or ""))
+            if sdr is None and len(sdr_rows) == 1:
+                sdr = sdr_rows[0]
+            if sdr is None:
+                return RedirectResponse("/dashboard/leads?handoff=select-sdr", status_code=303)
+            assignments.append((deal, sdr))
+
+        for deal, sdr in assignments:
+            extra = dict(deal.extra_data or {})
+            lead_context = {
+                "lead_id": deal.id,
+                "name": deal.lead_name,
+                "company": extra.get("company", ""),
+                "email": deal.lead_email,
+                "phone": deal.lead_phone,
+                "website": extra.get("website", ""),
+                "industry": extra.get("industry", ""),
+                "location": extra.get("location", ""),
+                "fit_score": deal.score,
+                "icp": extra.get("icp", ""),
+                "batch": extra.get("batch", ""),
+                "source_url": extra.get("source_url", ""),
+                "research_notes": extra.get("notes", ""),
+            }
+            task = SharedTask(
+                org_id=org_id,
+                title=f"Qualificar lead: {deal.lead_name or extra.get('company') or deal.id}"[:255],
+                objective=(
+                    "Analise o lead abaixo para o ICP e devolva: (1) qualificado, pesquisa necessária ou rejeitado; "
+                    "(2) justificativa baseada somente nas evidências fornecidas; (3) dados que faltam; "
+                    "(4) próximo passo recomendado; (5) rascunho curto de primeira abordagem, se houver base suficiente. "
+                    "Não envie mensagens, não altere estágio/valor do CRM e não prometa nada ao prospect. "
+                    "Qualquer contato externo exige aprovação humana separada."
+                ),
+                status="triage",
+                priority=3,
+                owner_type="agent",
+                owner_id=sdr.id,
+                expected_deliverable=(
+                    "Resultado de qualificação com justificativa e evidências, dados faltantes, "
+                    "próximo passo recomendado e um rascunho não enviado."
+                ),
+                inputs={"lead": lead_context, "lead_id": deal.id, "source": "dashboard.leads.send"},
+            )
+            db.add(task)
+            await db.flush()
+            transition_task(task, "ready", "human", actor_id, "lead approved for internal SDR qualification")
+            extra.update({
+                "lead_status": "sent_to_sdr",
+                "assigned_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+                "sdr_task_id": task.id,
+            })
+            deal.extra_data = extra
+            deal.agent_id = sdr.id
+            from aios.core import crm_service
+
+            await crm_service.update_deal(
+                db,
+                org_id,
+                deal.id,
+                stage="mql",
+                agent_id=sdr.id,
+                extra_data=extra,
+                changed_by=actor_id,
+                changed_by_type="human",
+                actor_id=actor_id,
+            )
+            record_org_event(
+                db,
+                org_id=org_id,
+                event_type="lead.sdr_task_created",
+                actor_type="human",
+                actor_id=actor_id,
+                entity_type="shared_task",
+                entity_id=task.id,
+                payload={"lead_id": deal.id, "sdr_agent_id": sdr.id},
+            )
+            tasks_to_dispatch.append((task, org_id))
         await db.commit()
-    return RedirectResponse("/dashboard/leads", status_code=303)
+
+    # Persist the handoff before queueing work. If Redis is unavailable, the
+    # task remains visible as ready for an operator to retry from OCP.
+    from aios.api.ocp import _dispatch_task_if_agent
+
+    if not tasks_to_dispatch:
+        return RedirectResponse("/dashboard/leads?handoff=already", status_code=303)
+    all_queued = True
+    for task, task_org_id in tasks_to_dispatch:
+        all_queued = await _dispatch_task_if_agent(task, task_org_id) and all_queued
+    result = "queued" if all_queued else "queue-unavailable"
+    return RedirectResponse(f"/dashboard/leads?handoff={result}", status_code=303)
 
 
 @router.post("/leads/review")
