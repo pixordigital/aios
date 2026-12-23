@@ -6557,16 +6557,19 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
             # record's contatos against it.
             try:
                 from aios.tools.br_enrich import _discover_website_page, _apply_phone_validation
+                _rec_email = next((c.valor for c in contatos if c.tipo == "email" and c.source == "receita"), "")
+                _rec_phones = [c.valor for c in contatos if c.tipo in ("phone", "whatsapp")]
                 page = await _discover_website_page(
-                    r.razao_social or "", str(r.cnpj_raiz or ""),
-                    municipio=r.municipio or "")
+                    r.razao_social or "", str(r.cnpj_raiz or ""), _rec_email,
+                    municipio=r.municipio or "", phones=_rec_phones)
             except Exception:
                 page = None
             if page:
                 c_dicts = [{"tipo": c.tipo, "valor": c.valor, "source": c.source} for c in contatos]
                 _apply_phone_validation(
                     c_dicts, [page], r.razao_social or "",
-                    str(r.cnpj_raiz or ""), r.municipio or "")
+                    str(r.cnpj_raiz or ""), r.municipio or "",
+                    extra_verified=bool(page.get("phone_match")))
                 for c, d in zip(contatos, c_dicts):
                     if "validated" in d:
                         setattr(c, "validated", bool(d["validated"]))

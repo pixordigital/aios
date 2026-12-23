@@ -399,11 +399,26 @@ async def _discover_website(razao: str, cnpj14: str = "", email: str = "", deadl
     return (page or {}).get("url") or ""
 
 
-async def _discover_website_page(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None, municipio: str = "") -> dict | None:
-    """Like _discover_website but returns the verified page (url + html)."""
+async def _discover_website_page(razao: str, cnpj14: str = "", email: str = "", deadline: float | None = None, municipio: str = "", phones: list[str] | None = None) -> dict | None:
+    """Like _discover_website but returns the verified page (url + html).
+
+    Parent-brand acceptance (owner rule 2026-12-23): the cadastral-email
+    domain is the business's own domain by definition; when that domain's
+    homepage publishes this CNPJ's cadastral phone, the page counts as
+    verified even if the razao tokens do not match (SPE razao != parent
+    brand). Returned with phone_match=True so callers can pass
+    extra_verified to _apply_phone_validation."""
     if deadline is None:
         deadline = time.monotonic() + 15
     candidates = _discover_candidates(razao, email)
+    email_dom = _domain_of(email or "").lower().removeprefix("www.")
+    phone_vars: set[str] = set()
+    for ph in phones or []:
+        d = _digits(ph)
+        if d:
+            phone_vars.add(d)
+            if d.startswith("55") and len(d) > 11:
+                phone_vars.add(d[2:])
     async with httpx.AsyncClient(headers={"User-Agent": _UA}, follow_redirects=False) as client:
         for cand in candidates:
             if time.monotonic() > deadline - 6:
@@ -411,8 +426,13 @@ async def _discover_website_page(razao: str, cnpj14: str = "", email: str = "", 
             got = await _get(client, f"https://{cand}")
             if got.get("status") != 200:
                 continue
-            if _site_matches(got.get("body") or "", razao, cnpj14, municipio):
-                return {"url": got.get("url") or f"https://{cand}", "html": got.get("body") or ""}
+            body = got.get("body") or ""
+            if _site_matches(body, razao, cnpj14, municipio):
+                return {"url": got.get("url") or f"https://{cand}", "html": body}
+            if email_dom and cand == email_dom and phone_vars:
+                digs = _digits(body)
+                if any(v and v in digs for v in phone_vars):
+                    return {"url": got.get("url") or f"https://{cand}", "html": body, "phone_match": True}
     return None
 
 
@@ -1150,7 +1170,7 @@ async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dic
     return {}
 
 
-def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "", municipio: str = "") -> bool:
+def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "", municipio: str = "", extra_verified: bool = False) -> bool:
     """Stamp `validated` on phone/whatsapp contatos (in place). Strict rule:
     a number is publishable only when proven to belong to this business —
     published on its verified official site (site passes _site_matches), or a
@@ -1158,7 +1178,7 @@ def _apply_phone_validation(contatos, pages, razao: str, cnpj14: str = "", munic
     verified site. Everything else stays unvalidated (hidden from leads).
     Returns whether the site itself verified."""
     bodies = [p.get("html", "") for p in (pages or []) if p.get("html")]
-    site_verified = any(_site_matches(b, razao, cnpj14, municipio) for b in bodies)
+    site_verified = bool(extra_verified) or any(_site_matches(b, razao, cnpj14, municipio) for b in bodies)
     joined_digits = _digits(" ".join(bodies))
     for c in contatos:
         if c.get("tipo") not in ("phone", "whatsapp"):
@@ -1612,6 +1632,7 @@ class BrEnrichTool(BaseTool):
                 _add("phone", ph, "receita", brasilapi_url)
 
             website = (getattr(empresa, "website", "") or "").strip()
+            _parent_verified = False
             if not website and time.monotonic() < deadline - 8:
                 # BrasilAPI often returns email="" even when the cadastral
                 # email is already in our base — discovery must still try
@@ -1629,11 +1650,15 @@ class BrEnrichTool(BaseTool):
                         )
                     ).scalars().first()
                     _disc_email = str(getattr(_row, "valor", "") or "") if _row else ""
-                _found = await _discover_website(
+                _found_page = await _discover_website_page(
                     str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""),
                     cnpj14, _disc_email, deadline,
                     str(norm.get("municipio") or getattr(empresa, "municipio", "") or ""),
+                    phones=list(norm.get("_phones") or []),
                 )
+                _found = (_found_page or {}).get("url") or ""
+                if _found_page and _found_page.get("phone_match"):
+                    _parent_verified = True
                 if _found:
                     website = _found
                     empresa.website = _found[:500]
@@ -1754,6 +1779,7 @@ class BrEnrichTool(BaseTool):
                 list(deduped.values()), crawl.get("pages") or [],
                 str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""), cnpj14,
                 str(norm.get("municipio") or getattr(empresa, "municipio", "") or ""),
+                extra_verified=_parent_verified,
             )
             if not _site_ok and any(c["tipo"] in ("phone", "whatsapp") for c in deduped.values()):
                 warnings.append("site_unverified_phones_hidden")

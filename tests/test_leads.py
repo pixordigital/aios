@@ -334,7 +334,7 @@ class TestTemplate:
         phone = "5583999990000"
         html = f"<html><title>{razao}</title> CNPJ {cnpj} {muni} telefone {phone}</html>"
 
-        async def _fake_page(razao, cnpj14="", email="", deadline=None, municipio=""):
+        async def _fake_page(razao, cnpj14="", email="", deadline=None, municipio="", phones=None, **_kw):
             return {"url": "https://discover-site.example.com/", "html": html}
 
         monkeypatch.setattr(br_enrich_mod, "_discover_website_page", _fake_page)

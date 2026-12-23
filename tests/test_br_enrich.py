@@ -969,8 +969,8 @@ class TestSiteDiscovery:
         org = await _org(test_session)
         await test_session.commit()
 
-        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio=""):
-            return "https://descoberto.example.com"
+        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio="", phones=None, **_kw):
+            return {"url": "https://descoberto.example.com", "html": _PAGE_HTML}
 
         seen: list = []
 
@@ -981,7 +981,7 @@ class TestSiteDiscovery:
                     "pages_fetched": 1, "pages_skipped_robots": 0}
 
         _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")]))
-        monkeypatch.setattr(mod, "_discover_website", fake_discover)
+        monkeypatch.setattr(mod, "_discover_website_page", fake_discover)
         monkeypatch.setattr(mod, "_crawl_site", fake_crawl)
         _patch_smtp(monkeypatch, {})
         res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
@@ -1003,12 +1003,12 @@ class TestSiteDiscovery:
 
         captured: dict = {}
 
-        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio=""):
+        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio="", phones=None, **_kw):
             captured["email"] = email
-            return ""
+            return None
 
         _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")]))  # email_receita=""
-        monkeypatch.setattr(mod, "_discover_website", fake_discover)
+        monkeypatch.setattr(mod, "_discover_website_page", fake_discover)
         _patch_smtp(monkeypatch, {})
         res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
         assert res["ok"]
@@ -1128,6 +1128,53 @@ class TestPhoneValidation:
         contatos = [{"tipo": "phone", "valor": "551159087444", "source": "receita"}]
         assert _apply_phone_validation(contatos, [], "VEGUS LTDA", "20052620000181") is False
         assert contatos[0]["validated"] is False
+
+    def test_extra_verified_parent_domain_validates_receita_phone_on_page(self):
+        # Owner rule 2026-12-23: cadastral-email domain = business's own
+        # domain; a Receita phone published there belongs to the business
+        # even when razao tokens do not match the parent brand (SPEs).
+        from aios.tools.br_enrich import _apply_phone_validation
+
+        page = {"url": "https://pai.example.com/", "html": "<title>Pai Construtora</title> fone (83) 3241-2743"}
+        contatos = [
+            {"tipo": "phone", "valor": "558332412743", "source": "receita"},
+            {"tipo": "phone", "valor": "5583000000000", "source": "receita"},
+        ]
+        ok = _apply_phone_validation(contatos, [page], "EMBRACO EMPRESA BRASILEIRA LTDA", "04782286000100",
+                                     "JOAO PESSOA", extra_verified=True)
+        assert ok is True
+        assert contatos[0]["validated"] is True   # digits on parent page
+        assert contatos[1]["validated"] is False  # nowhere on page
+
+
+class TestParentDiscovery:
+    async def test_email_domain_phone_on_page_accepted_despite_razao_mismatch(self, monkeypatch):
+        import aios.tools.br_enrich as mod
+
+        async def fake_get(client, url):
+            return {"status": 200, "url": url, "body": "<title>Pai</title> tel (83) 3241-2743", "content_type": "text/html"}
+
+        monkeypatch.setattr(mod, "_get", fake_get)
+        page = await mod._discover_website_page(
+            "EMBRACO EMPRESA BRASILEIRA DE CONSTRUCAO LTDA", "04782286000100",
+            "contatojp@construtoraembraco.com.br", None, "JOAO PESSOA",
+            phones=["558332412743"])
+        assert page is not None
+        assert page["url"].startswith("https://construtoraembraco.com.br")
+        assert page.get("phone_match") is True
+
+    async def test_no_phone_on_email_domain_still_rejected(self, monkeypatch):
+        import aios.tools.br_enrich as mod
+
+        async def fake_get(client, url):
+            return {"status": 404, "url": url, "body": "", "content_type": "text/html"}
+
+        monkeypatch.setattr(mod, "_get", fake_get)
+        page = await mod._discover_website_page(
+            "EMBRACO EMPRESA BRASILEIRA DE CONSTRUCAO LTDA", "04782286000100",
+            "contatojp@construtoraembraco.com.br", None, "JOAO PESSOA",
+            phones=["558332412743"])
+        assert page is None
 
 
 class TestProspectMessage:
