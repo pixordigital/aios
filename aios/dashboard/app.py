@@ -6613,6 +6613,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                 "capital_social_cents": int(r.capital_social_cents or 0),
                 "cnae_principal": r.cnae_principal, "cnaes_secundarios": list(r.cnaes_secundarios or []),
                 "situacao": r.situacao,
+                "enrichment": {"status": "pending", "attempts": 0},
                 "br_contatos": [
                     {
                         "tipo": c.tipo, "valor": c.valor, "confidence": c.confidence,
@@ -7031,12 +7032,15 @@ async def leads_prospect_status(request: Request, batch: str = ""):
         rows = (
             await db.execute(
                 select(CrmDeal)
-                .where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE)
+                .where(
+                    CrmDeal.org_id == org_id,
+                    CrmDeal.source == LEAD_SOURCE,
+                    CrmDeal.extra_data["batch"].as_string() == batch,
+                )
                 .order_by(CrmDeal.created_at)
-                .limit(500)
             )
         ).scalars().all()
-        mine = [d for d in rows if (d.extra_data or {}).get("batch") == batch]
+        mine = rows
         convs = (
             await db.execute(
                 select(Conversation).where(
@@ -7085,7 +7089,11 @@ async def leads_prospect_status(request: Request, batch: str = ""):
                         if (_c.external_id or "").startswith(pref):
                             hist[pref].append((a - u).total_seconds())
     total = len(mine)
-    enriched = sum(1 for d in mine if (d.extra_data or {}).get("enriched_at"))
+    enriched = sum(1 for d in mine if (
+        (d.extra_data or {}).get("enrichment", {}).get("status") == "complete"
+        or ((d.extra_data or {}).get("enriched_at") and not (d.extra_data or {}).get("enrichment"))
+    ))
+    failed = sum(1 for d in mine if (d.extra_data or {}).get("enrichment", {}).get("status") == "failed")
     now = _now()
     started = mine[0].created_at if mine else batch_start
     elapsed = int((now - started).total_seconds()) if started else 0
@@ -7101,8 +7109,8 @@ async def leads_prospect_status(request: Request, batch: str = ""):
         phase = "done" if assistant_done else "searching"
         pct = 100 if assistant_done else 10
         eta = 0 if assistant_done else _hist_eta("leads-prospect:")
-    elif enriched < total:
-        phase, pct = "enriching", round(enriched / total * 100)
+    elif enriched + failed < total:
+        phase, pct = "enriching", round((enriched + failed) / total * 100)
         eta = (int(elapsed / enriched * (total - enriched)) if enriched and elapsed
                else _hist_eta("leads-prospect:"))
     elif assistant_done:
@@ -7111,7 +7119,7 @@ async def leads_prospect_status(request: Request, batch: str = ""):
         phase, pct, eta = "deep_dive", 90, _hist_eta("leads-decode:")
     return JSONResponse({
         "batch": batch, "phase": phase, "pct": pct, "total": total,
-        "enriched": enriched, "eta_seconds": eta, "elapsed_seconds": max(elapsed, 0),
+        "enriched": enriched, "failed": failed, "eta_seconds": eta, "elapsed_seconds": max(elapsed, 0),
     })
 
 

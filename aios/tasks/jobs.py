@@ -3960,13 +3960,13 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
     back onto the deal. Chunked at 5 deals/invocation; self-enqueues the
     continuation. Guarantees depth even when the agent turn stalls."""
     from sqlalchemy import select
+    from datetime import datetime
 
     from aios.core.br_empresas import _now
 
     payload = payload or {}
     org_id = str(payload.get("org_id") or "")
     batch = str(payload.get("batch") or "")
-    idx = int(payload.get("idx") or 0)
     if not org_id or not batch:
         return {"error": "org_id/batch required"}
     from aios.db.engine import async_session
@@ -3974,30 +3974,82 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
     from aios.tools.br_enrich import BrEnrichTool
     from aios.tools.leads import LEAD_SOURCE
 
+    max_attempts = 3
     async with async_session() as db:
-        rows = (
+        deals = (
             await db.execute(
                 select(CrmDeal)
-                .where(CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE)
+                .where(
+                    CrmDeal.org_id == org_id,
+                    CrmDeal.source == LEAD_SOURCE,
+                    CrmDeal.extra_data["batch"].as_string() == batch,
+                )
                 .order_by(CrmDeal.created_at)
-                .limit(500)
             )
         ).scalars().all()
-    deals = [d for d in rows if (d.extra_data or {}).get("batch") == batch]
+    retryable = []
+    now = _now()
+    for deal in deals:
+        state = (deal.extra_data or {}).get("enrichment") or {}
+        attempts = int(state.get("attempts") or 0)
+        processing_stale = False
+        if state.get("status") == "processing":
+            try:
+                started = datetime.fromisoformat(str(state.get("started_at") or ""))
+                processing_stale = (now - started).total_seconds() > 900
+            except (TypeError, ValueError):
+                processing_stale = True
+        if state.get("status") == "complete" or (
+            state.get("status") == "failed" and attempts >= max_attempts
+        ):
+            continue
+        if state.get("status") == "processing" and not processing_stale:
+            continue
+        retryable.append(deal)
+    work = retryable[:5]
     tool = BrEnrichTool()
     tool._org_id = org_id
-    processed = 0
-    for deal in deals[idx:idx + 5]:
+    completed = failed = 0
+    for deal in work:
         ex = dict(deal.extra_data or {})
+        state = dict(ex.get("enrichment") or {})
+        attempts = int(state.get("attempts") or 0) + (1 if state.get("status") != "processing" else 0)
+        state.update({"status": "processing", "attempts": attempts,
+                      "started_at": _now().isoformat(), "error": ""})
+        ex["enrichment"] = state
+        async with async_session() as db:
+            d = await db.get(CrmDeal, deal.id)
+            if d is None:
+                continue
+            d.extra_data = ex
+            await db.commit()
         raiz = str(ex.get("cnpj_raiz") or "")
         if not raiz:
-            processed += 1
+            state.update({"status": "failed", "error": "missing_cnpj_raiz",
+                          "finished_at": _now().isoformat()})
+            async with async_session() as db:
+                d = await db.get(CrmDeal, deal.id)
+                if d:
+                    d.extra_data = {**(d.extra_data or {}), "enrichment": state}
+                    await db.commit()
+            failed += 1
             continue
         # force=True: re-crawl + re-validate phones even on cache hit — legacy
         # contatos carry validated=NULL and must earn the flag before listing.
-        r = await tool.run(cnpj=raiz, force=True)
+        try:
+            r = await tool.run(cnpj=raiz, force=True)
+        except Exception as exc:
+            r = {"ok": False, "error": str(exc)[:500]}
         if not r.get("ok"):
-            processed += 1
+            state.update({"status": "failed" if attempts >= max_attempts else "retry",
+                          "error": str(r.get("error") or "enrichment_failed")[:500],
+                          "finished_at": _now().isoformat()})
+            async with async_session() as db:
+                d = await db.get(CrmDeal, deal.id)
+                if d:
+                    d.extra_data = {**(d.extra_data or {}), "enrichment": state}
+                    await db.commit()
+            failed += 1
             continue
         contacts = r.get("contacts") or []
         socios = r.get("socios") or []
@@ -4024,7 +4076,6 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
         async with async_session() as db:
             d = await db.get(CrmDeal, deal.id)
             if d is None:
-                processed += 1
                 continue
             if best_email:
                 d.lead_email = best_email.get("value") or d.lead_email
@@ -4035,7 +4086,7 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
             d.score = score
             ex2 = dict(d.extra_data or {})
             ex2["br_contatos"] = [
-                {k: c.get(k) for k in ("kind", "value", "confidence", "source_url", "whatsapp", "whatsapp_business", "whatsapp_label")}
+                {k: c.get(k) for k in ("kind", "value", "confidence", "source_url", "validated", "whatsapp", "whatsapp_business", "whatsapp_label")}
                 for c in contacts
             ]
             ex2["socios"] = [{"nome": s.get("nome"), "qualificacao": s.get("qualificacao")} for s in socios]
@@ -4043,31 +4094,56 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
                 ex2["website"] = website
             ex2["enriched_at"] = _now().isoformat()
             ex2["enrichment_source"] = "br_enrich_job"
+            evidence = {
+                "email": ({"status": "source_confirmed", "value": best_email.get("value"),
+                           "source": best_email.get("source_url") or "Receita Federal",
+                           "confidence": best_email.get("confidence")}
+                          if best_email else {"status": "missing"}),
+                "phone": ({"status": "validated", "value": phone_contact.get("value"),
+                           "source": phone_contact.get("source_url"),
+                           "confidence": phone_contact.get("confidence"),
+                           "whatsapp": phone_contact.get("whatsapp")}
+                          if phone_contact else {"status": "missing"}),
+                "website": ({"status": "validated", "value": website,
+                             "source": (r.get("crawl") or {}).get("source_url") or website,
+                             "site_verified": r.get("site_verified") is True}
+                            if website else {"status": "missing"}),
+            }
+            ex2["field_evidence"] = evidence
+            ex2["enrichment"] = {"status": "complete", "attempts": attempts,
+                                 "finished_at": _now().isoformat(), "error": ""}
             ex2["notes"] = (
                 f"Enriquecido (br_enrich): sócios: {socios_txt}. Contatos na base: {len(contacts)}. {wa_txt} "
                 + (f"Faltando: {', '.join(missing)}." if missing else "Completo.")
             )
             d.extra_data = ex2
             await db.commit()
-        processed += 1
-    nxt = idx + processed
-    if nxt < len(deals):
+        completed += 1
+    async with async_session() as db:
+        current = (await db.execute(select(CrmDeal).where(
+            CrmDeal.org_id == org_id, CrmDeal.source == LEAD_SOURCE,
+            CrmDeal.extra_data["batch"].as_string() == batch,
+        ))).scalars().all()
+    retry_pending = [d for d in current if (d.extra_data or {}).get("enrichment", {}).get("status") in ("pending", "retry")]
+    if retry_pending:
         from aios.tasks.queue import enqueue_job
 
         await enqueue_job(
             "br_enrich_leads_job",
-            {"org_id": org_id, "batch": batch, "idx": nxt,
+            {"org_id": org_id, "batch": batch,
              "agent_id": payload.get("agent_id") or "", "user_id": payload.get("user_id") or ""},
         )
-        return {"partial": True, "processed": processed, "next": nxt}
+        return {"partial": True, "completed": completed, "failed": failed, "remaining": len(retry_pending)}
     # Deterministic enrichment complete: hand off to the LLM deep-dive turn
     # (web signals, decision-makers, score refinement) via a chained turn.
     if deals:
+        if any((d.extra_data or {}).get("enrichment", {}).get("status") not in ("complete", "failed") for d in current):
+            return {"partial": True, "completed": completed, "failed": failed}
         try:
             await _enqueue_prospect_deep_dive(org_id, payload, batch, deals)
         except Exception:
             logger.exception("br_enrich_leads_job: deep-dive enqueue failed batch=%s", batch)
-    return {"processed": processed, "total": len(deals)}
+    return {"completed": completed, "failed": failed, "total": len(deals)}
 
 
 async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, deals) -> None:
@@ -4123,6 +4199,14 @@ async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, de
             )
             db.add(conv)
             await db.flush()
+        already_started = (await db.execute(
+            select(Message.id).where(
+                Message.conversation_id == conv.id,
+                Message.role == "user",
+            ).limit(1)
+        )).scalar_one_or_none()
+        if already_started:
+            return
         msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
         db.add(msg)
         await db.commit()

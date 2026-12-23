@@ -151,6 +151,7 @@
         <tbody>
         {% for d in leads %}
           {% set ex = d.extra_data or {} %}
+          {% set evidence = ex.get('field_evidence') or {} %}
           <tr style="border-bottom:1px solid var(--border)">
             <td style="padding:0.5rem"><input type="checkbox" class="lead-check" value="{{ d.id }}"></td>
             <td style="padding:0.5rem">
@@ -164,6 +165,18 @@
             <td style="padding:0.5rem">
               {% if d.lead_email %}<div class="font-mono text-xs">{{ d.lead_email }}</div>{% endif %}
               {% if d.lead_phone %}<div class="font-mono text-xs">{{ d.lead_phone }}{% if 'wa.me' in (ex.get('notes') or '') or 'whatsapp' in (ex.get('notes') or '')|lower %} <span class="badge" style="font-size:0.65rem;color:var(--green)">WhatsApp</span>{% endif %}</div>{% endif %}
+              {% if evidence %}
+              <details class="text-xs" style="margin-top:0.25rem">
+                <summary style="cursor:pointer;color:var(--text-tertiary)">Evidência e validação</summary>
+                {% for key, label in [('email', 'Email'), ('phone', 'Telefone'), ('website', 'Site')] %}
+                  {% set item = evidence.get(key) or {} %}
+                  <div style="margin-top:0.2rem"><b>{{ label }}:</b> {{ item.get('status', 'sem dado') }}
+                    {% if item.get('confidence') %} · {{ item.get('confidence') }}{% endif %}
+                    {% if item.get('source') %} · {% if item.get('source', '').startswith('http') %}<a href="{{ item.get('source') }}" target="_blank" rel="noopener">fonte</a>{% else %}{{ item.get('source') }}{% endif %}{% endif %}
+                  </div>
+                {% endfor %}
+              </details>
+              {% endif %}
               {% if not d.lead_email and not d.lead_phone %}<span class="text-xs text-tertiary">a descobrir</span>{% endif %}
               {% if d.lead_email and d.lead_phone and ex.get('website') %}<span class="badge" style="font-size:0.65rem;color:var(--green)">Completo</span>{% elif d.lead_email and d.lead_phone %}<span class="badge" style="font-size:0.65rem;color:var(--cyan)">Quase completo</span>{% endif %}
             </td>
@@ -171,6 +184,8 @@
             <td style="padding:0.5rem">
               {% set st = ex.get('lead_status', 'new') %}
               <span class="badge" style="font-size:0.65rem;{% if st == 'approved' %}color:var(--green){% elif st == 'rejected' %}color:var(--red){% elif st == 'sent_to_sdr' %}color:var(--cyan){% endif %}">{{ st }}</span>
+              {% set enrich = ex.get('enrichment') or {} %}
+              {% if enrich.get('status') %}<div class="text-xs text-tertiary" title="{{ enrich.get('error', '') }}">Enriquecimento: {{ enrich.get('status') }}{% if enrich.get('attempts') %} · tentativa {{ enrich.get('attempts') }}/3{% endif %}</div>{% endif %}
             </td>
             <td style="padding:0.5rem" class="text-xs">{{ ex.get('batch', '—') }}</td>
             <td style="padding:0.5rem">{% if ex.get('source_url') %}<a href="{{ ex.get('source_url') }}" target="_blank" rel="noopener" class="text-xs">fonte ↗</a>{% else %}<span class="text-xs text-tertiary">—</span>{% endif %}</td>
@@ -239,7 +254,7 @@ function deleteOne(id) {
       if (!res.ok) return;
       const st = await res.json();
       bar.style.width = (st.pct || 0) + '%';
-      const counts = st.total ? (' ' + st.enriched + '/' + st.total + ' enriquecidos (' + st.pct + '%)') : '';
+      const counts = st.total ? (' ' + st.enriched + '/' + st.total + ' enriquecidos' + (st.failed ? ', ' + st.failed + ' falharam' : '') + ' (' + st.pct + '%)') : '';
       label.innerHTML = (phaseText[st.phase] || 'Trabalhando…') + counts + ' — lote <b>' + st.batch + '</b>';
       const bits = [];
       if (st.phase !== 'done') {
