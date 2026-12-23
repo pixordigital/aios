@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1798032437.2305555,
-    "seen": 1798033523.177107,
-    "ast_hash": "cc800230cb1d0c2d6cdba72ad4641750",
+    "mtime": 1798037865.206443,
+    "seen": 1798038053.5263062,
+    "ast_hash": "480dd8ec3582e5c3275a00093269c531",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -6576,9 +6576,9 @@
     "semantic_hash": ""
   },
   "aios/tools/br_enrich.py": {
-    "mtime": 1798032430.1962588,
-    "seen": 1798033523.177396,
-    "ast_hash": "8d58fa6685c7bfbede3e7395e1129a33",
+    "mtime": 1798037865.1993694,
+    "seen": 1798038053.5267065,
+    "ast_hash": "acc2e4daf1b6ea2692bc796751cf6956",
     "semantic_hash": ""
   },
   "alembic/versions/mb2d3e4f5a6b7_sales_coach.py": {
@@ -6600,9 +6600,9 @@
     "semantic_hash": ""
   },
   "tests/test_br_enrich.py": {
-    "mtime": 1798032440.0216732,
-    "seen": 1798033523.1782143,
-    "ast_hash": "2da93416906e3be93b9bdcf2b7608802",
+    "mtime": 1798037869.990645,
+    "seen": 1798038053.527536,
+    "ast_hash": "abb454697d092bb03bc977a380a84919",
     "semantic_hash": ""
   },
   "tests/test_coach.py": {
@@ -7470,9 +7470,9 @@
     "semantic_hash": ""
   },
   "pendingwork-archive.md": {
-    "mtime": 1798035212.850594,
-    "seen": 1798035256.1612782,
-    "ast_hash": "119a586d0dc67883ab430d7c9b81a50c",
+    "mtime": 1798035827.5525157,
+    "seen": 1798035929.4077911,
+    "ast_hash": "a6e08ed18ffb93e759bbc08d6dd88032",
     "semantic_hash": ""
   },
   "aios/core/quality_eval.py": {
@@ -7707,6 +7707,18 @@
     "mtime": 1798030320.5393043,
     "seen": 1798031953.6133394,
     "ast_hash": "16a743aefe4a936369916bba79aa6b44",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_141419_598d9868_veja_todos_os_outros_da_lista_leads_sem_phone_vali.md": {
+    "mtime": 1798035259.4915607,
+    "seen": 1798035375.3334107,
+    "ast_hash": "890ce4ca1120952629679130afa7123e",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_142354_4c4cfede_databases_able_to_have_phones_for_remaining_leads.md": {
+    "mtime": 1798035834.2541678,
+    "seen": 1798035929.4077742,
+    "ast_hash": "82758fee7fb786866f58822e86c940da",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {
