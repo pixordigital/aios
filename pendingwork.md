@@ -3,6 +3,7 @@
 - [owner retest] Telegram conversa longa (fix 4e567e9): próxima mensagem deve usar as respostas anteriores, sem repetir pergunta.
 - [owner go-ahead] Kokoro/voice: ligar COMPOSE_PROFILES=voice no app Coolify (bug URL /v1 já corrigido em d4fc71b) e redeploy.
 - [owner action] Gmail/WhatsApp assistant tools (2026-12-23, código+testes prontos, NÃO deployado): gcloud SDK instalado em ~/.gcloud-sdk mas SEM credenciais — rodar `gcloud auth login`, `gcloud projects create <id>`, `gcloud services enable gmail.googleapis.com --project <id>`, criar OAuth client (Console: Credentials → OAuth client Web) com redirect `https://<app>/api/auth/google/gmail/callback`, setar AIOS_GOOGLE_CLIENT_ID/SECRET, conectar via Configurações → Conectar Gmail. Ver seção 2026-12-23 abaixo antes de re-litigar qualquer decisão.
+- [pending] Evolution instancia aios-main desconectada (wa-check WhatsApp offline): POST `/chat/whatsappNumbers/aios-main` → 400 "Connection Closed". Reconectar (QR Evolution) → re-rodar `br_enrich_leads_job` (force) nos batches construtoras-pb-20261222-2047/2048 → `_revalidate_seed_leads` (regras de phone valid via wa exist+business já no código, commit com `_apply_wa_validation`).
 
 # pendingwork — OPEN only (cap ~200 lines). Done items: `pendingwork-archive.md` (verbatim, retrieve via graphify query / grep). Session start: read ONLY the top section. When an item verifies done: move its entry to archive same turn.
 

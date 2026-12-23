@@ -823,6 +823,38 @@ class TestWhatsAppParse:
         assert ok["value"] == "5511999998888" and "hidden_unvalidated" not in ok
 
 
+class TestWaValidation:
+    # Owner rule 2026-12-23: WhatsApp exists+business alone validates a phone
+    # (contato already bound to the raiz) — no verified site required.
+
+    def test_wa_business_stamps_validated_without_site(self):
+        from aios.tools.br_enrich import _apply_wa_validation
+
+        c = {"tipo": "phone", "valor": "5583999990000"}
+        _apply_wa_validation([c], {"5583999990000": (True, True)})
+        assert c["validated"] is True
+        assert c["whatsapp"] is True and c["whatsapp_business"] is True
+
+    def test_wa_exists_not_business_stays_unvalidated(self):
+        from aios.tools.br_enrich import _apply_wa_validation
+
+        c = {"tipo": "phone", "valor": "5583999990000"}
+        _apply_wa_validation([c], {"5583999990000": (True, False)})
+        assert c.get("validated") is not True
+        _apply_wa_validation([c], {"5583999990000": (False, None)})
+        assert c.get("validated") is not True
+
+    def test_wa_unknown_keeps_existing_validated(self):
+        from aios.tools.br_enrich import _apply_wa_validation
+
+        c = {"tipo": "whatsapp", "valor": "5583999990001", "validated": True}
+        _apply_wa_validation([c], {})
+        assert c["validated"] is True
+        d = {"tipo": "whatsapp", "valor": "5583999990002", "validated": False}
+        _apply_wa_validation([d], {})
+        assert d["validated"] is False
+
+
 class TestCrawlHelpers:
     def test_async_fetcher_not_shadowed_by_accessor(self):
         # Regression: a sync `_get` accessor once shadowed the async `_get`

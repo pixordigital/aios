@@ -2335,8 +2335,8 @@
   },
   "deploy/vault/config.hcl": {
     "mtime": 1789294113.8111043,
-    "seen": 1797977898.552926,
-    "ast_hash": "",
+    "seen": 1798016769.2804902,
+    "ast_hash": "5589901a064a7d38da9e9ac779d8c364",
     "semantic_hash": ""
   },
   "scripts/seed_internal_teams.py": {
@@ -7375,20 +7375,20 @@
   },
   "aios/templates/business_os/Inbox_Support/mcp.json": {
     "mtime": 1795643724.4021473,
-    "seen": 1797977898.552247,
-    "ast_hash": "",
+    "seen": 1798016769.2799156,
+    "ast_hash": "02de1840ea39dc5ffbe5e457fdbb93bd",
     "semantic_hash": ""
   },
   "aios/templates/business_os/Log/mcp.json": {
     "mtime": 1795643724.4021473,
-    "seen": 1797977898.5522528,
-    "ast_hash": "",
+    "seen": 1798016769.2799234,
+    "ast_hash": "c834d7ed5e5776a2648288342df2fc7d",
     "semantic_hash": ""
   },
   "aios/templates/business_os/Money/mcp.json": {
     "mtime": 1795643724.4021473,
-    "seen": 1797977898.5522552,
-    "ast_hash": "",
+    "seen": 1798016769.2799268,
+    "ast_hash": "e84c185777d3d567e9ab356c52f144d8",
     "semantic_hash": ""
   },
   "alembic/versions/mb6a7b8c9d0e1_paperclip_apply.py": {
@@ -7470,9 +7470,9 @@
     "semantic_hash": ""
   },
   "pendingwork-archive.md": {
-    "mtime": 1798016140.05436,
-    "seen": 1798016201.425425,
-    "ast_hash": "2ec6b0032af8372c400ce76e6d7b76de",
+    "mtime": 1798017011.339095,
+    "seen": 1798017131.3777335,
+    "ast_hash": "1f8095f9a71a74e442ca6de410db773c",
     "semantic_hash": ""
   },
   "aios/core/quality_eval.py": {
@@ -7695,6 +7695,12 @@
     "mtime": 1797988902.3167968,
     "seen": 1798012994.2094605,
     "ast_hash": "d72b7aa031fbe0086f4d24f37d33e3ef",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_085644_01dd5793_revalidar_todos_os_records_do_menu_leads_usando_as.md": {
+    "mtime": 1798016204.6920853,
+    "seen": 1798016769.2872345,
+    "ast_hash": "0991b257b0aa61eaa3993193f7333fa1",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {

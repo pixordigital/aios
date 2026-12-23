@@ -1072,6 +1072,20 @@ def _parse_wa_response(payload, wanted: dict) -> dict:
     return out
 
 
+def _apply_wa_validation(contatos: list, wa: dict) -> None:
+    """Owner rule 2026-12-23: a phone/whatsapp contato counts as valid even
+    without a verified site when WhatsApp confirms it (exists + isBusiness).
+    The contacto already belongs to this raiz (bound at collection), so the
+    number "belongs to the business". Mutates contatos in place."""
+    for c in contatos:
+        hit = wa.get(c.get("valor", ""))
+        if not hit:
+            continue
+        c["whatsapp"], c["whatsapp_business"] = hit
+        if hit[0] is True and hit[1] is True:
+            c["validated"] = True
+
+
 async def _wa_check(db, org_id: str, phones: list[dict], deadline: float) -> dict:
     """WhatsApp existence/business via the caller org's Evolution instance.
     Returns {} when no connection configured or unreachable (caller labels unknown)."""
@@ -1728,10 +1742,7 @@ class BrEnrichTool(BaseTool):
             _phone_contatos = [c for c in deduped.values() if c["tipo"] in ("phone", "whatsapp")]
             if _phone_contatos:
                 _wa = await _wa_check(db, org_id, _phone_contatos, deadline)
-                for _c in _phone_contatos:
-                    _hit = _wa.get(_c["valor"])
-                    if _hit:
-                        _c["whatsapp"], _c["whatsapp_business"] = _hit
+                _apply_wa_validation(_phone_contatos, _wa)
                 if not _wa:
                     warnings.append("whatsapp_unverified")
             crawl_ok = crawl_status in ("ok", "no_site")

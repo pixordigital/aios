@@ -2444,3 +2444,11 @@
 - ETA fase searching/deep_dive: historico mediano user->assistant (ultimas 40 convs leads-prospect:/leads-decode:) menos decorrido; batch_start = 1a msg user da conv do lote. UI: "faltam ~X · decorridos Y". Testes: route persiste seeds, ETA historico, fases (test_leads 18 passed). Restaurados testes de progresso perdidos no revert SPE (2cce341 os removeu por engano — so testes, codigo intacto).
 - Lote 1752 orfao (nenhum registro) — owner roda Nova Prospecção de novo.
 
+
+### 2026-12-23 Regra: phone válido via wa-check (exists+business) mesmo sem site
+- FEITO: `aios/tools/br_enrich.py` novo `_apply_wa_validation(contatos, wa)` — depois do `_wa_check` (Evolution /chat/whatsappNumbers), contato phone/whatsapp com hit `exists=True` E `isBusiness=True` recebe `validated=True` mesmo sem site verificado (contato já pertence à raiz = "pertence ao negócio"; "válido" = WhatsApp confirma). Substituiu loop inline no fluxo de enriquecimento. Emails/websites NÃO mudaram (continuam exigindo site verificado/cadastral).
+- Testes: `TestWaValidation` (3: business valida; exists-só/não-business não valida; sem hit mantém validated existente) em tests/test_br_enrich.py; suite 63 passed; ruff ok.
+- Aplicação em prod: re-enrich 2 batches (60/60 fresh) + `_revalidate_seed_leads` (checked=60, cleared/replaced=0) — NENHUM phone novo promovido porque a instância Evolution `aios-main` está DESCONECTADA (POST /chat/whatsappNumbers/aios-main → 400 "Connection Closed"); contatos com whatsapp=True existentes vêm de wa.me links em sites, biz=None.
+- PENDING owner: reconectar aios-main (dashboard Evolution → QR). Depois re-rodar `br_enrich_leads_job` (force) nos batches → phones Receita wa-confirmados viram validated=True → `_revalidate_seed_leads` lista (30 raízes sem site têm 39 phones cadastrais no banco).
+
+
