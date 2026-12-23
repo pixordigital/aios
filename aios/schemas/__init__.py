@@ -195,7 +195,7 @@ class AgentUpdate(BaseModel):
             if not allowed:
                 raise ImportError
         except Exception:
-            allowed = {"calculator","web_search","send_email","read_file","current_datetime","http_get","http_request","code","transform","if_branch","wait","hubspot","pipedrive","rdstation","transcribe","voice_call","crm_create_deal","crm_update_deal","lead_score","sql_query","python_sandbox","load_project_skills"}
+            allowed = {"calculator","web_search","send_email","read_file","current_datetime","http_get","http_request","code","transform","if_branch","wait","hubspot","pipedrive","rdstation","transcribe","voice_call","crm_create_deal","crm_update_deal","lead_score","sql_query","python_sandbox","load_project_skills","read_emails","draft_email_reply","list_unanswered_whatsapp"}
         invalid = [t for t in v if t not in allowed]
         if invalid:
             raise ValueError(f"tools inválidas: {invalid}")

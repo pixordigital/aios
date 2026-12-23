@@ -79,6 +79,8 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "read_skill": ActionClass.READ_INTERNAL,
     "memory": ActionClass.READ_INTERNAL,
     "ask_team_manager": ActionClass.READ_INTERNAL,
+    "read_emails": ActionClass.READ_INTERNAL,
+    "list_unanswered_whatsapp": ActionClass.READ_INTERNAL,
     # reversible/internal drafts or low-risk internal writes
     "lead_save": ActionClass.REVERSIBLE_INTERNAL,
     "br_enrich": ActionClass.REVERSIBLE_INTERNAL,
@@ -90,6 +92,7 @@ TOOL_ACTION_CLASSES: dict[str, ActionClass] = {
     "if_branch": ActionClass.REVERSIBLE_INTERNAL,
     "wait": ActionClass.REVERSIBLE_INTERNAL,
     "whatsapp_template_draft": ActionClass.REVERSIBLE_INTERNAL,
+    "draft_email_reply": ActionClass.REVERSIBLE_INTERNAL,  # creates a Gmail draft only, never sends
     # money
     "crm_update_deal": ActionClass.MONEY,  # refined by args
     "crm_create_deal": ActionClass.MONEY,  # may carry value; refined by args

@@ -53,8 +53,9 @@ _ALLOWED_MODULES = {
     "aios.tools.whatsapp_template",
     "aios.tools.whatsapp_template_studio",
     "aios.tools.mcp_external",
-    "aios.tools.hire",
     "aios.tools.br_enrich",
+    "aios.tools.gmail",
+    "aios.tools.whatsapp_pending",
 }
 
 # Safety limits
@@ -81,6 +82,7 @@ _TOOL_NON_IDEMPOTENT = {
     "personal_task_create",
     "request_owner_time",
     "voice_call",
+    "draft_email_reply",  # retry would create a second draft in Gmail
 }
 _TOOL_MAX_OUTPUT = 100_000  # chars
 _TOOL_MAX_INPUT_ARGS = 50_000  # chars

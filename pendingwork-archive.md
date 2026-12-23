@@ -2433,6 +2433,10 @@
 
 
 
+### 2026-12-23 Revalidacao completa dos records do menu Leads (prod, re-run total)
+- Re-run pedido pelo owner ("revalide todos os records"): `_revalidate_seed_leads` via docker exec no container i8piowvqwswdbp4ee6xddqre-20261222T203242 (código tem o fix raizes 344936c, sem deploy novo). SUMMARY: checked=60, emails_cleared=0, emails_replaced=0, phones_cleared=0, phones_replaced=0, websites_cleared=0 — todos os 60 records já conformes.
+- Estado final: 60 deals (source=lead_finder), 60 com email, 20 com phone validado, 20 com website verificado (40 raízes sem contato validado — SPEs/micro sem site/telefone, consistente com auditorias anteriores). Nada escrito além do commit no-op da revalidação.
+
 ### 2026-12-19 BUG: lote travado em "searching" — seed sem commit (9ff2511 deployed)
 - Sintoma (screenshot owner): lote construtoras-pb-20261219-1752 parado em "Pesquisando empresas" 10% para sempre, 0 deals. CAUSA RAIZ: leads_prospect nao comitava apos _seed_prospect_deals; db_session nao autocommita -> deals rollback ao fechar; enrich job achava lote vazio; deep-dive nunca enfileirado; status total=0 -> searching eterno. Reproduzido in-container (3 na sessao, 0 apos close) e corrigido (commit pos-seed): probe pos-deploy 3->3 persistidos (limpo depois).
 - ETA fase searching/deep_dive: historico mediano user->assistant (ultimas 40 convs leads-prospect:/leads-decode:) menos decorrido; batch_start = 1a msg user da conv do lote. UI: "faltam ~X · decorridos Y". Testes: route persiste seeds, ETA historico, fases (test_leads 18 passed). Restaurados testes de progresso perdidos no revert SPE (2cce341 os removeu por engano — so testes, codigo intacto).

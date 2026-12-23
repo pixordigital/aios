@@ -6,8 +6,11 @@ Write functions flush but do NOT commit — the caller owns the transaction
 (tests and tools commit).
 """
 
+import logging
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession

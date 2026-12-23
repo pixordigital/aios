@@ -65,6 +65,9 @@ TOOL_DESCRIPTIONS = {
     "lead_save": "Salvar lead pesquisado (Prospector)",
     "lead_list": "Listar leads por lote/status/score",
     "lead_review": "Aprovar, rejeitar ou mandar lead ao SDR",
+    "read_emails": "Ler e-mails da conta Gmail conectada",
+    "draft_email_reply": "Rascunhar resposta a um e-mail Gmail (não envia)",
+    "list_unanswered_whatsapp": "Listar WhatsApp pendentes (sem resposta do assistente)",
 }
 
 

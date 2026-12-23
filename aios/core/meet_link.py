@@ -53,51 +53,53 @@ async def _load_org(db, org_id):
         return None
 
 
-def _expiry_ts(org_extra) -> int:
-    raw = get_org_secret(org_extra, "google_meet_token_expiry")
+def _expiry_ts(org_extra, prefix: str = "google_meet") -> int:
+    raw = get_org_secret(org_extra, f"{prefix}_token_expiry")
     try:
         return int(float(raw)) if raw else 0
     except (TypeError, ValueError):
         return 0
 
 
-async def _persist_tokens(db, org, access_token: str, refresh_token: str | None, expires_in) -> None:
+async def _persist_tokens(db, org, access_token: str, refresh_token: str | None, expires_in, prefix: str = "google_meet") -> None:
     """Store refreshed tokens on the org row. Flush only — caller commits."""
     from aios.core.secrets import encrypt_secret
 
     extra = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
     enc = dict(extra.get("_secrets_enc")) if isinstance(extra.get("_secrets_enc"), dict) else {}
-    enc["google_meet_access_token"] = encrypt_secret(access_token)
+    enc[f"{prefix}_access_token"] = encrypt_secret(access_token)
     if refresh_token:
-        enc["google_meet_refresh_token"] = encrypt_secret(refresh_token)
+        enc[f"{prefix}_refresh_token"] = encrypt_secret(refresh_token)
     extra["_secrets_enc"] = enc
     secrets = dict(extra.get("secrets")) if isinstance(extra.get("secrets"), dict) else {}
     try:
         ttl = int(expires_in)
     except (TypeError, ValueError):
         ttl = 3600
-    secrets["google_meet_token_expiry"] = str(int(time.time()) + ttl)
+    secrets[f"{prefix}_token_expiry"] = str(int(time.time()) + ttl)
     extra["secrets"] = secrets
     org.extra_data = extra
     await db.flush()
 
 
-async def get_valid_access_token(db, org_id, *, force_refresh: bool = False) -> str | None:
+async def get_valid_access_token(db, org_id, *, force_refresh: bool = False, prefix: str = "google_meet") -> str | None:
     """Org's Google access token, refreshed when expired/expiring.
 
     Returns None when there is no usable token (never connected, or the
     refresh token is gone/rejected). Refreshed tokens are flushed to the
     org row; the caller commits. ``force_refresh`` skips the cached token
-    (used after a 401 from Google).
+    (used after a 401 from Google). ``prefix`` selects the secret set
+    (``google_meet`` or ``google_gmail``) so Meet and Gmail tokens stay
+    separate grants.
     """
     org = await _load_org(db, org_id)
     if org is None:
         return None
     extra = org.extra_data if isinstance(org.extra_data, dict) else {}
-    access = get_org_secret(extra, "google_meet_access_token")
-    if access and not force_refresh and _expiry_ts(extra) - int(time.time()) > _REFRESH_SKEW_SEC:
+    access = get_org_secret(extra, f"{prefix}_access_token")
+    if access and not force_refresh and _expiry_ts(extra, prefix) - int(time.time()) > _REFRESH_SKEW_SEC:
         return access
-    refresh_token = get_org_secret(extra, "google_meet_refresh_token")
+    refresh_token = get_org_secret(extra, f"{prefix}_refresh_token")
     if not refresh_token:
         return None
     client_id, client_secret = _client_creds(extra)
@@ -124,7 +126,7 @@ async def get_valid_access_token(db, org_id, *, force_refresh: bool = False) -> 
     if not new_access:
         logger.warning("meet_link: refresh sem access_token: %s", data.get("error"))
         return None
-    await _persist_tokens(db, org, new_access, data.get("refresh_token"), data.get("expires_in", 3600))
+    await _persist_tokens(db, org, new_access, data.get("refresh_token"), data.get("expires_in", 3600), prefix)
     return new_access
 
 

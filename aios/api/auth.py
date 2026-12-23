@@ -14,6 +14,7 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
@@ -1011,6 +1012,124 @@ async def google_meet_status(request: Request, db: DatabaseBackend = Depends(get
     from aios.core.meet_link import meet_status
 
     return await meet_status(db, user.org_id)
+
+
+# Gmail OAuth: gmail.readonly (read messages) + gmail.compose (create drafts).
+# Tokens stored under the google_gmail_ secret prefix (meet tokens stay separate).
+GMAIL_OAUTH_SCOPES = (
+    "https://www.googleapis.com/auth/gmail.readonly "
+    "https://www.googleapis.com/auth/gmail.compose "
+    "https://www.googleapis.com/auth/userinfo.email"
+)
+
+
+async def _google_gmail_redirect(request: Request, db: DatabaseBackend, scope: str) -> RedirectResponse | None:
+    user = await _dashboard_or_api_user(request, db)
+    if not user:
+        raise HTTPException(401, "Autentique-se primeiro")
+    client_id, client_secret = await _google_meet_creds(db, user.org_id)
+    redirect_uri = f"{str(request.base_url).rstrip('/')}/api/auth/google/gmail/callback" if str(request.base_url).startswith("http") else f"{settings.app_url.rstrip('/')}/api/auth/google/gmail/callback"
+    if not client_id or not client_secret:
+        raise HTTPException(400, f"Google OAuth não configurado no servidor — configure AIOS_GOOGLE_CLIENT_ID e AIOS_GOOGLE_CLIENT_SECRET, e adicione redirect URI {redirect_uri} no Google Cloud Console → Credentials → Authorized redirect URIs")
+    state = secrets.token_urlsafe(32)
+    await _oauth_store(state, {"provider": "google_gmail", "org_id": user.org_id, "user_id": user.id, "redirect_uri": redirect_uri})
+    params = f"?client_id={client_id}&redirect_uri={redirect_uri}&response_type=code&scope={scope}&state={state}&access_type=offline&prompt=consent"
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth" + params, status_code=303)
+
+
+@router.get("/google/gmail/login")
+async def google_gmail_login(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Redirect to Google OAuth for Gmail access (per-org)."""
+    return await _google_gmail_redirect(request, db, GMAIL_OAUTH_SCOPES)
+
+
+@router.get("/google/gmail/callback")
+async def google_gmail_callback(code: str, state: str, request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Handle Google Gmail OAuth callback — stores tokens in org secrets."""
+    stored = await _oauth_pop(state)
+    if not stored or stored["provider"] != "google_gmail":
+        raise HTTPException(400, "Parâmetro de estado inválido ou expirado")
+    org_id = stored["org_id"]
+    redirect_uri = stored.get("redirect_uri") or f"{settings.app_url.rstrip('/')}/api/auth/google/gmail/callback"
+    client_id, client_secret = await _google_meet_creds(db, org_id)
+    import httpx
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            headers={"Accept": "application/json"},
+        )
+        data = resp.json()
+        access_token = data.get("access_token")
+        refresh_token = data.get("refresh_token")
+        expires_in = data.get("expires_in", 3600)
+        if not access_token:
+            raise HTTPException(400, f"Falha ao obter tokens do Google: {data}")
+        # best-effort: connected email to display who linked the account
+        try:
+            uinfo = await client.get("https://www.googleapis.com/oauth2/v2/userinfo", headers={"Authorization": f"Bearer {access_token}"})
+            email = uinfo.json().get("email", "")
+        except Exception:
+            email = ""
+    org = await db.get(Organization, org_id)
+    if not org:
+        raise HTTPException(404, "Organização não encontrada")
+    from aios.core.secrets import encrypt_secret
+    extra = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
+    org_secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
+    enc = dict(extra.get("_secrets_enc", {})) if isinstance(extra.get("_secrets_enc"), dict) else {}
+    enc["google_gmail_access_token"] = encrypt_secret(access_token)
+    if refresh_token:
+        enc["google_gmail_refresh_token"] = encrypt_secret(refresh_token)
+    extra["_secrets_enc"] = enc
+    org_secrets["google_gmail_token_expiry"] = str(int(time.time()) + int(expires_in))
+    if email:
+        org_secrets["google_gmail_email"] = email
+    extra["secrets"] = org_secrets
+    org.extra_data = extra
+    await db.commit()
+    if request.method == "GET":
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(f"{settings.app_url}/dashboard/settings?gmail_connected=1", status_code=303)
+    return {"ok": True}
+
+
+@router.api_route("/google/gmail/disconnect", methods=["GET", "POST"])
+async def google_gmail_disconnect(request: Request, db: DatabaseBackend = Depends(get_db_backend)):
+    """Disconnect Gmail — clears stored tokens (provider choice kept)."""
+    user = await _dashboard_or_api_user(request, db)
+    if not user:
+        raise HTTPException(401, "Autentique-se primeiro")
+    org = await db.get(Organization, user.org_id)
+    if not org:
+        raise HTTPException(404, "Organização não encontrada")
+    extra = dict(org.extra_data) if isinstance(org.extra_data, dict) else {}
+    org_secrets = dict(extra.get("secrets", {})) if isinstance(extra.get("secrets"), dict) else {}
+    enc = dict(extra.get("_secrets_enc", {})) if isinstance(extra.get("_secrets_enc"), dict) else {}
+    for k in ["google_gmail_access_token", "google_gmail_refresh_token", "google_gmail_token_expiry", "google_gmail_email"]:
+        org_secrets.pop(k, None)
+        enc.pop(k, None)
+    if org_secrets:
+        extra["secrets"] = org_secrets
+    else:
+        extra.pop("secrets", None)
+    if enc:
+        extra["_secrets_enc"] = enc
+    else:
+        extra.pop("_secrets_enc", None)
+    org.extra_data = extra
+    await db.commit()
+    if request.method == "GET":
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(f"{settings.app_url}/dashboard/settings?gmail_disconnected=1", status_code=303)
+    return {"ok": True}
 
 
 async def _dashboard_or_api_user(request: Request, db: DatabaseBackend):
