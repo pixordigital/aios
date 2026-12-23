@@ -449,10 +449,21 @@ async def _discover_website_page(razao: str, cnpj14: str = "", email: str = "", 
             body = got.get("body") or ""
             if _site_matches(body, razao, cnpj14, municipio):
                 return {"url": got.get("url") or f"https://{cand}", "html": body}
-            if email_dom and cand == email_dom and phone_vars:
-                digs = _digits(body)
-                if any(v and v in digs for v in phone_vars):
-                    return {"url": got.get("url") or f"https://{cand}", "html": body, "phone_match": True}
+            if email_dom and (cand == email_dom or cand.endswith("." + email_dom)):
+                # Domain-family acceptance (owner rule 2026-12-23): the
+                # cadastral-email domain (and its subdomains, e.g. lp.*)
+                # belongs to this business by definition; brand token +
+                # city on the page tie it to this company even when the
+                # full razao tokens do not match (campaign landing pages).
+                toks = [t for t in _razao_tokens(razao) if len(t) >= 4]
+                text = _norm_name(body)
+                muni_first = _norm_name(municipio).split()[0] if _norm_name(municipio) else ""
+                if toks and toks[0] in text and (not muni_first or muni_first in text):
+                    return {"url": got.get("url") or f"https://{cand}", "html": body, "domain_match": True}
+                if cand == email_dom and phone_vars:
+                    digs = _digits(body)
+                    if any(v and v in digs for v in phone_vars):
+                        return {"url": got.get("url") or f"https://{cand}", "html": body, "phone_match": True}
     return None
 
 
@@ -1740,7 +1751,7 @@ class BrEnrichTool(BaseTool):
                     phones=list(norm.get("_phones") or []),
                 )
                 _found = (_found_page or {}).get("url") or ""
-                if _found_page and _found_page.get("phone_match"):
+                if _found_page and (_found_page.get("phone_match") or _found_page.get("domain_match")):
                     _parent_verified = True
                 if _found:
                     website = _found

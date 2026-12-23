@@ -6569,7 +6569,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                 _apply_phone_validation(
                     c_dicts, [page], r.razao_social or "",
                     str(r.cnpj_raiz or ""), r.municipio or "",
-                    extra_verified=bool(page.get("phone_match")))
+                    extra_verified=bool(page.get("phone_match") or page.get("domain_match")))
                 for c, d in zip(contatos, c_dicts):
                     if "validated" in d:
                         setattr(c, "validated", bool(d["validated"]))

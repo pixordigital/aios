@@ -1220,6 +1220,30 @@ class TestParentDiscovery:
         assert page["url"].startswith("https://construtoraembraco.com.br")
         assert page.get("phone_match") is True
 
+    async def test_lp_subdomain_domain_match_accepted(self, monkeypatch):
+        # Campaign landing page on lp.{cadastral domain}: razao tokens do
+        # not match (brand-only page), but domain family + brand + city tie
+        # it to this CNPJ (TECHNE case, 2026-12-23).
+        import aios.tools.br_enrich as mod
+
+        async def fake_get(client, url):
+            if "lp.construtoratechne.example" in url:
+                return {"status": 200, "url": url,
+                        "body": "<title>Construtora Techne</title><p>22 anos em João Pessoa</p>",
+                        "content_type": "text/html"}
+            return {"status": 404, "url": url, "body": "", "content_type": "text/html"}
+
+        monkeypatch.setattr(mod, "_get", fake_get)
+        # email domain itself must be the lp parent used by candidates:
+        # use a domain whose lp subdomain the fake serves
+        page = await mod._discover_website_page(
+            "TECHNE ARQUITETURA CONSTRUCAO E INCORPORACAO LTDA", "07035844000117",
+            "financeiro@construtoratechne.example", None, "JOAO PESSOA",
+            phones=["558335663606"])
+        assert page is not None
+        assert page.get("domain_match") is True
+        assert "lp.construtoratechne" in page["url"]
+
     async def test_no_phone_on_email_domain_still_rejected(self, monkeypatch):
         import aios.tools.br_enrich as mod
 
