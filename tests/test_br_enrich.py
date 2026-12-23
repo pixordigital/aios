@@ -935,6 +935,10 @@ class TestSiteDiscovery:
         c2 = _discover_candidates("ACME LTDA", "contato@contabexemplo.com.br")
         assert "contabexemplo.com.br" not in c2
         assert c2[0] == "acme.com.br"
+        # freemail domain is not a candidate (no site lives at gmail.com)
+        c3 = _discover_candidates("TERRAVIVA EMPREENDIMENTOS LTDA", "fabiano1707@gmail.com")
+        assert "gmail.com" not in c3
+        assert c3[0] == "terravivaempreendimentos.com.br"
 
     def test_site_matches_by_cnpj_and_tokens(self):
         from aios.tools.br_enrich import _site_matches
@@ -984,6 +988,31 @@ class TestSiteDiscovery:
         assert res["ok"] and seen == ["https://descoberto.example.com"]
         row = await test_session.get(br.BrEmpresa, "11222333")
         assert row.website == "https://descoberto.example.com"
+
+    async def test_discovery_falls_back_to_cached_cadastral_email(self, test_session, monkeypatch):
+        # BrasilAPI frequently returns email="" while the cadastral email is
+        # already in our base (BrContato/empresa). Discovery must still try
+        # that domain — parent-brand sites for SPEs live there (2026-12-23).
+        org = await _org(test_session)
+        await test_session.commit()
+        test_session.add(br.BrContato(
+            cnpj_raiz="11222333", tipo="email", valor="contato@pai.example.com",
+            source="receita", confidence="public_found", status="active",
+        ))
+        await test_session.commit()
+
+        captured: dict = {}
+
+        async def fake_discover(razao, cnpj14="", email="", deadline=None, municipio=""):
+            captured["email"] = email
+            return ""
+
+        _patch_fetch(monkeypatch, _norm_receita([_socio("João Silva")]))  # email_receita=""
+        monkeypatch.setattr(mod, "_discover_website", fake_discover)
+        _patch_smtp(monkeypatch, {})
+        res = await _tool(mod.BrEnrichTool, org.id).run(cnpj="11222333000181")
+        assert res["ok"]
+        assert captured.get("email") == "contato@pai.example.com"
 
 
 class TestEnrichLeadsJob:

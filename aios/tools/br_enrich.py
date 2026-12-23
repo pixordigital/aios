@@ -346,7 +346,9 @@ def _discover_candidates(razao: str, email: str = "") -> list[str]:
             out.append(dom)
 
     dom = _domain_of(email or "")
-    if dom and "." in dom and not any(x in dom for x in ("contab", "assessoria", "escritorio")):
+    _FREEMAIL = ("gmail.", "outlook.", "hotmail.", "yahoo.", "bol.com.br", "uol.com.br", "icloud.", "proton.")
+    if dom and "." in dom and not any(x in dom for x in ("contab", "assessoria", "escritorio")) \
+            and not any(x in dom for x in _FREEMAIL):
         _add(dom)
     toks = _razao_tokens(razao)
     variants: list[str] = []
@@ -1509,7 +1511,7 @@ class BrEnrichTool(BaseTool):
         else:
             return {"ok": False, "error": "cnpj inválido (use 8 dígitos da raiz ou CNPJ completo de 14 dígitos)"}
         website = (website or "").strip()
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 25
 
         from aios.db.engine import async_session
 
@@ -1550,6 +1552,7 @@ class BrEnrichTool(BaseTool):
                 return {"ok": False, "error": f"receita indisponível (status {e.status})"}
 
             # persist empresa (contract fields only) + socios (delete+insert)
+            _cached_email = str(getattr(empresa, "email_receita", "") or "") if empresa is not None else ""
             if empresa is None:
                 empresa = br.BrEmpresa(cnpj_raiz=raiz)
                 db.add(empresa)
@@ -1610,9 +1613,25 @@ class BrEnrichTool(BaseTool):
 
             website = (getattr(empresa, "website", "") or "").strip()
             if not website and time.monotonic() < deadline - 8:
+                # BrasilAPI often returns email="" even when the cadastral
+                # email is already in our base — discovery must still try
+                # its domain (parent-brand sites for SPEs live there).
+                _disc_email = str(norm.get("email_receita") or _cached_email or "")
+                if not _disc_email:
+                    _row = (
+                        await db.execute(
+                            select(br.BrContato).where(
+                                br.BrContato.cnpj_raiz == raiz,
+                                br.BrContato.tipo == "email",
+                                br.BrContato.source == "receita",
+                                br.BrContato.status == "active",
+                            )
+                        )
+                    ).scalars().first()
+                    _disc_email = str(getattr(_row, "valor", "") or "") if _row else ""
                 _found = await _discover_website(
                     str(norm.get("razao_social") or getattr(empresa, "razao_social", "") or ""),
-                    cnpj14, str(norm.get("email_receita") or ""), deadline,
+                    cnpj14, _disc_email, deadline,
                     str(norm.get("municipio") or getattr(empresa, "municipio", "") or ""),
                 )
                 if _found:
