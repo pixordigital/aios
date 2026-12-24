@@ -1,0 +1,11 @@
+[Unit]
+Description=Every minute: AIOS Supabase DB bridge watchdog
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+Persistent=true
+Unit=aios-supabase-bridge-watchdog.service
+
+[Install]
+WantedBy=timers.target

@@ -15,6 +15,35 @@ AIOS_SUPABASE_DATABASE_URL=postgresql+asyncpg://postgres:<secret>@aios-supabase-
 - Host `aios-supabase-db-8778` is the existing socat bridge on the Coolify
   network. If recreated, reattach it with
   `sudo -n docker network connect coolify aios-supabase-db-8778`.
+- Bridge recovery is codified in `deploy/supabase_bridge_watchdog.sh`
+  (exact live spec: `alpine/socat@sha256:c5a091e1…`,
+  `--restart unless-stopped`, `-p 8778:5432`,
+  `TCP-LISTEN:5432,fork,reuseaddr TCP:supabase-db:5432`, dual-homed on
+  `coolify` + the Supabase service network, no default `bridge` network).
+  A systemd timer (`deploy/aios-supabase-bridge-watchdog.{service,timer}`,
+  installed on this host, every 1 min, `User=pixor`) runs it: missing →
+  recreate, exited → start, detached network → reconnect, dead listener /
+  dead PG banner with healthy `supabase-db` → one restart. Healthy bridge →
+  no-op. Manual check: `deploy/supabase_bridge_watchdog.sh [--dry-run]`.
+  It never recreates a running bridge and never changes the socat arguments.
+- The installed watchdog copy lives outside the repo at
+  `/opt/aios-supabase-bridge/supabase_bridge_watchdog.sh` (systemd
+  `ExecStart` points there, so watchdog survives worktree cleanup). Repo
+  file is the source; sync after edits with
+  `sudo install -m 0755 deploy/supabase_bridge_watchdog.sh /opt/aios-supabase-bridge/supabase_bridge_watchdog.sh`
+  (verify `sha256sum` matches). Bridge containers created by the watchdog
+  carry a docker healthcheck (30 s interval; SSLRequest through own
+  listener expecting `N`/`S` byte — visible as `(healthy)` in
+  `docker ps`). Prod bridge was recreated once under this spec
+  (2026-12-24, ~5 s gap, app `db:down` only inside the window).
+- Direct attach rejected (tested 2026-12-24): connecting `supabase-db`
+  itself to the `coolify` network does let the app reach
+  `supabase-db-<service-uuid>:5432` (banner OK), but Coolify recreates
+  that container on service redeploys (attach lost each time, name embeds
+  the service uuid), adoption needs a Coolify env change + app redeploy,
+  and the watchdog would have to mutate a Coolify-owned container's
+  networks forever. Socat + watchdog + healthcheck is the retained path;
+  do not re-litigate without a Coolify-level persistent network design.
 - DB is `aios`; AIOS tables live in schema `aios`.
 - Do **not** append `?schema=` or a `search_path` query param. `aios/db/engine.py`
   sets `search_path = aios, public, extensions` on every connection; Alembic
@@ -48,10 +77,13 @@ raising pools. Supabase connection limits apply, not the old compose
 
 ## Version truth
 
-Expected single code Alembic head: `b2c3d4e5f6a7`. Supabase `aios` schema
-pre-cutover revision: `e7f8a9b0c1d2`. Verify with
-`scripts/cutover_supabase_main_db.py`; the guard refuses multiple heads,
-`alembic stamp head` on a failed migration, and any revision not actually
-present in the database.
+Expected single code Alembic head: whatever `code_head()` resolves to
+(`mb6a7b8c9d0e1` at 2026-12-24; the guard default tracks it — do not
+hardcode a head again, that is how the stale `e1f2a3b4c5d6` pin broke it).
+Supabase `aios` schema pre-cutover revision: `e7f8a9b0c1d2` (historical).
+Verify with `scripts/cutover_supabase_main_db.py`; the guard refuses
+multiple heads, `alembic stamp head` on a failed migration, and any
+revision not actually present in the database. Pin `--expected-head` /
+`AIOS_CUTOVER_EXPECTED_HEAD` only to reproduce a historical cutover.
 
 Cutover steps: `docs/DEPLOY.md`.

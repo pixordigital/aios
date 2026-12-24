@@ -1,0 +1,15 @@
+[Unit]
+Description=AIOS Supabase DB bridge watchdog (aios-supabase-db-8778)
+After=docker.service network-online.target
+Wants=network-online.target docker.service
+Documentation=file:/home/pixor/ai_projects/claude_projects/pixor_aios/docs/PRODUCTION_CONFIG.md
+
+[Service]
+Type=oneshot
+# pixor: same user as manual runs (lock file + docker group). Root got
+# "Permission denied" opening the pixor-owned /tmp lock under systemd.
+User=pixor
+# Installed copy outside the repo (survives worktree cleanup). Source of
+# truth: deploy/supabase_bridge_watchdog.sh in the repo; sync with
+# `sudo install -m 0755 <repo>/deploy/supabase_bridge_watchdog.sh /opt/aios-supabase-bridge/supabase_bridge_watchdog.sh`.
+ExecStart=/opt/aios-supabase-bridge/supabase_bridge_watchdog.sh

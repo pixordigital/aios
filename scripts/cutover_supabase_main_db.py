@@ -19,6 +19,7 @@ import socket
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NoReturn
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,9 @@ DEFAULT_SCHEMA = "aios"
 DEFAULT_DB = "aios"
 DEFAULT_USER = "postgres"
 DEFAULT_PRE_REVISION = "e7f8a9b0c1d2"
-DEFAULT_HEAD = "e1f2a3b4c5d6"
+# No hardcoded head: expected head defaults to code_head() (single Alembic
+# head in this tree). Pin with --expected-head / AIOS_CUTOVER_EXPECTED_HEAD
+# only to reproduce a historical cutover; a stale pin then fails closed.
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -88,7 +91,7 @@ def scrub(message: str, secrets: list[str]) -> str:
     return text
 
 
-def fail(message: str, secrets: list[str]) -> "NoReturn":  # type: ignore[name-defined]
+def fail(message: str, secrets: list[str]) -> NoReturn:
     raise GuardFailure(scrub(message, secrets))
 
 
@@ -207,7 +210,7 @@ def main() -> int:
     parser.add_argument("--expected-db", default=os.getenv("AIOS_CUTOVER_EXPECTED_DB", DEFAULT_DB))
     parser.add_argument("--expected-user", default=os.getenv("AIOS_CUTOVER_EXPECTED_USER", DEFAULT_USER))
     parser.add_argument("--expected-pre", default=os.getenv("AIOS_CUTOVER_EXPECTED_REVISION", DEFAULT_PRE_REVISION))
-    parser.add_argument("--expected-head", default=os.getenv("AIOS_CUTOVER_EXPECTED_HEAD", DEFAULT_HEAD))
+    parser.add_argument("--expected-head", default=os.getenv("AIOS_CUTOVER_EXPECTED_HEAD") or None)
     args = parser.parse_args()
 
     raw = os.environ.get("AIOS_SUPABASE_DATABASE_URL", "")
@@ -229,8 +232,9 @@ def main() -> int:
             fail(f"DSN user is {dsn.user!r}; expected {args.expected_user!r}", secrets)
 
         head = code_head()
-        if head != args.expected_head:
+        if args.expected_head and head != args.expected_head:
             fail(f"code head is {head}; expected {args.expected_head}", secrets)
+        expected_head = args.expected_head or head
         print(f"code head: {head}")
 
         try:
@@ -246,7 +250,7 @@ def main() -> int:
         if not state["vector"]:
             fail("pgvector extension 'vector' is not installed", secrets)
 
-        phase = evaluate_versions(state["versions"], args.expected_pre, args.expected_head, secrets)
+        phase = evaluate_versions(state["versions"], args.expected_pre, expected_head, secrets)
         versions = state["versions"]
         print(f"schema {args.expected_schema}: ok; USAGE/CREATE ok; pgvector ok")
         print(f"version rows: {versions}")

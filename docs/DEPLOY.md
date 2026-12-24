@@ -17,13 +17,13 @@ does not touch prod. No LLM/model call is needed.
   records it before any change; never print credentials.
 - Supabase service: `x7cec17of43bremk02s521wj`, DB `aios`, schema `aios`.
 - Supabase `aios` pre-cutover revision: `e7f8a9b0c1d2`.
-- Repository migration head: `b2c3d4e5f6a7`, via
-  `alembic/versions/b2c3d4e5f6a7_agent_packs.py` (committed in `155d1a2`); via
-  earlier waves, `alembic/versions/icm_side_effect_dedupe.py`
-  (`f0e1d2c3b4a5`) and `alembic/versions/schema_gaps_creds_crm_kpi.py`
-  (`e1f2a3b4c5d6`), committed in `e46771e`. Integration wave `64ac67a` (`#807`) and
-  governance/ICM wave `dcf74b4` (`#809`) are committed/pushed and deployed; build
-  from `main`.
+- Repository migration head: `mb6a7b8c9d0e1` (verified single head,
+  2026-12-24, matching live `aios.alembic_version_aios`). Earlier heads
+  `b2c3d4e5f6a7`, `f0e1d2c3b4a5`, `e1f2a3b4c5d6` are historical. The guard
+  (`scripts/cutover_supabase_main_db.py`) defaults its expected head to the
+  code head — never hardcode a head here again. Integration wave `64ac67a`
+  (`#807`) and governance/ICM wave `dcf74b4` (`#809`) are committed/pushed
+  and deployed; build from `main`.
 - Current deployed AIOS image: `2e38e91d5d70ca502acc9db34fb407bb61da73c9` (Coolify
   `#827`, finished `2026-11-25T16:03:32Z`). Paired ARVO image:
   `e619d220e50c0c720fb98322433742a150269975` (`#813`). Both deployments
@@ -31,7 +31,8 @@ does not touch prod. No LLM/model call is needed.
   verified 2026-11-25; signed smoke executed with real secrets (values never
   printed). Migrations committed in `155d1a2` are included in the image.
 - Current app DB is the Supabase bridge `aios-supabase-db-8778:5432/aios`.
-  Alembic head `b2c3d4e5f6a7` reached in app; `/health/ready` `200 migrations:ok`.
+  Alembic head `mb6a7b8c9d0e1` reached in app (verified 2026-12-24);
+  `/health/ready` `200 migrations:ok`.
   Supabase cutover already applied for this app — no longer a future gate here.
   Section 0a is conditional/historical: use only if readiness regresses.
   Signed delivery verified 2026-11-25; migrations committed in `155d1a2` must
@@ -65,6 +66,12 @@ does not touch prod. No LLM/model call is needed.
    # if missing, human gate:
    sudo -n docker network connect coolify aios-supabase-db-8778
    ```
+
+   Bridge missing/exited wedged is now handled by
+   `deploy/supabase_bridge_watchdog.sh` (systemd timer on this host,
+   every 1 min) — see `docs/PRODUCTION_CONFIG.md` "DSN" section. Prefer it
+   over manual `docker run`; it recreates the exact live spec only when
+   the bridge is actually gone.
 
 5. Record the old DSN **host only**, never the password:
 
@@ -122,8 +129,9 @@ docker run --rm -i --network coolify --entrypoint bash \
 Exit code must be `0`. This guard is for the Supabase cutover target, not the
 readiness repair in section 0a. The script checks DSN shape/host/user/db, TCP to the
 bridge, schema `aios`, `pgvector` extension, code head, version row, and that
-the DB revision is either `e7f8a9b0c1d2` (upgrade needed) or already
-`e1f2a3b4c5d6`. Any mismatch exits `1`; do not continue. Multiple Alembic heads
+the DB revision is either `e7f8a9b0c1d2` (upgrade needed) or already at the
+current code head (guard default = `code_head()`; `mb6a7b8c9d0e1` on
+2026-12-24). Any mismatch exits `1`; do not continue. Multiple Alembic heads
 also exit `1` — resolve/merge them before any cutover; `alembic upgrade head`
 is not safe with a fork.
 
@@ -192,8 +200,9 @@ docker run --rm -i --network coolify --entrypoint bash <migration_image> -c '
 ' <<< "$AIOS_SUPABASE_DATABASE_URL"
 ```
 
-Expected final revision: `e1f2a3b4c5d6` (chain `d0e1f2a3b4c5` →
-`f0e1d2c3b4a5` → `e1f2a3b4c5d6`). If the image reports a different head or
+Expected final revision: the image's code head (`mb6a7b8c9d0e1` on
+2026-12-24; historical chain `d0e1f2a3b4c5` → `f0e1d2c3b4a5` →
+`e1f2a3b4c5d6` → … → `mb6a7b8c9d0e1`). If the image reports a different head or
 migration fails, stop. Do **not** `alembic stamp head`; restore
 `aios_supabase_schema_pre_upgrade.dump` only with explicit human approval.
 
@@ -364,7 +373,7 @@ during the window need explicit human reconciliation before reusing that DSN.
 - Bridge attached to `coolify`; preflight guard exit `0`.
 - Both dumps non-empty, hashes recorded.
 - Integration-wave code committed/pushed if still pending; `<migration_image>`
-  contains head `e1f2a3b4c5d6`.
+  contains the current code head (`mb6a7b8c9d0e1` on 2026-12-24).
 - Readiness repair historical; Supabase cutover already applied for current
   app; guard re-run passes at head for any future wave.
 - Health/ready, auth, SSO cookie, ARVO, RLS baseline diff, worker checked.
