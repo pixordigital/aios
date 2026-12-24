@@ -256,6 +256,11 @@ class _EmptyStreamRuntime:
             yield {"type": "token", "content": ""}
 
 
+class _ErrorStreamRuntime:
+    async def run_stream(self, conv_id, message, db=None):
+        yield {"type": "error", "error": "provider rate limited"}
+
+
 class _FallbackDB:
     def __init__(self, conv, persisted):
         self.conv = conv
@@ -306,6 +311,24 @@ async def test_empty_stream_falls_back_to_persisted_reply(monkeypatch):
     result = await auto.run("conv-1", "quero um relatório de vendas", fake_db)
 
     assert result == greeting
+
+
+@pytest.mark.asyncio
+async def test_stream_error_is_preserved_instead_of_reported_as_empty(monkeypatch):
+    """Runtime failures must survive the autonomous retry/HITL boundary."""
+    from aios.core.autonomous_agent import AutonomousAgent
+
+    auto = AutonomousAgent(_Agent())
+    auto.runtime = _ErrorStreamRuntime()
+
+    async def _hitl(*args, **kwargs):
+        return "act-stream-error"
+
+    auto._create_hitl = _hitl
+    result = await auto.run("conv-1", "Quero preços e uma proposta")
+
+    assert "provider rate limited" in result
+    assert "Resposta vazia" not in result
 
 
 class _ToolThenAnswerRuntime:

@@ -14,7 +14,7 @@ from typing import Dict, List
 
 from aios.core.agent import AgentRuntime
 from aios.core.agent_events import emit_trial_event
-from aios.core.providers import STREAM_TOKEN, STREAM_TOOL_CALL
+from aios.core.providers import STREAM_ERROR, STREAM_TOKEN, STREAM_TOOL_CALL
 from aios.db.models import Agent as AgentModel
 
 logger = logging.getLogger(__name__)
@@ -581,6 +581,7 @@ class AutonomousAgent:
                 chunks: List[str] = []
                 turn_chunks: List[str] = []
                 trial_tool_calls: List[dict] = []
+                stream_errors: List[str] = []
                 from datetime import datetime, timezone
 
                 _trial_started_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -603,6 +604,15 @@ class AutonomousAgent:
                         # question). The delivered answer is the text after the
                         # last tool call; with none, fall back to everything.
                         turn_chunks.clear()
+                    elif _ev.get("type") == STREAM_ERROR:
+                        # AgentRuntime reports provider, budget, health and
+                        # guardrail failures as events. Dropping them made a
+                        # failed call indistinguishable from an empty model
+                        # answer, so retries all repeated the same failure and
+                        # the eventual HITL message contained no useful cause.
+                        error = str(_ev.get("error") or "runtime stream failed").strip()
+                        if error:
+                            stream_errors.append(error[:500])
                     if emit is not None:
                         await emit(_ev)
                 response = "".join(turn_chunks).strip() or "".join(chunks)
@@ -638,8 +648,18 @@ class AutonomousAgent:
                 # Captura trajectory
                 trajectory.append({"trial": trial, "response": response[:500], "success": False, "reason": ""})
 
-                # Avalia
+                # Avalia. A partial response followed by a stream error is
+                # still a failed trial; never deliver it as a complete answer.
                 evaluation = self.evaluator.evaluate(trajectory, response, last_tool_calls)
+                if stream_errors:
+                    evaluation = {
+                        "success": False,
+                        "reason": f"Falha no runtime: {stream_errors[-1]}",
+                        "confidence": 0.0,
+                    }
+                    if not response:
+                        response = f"Erro técnico no agente: {stream_errors[-1]}"
+                        trajectory[-1]["response"] = response[:500]
                 logger.info("Autonomous trial %d/%d: success=%s reason=%s", trial, self.max_trials, evaluation["success"], evaluation["reason"])
                 trajectory[-1]["success"] = evaluation["success"]
                 trajectory[-1]["reason"] = evaluation["reason"]
