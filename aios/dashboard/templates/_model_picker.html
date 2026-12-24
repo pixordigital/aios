@@ -20,6 +20,14 @@
   ];
   var cached = null;
 
+  function fmtPrice(v) { return parseFloat(Number(v).toFixed(4)).toString(); }
+
+  function priceText(m) {
+    if (!m || m.input == null) return "";
+    if (!m.input && !m.output) return window.aiosI18n.t('Grátis');
+    return "$" + fmtPrice(m.input) + "/$" + fmtPrice(m.output);
+  }
+
   function styleLabel(el) {
     el.style.cssText = "font-size:0.6rem;font-weight:600;color:var(--text-tertiary);" +
       "text-transform:uppercase;letter-spacing:0.04em;padding:0.5rem 0.625rem 0.25rem;" +
@@ -42,6 +50,8 @@
       groups.push([label, byProvider[label]]);
     });
     groups.push([window.aiosI18n.t('Local / API direta'), LOCAL]);
+    var prices = {};
+    list.forEach(function (m) { if (m.model && m.input != null) prices[m.model] = m; });
 
     host.innerHTML = "";
     groups.forEach(function (group) {
@@ -55,8 +65,23 @@
         option.className = "model-option";
         option.setAttribute("data-model", modelId);
         option.setAttribute("data-group", group[0]);
-        option.textContent = modelId;
-        option.style.cssText = "padding:0.375rem 0.625rem;font-size:0.75rem;" +
+        var nameEl = document.createElement("span");
+        nameEl.className = "model-name";
+        nameEl.textContent = modelId;
+        nameEl.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+        var priceEl = document.createElement("span");
+        priceEl.className = "model-price";
+        var pm = prices[modelId];
+        priceEl.textContent = priceText(pm);
+        if (pm && pm.input != null) {
+          priceEl.title = window.aiosI18n.t('Entrada/saída por 1M tokens') +
+            ": $" + fmtPrice(pm.input) + "/$" + fmtPrice(pm.output);
+        }
+        priceEl.style.cssText = "margin-left:auto;flex:none;font-size:0.65rem;color:var(--text-tertiary)";
+        option.appendChild(nameEl);
+        option.appendChild(priceEl);
+        option.style.cssText = "display:flex;align-items:baseline;gap:0.75rem;" +
+          "padding:0.375rem 0.625rem;font-size:0.75rem;" +
           "font-family:'JetBrains Mono',monospace;cursor:pointer;color:var(--text-secondary);" +
           "border-bottom:1px solid var(--border);transition:background 0.06s";
         option.onmouseover = function () { option.style.background = "var(--bg-hover)"; };
@@ -88,7 +113,9 @@
     'Recém-lançados': 'Recién lanzados',
     'Local / API direta': 'Local / API directa',
     'Carregando modelos…': 'Cargando modelos…',
-    'Falha ao carregar modelos': 'Error al cargar modelos'
+    'Falha ao carregar modelos': 'Error al cargar modelos',
+    'Grátis': 'Gratis',
+    'Entrada/saída por 1M tokens': 'Entrada/salida por 1M tokens'
   };
   if (!window.aiosI18n) {
     var lang = localStorage.getItem('aios_lang') || 'pt';

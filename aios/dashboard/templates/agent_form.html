@@ -997,7 +997,7 @@ async function verifyFromDetail(btn){
             var m=o.getAttribute('data-model');
             if(o.getAttribute('data-annotated'))return;
             var meta=MODEL_META[m];
-            if(meta){ o.textContent=m+' — '+meta.q+' | '+meta.fit; o.setAttribute('data-annotated','1'); }
+            if(meta){ var n=o.querySelector('.model-name'); if(n)n.textContent=m+' — '+meta.q+' | '+meta.fit; else o.textContent=m+' — '+meta.q+' | '+meta.fit; o.setAttribute('data-annotated','1'); }
         });
     }
     function updateModelFit(model){
@@ -1033,8 +1033,8 @@ async function verifyFromDetail(btn){
     function selectModel(v){document.getElementById('model-search').value=v;document.getElementById('model-dropdown').classList.remove('open');updateModelProvider(v);updateCost(v);}
     function filterModels(i){
         var q=i.value.toLowerCase(),dd=document.getElementById('model-dropdown');dd.classList.add('open');
-        document.querySelectorAll('.model-option').forEach(function(o){o.style.display=o.getAttribute('data-model').toLowerCase().includes(q)?'block':'none'});
-        if(!q)document.querySelectorAll('.model-option').forEach(function(o){o.style.display='block'});
+        document.querySelectorAll('.model-option').forEach(function(o){o.style.display=o.getAttribute('data-model').toLowerCase().includes(q)?'flex':'none'});
+        if(!q)document.querySelectorAll('.model-option').forEach(function(o){o.style.display='flex'});
         updateModelProvider(i.value);
     }
     function updateModelProvider(v){

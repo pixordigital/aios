@@ -52,8 +52,8 @@ function applyTpl(t){ var c=TPL[t]||{}; document.getElementById('wiz-prompt').va
 nextStep(1);
 function filterModelsWiz(i){
   var q=i.value.toLowerCase(),dd=document.getElementById('wiz-model-dropdown');dd.classList.add('open');
-  document.querySelectorAll('#wiz-model-dropdown .model-option').forEach(function(o){o.style.display=o.getAttribute('data-model').toLowerCase().includes(q)?'block':'none'});
-  if(!q)document.querySelectorAll('#wiz-model-dropdown .model-option').forEach(function(o){o.style.display='block'});
+  document.querySelectorAll('#wiz-model-dropdown .model-option').forEach(function(o){o.style.display=o.getAttribute('data-model').toLowerCase().includes(q)?'flex':'none'});
+  if(!q)document.querySelectorAll('#wiz-model-dropdown .model-option').forEach(function(o){o.style.display='flex'});
 }
 function selectModelWiz(v){document.getElementById('wiz-model-search').value=v;document.getElementById('wiz-model-dropdown').classList.remove('open');}
 document.getElementById('wiz-form').addEventListener('submit', function(e){ var v=document.getElementById('wiz-prompt').value||''; if(!v.trim()||v.trim().length<20){ e.preventDefault(); alert(window.aiosI18n.t('Prompt muito curto (min 20)'));} });
