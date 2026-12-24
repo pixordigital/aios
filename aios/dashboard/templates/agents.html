@@ -82,6 +82,7 @@
             </span>
             <button type="button" class="btn btn-ghost btn-sm" id="fleet-cancel" onclick="cancelFleet()" style="display:none">Cancelar</button>
             <button type="button" class="btn btn-ghost btn-sm" id="fleet-btn" onclick="verifyAll(this)" {% if not active_count %}disabled title="Nenhum agente ativo"{% endif %}>Verificar ativos</button>
+            <span id="fleet-feedback" class="text-xs text-secondary" role="status" aria-live="polite" aria-atomic="true"></span>
         </div>
     </div>
 </div>
@@ -202,6 +203,7 @@
                     {% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/clone" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Duplicar">Duplicar</a>
                     <a href="/dashboard/agents/{{ a.id }}/delete" class="btn btn-danger btn-sm">Arquivar</a>
+                    <span class="text-xs" data-agent-feedback="{{ a.id }}" role="status" aria-live="polite" aria-atomic="true" style="width:100%;text-align:left"></span>
                 </div></td>
             </tr>
             {% else %}
@@ -237,38 +239,44 @@
 <script>
 async function testAgent(id, btn){
   var orig=btn.textContent; btn.textContent='…'; btn.disabled=true;
+  var status=document.querySelector('[data-agent-feedback="'+id+'"]');
+  if(status) status.textContent='Executando teste…';
   try{
     var fd=new FormData(); fd.append('message','Olá, teste rápido');
     var r=await fetch('/dashboard/agents/'+id+'/test',{method:'POST', body: fd});
     var j=await r.json();
-    alert(j.ok ? ('OK: '+(j.output||'').slice(0,300)) : ('Erro: '+(j.error||'falha')));
-  }catch(e){ alert('Erro: '+e.message)}
-  btn.textContent=orig; btn.disabled=false;
+    if(status) status.textContent=j.ok ? ('Teste concluído: '+(j.output||'').slice(0,180)) : ('Teste falhou: '+(j.error||'falha'));
+  }catch(e){ if(status) status.textContent='Erro no teste: '+e.message; }
+  finally { btn.textContent=orig; btn.disabled=false; }
 }
 async function verifyAgent(id, btn){
   var orig=btn.textContent; btn.textContent='Verificando…'; btn.disabled=true;
+  var status=document.querySelector('[data-agent-feedback="'+id+'"]');
+  if(status) status.textContent='Verificando resposta do agente…';
   try{
     var r=await fetch('/dashboard/agents/'+id+'/verify',{method:'POST'});
     var j=await r.json();
-    if(j.ok){ alert('Verificado: '+(j.evidence.model||'')+' respondeu em '+(j.evidence.latency_ms||'?')+'ms'); location.reload(); }
-    else { alert('Falha na verificação: '+(j.error||'erro')); }
-  }catch(e){ alert('Erro: '+e.message)}
-  btn.textContent=orig; btn.disabled=false;
+    if(j.ok){ if(status) status.textContent='Verificado: '+(j.evidence.model||'')+' respondeu em '+(j.evidence.latency_ms||'?')+'ms'; }
+    else { if(status) status.textContent='Falha na verificação: '+(j.error||'erro'); }
+  }catch(e){ if(status) status.textContent='Erro na verificação: '+e.message; }
+  finally { btn.textContent=orig; btn.disabled=false; }
 }
 async function verifyAll(btn){
   btn.disabled=true; btn.textContent='Iniciando…';
+  var status=document.getElementById('fleet-feedback');
+  if(status) status.textContent='Iniciando verificação dos agentes ativos…';
   try{
     var r=await fetch('/dashboard/agents/verify-fleet',{method:'POST'});
     var j=await r.json();
     if(!j.ok){
-      alert('Não foi possível iniciar: '+(j.error||'erro'));
+      if(status) status.textContent='Não foi possível iniciar: '+(j.error||'erro');
       btn.disabled=false; btn.textContent='Verificar ativos';
       return;
     }
     renderFleet(j.state);
     pollFleet();
   }catch(e){
-    alert('Erro: '+e.message);
+    if(status) status.textContent='Erro ao iniciar a verificação: '+e.message;
     btn.disabled=false; btn.textContent='Verificar ativos';
   }
 }

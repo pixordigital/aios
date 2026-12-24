@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/app.py": {
-    "mtime": 1798055683.130862,
-    "seen": 1798055769.4749749,
-    "ast_hash": "292d76a821187123790b4dcf394159a8",
+    "mtime": 1798110958.6194472,
+    "seen": 1798111164.439528,
+    "ast_hash": "059f9e81e9327a456248dd41a843dc8d",
     "semantic_hash": ""
   },
   "aios/db/__init__.py": {
@@ -894,9 +894,9 @@
     "semantic_hash": "176aa26e24eb2b8b27ba4513354d3352"
   },
   "aios/tasks/jobs.py": {
-    "mtime": 1797968547.6530995,
-    "seen": 1797977898.552225,
-    "ast_hash": "5c70b29697496d175dd2ec6bee06df53",
+    "mtime": 1798066938.8655329,
+    "seen": 1798067084.0580645,
+    "ast_hash": "77b2de4595d8295e77f522fec3fe4d38",
     "semantic_hash": ""
   },
   "aios/tasks/learning_worker.py": {
@@ -1824,9 +1824,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/agents.html": {
-    "mtime": 1797111390.6024928,
-    "seen": 1797928795.1288605,
-    "ast_hash": "22636f80c4f9fc75abdc1439d171c74b",
+    "mtime": 1798110585.5287101,
+    "seen": 1798111164.442549,
+    "ast_hash": "bf2bfb30cd980c2c64326cff9b4a00b0",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/analytics.html": {
@@ -1866,9 +1866,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/base.html": {
-    "mtime": 1797902839.695185,
-    "seen": 1797928795.1288915,
-    "ast_hash": "a37035073dc3a54d042b14afa3cff558",
+    "mtime": 1798111092.822108,
+    "seen": 1798111164.4425824,
+    "ast_hash": "1db6c514c14be58fe3bc0a1f37de7635",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/billing.html": {
@@ -1884,9 +1884,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/channels.html": {
-    "mtime": 1797037955.4135468,
-    "seen": 1797928795.128902,
-    "ast_hash": "0e9a878921483ce39c0b1f6ec7abe2fb",
+    "mtime": 1798076083.971205,
+    "seen": 1798111164.4426134,
+    "ast_hash": "8d2cd7b687811fdd83f30352d281404f",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/control_center.html": {
@@ -1902,9 +1902,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/conversations.html": {
-    "mtime": 1797037957.494993,
-    "seen": 1797928795.1289175,
-    "ast_hash": "3b440ff2b81880458df0c17afc208d93",
+    "mtime": 1798111002.78131,
+    "seen": 1798111164.44263,
+    "ast_hash": "ae3936ca6786e1a84db8cc4353ae3446",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/crm.html": {
@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/dashboard.html": {
-    "mtime": 1797902839.699185,
-    "seen": 1797928795.1289334,
-    "ast_hash": "6ce0c1b3b11a91e0ac4b0a831b625ce2",
+    "mtime": 1798075361.149716,
+    "seen": 1798111164.4426458,
+    "ast_hash": "19fa153ea5ccb8723c1ecbd769aaa684",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/dev.html": {
@@ -2016,9 +2016,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/settings.html": {
-    "mtime": 1797984637.7529209,
-    "seen": 1797985573.0938268,
-    "ast_hash": "b0a84dd9486825dc81f1ab8e9470ba42",
+    "mtime": 1798073939.7307668,
+    "seen": 1798111164.4427686,
+    "ast_hash": "0ae1ff54f846741a44fb47da46582212",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/team_form.html": {
@@ -2046,9 +2046,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/whatsapp_instances.html": {
-    "mtime": 1797961206.9833505,
-    "seen": 1797961279.3902628,
-    "ast_hash": "fcd439a986933d27fcb99c401ded04cd",
+    "mtime": 1798073879.7752383,
+    "seen": 1798111164.4428039,
+    "ast_hash": "b8b2d6fa151897c997aeaeb4a2e9f162",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/wizard.html": {
@@ -2214,9 +2214,9 @@
     "semantic_hash": ""
   },
   "website/index.html": {
-    "mtime": 1797902840.8653271,
-    "seen": 1797928795.1308339,
-    "ast_hash": "2ab720701f76f67949a855d7851e1199",
+    "mtime": 1798110842.3115413,
+    "seen": 1798111164.4433584,
+    "ast_hash": "a4e72de270c060394b4886c1b27c4961",
     "semantic_hash": ""
   },
   "website/privacy.html": {
@@ -3030,9 +3030,9 @@
     "semantic_hash": ""
   },
   "pendingwork.md": {
-    "mtime": 1798021964.047086,
-    "seen": 1798022153.8435402,
-    "ast_hash": "4fb9d1ed743d8b9c1762fa6b80a00e0d",
+    "mtime": 1798055798.697736,
+    "seen": 1798056147.9272826,
+    "ast_hash": "280ff3f12cb6c7415a409b6782478814",
     "semantic_hash": ""
   },
   "aios/core/model_select.py": {
@@ -3066,9 +3066,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/leads.html": {
-    "mtime": 1798055707.5878935,
-    "seen": 1798055769.4787953,
-    "ast_hash": "6bb07a387edf656a078fd9e35eb4e582",
+    "mtime": 1798067018.1728773,
+    "seen": 1798067084.0603874,
+    "ast_hash": "d11cabcca6edb6aea994b546cbf1e5a9",
     "semantic_hash": ""
   },
   "aios/icm/__init__.py": {
@@ -3504,9 +3504,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/simple_inbox.html": {
-    "mtime": 1797902839.703185,
-    "seen": 1797928795.1290185,
-    "ast_hash": "6ccb7802efb477619524ab8aa01a854d",
+    "mtime": 1798111002.78031,
+    "seen": 1798111164.442781,
+    "ast_hash": "71d43d2c9461e59c8d1c6a96abc719e7",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/simple_knowledge.html": {
@@ -6714,9 +6714,9 @@
     "semantic_hash": ""
   },
   "design-system/pixor-platform/MASTER.md": {
-    "mtime": 1797723062.6466684,
-    "seen": 1797928795.129107,
-    "ast_hash": "ae9fb866c0710fbdc1f5be478bcd23fc",
+    "mtime": 1798074869.9229977,
+    "seen": 1798111164.4429317,
+    "ast_hash": "5ea217a45ef620470a289ecd67c99f14",
     "semantic_hash": ""
   },
   "aios-android/app/build.gradle": {
@@ -7734,15 +7734,39 @@
     "semantic_hash": ""
   },
   "docs/AIOS_BUSINESS_AND_COMMERCIAL_READINESS_ANALYSIS.md": {
-    "mtime": 1798054809.647541,
-    "seen": 1798055769.4790306,
-    "ast_hash": "e3a5c0528f066e966d7bb8213e75ae99",
+    "mtime": 1798056070.4461968,
+    "seen": 1798056147.9270625,
+    "ast_hash": "e3b75fe2ad70a99519e8d76bf9cbc50e",
     "semantic_hash": ""
   },
   "graphify-out/memory/query_20261223_194110_09a798fe_what_is_still_missing_for_aios_to_help_run_the_own.md": {
     "mtime": 1798054870.5245526,
     "seen": 1798055769.4793031,
     "ast_hash": "77efbe7d2ff8721b7fd349996d1af306",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_195703_792304de_what_is_the_missing_prospect_to_sdr_handoff_step_i.md": {
+    "mtime": 1798055823.8085585,
+    "seen": 1798056147.9272552,
+    "ast_hash": "ea2606d5f542e5aef6a888e1a327c851",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_214310_5572f826_how_does_leads_prospecting_search__enrich__and_val.md": {
+    "mtime": 1798062190.4461036,
+    "seen": 1798066745.0020838,
+    "ast_hash": "5ff5d5a6a1833260a13658f0b10caed7",
+    "semantic_hash": ""
+  },
+  "docs/UI_UX_AUDIT_2026-12-23.md": {
+    "mtime": 1798068645.6595101,
+    "seen": 1798111164.4431903,
+    "ast_hash": "46a6ff776119badcb2a4eee3ea9a23fc",
+    "semantic_hash": ""
+  },
+  "graphify-out/memory/query_20261223_231600_5bb61eeb_where_are_aios_dashboard_navigation_and_home_ux_im.md": {
+    "mtime": 1798067760.0875676,
+    "seen": 1798111164.443303,
+    "ast_hash": "d42b1a0d30adb6b86ac3a96aa6f237a1",
     "semantic_hash": ""
   },
   "native-app/package-lock.json": {

@@ -217,14 +217,14 @@
             position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
             background: rgba(12,14,18,0.92); border-top: 1px solid var(--border);
             display: flex; align-items: stretch;
-            overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
-            scrollbar-width: none;
+            overflow: visible;
             padding: 0 env(safe-area-inset-right, 0) calc(env(safe-area-inset-bottom, 0)) env(safe-area-inset-left, 0);
             backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
         }
         .bottom-nav::-webkit-scrollbar { display: none; }
         .bottom-nav a, .bottom-nav .bn-more {
             flex: 1 0 3.4rem; display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+            min-height: 44px;
             padding: 0.55rem 0.25rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
             text-decoration: none; color: var(--text-tertiary); font-size: 0.625rem; font-weight: 550;
             transition: color 0.18s var(--ease); letter-spacing: 0.01em; position: relative; cursor: pointer;
@@ -235,6 +235,14 @@
         .bottom-nav .label { line-height: 1.15; text-align: center; max-width: 4.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .bottom-nav a.bn-dim { display: none; }
         .bottom-nav.expanded a.bn-dim { display: flex; }
+        .bottom-nav .bn-more { border:0;background:transparent;font:inherit;color:var(--text-secondary); }
+        .bottom-nav .bn-more:focus-visible { outline:2px solid var(--accent);outline-offset:-3px; }
+        #bottom-nav-more-panel { position:fixed;left:.5rem;right:.5rem;bottom:calc(3.5rem + env(safe-area-inset-bottom,0px));z-index:101;max-height:60vh;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem;padding:.5rem;background:var(--bg-elevated);border:1px solid var(--border-hover);border-radius:var(--radius);box-shadow:var(--shadow-lg); }
+        #bottom-nav-more-panel[hidden] { display:none; }
+        #bottom-nav-more-panel a { display:flex;min-height:44px;flex-direction:row;justify-content:flex-start;gap:.65rem;padding:.6rem .75rem;font-size:.8125rem; }
+        #bottom-nav-more-panel a.active { color:var(--accent);background:var(--accent-subtle);border-radius:var(--radius-sm); }
+        #bottom-nav-more-panel .label { max-width:none;text-align:left; }
+        .bottom-nav .bn-more.has-active::after { content:"";position:absolute;top:.35rem;right:calc(50% - 1.05rem);width:.4rem;height:.4rem;border-radius:50%;background:var(--accent); }
 
         /* ── Main ── */
         .main { padding: 1rem; min-height: 100vh; max-width: 1560px; }
@@ -631,7 +639,9 @@ window.aiosI18n.register({
   'Criar atendente':'Crear atendente',
   'Conhecimento':'Conocimiento',
   'ARVO Receita':'ARVO Ingresos',
-  'Mais':'Más'
+  'Mais':'Más',
+  'Mais destinos':'Más destinos',
+  'Mais, seção atual':'Más, sección actual'
 });
 </script>
 {% macro icon(name) %}
@@ -988,21 +998,46 @@ window.aiosI18n.register({
         };
         var nav = document.querySelector('.bottom-nav');
         if (!nav) return;
-        var more = document.createElement('a');
-        more.href = '#';
+        var more = document.createElement('button');
+        more.type = 'button';
         more.className = 'bn-more';
         more.setAttribute('aria-label', 'Mais');
+        more.setAttribute('aria-controls', 'bottom-nav-more-panel');
+        more.setAttribute('aria-expanded', 'false');
         more.innerHTML = '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/></svg><span class="label">Mais</span>';
-        more.addEventListener('click', function(e) {
-            e.preventDefault();
-            nav.classList.toggle('expanded');
+        var panel = document.createElement('div');
+        panel.id = 'bottom-nav-more-panel';
+        panel.setAttribute('role', 'group');
+        panel.setAttribute('aria-label', 'Mais destinos');
+        panel.hidden = true;
+        nav.parentNode.appendChild(panel);
+        more.addEventListener('click', function() {
+            var open = panel.hidden;
+            panel.hidden = !open;
+            more.setAttribute('aria-expanded', String(open));
+            if (open) panel.querySelector('a')?.focus();
         });
         nav.appendChild(more);
         nav.querySelectorAll('a').forEach(function(a) {
             if (a === more) return;
-            if (!KEY[a.getAttribute('href')]) a.classList.add('bn-dim');
+            if (!KEY[a.getAttribute('href')]) {
+                panel.appendChild(a);
+                if (a.classList.contains('active')) {
+                    a.setAttribute('aria-current', 'page');
+                    more.classList.add('has-active');
+                    more.setAttribute('aria-label', 'Mais, seção atual');
+                }
+            }
             var label = a.querySelector('.label');
             if (label && label.textContent.trim()) a.title = label.textContent.trim();
+        });
+        window.aiosI18n.apply(more);
+        window.aiosI18n.apply(panel);
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !panel.hidden) { panel.hidden = true; more.setAttribute('aria-expanded', 'false'); more.focus(); }
+        });
+        document.addEventListener('click', function(e) {
+            if (!panel.hidden && !panel.contains(e.target) && !more.contains(e.target)) { panel.hidden = true; more.setAttribute('aria-expanded', 'false'); }
         });
     })();
     </script>

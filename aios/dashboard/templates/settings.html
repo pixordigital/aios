@@ -6,7 +6,7 @@
       <h1>Configurações</h1>
       <p class="text-secondary text-sm" style="margin:0.25rem 0 0">Chaves por organização — isoladas, sem .env global. Vazias herdam do servidor.</p>
     </div>
-    {% if request.query_params.get('saved') %}<span class="badge" style="background:var(--green-subtle);border-color:var(--green);color:var(--green)">Salvo</span>{% endif %}
+    {% if request.query_params.get('saved') %}<span class="badge" role="status" aria-live="polite" style="background:var(--green-subtle);border-color:var(--green);color:var(--green)">Alterações salvas</span>{% endif %}
   </div>
 
   <div class="card" style="margin-bottom:1rem">
@@ -21,35 +21,36 @@
   </div>
 
   <div id="settings-tabs" role="tablist" aria-label="Seções de configurações" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:1rem">
-    <button type="button" class="btn btn-primary btn-sm" data-settings-tab="servicos" role="tab" aria-selected="true">Serviços &amp; chaves</button>
-    <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="agentes" role="tab" aria-selected="false">Agentes</button>
-    <button type="button" class="btn btn-ghost btn-sm" data-settings-tab="operacao" role="tab" aria-selected="false">Operação</button>
+    <button type="button" id="settings-tab-servicos" class="btn btn-primary btn-sm" data-settings-tab="servicos" role="tab" aria-controls="settings-panel-servicos-1 settings-panel-servicos-2 settings-panel-servicos-3 settings-panel-servicos-4" aria-selected="true" tabindex="0">Conexões e serviços</button>
+    <button type="button" id="settings-tab-agentes" class="btn btn-ghost btn-sm" data-settings-tab="agentes" role="tab" aria-controls="settings-panel-agentes-1 settings-panel-agentes-2" aria-selected="false" tabindex="-1">Comportamento dos agentes</button>
+    <button type="button" id="settings-tab-operacao" class="btn btn-ghost btn-sm" data-settings-tab="operacao" role="tab" aria-controls="settings-panel-operacao-1 settings-panel-operacao-2" aria-selected="false" tabindex="-1">Operação do workspace</button>
   </div>
+  <p class="text-xs text-tertiary" style="margin:-0.5rem 0 1rem">Escolha uma seção para reduzir a lista. As alterações dos campos são enviadas juntas ao salvar; ações de conexão e testes funcionam separadamente.</p>
 
   <form method="POST" action="/dashboard/settings/save" id="settings-form" style="display:flex;flex-direction:column;gap:1rem">
-    <div class="card" data-settings-group="servicos">
+    <div id="settings-panel-servicos-1" role="tabpanel" aria-labelledby="settings-tab-servicos" tabindex="0" class="card" data-settings-group="servicos">
       <h3 style="margin-bottom:0.125rem">LLM — Provedores</h3>
-      <p class="text-xs text-tertiary" style="margin:0 0 1rem">Pelo menos 1 obrigatória para agentes rodarem live. OpenRouter recomendado (agrega todos modelos).</p>
+      <p class="text-xs text-tertiary" style="margin:0 0 1rem">Pelo menos 1 obrigatória para agentes rodarem live. OpenRouter recomendado (agrega todos modelos). Chaves existentes aparecem mascaradas; digite uma nova para substituir ou marque “limpar” para remover.</p>
       <div class="grid-2">
         <div>
-          <label>OpenRouter API Key <span class="text-tertiary">{{ masked.openrouter_api_key or '—' }}</span></label>
-          <input class="input input-mono" name="openrouter_api_key" type="password" placeholder="{{ masked.openrouter_api_key or 'sk-or-...' }}" autocomplete="off">
+          <label>OpenRouter API Key {% if masked.openrouter_api_key %}<span class="badge" style="font-size:0.6rem;border-color:var(--green);color:var(--green)">Configurada</span>{% else %}<span class="badge">Não configurada</span>{% endif %}</label>
+          <input class="input input-mono" name="openrouter_api_key" type="password" placeholder="sk-or-..." autocomplete="new-password" aria-label="Nova chave OpenRouter">
           <div style="display:flex;gap:0.5rem;margin-top:0.375rem"><button type="button" class="btn btn-ghost btn-sm" onclick="testKey('openrouter')">Testar</button><label class="text-xs" style="display:flex;align-items:center;gap:0.25rem"><input type="checkbox" name="clear_openrouter_api_key" value="1"> limpar</label><span id="test-openrouter" class="text-xs"></span></div>
         </div>
         <div>
-          <label>OpenAI API Key <span class="text-tertiary">{{ masked.openai_api_key or '—' }}</span></label>
-          <input class="input input-mono" name="openai_api_key" type="password" placeholder="{{ masked.openai_api_key or 'sk-...' }}" autocomplete="off">
+          <label>OpenAI API Key {% if masked.openai_api_key %}<span class="badge" style="font-size:0.6rem;border-color:var(--green);color:var(--green)">Configurada</span>{% else %}<span class="badge">Não configurada</span>{% endif %}</label>
+          <input class="input input-mono" name="openai_api_key" type="password" placeholder="sk-..." autocomplete="new-password" aria-label="Nova chave OpenAI">
           <div style="display:flex;gap:0.5rem;margin-top:0.375rem"><button type="button" class="btn btn-ghost btn-sm" onclick="testKey('openai')">Testar</button><label class="text-xs" style="display:flex;align-items:center;gap:0.25rem"><input type="checkbox" name="clear_openai_api_key" value="1"> limpar</label><span id="test-openai" class="text-xs"></span></div>
         </div>
         <div>
-          <label>Anthropic API Key <span class="text-tertiary">{{ masked.anthropic_api_key or '—' }}</span></label>
-          <input class="input input-mono" name="anthropic_api_key" type="password" placeholder="{{ masked.anthropic_api_key or 'sk-ant-...' }}" autocomplete="off">
+          <label>Anthropic API Key {% if masked.anthropic_api_key %}<span class="badge" style="font-size:0.6rem;border-color:var(--green);color:var(--green)">Configurada</span>{% else %}<span class="badge">Não configurada</span>{% endif %}</label>
+          <input class="input input-mono" name="anthropic_api_key" type="password" placeholder="sk-ant-..." autocomplete="new-password" aria-label="Nova chave Anthropic">
           <div style="display:flex;gap:0.5rem;margin-top:0.375rem"><button type="button" class="btn btn-ghost btn-sm" onclick="testKey('anthropic')">Testar</button><label class="text-xs" style="display:flex;align-items:center;gap:0.25rem"><input type="checkbox" name="clear_anthropic_api_key" value="1"> limpar</label><span id="test-anthropic" class="text-xs"></span></div>
         </div>
       </div>
     </div>
 
-    <div class="card" data-settings-group="servicos">
+    <div id="settings-panel-servicos-2" role="tabpanel" aria-labelledby="settings-tab-servicos" tabindex="0" class="card" data-settings-group="servicos">
       <h3>Storage — S3 / Supabase</h3>
       <p class="text-xs text-tertiary" style="margin:0.125rem 0 1rem">Deixe vazio para usar <code>local</code> (/data). Preencha para S3/R2.</p>
       <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
@@ -65,7 +66,7 @@
       </div>
     </div>
 
-    <div class="card" data-settings-group="servicos">
+    <div id="settings-panel-servicos-3" role="tabpanel" aria-labelledby="settings-tab-servicos" tabindex="0" class="card" data-settings-group="servicos">
       <h3>SMTP — E-mail</h3>
       <p class="text-xs text-tertiary">Relatório semanal: <input class="input" type="email" name="weekly_report_email" value="{{ weekly_report_email or '' }}" placeholder="{{ user.email if user is defined else 'admin@empresa.com' }}"> Se vazio, usamos o primeiro administrador da organização. Se SMTP não estiver configurado, o envio aparece como indisponível no relatório; o Slack continua funcionando.</p>
       <div class="grid-2">
@@ -77,7 +78,7 @@
       </div>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--accent)" data-settings-group="operacao">
+    <div id="settings-panel-operacao-1" role="tabpanel" aria-labelledby="settings-tab-operacao" tabindex="0" class="card" style="border-left:3px solid var(--accent)" data-settings-group="operacao">
       <h3>Agendamento</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Agendamento nativo do AIOS: crie tipos de evento na <a href="/dashboard/calendar">Agenda</a> e compartilhe o link público <code>/book/seu-slug</code> — clientes escolhem horário sem sair do AIOS.</p>
       <div style="display:flex;gap:0.75rem;align-items:end;flex-wrap:wrap;max-width:560px">
@@ -162,7 +163,7 @@
       </div>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--amber)" data-settings-group="operacao">
+    <div id="settings-panel-operacao-2" role="tabpanel" aria-labelledby="settings-tab-operacao" tabindex="0" class="card" style="border-left:3px solid var(--amber)" data-settings-group="operacao">
       <h3>Alertas — Expiração por organização</h3>
       <p class="text-xs text-tertiary" style="margin:0.25rem 0 0.75rem">Alertas `PendingAction` (Deal Desk) expiram automaticamente. Padrão 7 dias, configurável por negócio.</p>
       <div style="display:flex;gap:0.75rem;align-items:end;max-width:320px">
@@ -172,7 +173,7 @@
       <p class="text-xs text-tertiary" style="margin-top:0.5rem">Alert-only: expira para `expired`, nunca bloqueia. Validação humana obrigatória.</p>
     </div>
 
-    <div class="card" style="border-left:3px solid var(--border-accent)" data-settings-group="agentes">
+    <div id="settings-panel-agentes-1" role="tabpanel" aria-labelledby="settings-tab-agentes" tabindex="0" class="card" style="border-left:3px solid var(--border-accent)" data-settings-group="agentes">
       <div class="flex-between">
         <div>
           <h3 style="margin-bottom:0.125rem">Jornada Diária dos Agentes</h3>
@@ -226,7 +227,7 @@
       {% endif %}
     </div>
 
-    <div class="card" data-settings-group="agentes">
+    <div id="settings-panel-agentes-2" role="tabpanel" aria-labelledby="settings-tab-agentes" tabindex="0" class="card" data-settings-group="agentes">
       <div class="flex-between" style="align-items:flex-start;gap:1rem">
         <div>
           <h3 style="margin-bottom:0.125rem">Proatividade (follow-ups automáticos)</h3>
@@ -256,7 +257,7 @@
       {% endif %}
     </div>
 
-    <div class="card" data-settings-group="servicos">
+    <div id="settings-panel-servicos-4" role="tabpanel" aria-labelledby="settings-tab-servicos" tabindex="0" class="card" data-settings-group="servicos">
       <h3>Stripe / OAuth / Outros</h3>
       <div class="grid-2">
         <div><label>Stripe Secret <span class="text-tertiary">{{ masked.stripe_secret_key or '' }}</span></label><input class="input input-mono" name="stripe_secret_key" type="password" placeholder="{{ masked.stripe_secret_key or '' }}"></div>
@@ -357,10 +358,28 @@ async function toggleProactivity(el){
       var on=b.getAttribute('data-settings-tab')===name;
       b.classList.toggle('btn-primary',on); b.classList.toggle('btn-ghost',!on);
       b.setAttribute('aria-selected', on?'true':'false');
+      b.tabIndex=on?0:-1;
     });
-    cards.forEach(function(c){ c.style.display = c.getAttribute('data-settings-group')===name ? '' : 'none'; });
+    cards.forEach(function(c){
+      var on=c.getAttribute('data-settings-group')===name;
+      c.hidden=!on;
+      c.style.display=on?'':'none';
+    });
   }
-  tabs.forEach(function(b){ b.addEventListener('click',function(){ activate(b.getAttribute('data-settings-tab')); }); });
+  tabs.forEach(function(b,index){
+    b.addEventListener('click',function(){ activate(b.getAttribute('data-settings-tab')); });
+    b.addEventListener('keydown',function(e){
+      var next=index;
+      if(e.key==='ArrowRight') next=(index+1)%tabs.length;
+      else if(e.key==='ArrowLeft') next=(index+tabs.length-1)%tabs.length;
+      else if(e.key==='Home') next=0;
+      else if(e.key==='End') next=tabs.length-1;
+      else return;
+      e.preventDefault();
+      tabs[next].focus();
+      activate(tabs[next].getAttribute('data-settings-tab'));
+    });
+  });
   activate('servicos');
 })();
 function showBgOpts(){

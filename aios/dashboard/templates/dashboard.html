@@ -10,6 +10,59 @@
     </div>
 </div>
 
+{# Keep the first view oriented around work that needs an operator. #}
+{% if needs_you or stats.agents == 0 or stats.deployed > stats.verified %}
+<section class="card mb-4" aria-labelledby="needsyou-title" style="border-left:3px solid var(--amber)">
+    <div class="flex-between" style="margin-bottom:0.25rem">
+        <h2 id="needsyou-title" style="font-size:1rem;margin:0">Precisa de você</h2>
+    </div>
+    {% if stats.agents == 0 %}
+    <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+        <div class="text-sm"><strong>Configure seu primeiro agente</strong><div class="text-xs text-secondary">Crie um agente e conecte um canal para começar.</div></div>
+        <a href="/dashboard/agents" class="btn btn-primary btn-sm">Criar agente</a>
+    </div>
+    {% endif %}
+    {% if stats.deployed > stats.verified %}
+    <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+        <div class="text-sm"><strong>{{ stats.deployed - stats.verified }} agente(s) ativo(s) sem verificação</strong><div class="text-xs text-secondary">Ativo não confirma que o modelo responde. Reimplante para gerar evidência.</div></div>
+        <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Ver agentes</a>
+    </div>
+    {% endif %}
+    {% if needs_you.approvals %}
+        {% for a in needs_you.approvals %}
+        <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+            <div style="flex:1;min-width:220px">
+                <div style="font-weight:600;font-size:0.875rem">Aprovação: {{ a.tool_name }} <span class="text-xs text-tertiary">· {{ a.agent_name }}</span></div>
+                {% if a.summary %}<div class="text-xs text-secondary">{{ a.summary }}</div>{% endif %}
+            </div>
+            <div class="flex-center gap-2">
+                <form method="POST" action="/dashboard/approvals/{{ a.id }}/reject" style="margin:0"><button class="btn btn-ghost btn-sm" type="submit">Rejeitar</button></form>
+                <form method="POST" action="/dashboard/approvals/{{ a.id }}/approve" style="margin:0"><button class="btn btn-primary btn-sm" type="submit">Aprovar</button></form>
+            </div>
+        </div>
+        {% endfor %}
+    {% endif %}
+    {% if needs_you.handover_count or needs_you.unanswered_count %}
+    <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+        <span class="text-sm">{% if needs_you.handover_count %}{{ needs_you.handover_count }} conversa(s) aguardando atendente{% endif %}{% if needs_you.handover_count and needs_you.unanswered_count %} · {% endif %}{% if needs_you.unanswered_count %}{{ needs_you.unanswered_count }} pergunta(s) sem resposta{% endif %}</span>
+        <a href="/dashboard/conversations" class="btn btn-ghost btn-sm">Abrir conversas</a>
+    </div>
+    {% endif %}
+    {% if needs_you.followups %}
+    <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
+        <span class="text-sm">{{ needs_you.followup_count }} follow-up(s) vencido(s) · {{ needs_you.followups[0].lead_name }}{% if needs_you.followups[0].days_overdue is not none %} ({{ needs_you.followups[0].days_overdue }}d){% endif %}</span>
+        <a href="/dashboard/crm" class="btn btn-ghost btn-sm">Ver CRM</a>
+    </div>
+    {% endif %}
+    {% if needs_you.working %}
+    <div class="text-xs text-secondary" style="margin-top:0.5rem">{{ needs_you.working_count }} trabalho(s) em andamento</div>
+    {% endif %}
+    {% if not needs_you.approvals and not needs_you.handover_count and not needs_you.unanswered_count and not needs_you.followups and not needs_you.working and stats.agents > 0 and stats.deployed <= stats.verified %}
+    <p class="text-sm text-secondary" style="margin:0.5rem 0 0">Tudo em dia. Nenhuma ação urgente agora.</p>
+    {% endif %}
+</section>
+{% endif %}
+
 {% if stats.agents == 0 %}
 <section class="card mb-4" aria-labelledby="welcome-title">
     <h2 id="welcome-title" style="font-size:1.125rem;margin-bottom:0.35rem">Bem-vindo ao AIOS</h2>
@@ -31,73 +84,6 @@
     <div style="margin-top:1.25rem">
         <a href="/dashboard/agents" class="btn btn-primary">Crie seu primeiro agente<span class="btn-ic"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></svg></span></a>
     </div>
-</section>
-{% endif %}
-
-{% if stats.deployed > stats.verified %}
-<div class="alert alert-warning mb-4" role="alert">
-    <svg style="width:17px;height:17px;flex-shrink:0;margin-top:1px" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M12 4 2.8 20h18.4Z"/><path stroke-linecap="round" d="M12 10v4.5M12 17.6h.01"/></svg>
-    <span style="flex:1"><strong>{{ stats.deployed - stats.verified }} agente(s) ativo(s) sem verificação.</strong> O status "ativo" não prova que o modelo responde — reimplante para gerar a evidência.</span>
-    <a href="/dashboard/agents" class="btn btn-ghost btn-sm">Ver agentes</a>
-</div>
-{% endif %}
-
-{% if needs_you %}
-<section class="card mb-4" aria-labelledby="needsyou-title" style="border-left:3px solid var(--amber)">
-    <div class="flex-between" style="margin-bottom:0.25rem">
-        <h2 id="needsyou-title" style="font-size:1rem;margin:0">Precisa de você{% if needs_you.approval_count %} <span class="badge" style="background:var(--amber-subtle);color:var(--amber);border-color:var(--amber);font-size:0.7rem">{{ needs_you.approval_count }}</span>{% endif %}</h2>
-        <a href="/dashboard/approvals" class="btn btn-ghost btn-sm">Fila de aprovações</a>
-    </div>
-    {% if needs_you.approvals %}
-        {% for a in needs_you.approvals %}
-        <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.5rem 0;border-top:1px solid var(--border)">
-            <div style="flex:1;min-width:220px">
-                <div style="font-weight:600;font-size:0.875rem">{{ a.tool_name }} <span class="text-xs text-tertiary">· {{ a.agent_name }}</span></div>
-                {% if a.summary %}<div class="text-xs text-secondary">{{ a.summary }}</div>{% endif %}
-            </div>
-            <div class="flex-center gap-2">
-                <form method="POST" action="/dashboard/approvals/{{ a.id }}/reject" style="margin:0"><button class="btn btn-ghost btn-sm" type="submit">Rejeitar</button></form>
-                <form method="POST" action="/dashboard/approvals/{{ a.id }}/approve" style="margin:0"><button class="btn btn-primary btn-sm" type="submit">Aprovar</button></form>
-            </div>
-        </div>
-        {% endfor %}
-        {% if needs_you.approval_count > needs_you.approvals|length %}
-        <div class="text-xs text-tertiary" style="margin-top:0.5rem">+ {{ needs_you.approval_count - needs_you.approvals|length }} na fila</div>
-        {% endif %}
-    {% else %}
-        <p class="text-sm text-secondary" style="margin:0.25rem 0">Nada esperando sua aprovação.</p>
-    {% endif %}
-    {% if needs_you.handover_count or needs_you.unanswered_count %}
-    <div class="text-xs text-secondary" style="margin-top:0.5rem">
-        {% if needs_you.handover_count %}<a href="/dashboard/conversations">{{ needs_you.handover_count }} conversa(s) com humano assumindo</a>{% endif %}
-        {% if needs_you.handover_count and needs_you.unanswered_count %} · {% endif %}
-        {% if needs_you.unanswered_count %}{{ needs_you.unanswered_count }} pergunta(s) sem resposta{% endif %}
-    </div>
-    {% endif %}
-    {% if needs_you.followups %}
-    <div style="margin-top:0.75rem">
-        <div class="text-xs" style="font-weight:600;color:var(--amber)">Follow-ups vencidos{% if needs_you.followup_count > needs_you.followups|length %} ({{ needs_you.followup_count }}){% endif %}</div>
-        {% for f in needs_you.followups %}
-        <div class="flex-between" style="gap:0.75rem;flex-wrap:wrap;padding:0.375rem 0;border-top:1px solid var(--border)">
-            <div style="flex:1;min-width:220px" class="text-sm">
-                <a href="/dashboard/crm">{{ f.lead_name }}</a>
-                <span class="text-xs text-tertiary">· {{ f.stage }}{% if f.days_overdue is not none %} · {{ f.days_overdue }}d vencido{% endif %}</span>
-                {% if f.note %}<div class="text-xs text-secondary">{{ f.note }}</div>{% endif %}
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
-    {% if needs_you.working %}
-    <div style="margin-top:0.75rem">
-        <div class="text-xs" style="font-weight:600;color:var(--text-secondary)">Trabalhando agora{% if needs_you.working_count > needs_you.working|length %} ({{ needs_you.working_count }}){% endif %}</div>
-        {% for w in needs_you.working %}
-        <div class="text-sm" style="padding:0.25rem 0;border-top:1px solid var(--border)">
-            <a href="/dashboard/missions">{{ w.title }}</a> <span class="badge">{{ w.state }}</span>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
 </section>
 {% endif %}
 

@@ -259,27 +259,36 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
             list.innerHTML = '<div class="text-sm" style="color:var(--red);padding:1rem">Erro: ' + esc(e.message) + '</div>';
         }
     }
+    function setInstanceStatus(message, tone) {
+        var status = document.getElementById('evo-instance-status');
+        if (!status) return;
+        status.textContent = message || '';
+        status.style.color = tone === 'error' ? 'var(--red)' : tone === 'success' ? 'var(--green)' : 'var(--text-secondary)';
+    }
     async function createInstance() {
         var name = document.getElementById('evo-new-instance').value.trim();
         var provider = document.getElementById('evo-new-provider').value;
         if (!name || !_currentEvoChannelId) return;
-        var btn = event.target; btn.disabled = true; btn.textContent = '';
+        var btn = event.currentTarget || document.querySelector('#evo-instance-modal .btn-primary');
+        var label = btn.textContent; btn.disabled = true; btn.setAttribute('aria-busy','true'); btn.textContent = 'Criando…';
+        setInstanceStatus('Criando instância…');
         try {
             var resp = await fetch("/api/channels/evolution/create-instance", {
                 method: "POST", headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({instance_name: name, provider: provider, channel_id: _currentEvoChannelId})
             });
             var data = await resp.json();
-            btn.disabled = false; btn.textContent = 'Criar';
             if (data.ok) {
                 document.getElementById('evo-new-instance').value = '';
+                setInstanceStatus('Instância criada.', 'success');
                 await loadInstances();
             } else {
-                alert('Erro: ' + (data.message || 'Falha'));
+                setInstanceStatus('Não foi possível criar a instância: ' + (data.message || 'Falha'), 'error');
             }
         } catch(e) {
-            btn.disabled = false; btn.textContent = 'Criar';
-            alert('Erro: ' + e.message);
+            setInstanceStatus('Erro ao criar a instância: ' + e.message, 'error');
+        } finally {
+            btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = label;
         }
     }
     async function getQRCode(instanceName) {
@@ -291,14 +300,15 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
                 var qr = data.data?.qrcode?.code || data.data?.qrcode || data.data?.code || '';
                 if (qr) {
                     window.open('data:image/png;base64,' + qr, '_blank');
+                    setInstanceStatus('QR aberto em uma nova aba.', 'success');
                 } else {
-                    alert('QR code não disponível');
+                    setInstanceStatus('QR code não disponível.', 'error');
                 }
             } else {
-                alert('Erro: ' + (data.message || 'Falha'));
+                setInstanceStatus('Não foi possível gerar o QR code: ' + (data.message || 'Falha'), 'error');
             }
         } catch(e) {
-            alert('Erro: ' + e.message);
+            setInstanceStatus('Erro ao gerar o QR code: ' + e.message, 'error');
         }
     }
     async function deleteInstance(instanceName) {
@@ -310,9 +320,9 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
             });
             var data = await resp.json();
             if (data.ok) await loadInstances();
-            else alert('Erro: ' + (data.message || 'Falha'));
+            else setInstanceStatus('Não foi possível excluir a instância: ' + (data.message || 'Falha'), 'error');
         } catch(e) {
-            alert('Erro: ' + e.message);
+            setInstanceStatus('Erro ao excluir a instância: ' + e.message, 'error');
         }
     }
 </script>
@@ -333,6 +343,7 @@ function escAttr(value) { return esc(value).replace(/"/g, '&quot;').replace(/'/g
                 </select>
                 <button type="button" class="btn btn-primary" onclick="createInstance()">Criar</button>
             </div>
+            <div id="evo-instance-status" class="text-xs" role="status" aria-live="polite" aria-atomic="true"></div>
             <div id="evo-instance-loading" style="display:none;text-align:center;padding:1rem;color:var(--text-tertiary)">Carregando instâncias...</div>
             <div id="evo-instance-list" style="max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm)"></div>
             <div class="flex-between" style="padding-top:0.5rem;border-top:1px solid var(--border)">

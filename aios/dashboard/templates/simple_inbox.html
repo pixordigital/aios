@@ -12,18 +12,24 @@
 </div>
 
 <style>
+#inbox-grid{grid-template-columns:minmax(16rem,20rem) minmax(0,1fr);height:calc(100dvh - 13.5rem);min-height:24rem}
 #inbox-grid.folded{grid-template-columns:1fr !important}
+.conv-item{display:block;color:var(--text);text-decoration:none;min-height:3.25rem}
+.conv-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:767px){#inbox-grid{grid-template-columns:minmax(0,1fr);height:auto;min-height:0}#inbox-conv-panel{min-height:18rem;max-height:42vh}#inbox-grid:not(.show-thread) #messages-panel{display:none}#inbox-grid.show-thread #inbox-conv-panel{display:none}#inbox-grid.show-thread #messages-panel{display:flex;min-height:55vh}.inbox-mobile-back{display:inline-flex!important}}
+.inbox-mobile-back{display:none;align-items:center;min-height:2.5rem;margin-right:.5rem}
 #inbox-grid.folded #inbox-conv-panel{display:none}
+@media(max-width:767px){#inbox-fold-toggle{display:none}#inbox-grid.folded:not(.show-thread) #inbox-conv-panel{display:flex}}
 #inbox-fold-toggle svg{width:12px;height:12px;transition:transform .15s}
 #inbox-fold-toggle.folded svg{transform:rotate(-90deg)}
 </style>
 <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
     <button type="button" id="inbox-fold-toggle" class="btn btn-ghost btn-sm" aria-expanded="true" aria-controls="inbox-conv-panel" title="Recolher lista de conversas" aria-label="Recolher lista de conversas"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg><span>Conversas</span></button>
 </div>
-<div id="inbox-grid" style="display:grid;grid-template-columns:320px 1fr;gap:1rem;height:calc(100vh - 216px);min-height:500px">
+<div id="inbox-grid" class="{% if request.query_params.get('conv_id') %}show-thread{% endif %}" style="display:grid;grid-template-columns:minmax(16rem,20rem) minmax(0,1fr);gap:1rem">
     <!-- Painel Esquerdo: Lista de Conversas -->
     <div id="inbox-conv-panel" class="card" style="padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;overflow:hidden">
-        <input type="text" id="filter-input" class="input" placeholder="Buscar por número ou mensagem..." oninput="filterList(this.value)">
+        <input type="search" id="filter-input" class="input" aria-label="Buscar conversas por número" placeholder="Buscar por número..." oninput="filterList(this.value)">
 
         <div style="display:flex;gap:0.35rem;margin-bottom:0.25rem">
             <button class="btn btn-ghost btn-sm" onclick="setFilter('')" style="flex:1;font-size:0.7rem">Todas</button>
@@ -33,25 +39,29 @@
         <div id="conv-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:0.35rem">
             {% for c in conversations %}
             {% set handover_status = (c.extra_data or {}).get('handover', {}).get('status', 'bot') %}
-            <div class="conv-item card-hover {% if selected_conv and selected_conv.id == c.id %}active-conv{% endif %}"
+            <a class="conv-item card-hover {% if selected_conv and selected_conv.id == c.id %}active-conv{% endif %}"
+                 href="/dashboard/simple/inbox?conv_id={{ c.id }}"
+                 {% if request.query_params.get('conv_id') == c.id %}aria-current="page"{% endif %}
                  data-id="{{ c.id }}"
                  data-status="{{ handover_status }}"
-                 data-search="{{ c.id }} {{ c.channel }}"
-                 onclick="window.location='/dashboard/simple/inbox?conv_id={{ c.id }}'"
-                 style="padding:0.65rem 0.75rem;border-radius:var(--radius-sm);cursor:pointer;border:1px solid {% if selected_conv and selected_conv.id == c.id %}var(--accent){% else %}var(--border){% endif %};background:{% if handover_status == 'human' %}var(--amber-subtle){% else %}var(--bg-raised){% endif %}">
+                 data-search="{{ c._contact_label }} {{ c._last_message }} {{ c.channel }} {{ c.id }}"
+                 style="padding:0.65rem 0.75rem;border-radius:var(--radius-sm);border:1px solid {% if selected_conv and selected_conv.id == c.id %}var(--accent){% else %}var(--border){% endif %};background:{% if handover_status == 'human' %}var(--amber-subtle){% else %}var(--bg-raised){% endif %}">
                 <div class="flex-between">
                     <div style="display:flex;align-items:center;gap:0.5rem">
-                        <strong style="font-size:0.8125rem">WhatsApp {{ c.id[:12] }}</strong>
+                        <strong style="font-size:0.8125rem">{{ c._contact_label }}</strong>
                     </div>
                     <span class="badge" style="font-size:0.55rem;border-color:{% if handover_status == 'human' %}var(--amber){% else %}var(--green){% endif %};color:{% if handover_status == 'human' %}var(--amber){% else %}var(--green){% endif %}">
                         {{ 'Humano' if handover_status == 'human' else 'Robô' }}
                     </span>
                 </div>
-                <div class="text-xs text-secondary mt-1" style="display:flex;justify-content:space-between">
-                    <span>{{ c._msg_count }} mensagens</span>
-                    <span>{{ c.created_at.strftime('%d/%m %H:%M') if c.created_at else '' }}</span>
+                <div class="text-xs text-secondary mt-1" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    {{ c._last_message|truncate(90, True, '…') if c._last_message else 'Sem mensagens' }}
                 </div>
-            </div>
+                <div class="text-xs text-secondary mt-1" style="display:flex;justify-content:space-between;gap:.5rem">
+                    <span class="font-mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.id[:12] }}… · {{ c._msg_count }} mensagens</span>
+                    <span>{{ c._last_message_at.strftime('%d/%m %H:%M') if c._last_message_at else '' }}</span>
+                </div>
+            </a>
             {% else %}
             <div class="text-xs text-secondary" style="text-align:center;padding:2rem">
                 Nenhuma conversa recebida ainda no WhatsApp.
@@ -61,16 +71,18 @@
     </div>
 
     <!-- Painel Central: Chat e Transbordo Humano -->
-    <div class="card" style="padding:0;display:flex;flex-direction:column;overflow:hidden">
+    <div id="messages-panel" class="card" style="padding:0;display:flex;flex-direction:column;overflow:hidden">
         {% if selected_conv %}
         {% set is_human = (selected_conv.extra_data or {}).get('handover', {}).get('status') == 'human' %}
         <!-- Topo da Conversa com Botões de Transbordo -->
-        <div style="padding:0.75rem 1.25rem;background:var(--bg-raised);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+        <div style="padding:0.75rem 1.25rem;background:var(--bg-raised);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+            <a class="inbox-mobile-back btn btn-ghost btn-sm" href="/dashboard/simple/inbox">← Conversas</a>
             <div style="display:flex;align-items:center;gap:0.75rem">
                 <div style="width:36px;height:36px;border-radius:99px;background:var(--bg-elevated);display:flex;align-items:center;justify-content:center;font-size:1.25rem;border:1px solid var(--border)">
                 </div>
                 <div>
-                    <div style="font-weight:600;font-size:0.9375rem">Cliente WhatsApp ({{ selected_conv.id[:14] }}…)</div>
+                    <div style="font-weight:600;font-size:0.9375rem">{{ (selected_conv.extra_data or {}).get('contact_name') or (selected_conv.extra_data or {}).get('from_number') or selected_conv.external_id or 'Contato sem identificação' }}</div>
+                    <div class="text-xs text-tertiary font-mono">{{ selected_conv.id[:14] }}…</div>
                     <span class="text-xs" style="color:{% if is_human %}var(--amber){% else %}var(--green){% endif %}">
                         {{ 'Atendente Humano no controle' if is_human else 'Robô respondendo automaticamente' }}
                     </span>

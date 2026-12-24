@@ -34,11 +34,12 @@
   <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.5rem;min-height:120px;display:flex;align-items:center;justify-content:center" id="qr-{{name}}"><span class="text-xs text-tertiary">Clique Conectar para QR</span></div>
   <div style="display:flex;gap:0.375rem;flex-wrap:wrap">
     <button class="btn btn-primary btn-sm" onclick="connectQR('{{name}}')">Conectar / QR</button>
-    <button class="btn btn-ghost btn-sm" onclick="checkStatus('{{name}}')">↻ Status</button>
+    <button class="btn btn-ghost btn-sm" data-status-button="{{name}}" onclick="checkStatus('{{name}}', this)">↻ Status</button>
     <form method="POST" action="/dashboard/evolution/{{name}}/restart" style="display:inline"><button class="btn btn-ghost btn-sm">⟳ Restart</button></form>
     <form method="POST" action="/dashboard/evolution/{{name}}/logout" style="display:inline"><button class="btn btn-ghost btn-sm" style="color:var(--amber)">Logout</button></form>
     <form method="POST" action="/dashboard/evolution/{{name}}/delete" style="display:inline" onsubmit="return confirm(window.aiosI18n.t('Excluir')+' {{name}}?')"><button class="btn btn-ghost btn-sm" style="color:var(--red)">Excluir</button></form>
   </div>
+  <div id="status-{{name}}" class="text-xs text-secondary" role="status" aria-live="polite" aria-atomic="true"></div>
   <div style="font-size:0.6875rem;color:var(--text-tertiary)">Webhook: <span class="font-mono">/api/whatsapp/webhook/evolution/{{name}}</span></div>
   {% if ch and ch.id %}<form method="POST" action="/dashboard/channels/{{ch.id}}/provider-toggle" style="display:inline"><button class="btn btn-ghost btn-sm">{% if ch.config.get('provider','baileys') == 'baileys' %}Trocar para Meta{% else %}Voltar ao Baileys{% endif %}</button></form>{% endif %}
 </div>
@@ -61,10 +62,29 @@ async function connectQR(name){
     }
   }catch(e){ el.textContent=window.aiosI18n.t('Erro:')+' '+e.message; }
 }
-async function checkStatus(name){
-  const r=await fetch(`/dashboard/evolution/${name}/connect`); const j=await r.json();
-  alert(JSON.stringify(j,null,2).slice(0,600));
-  location.reload();
+async function checkStatus(name, button){
+  const status=document.getElementById('status-'+name);
+  const original=button.textContent;
+  button.disabled=true; button.setAttribute('aria-busy','true'); button.textContent='Consultando…';
+  status.textContent='Verificando conexão…'; status.style.color='var(--text-secondary)';
+  try{
+    const r=await fetch(`/dashboard/evolution/${name}/connect`);
+    const j=await r.json();
+    if(!r.ok || j.error){
+      status.textContent='Não foi possível consultar o status: '+(j.error||j.message||('HTTP '+r.status));
+      status.style.color='var(--red)';
+      return;
+    }
+    const data=j.data||j.instance||j;
+    const state=data.state||data.status||data.connectionStatus||'Status recebido';
+    status.textContent='Status da conexão: '+String(state);
+    status.style.color=String(state).toLowerCase()==='open'?'var(--green)':'var(--amber)';
+  }catch(e){
+    status.textContent='Erro ao consultar status: '+e.message;
+    status.style.color='var(--red)';
+  }finally{
+    button.disabled=false; button.removeAttribute('aria-busy'); button.textContent=original;
+  }
 }
 </script>
 <script>

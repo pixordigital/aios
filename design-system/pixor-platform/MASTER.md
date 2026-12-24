@@ -19,15 +19,15 @@
 | Role | Hex / Value | CSS Variable |
 |------|--------------|--------------|
 | Background | `#06080d` | `--bg` |
-| Surface (cards) | `#0c0f16` | `--surface` |
-| Surface elevated | `#11151f` | `--surface-2` |
+| Surface (cards) | `#0c0f16` | `--bg-raised` (dashboard), `--surface` (website) |
+| Surface elevated | `#11151f` | `--bg-elevated` (dashboard), `--surface-2` (website) |
 | Border | `#1b2130` | `--border` |
 | Border hover | `#2a3346` | `--border-hover` |
 | Accent / CTA (brand) | `#00e5a0` | `--accent`, `--cyan` |
 | Accent hover | `#3df0b6` | `--accent-hover` |
 | Text | `#e9edf4` | `--text` |
-| Text secondary | `#a6b0bf` | `--text-dim` |
-| Text muted | `#6d7686` | `--text-muted` |
+| Text secondary | `#a6b0bf` | `--text-secondary` (dashboard), `--text-dim` (website) |
+| Text muted | `#6d7686` | `--text-tertiary` (dashboard), `--text-muted` (website) |
 | Amber (warning) | `#fbbf24` | `--amber` |
 | Red (danger) | `#f05252` | `--red` |
 
@@ -37,152 +37,132 @@
 
 - **Heading Font:** Plus Jakarta Sans
 - **Body Font:** Plus Jakarta Sans
-- **Mood:** enterprise, b2b, professional, dark premium, modern, approachable, legible, ios dynamic type, android scaling
+- **Mood:** enterprise, B2B, professional, dark premium, modern, approachable, legible
 - **Google Fonts:** [Plus Jakarta Sans + Plus Jakarta Sans](https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400)
+
+Dashboard and public-site default. Login and registration currently use Inter in their standalone auth shell.
+The dashboard body defaults to 14px; `.text-sm` is 13px and `.text-xs` is 11px. Reserve the smallest style for secondary metadata and check contrast/readability before using it for task instructions.
 
 **CSS Import:**
 ```css
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap');
 ```
 
-### Spacing Variables
+### Spacing scale
 
-| Token | Value | Usage |
+| Suggested scale | Value | Usage |
 |-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
+| `xs` | `4px` / `0.25rem` | Tight gaps |
+| `sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
+| `md` | `16px` / `1rem` | Standard padding |
+| `lg` | `24px` / `1.5rem` | Section padding |
+| `xl` | `32px` / `2rem` | Large gaps |
+| `2xl` | `48px` / `3rem` | Section margins |
+| `3xl` | `64px` / `4rem` | Hero padding |
+
+These are a recommended scale, not CSS variables currently defined in the dashboard.
 
 ### Shadow Depths
 
 | Level | Value | Usage |
 |-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.45)` | Cards and subtle lift |
+| `--shadow-md` | `0 12px 32px rgba(0,0,0,0.5)` | Menus and elevated panels |
+| `--shadow-lg` | `0 28px 80px rgba(0,0,0,0.6)` | Dialogs and overlays |
 
 ---
 
-## Component Specs
+## Shipped component patterns
+
+These values reflect `aios/dashboard/templates/base.html`. Prefer its shared classes and semantic variables over copying raw styles. Some individual templates still diverge; treat those as legacy exceptions to review, not new guidance.
 
 ### Buttons
 
 ```css
-/* Primary Button */
-.btn-primary {
-  background: #0369A1;
-  color: #FFFFFF;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #0F172A;
-  border: 2px solid #0F172A;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
+/* Primary action uses the green brand; secondary action is a neutral surface. */
+.btn { min-height: 2.125rem; padding: 0.5rem 0.9rem; border-radius: var(--radius-sm); }
+.btn-primary { background: linear-gradient(180deg, #2af0b5, #00d492); color: #04130e; }
+.btn-ghost { background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--border); }
+.btn-danger { color: var(--red); border: 1px solid rgba(240,82,82,0.45); background: transparent; }
+/* .btn-sm is compact at 1.75rem; use a larger tap target on touch-first screens. */
 ```
 
 ### Cards
 
 ```css
 .card {
-  background: #F8FAFC;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
 }
 
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
+.card-hover:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
 }
+/* Hover treatment is opt-in via .card-hover; ordinary cards stay stationary. */
 ```
 
 ### Inputs
 
 ```css
 .input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
+  min-height: 2.25rem;
+  padding: 0.55rem 0.7rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.8125rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .input:focus {
-  border-color: #0F172A;
-  outline: none;
-  box-shadow: 0 0 0 3px #0F172A20;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
 }
 ```
 
 ### Modals
 
 ```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
+dialog { color: var(--text); background: var(--bg-elevated); border: 1px solid var(--border-hover); border-radius: 16px; box-shadow: var(--shadow-lg); }
+dialog::backdrop { background: rgba(4,6,8,0.72); backdrop-filter: blur(6px); }
 ```
 
 ---
 
 ## Style Guidelines
 
-**Style:** Accessible & Ethical
+**Style:** Dark premium operations dashboard
 
-**Keywords:** Accessible, inclusive interface, high contrast, large text (16px+), keyboard navigation, screen reader friendly, accessibility standards aware, focus state, semantic
+**Keywords:** Dark surfaces, green accent, clear operational status, dense but scannable, practical B2B, grounded data visualization
 
-**Best For:** Government, healthcare, education, inclusive products, large audience, legal compliance, public
+**Best For:** AI agent operations, conversations, CRM, revenue workflows, and platform administration
 
-**Key Effects:** Clear focus rings (3-4px), ARIA labels, skip links, responsive design, reduced motion, 44x44px touch targets
+**Key Effects:** Subtle surface gradients, visible focus rings, clear state borders, restrained shadows, reduced motion
 
 ### Page Pattern
 
-**Pattern Name:** Trust & Authority + Conversion
+**Pattern Name:** Operator home + task-focused workspaces
 
-- **Conversion Strategy:** Security badges. Case studies. Transparent pricing. Low-friction form. Provide pause/stop and stop the logo carousel on focus, hover, and reduced motion. Previous/next controls provide the keyboard equivalent; pause offscreen/hidden and render a static logo set under reduced motion.
-- **CTA Placement:** Contact Sales / Get Quote (primary) + Nav
-- **Section Order:** Hero (mission/credibility) > Proof (logos, certs, stats) > Solution overview > Clear CTA path
+- **Dashboard home:** Needs-attention queue first; revenue and usage summaries after operational work.
+- **Workspaces:** Page title and short purpose > primary action > filters/controls > task list or detail > contextual help/empty state.
+- **Setup:** Explain the outcome, show a small number of choices, then reveal advanced configuration when needed.
+- **Public site:** State one customer outcome in the hero, show proof and product examples, then give a clear access/contact path.
 
 ---
 
 ## Anti-Patterns (Do NOT Use)
 
-- ❌ Playful design
-- ❌ Hidden credentials
-- ❌ AI purple/pink gradients
+- ❌ Randomly switching between light and dark surfaces
+- ❌ Neon colors as the only way to distinguish status
+- ❌ AI purple/pink gradients that replace the established green brand
+- ❌ Exposing raw provider IDs, webhook payloads, or implementation notes in routine setup steps
 
 ### Additional Forbidden Patterns
 
@@ -201,11 +181,12 @@ Before delivering any UI code, verify:
 
 - [ ] No emojis used as icons (use SVG instead)
 - [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+- [ ] Every interactive target is semantic and keyboard-operable; pointer cursor alone is not sufficient
+- [ ] Focus states remain visible against dark surfaces
+- [ ] Check text and status contrast to at least WCAG AA; do not rely on color alone
+- [ ] `prefers-reduced-motion` is respected
+- [ ] Verify layouts at 320px, 375px, 768px, 1024px, and 1440px
+- [ ] Touch targets are at least 44×44px where practical, especially for primary actions
+- [ ] No content is hidden behind fixed navigation or floating assistant controls
+- [ ] Tables and two-pane views have a usable narrow-screen mode
+- [ ] Forms have visible labels, inline errors, and persistent success/failure feedback

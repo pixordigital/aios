@@ -3334,9 +3334,7 @@ async def conversation_list(request: Request, q: str = "", page: int = 1, agent_
             base = base.where((Conversation.channel.ilike(f"%{q}%")) | (Conversation.external_id.ilike(f"%{q}%")))
         total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar() or 0
         convs = (await db.execute(base.order_by(Conversation.created_at.desc()).limit(per).offset((page-1)*per))).scalars().all()
-        for conv in convs:
-            cnt = (await db.execute(select(func.count(Message.id)).where(Message.conversation_id == conv.id))).scalar() or 0
-            conv._msg_count = cnt
+        await _decorate_conversation_rows(db, convs)
     return await _render("conversations.html", request, title="Conversas", conversations=convs, q=q, page=page, total=total, per=per, agent_id=agent_id)
 
 
@@ -9316,12 +9314,7 @@ async def simple_inbox_page(request: Request, conv_id: str | None = None):
         convs = (await db.execute(
             select(Conversation).where(Conversation.org_id == org_id).order_by(Conversation.created_at.desc()).limit(100)
         )).scalars().all()
-
-        for c in convs:
-            mc = (await db.execute(
-                select(func.count(Message.id)).where(Message.conversation_id == c.id)
-            )).scalar() or 0
-            setattr(c, "_msg_count", mc)
+        await _decorate_conversation_rows(db, convs)
 
         selected_conv = None
         messages = []
@@ -9343,6 +9336,40 @@ async def simple_inbox_page(request: Request, conv_id: str | None = None):
         selected_conv=selected_conv,
         messages=messages,
     )
+
+
+async def _decorate_conversation_rows(db, conversations: list[Conversation]) -> None:
+    """Attach batched identity, latest-message, and count fields for inbox rows."""
+    if not conversations:
+        return
+    conv_ids = [conv.id for conv in conversations]
+    count_rows = (await db.execute(
+        select(Message.conversation_id, func.count(Message.id))
+        .where(Message.conversation_id.in_(conv_ids))
+        .group_by(Message.conversation_id)
+    )).all()
+    counts = {conversation_id: count for conversation_id, count in count_rows}
+
+    ranked_messages = select(
+        Message.conversation_id.label("conversation_id"),
+        Message.content.label("content"),
+        Message.created_at.label("created_at"),
+        func.row_number().over(
+            partition_by=Message.conversation_id,
+            order_by=(Message.created_at.desc(), Message.id.desc()),
+        ).label("row_number"),
+    ).where(Message.conversation_id.in_(conv_ids)).subquery()
+    latest_rows = (await db.execute(
+        select(ranked_messages.c.conversation_id, ranked_messages.c.content, ranked_messages.c.created_at)
+        .where(ranked_messages.c.row_number == 1)
+    )).all()
+    latest = {conversation_id: (content, created_at) for conversation_id, content, created_at in latest_rows}
+
+    for conv in conversations:
+        extra = conv.extra_data or {}
+        conv._msg_count = counts.get(conv.id, 0)
+        conv._contact_label = extra.get("contact_name") or extra.get("from_number") or conv.external_id or "Contato sem identificação"
+        conv._last_message, conv._last_message_at = latest.get(conv.id, ("", conv.updated_at))
 
 
 @router.post("/simple/inbox/{conv_id}/handover")
