@@ -317,6 +317,26 @@ async def _already_processed(event_id: str) -> bool:
         return False
 
 
+def _subscription_price_id(subscription_data: dict) -> str:
+    """Extract the first mapped price id from a subscription payload.
+
+    Handles both shapes Stripe sends: a list of items and an object with a
+    "data" list (invoice-style).
+    """
+    raw_items = (subscription_data or {}).get("items") or []
+    if isinstance(raw_items, dict):
+        raw_items = raw_items.get("data") or []
+    if isinstance(raw_items, dict):
+        raw_items = [raw_items]
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        price = item.get("price")
+        if isinstance(price, dict) and price.get("id"):
+            return price["id"]
+    return ""
+
+
 @router.post("/stripe-webhook")
 async def stripe_webhook(request: Request):
     """Handle Stripe events (subscription created/updated/canceled)."""
@@ -414,6 +434,56 @@ async def stripe_webhook(request: Request):
                     org.extra_data.pop("stripe_price_id", None)
                     await db.commit()
                     logger.info("Org %s downgraded to free after cancellation", org_id)
+
+    elif event_type == "customer.subscription.updated":
+        # Portal plan changes arrive as subscription.updated with the new
+        # price. Mirror the checkout path: only a mapped price grants the
+        # new plan; an unmapped price keeps the current plan.
+        subscription_id = data.get("id", "")
+        price_id = _subscription_price_id(data)
+        plan = STRIPE_PRICE_MAP.get(price_id) if price_id else None
+        if plan is None:
+            logger.info(
+                "Stripe webhook: subscription.updated unmapped price %r; keeping current plan",
+                price_id,
+            )
+            return {"status": "ok"}
+        async with db_session() as db:
+            org = (await db.execute(
+                select(Organization).where(
+                    Organization.extra_data["stripe_subscription_id"].as_string() == subscription_id
+                )
+            )).scalar_one_or_none()
+            if org is None:
+                return {"status": "ignored"}
+            old_plan = org.extra_data.get("plan", "free")
+            org.extra_data["plan"] = plan
+            org.extra_data["stripe_subscription_id"] = subscription_id
+            org.extra_data["stripe_customer_id"] = data.get("customer", "")
+            await db.commit()
+            from aios.core.audit import log_audit
+            await log_audit(db, org.id, "billing.plan_change", "organization", resource_id=org.id, details={"from": old_plan, "to": plan})
+            logger.info("Org %s plan changed via subscription.updated: %s -> %s", org.id, old_plan, plan)
+
+    elif event_type == "invoice.payment_failed":
+        # Fail closed: a failed payment for a subscribed org downgrades it
+        # to free, mirroring customer.subscription.deleted. A later
+        # invoice.paid for the same subscription re-upgrades.
+        subscription_id = data.get("subscription", "")
+        async with db_session() as db:
+            org = (await db.execute(
+                select(Organization).where(
+                    Organization.extra_data["stripe_subscription_id"].as_string() == subscription_id
+                )
+            )).scalar_one_or_none()
+            if org is None:
+                return {"status": "ignored"}
+            org.extra_data["plan"] = "free"
+            org.extra_data.pop("stripe_subscription_id", None)
+            org.extra_data.pop("stripe_price_id", None)
+            org.extra_data.pop("stripe_customer_id", None)
+            await db.commit()
+            logger.info("Org %s downgraded to free after payment failure", org.id)
 
     return {"status": "ok"}
 

@@ -27,10 +27,18 @@ def _has_column(table: str, name: str) -> bool:
 
 def upgrade():
     if _has_table("agents") and not _has_column("agents", "reports_to"):
-        op.add_column(
-            "agents",
-            sa.Column("reports_to", sa.String(36), sa.ForeignKey("agents.id"), nullable=True),
-        )
+        # SQLite cannot ALTER TABLE with inline FK constraints. Use batch mode
+        # so the column is added via copy-and-move on SQLite while still creating
+        # the FK on Postgres.
+        with op.batch_alter_table("agents") as batch_op:
+            batch_op.add_column(
+                sa.Column("reports_to", sa.String(36), nullable=True),
+            )
+        # FK added separately so batch mode handles SQLite (no-op for inline).
+        if op.get_bind().dialect.name != "sqlite":
+            op.create_foreign_key(
+                "fk_agents_reports_to", "agents", "agents", ["reports_to"], ["id"]
+            )
         op.create_index("ix_agents_reports_to", "agents", ["reports_to"])
 
     if _has_table("shared_tasks"):
@@ -86,4 +94,7 @@ def downgrade():
                 op.drop_column("shared_tasks", col)
     if _has_table("agents") and _has_column("agents", "reports_to"):
         op.drop_index("ix_agents_reports_to", table_name="agents")
-        op.drop_column("agents", "reports_to")
+        if op.get_bind().dialect.name != "sqlite":
+            op.drop_constraint("fk_agents_reports_to", "agents", type_="foreignkey")
+        with op.batch_alter_table("agents") as batch_op:
+            batch_op.drop_column("reports_to")

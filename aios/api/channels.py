@@ -70,10 +70,24 @@ async def create_channel(
     org_id: str = Depends(get_org_id),
     user=Depends(get_current_user),
 ):
-    from aios.db.models import Agent, Team
+    from aios.db.models import Agent, Organization, Team
 
     if body.channel_type == "voice":
         await require_pixor_org(db, org_id)
+    # Plan channel gate: PLANS[plan].channels lists the channel types the
+    # plan allows ("__all__" for enterprise/unlimited). Without this a free
+    # org could create evolution/email/slack/telegram/voice channels.
+    from aios.config import PLANS, settings as app_settings
+    if not app_settings.internal_mode:
+        org = await db.get(Organization, org_id)
+        plan_name = (org.extra_data or {}).get("plan", "free") if org else "free"
+        plan = PLANS.get(plan_name, PLANS["free"])
+        allowed = plan.get("channels", [])
+        if allowed != "__all__" and body.channel_type not in allowed:
+            raise HTTPException(
+                400,
+                f"Canal '{body.channel_type}' não disponível no plano {plan_name}",
+            )
     # A channel bound to another org's agent/team would let this org spend
     # their budget and read their runs. Verify ownership on both ids.
     if body.agent_id:
@@ -519,6 +533,9 @@ async def stop_channel(
     )
     channel.is_active = False
     await db.commit()
+    # Stop the live adapter too — same as toggle — otherwise the poller/
+    # send loop keeps running for a channel marked inactive.
+    await _sync_channel(channel, False, db)
     return {"ok": True}
 
 
