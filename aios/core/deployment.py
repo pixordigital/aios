@@ -62,7 +62,7 @@ def _now() -> str:
 
 
 def _clean(error) -> str:
-    return str(error).replace("\n", " ")[:400]
+    return str(error).replace("\n", " ").split(" For more information check:")[0][:400]
 
 
 def _static_checks(agent) -> None:

@@ -178,19 +178,19 @@
                     <div class="text-xs text-tertiary" style="margin-top:0.125rem">{{ ev.get('latency_ms', '?') }}ms · {{ (ev.get('verified_at', '') or '')[:16]|replace('T', ' ') }}</div>
                     {% elif a.status == 'active' and inst and ev.get('verified') is sameas false %}
                     <span class="badge" style="border-color:var(--amber);color:var(--amber)" title="{{ ev.get('error', '') }}"><span class="badge-dot" style="background:var(--amber)"></span> Ativo · última verificação falhou</span>
-                    <div class="text-xs" style="margin-top:0.125rem;color:var(--red)">{{ (ev.get('error', '') or '')[:90] }}</div>
+                    <div class="text-xs" style="margin-top:0.125rem;color:var(--red);overflow-wrap:anywhere">{{ (ev.get('error', '') or '')[:90] }}</div>
                     {% elif a.status == 'active' %}
                     <span class="badge" style="border-color:var(--amber);color:var(--amber)"><span class="badge-dot" style="background:var(--amber)"></span> Ativo sem verificação</span>
                     {% elif inst and ev.get('verified') is sameas false %}
                     <span class="badge" style="border-color:var(--red);color:var(--red)" title="{{ ev.get('error', '') }}"><span class="badge-dot" style="background:var(--red)"></span> Falha na verificação</span>
-                    <div class="text-xs" style="margin-top:0.125rem;color:var(--red)">{{ (ev.get('error', '') or '')[:90] }}</div>
+                    <div class="text-xs" style="margin-top:0.125rem;color:var(--red);overflow-wrap:anywhere">{{ (ev.get('error', '') or '')[:90] }}</div>
                     {% elif a.status == 'draft' %}
                     <span class="badge" style="border-color:var(--border);color:var(--text-tertiary)"><span class="badge-dot" style="background:var(--text-tertiary)"></span> Rascunho</span>
                     {% else %}
                     <span class="badge" style="border-color:var(--amber);color:var(--amber)"><span class="badge-dot" style="background:var(--amber)"></span> {{ status_label(a.status) }}</span>
                     {% endif %}
                 </td>
-                <td style="text-align:right"><div class="flex-center" style="justify-content:flex-end;gap:0.25rem">
+                <td style="text-align:right"><div class="flex-center" style="justify-content:flex-end;gap:0.25rem;flex-wrap:wrap">
                     {% set skill = skill_for_agent.get(a.id) if skill_for_agent else none %}
                     {% if skill %}<a href="/dashboard/agents/{{ a.id }}/skill" class="btn btn-ghost btn-sm" title="Ver/editar skill.md ({{ skill.name }})">skill.md</a>{% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/edit" class="btn btn-ghost btn-sm">Editar</a>
@@ -203,7 +203,7 @@
                     {% endif %}
                     <a href="/dashboard/agents/{{ a.id }}/clone" class="btn btn-ghost btn-sm" style="padding:0.25rem 0.5rem;font-size:0.7rem" title="Duplicar">Duplicar</a>
                     <a href="/dashboard/agents/{{ a.id }}/delete" class="btn btn-danger btn-sm">Arquivar</a>
-                    <span class="text-xs" data-agent-feedback="{{ a.id }}" role="status" aria-live="polite" aria-atomic="true" style="width:100%;text-align:left"></span>
+                    <span class="text-xs" data-agent-feedback="{{ a.id }}" role="status" aria-live="polite" aria-atomic="true" style="width:100%;text-align:left;overflow-wrap:anywhere;word-break:break-word"></span>
                 </div></td>
             </tr>
             {% else %}

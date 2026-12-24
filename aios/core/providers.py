@@ -82,6 +82,15 @@ async def _retry(fn, provider_cls: type, model: str, *args, **kw):
             return result
         except LLMError:
             raise  # non-retryable (auth, 404)
+        except httpx.HTTPStatusError as e:
+            code = e.response.status_code if e.response is not None else 0
+            if 400 <= code < 500 and code != 429:
+                raise LLMError(str(e).split(" For more information")[0]) from e
+            last_err = e
+            if attempt < _MAX_RETRIES:
+                delay = _BASE_DELAY * (2 ** attempt)
+                logger.warning("Retry %d/%d for %s on HTTP %s: %.1fs", attempt+1, _MAX_RETRIES, model, code, delay)
+                await asyncio.sleep(delay)
         except _RETRYABLE_ERRORS as e:
             last_err = e
             if attempt < _MAX_RETRIES:
@@ -476,7 +485,16 @@ class OpenRouterProvider(LLMProvider):
                 raise LLMError("OpenRouter auth failed")
             if resp.status_code == 429:
                 raise LLMError("OpenRouter rate limited")
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                # Surface OpenRouter's own reason (e.g. guardrail/privacy
+                # exclusions return 404 with a specific message); httpx's
+                # default text only carries the URL + Mozilla boilerplate.
+                msg = ""
+                try:
+                    msg = ((resp.json().get("error") or {}).get("message") or "").replace("\n", " ")
+                except Exception:
+                    msg = ""
+                raise LLMError(f"OpenRouter {resp.status_code}: {msg}"[:400] if msg else f"OpenRouter HTTP {resp.status_code}")
             data = resp.json()
             message = data["choices"][0]["message"]
             message["usage"] = _usage_from_openai(data)
