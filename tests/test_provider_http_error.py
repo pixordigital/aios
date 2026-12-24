@@ -10,7 +10,8 @@ import httpx
 import pytest
 
 from aios.core.deployment import _clean
-from aios.core.providers import LLMError, OpenRouterProvider, _retry
+from aios.core import providers as providers_mod
+from aios.core.providers import LLMError, OpenRouterProvider, RateLimitError, _retry
 
 
 def test_clean_strips_mozilla_boilerplate():
@@ -104,6 +105,53 @@ async def test_openrouter_chat_sends_only_post(monkeypatch):
     async for _ in p.chat_stream([{"role": "user", "content": "hi"}], model="x:free"):
         pass
     assert _RecordingClient.last_method == "POST"  # never GET (route is POST-only)
+
+
+class _Fake429Resp:
+    status_code = 429
+
+    def json(self):
+        return {"error": {"message": "Provider returned error", "code": 429,
+                           "metadata": {"raw": "z-ai/glm-5.3:free is temporarily rate-limited upstream"}}}
+
+
+class _Fake429Client:
+    def __init__(self, *a, **kw):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def post(self, *a, **kw):
+        return _Fake429Resp()
+
+
+@pytest.mark.asyncio
+async def test_openrouter_429_surfaces_raw_upstream_reason(monkeypatch):
+    monkeypatch.setattr("aios.core.providers.httpx.AsyncClient", _Fake429Client)
+    with pytest.raises(RateLimitError) as ei:
+        await OpenRouterProvider("k").chat(
+            [{"role": "user", "content": "hi"}], model="z-ai/glm-5.3:free")
+    assert "temporarily rate-limited upstream" in str(ei.value)
+
+
+@pytest.mark.asyncio
+async def test_retry_retries_rate_limit_then_succeeds(monkeypatch):
+    monkeypatch.setattr(providers_mod, "_BASE_DELAY", 0.01)
+    calls = 0
+
+    async def fn():
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise RateLimitError("OpenRouter 429: upstream rate-limited")
+        return {"content": "OK"}
+
+    assert await _retry(fn, OpenRouterProvider, "z-ai/glm-5.3:free") == {"content": "OK"}
+    assert calls == 3
 
 
 @pytest.mark.asyncio

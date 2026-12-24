@@ -80,6 +80,12 @@ async def _retry(fn, provider_cls: type, model: str, *args, **kw):
             result = await fn(*args, **kw)
             _circuit_record_success(ck)
             return result
+        except RateLimitError as e:
+            last_err = e
+            if attempt < _MAX_RETRIES:
+                delay = _BASE_DELAY * (2 ** attempt)
+                logger.warning("Retry %d/%d for %s on rate limit: %.1fs", attempt+1, _MAX_RETRIES, model, delay)
+                await asyncio.sleep(delay)
         except LLMError:
             raise  # non-retryable (auth, 404)
         except httpx.HTTPStatusError as e:
@@ -106,6 +112,9 @@ async def _retry(fn, provider_cls: type, model: str, *args, **kw):
                 logger.warning("Retry %d/%d for %s on unexpected error: %s", attempt+1, _MAX_RETRIES, model, e)
                 await asyncio.sleep(delay)
     _circuit_record_failure(ck)
+    if isinstance(last_err, httpx.HTTPStatusError):
+        code = last_err.response.status_code if last_err.response is not None else 0
+        raise LLMError(f"HTTP {code} from provider after retries for {model}")
     raise LLMError(f"All {_MAX_RETRIES+1} retries failed for {model}: {last_err}")
 
 
@@ -485,18 +494,22 @@ class OpenRouterProvider(LLMProvider):
             )
             if resp.status_code == 401:
                 raise LLMError("OpenRouter auth failed")
-            if resp.status_code == 429:
-                raise LLMError("OpenRouter rate limited")
             if resp.status_code >= 400:
-                # Surface OpenRouter's own reason (e.g. guardrail/privacy
-                # exclusions return 404 with a specific message); httpx's
-                # default text only carries the URL + Mozilla boilerplate.
-                msg = ""
+                # Surface OpenRouter's own reason: guardrail exclusions (404)
+                # carry it in error.message; upstream 429s (e.g. GLM free on
+                # Decart) in error.metadata.raw. httpx default text only has
+                # the URL + Mozilla boilerplate.
+                detail = ""
                 try:
-                    msg = ((resp.json().get("error") or {}).get("message") or "").replace("\n", " ")
+                    err = resp.json().get("error") or {}
+                    detail = (((err.get("metadata") or {}).get("raw") or err.get("message") or "")
+                              .replace("\n", " "))
                 except Exception:
-                    msg = ""
-                raise LLMError(f"OpenRouter {resp.status_code}: {msg}"[:400] if msg else f"OpenRouter HTTP {resp.status_code}")
+                    detail = ""
+                text = f"OpenRouter {resp.status_code}: {detail}"[:400] if detail else f"OpenRouter HTTP {resp.status_code}"
+                if resp.status_code == 429:
+                    raise RateLimitError(text)
+                raise LLMError(text)
             data = resp.json()
             message = data["choices"][0]["message"]
             message["usage"] = _usage_from_openai(data)
@@ -538,7 +551,14 @@ class OpenRouterProvider(LLMProvider):
                     if resp.status_code == 401:
                         yield {"type": STREAM_ERROR, "error": "OpenRouter auth failed"}
                     elif resp.status_code == 429:
-                        yield {"type": STREAM_ERROR, "error": "OpenRouter rate limited"}
+                        detail = ""
+                        try:
+                            err = json.loads(text).get("error") or {}
+                            detail = (((err.get("metadata") or {}).get("raw") or err.get("message") or "")
+                                      .replace("\n", " "))[:300]
+                        except Exception:
+                            detail = ""
+                        yield {"type": STREAM_ERROR, "error": f"OpenRouter 429: {detail}" if detail else "OpenRouter rate limited"}
                     else:
                         yield {"type": STREAM_ERROR, "error": f"HTTP {resp.status_code}: {text[:200]}"}
                     return
@@ -1038,3 +1058,7 @@ class OllamaProvider(LLMProvider):
 
 class LLMError(Exception):
     pass
+
+
+class RateLimitError(LLMError):
+    """429 from provider: transient (free/shared pools), safe to retry."""
