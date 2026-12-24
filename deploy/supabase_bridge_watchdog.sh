@@ -12,7 +12,8 @@
 #   exited           -> docker start (config/networks preserved)
 #   network detached -> docker network connect (coolify + Supabase network)
 #   listener dead    -> docker restart (once per run)
-#   PG banner dead but supabase-db itself healthy -> docker restart (once)
+#   PG banner dead but supabase-db healthy -> do NOT restart (upstream
+#   down; listener kept; new conns retry when supabase-db back)
 #   healthy          -> no-op (container id/restart count untouched)
 #
 # A healthy bridge is never recreated. Socat args are unchanged from live
@@ -148,15 +149,26 @@ if listener_ok && pg_banner_ok; then
   exit 0
 fi
 
-# Broken path: distinguish bridge fault from Supabase DB being down/restarting.
+# Broken path: listener dead is a bridge fault -> one restart.
+# Banner dead with supabase-db healthy: the socat bridge is fine; the
+# Postgres server is down/restarting. socat has no persistent upstream
+# connection (TCP-LISTEN + fork mode), so new connections fail while the
+# upstream is down, but the listener must NOT be restarted (that would
+# drop in-flight connections for no benefit). Wait; supabase-db health
+# restores banner on next probe.
 restarted=0
 if ! listener_ok; then
   log "listener on :$BRIDGE_HOST_PORT dead; restarting bridge"
   run docker restart "$BRIDGE_NAME" && restarted=1
 elif ! pg_banner_ok; then
   if supa_pg_ready; then
-    log "PG banner dead while supabase-db pg_isready ok; restarting bridge"
-    run docker restart "$BRIDGE_NAME" && restarted=1
+    log "PG banner dead while supabase-db pg_isready ok; bridge listener kept (upstream down; new conns retry when supabase-db back)"
+    sleep 5
+    if listener_ok && pg_banner_ok; then
+      log "ok: $BRIDGE_NAME listening on :$BRIDGE_HOST_PORT, PG banner via $BRIDGE_TARGET"
+      exit 0
+    fi
+    exit 0
   else
     log "WARN: PG banner dead but supabase-db not ready (restarting?); not touching bridge"
     exit 0

@@ -23,8 +23,9 @@ AIOS_SUPABASE_DATABASE_URL=postgresql+asyncpg://postgres:<secret>@aios-supabase-
   A systemd timer (`deploy/aios-supabase-bridge-watchdog.{service,timer}`,
   installed on this host, every 1 min, `User=pixor`) runs it: missing →
   recreate, exited → start, detached network → reconnect, dead listener /
-  dead PG banner with healthy `supabase-db` → one restart. Healthy bridge →
-  no-op. Manual check: `deploy/supabase_bridge_watchdog.sh [--dry-run]`.
+  dead PG banner with healthy `supabase-db` → bridge listener kept, no
+  restart (upstream restart does not touch the bridge; new connections
+  retry once supabase-db is back). Healthy bridge → no-op. Manual check: `deploy/supabase_bridge_watchdog.sh [--dry-run]`.
   It never recreates a running bridge and never changes the socat arguments.
 - The installed watchdog copy lives outside the repo at
   `/opt/aios-supabase-bridge/supabase_bridge_watchdog.sh` (systemd
