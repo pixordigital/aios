@@ -85,7 +85,9 @@ async def _retry(fn, provider_cls: type, model: str, *args, **kw):
         except httpx.HTTPStatusError as e:
             code = e.response.status_code if e.response is not None else 0
             if 400 <= code < 500 and code != 429:
-                raise LLMError(str(e).split(" For more information")[0]) from e
+                # No URL in the message: httpx text embeds the endpoint, which
+                # users open in a browser (GET) and hit "only POST" 404s.
+                raise LLMError(f"HTTP {code} from provider") from e
             last_err = e
             if attempt < _MAX_RETRIES:
                 delay = _BASE_DELAY * (2 ** attempt)
