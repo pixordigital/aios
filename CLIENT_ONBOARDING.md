@@ -1,62 +1,77 @@
-# Client Onboarding Checklist
+# Client Onboarding — Managed AIOS Service
 
-## For Each New Client
+This checklist is for the current managed-service offer. AIOS is operated by
+Pixor on shared infrastructure with a separate organization for each client.
+Clients do not need to provide a VPS, SSH access, or Stripe credentials. The
+client creates and pays for their OpenRouter account, then securely provides its
+API key so Pixor can configure it for the client's organization.
 
-### Pre-Deployment
-- [ ] Client provides VPS IP + SSH access
-- [ ] Client provides domain (or use IP)
-- [ ] Client provides LLM API key (OpenRouter recommended)
-- [ ] Client provides Stripe keys (if billing enabled)
+## Before the Setup Call
 
-### Deployment
+- [ ] Confirm the use case fits the signed tier and record what success looks
+  like. Do not promise sales, lead, or meeting results.
+- [ ] Agree the setup fee, monthly fee, included adjustment hours, and any
+  prospecting batch limits in the contract.
+- [ ] Complete the managed-service contract and Anexo I with the client before
+  go-live. The current draft needs legal review before it is used for signing.
+- [ ] Client creates an OpenRouter account and sets a spend cap. Have the client
+  enter the key through the agreed secure setup process; do not put it in chat,
+  a ticket, source control, or a command argument.
+- [ ] Collect the client's WhatsApp number and confirm they accept the
+  non-official Evolution/Baileys channel and number-ban risk in the contract.
+- [ ] Collect the client's contact email and create/invite their dashboard user
+  using the existing account access process. The provisioning script only links
+  an existing user; it does not create one.
+
+## Provision the Organization
+
+Run the provisioner from the app container or deployment environment. Use the
+technical plan matching the signed tier (`starter` for Essencial, `pro` for
+Completo). Without `--apply` the command only prints a dry run. Read the key
+without echoing it and pass only the environment variable's name to the script:
+
 ```bash
-# Deploy to client VPS
-./deploy/client-deploy.sh "ClientName" "admin@client.com" "your-master-key"
+read -rsp 'OpenRouter key: ' BYOK_KEY; export BYOK_KEY; echo
+python scripts/provision_managed_org.py --slug CLIENT_SLUG --name 'Client Name' \
+  --plan starter --owner-email owner@client.com --byok-env BYOK_KEY
+# Review the DRY_RUN line, then repeat with --apply:
+python scripts/provision_managed_org.py --slug CLIENT_SLUG --name 'Client Name' \
+  --plan starter --owner-email owner@client.com --byok-env BYOK_KEY --apply
+unset BYOK_KEY
 ```
 
-### Post-Deployment
-- [ ] Verify health: `curl http://CLIENT_IP:8777/health`
-- [ ] Open dashboard: `http://CLIENT_IP:8777/dashboard`
-- [ ] Login with admin credentials
-- [ ] Create first agent
-- [ ] Connect channel (WhatsApp/Email/Web)
-- [ ] Test agent responds
+Use a unique slug. The script is idempotent and stores the key as an encrypted
+organization secret. Run this in a private deployment terminal, and clear the
+variable after provisioning.
 
-### Optional Configuration
-- [ ] Set SMTP for email features
-- [ ] Set Stripe for billing
-- [ ] Set Google/GitHub OAuth
-- [ ] Set Sentry for error tracking
-- [ ] Configure HTTPS (Cloudflare or Caddy)
+## Configure and Verify Before Go-Live
 
-### Client Training
-- [ ] Show dashboard overview
-- [ ] Explain agent creation workflow
-- [ ] Explain channel connection
-- [ ] Explain governance config (autonomy, tool limits)
-- [ ] Share API docs link
-- [ ] Share support email
+- [ ] Confirm the organization is active, has the correct plan, and the client
+  user can only access the client's organization.
+- [ ] Confirm the actual plan ceiling is active through
+  `aios/config.py:PLANS` and `aios/core/limits.py:check_org_limits`.
+- [ ] Connect the client's Evolution instance and verify the WhatsApp session
+  using the QR flow. Do not promise a working channel before it is connected.
+- [ ] Configure the agreed agent, prompt, knowledge, and channel. Keep routine
+  low-risk work autonomous; require human approval for consequential external
+  actions according to the action policy and configured autonomy level.
+- [ ] Exercise the client journey in the dashboard and confirm the agent
+  responds in the intended channel. Confirm an approval-required action remains
+  pending until a human decides it.
+- [ ] Verify backup and restore steps for the deployment before launch.
+- [ ] Give the client their dashboard access through the normal secure account
+  flow. Never send master keys or shared infrastructure credentials.
+- [ ] Record go-live date, support contact, agreed response window, and the
+  monthly reporting date.
 
-### Monitoring
-- [ ] Add client to fleet dashboard
-- [ ] Set up health monitoring
-- [ ] Schedule weekly check-in
+## Monthly Operation
 
-## Client Credentials Template
+- [ ] Share a report covering conversations, leads, meetings, and client LLM
+  spend where those metrics apply to the tier.
+- [ ] Review included adjustment hours and obtain written approval before
+  starting out-of-scope work or extra prospecting batches.
+- [ ] Review channel health, failed jobs, usage ceilings, and backup status.
 
-```
-AIOS INSTANCE: ClientName
-URL: http://IP:8777
-DASHBOARD: http://IP:8777/dashboard
-ADMIN: admin@client.com
-PASSWORD: <generated>
-MASTER_KEY: <generated>
-
-SAVE THIS SECURELY — credentials cannot be recovered.
-```
-
-## Support Contacts
-
-- Technical issues: support@aios.dev
-- Billing: billing@aios.dev
-- Emergency: emergency@aios.dev
+For tier scope, prices, service boundaries, and real plan limits, use
+[`docs/MANAGED_SERVICE.md`](docs/MANAGED_SERVICE.md). Self-service Stripe
+checkout is disabled by default and is not part of this managed onboarding.

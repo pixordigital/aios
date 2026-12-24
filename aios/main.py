@@ -8,12 +8,13 @@ from contextlib import asynccontextmanager
 from aios.core.log_config import setup_logging
 setup_logging()
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from aios.api.errors import _problem, register_error_handlers
+from aios.api.deps import get_current_user
 from aios.api.router import api_router
 from aios.config import (
     RUNTIME_ROLES,
@@ -853,7 +854,7 @@ async def privacy_policy():
 
 
 @app.get("/system/scheduler")
-async def scheduler_status():
+async def scheduler_status(_user=Depends(get_current_user)):
     return scheduler.summary()
 
 

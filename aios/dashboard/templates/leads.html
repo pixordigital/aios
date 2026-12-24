@@ -24,6 +24,10 @@
 <div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--red)">O SDR selecionado não está ativo nesta organização. Atualize a página e tente novamente.</div>
 {% elif handoff == 'rejected-lead' %}
 <div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--red)">A seleção inclui um lead rejeitado. Remova-o antes de encaminhar ao SDR.</div>
+{% elif handoff == 'needs-approval' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--amber)">Aprove os leads antes de encaminhá-los ao SDR.</div>
+{% elif handoff == 'missing-lead' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--red)">Um lead da seleção não existe nesta organização. Atualize a página e tente novamente.</div>
 {% endif %}
 
 <div class="card mb-4" id="prospect-progress" data-batch="{{ batch }}" style="display:none">
@@ -34,6 +38,8 @@
   <div class="text-xs text-secondary" style="margin-top:.4rem" id="prospect-progress-eta"></div>
 </div>
 {% if prospect == 'started' %}
+{% elif prospect == 'queue-unavailable' %}
+<div class="card mb-4 text-sm" role="alert" style="border-left:3px solid var(--amber)">Os leads foram salvos, mas o enriquecimento não entrou na fila. A falha foi registrada para retomada pela operação; revise a fila de falhas antes de iniciar outro lote.</div>
 {% elif prospect == 'error-no-orchestrator' %}
 <div class="card mb-4 text-sm" style="color:var(--red)">Nenhum agente Orchestrator ativo nesta organização — prospecção não iniciada.</div>
 {% elif prospect == 'error-invalid' %}

@@ -122,7 +122,7 @@ def test_classify_discount_never_blocks():
     assert d.requires_approval is True
 
 
-def _runtime(level, cap):
+def _runtime(level, cap, decision_level=None):
     from aios.core.agent import AgentRuntime
 
     rt = AgentRuntime.__new__(AgentRuntime)
@@ -132,13 +132,17 @@ def _runtime(level, cap):
     rt._hitl_discount_threshold = 10
     rt._autonomy_level = level
     rt._autonomy_financial_limit = cap
+    rt._autonomy_decision_level = decision_level
     return rt
 
 
 def test_hitl_reason_autonomy_allow_and_block():
-    # L4 + cap covers the deal value -> close runs without a human.
-    rt = _runtime(level=4, cap=50000)
+    # L4 + cap + explicit founder authority -> close runs without a human.
+    rt = _runtime(level=4, cap=50000, decision_level=3)
     assert rt._hitl_tool_reason("crm_update_deal", {"stage": "closed_won", "value": 10000}) == ""
+    # L4 without explicit authority fails closed (no implied founder grant).
+    rt = _runtime(level=4, cap=50000)
+    assert rt._hitl_tool_reason("crm_update_deal", {"stage": "closed_won", "value": 10000}) != ""
     # Impact above cap -> approval required.
     assert rt._hitl_tool_reason("crm_update_deal", {"stage": "closed_won", "value": 999999}) != ""
     # Default prod gov (level 1, cap 0) -> approval required.
@@ -166,6 +170,7 @@ async def test_engine_autonomy_cap_is_cumulative_month_to_date(test_session):
     args = json.dumps({"deal_id": deal.id, "stage": "closed_won", "value": 100})
     out = await eng.execute("crm_update_deal", args, db=test_session,
                             autonomy_level=4, financial_limit_brl=5000,
+                            decision_level=3,
                             hitl_value_threshold=5000)
     assert '"closed_won"' in out
 

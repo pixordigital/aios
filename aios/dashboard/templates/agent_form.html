@@ -303,7 +303,7 @@ async function verifyFromDetail(btn){
                         <span id="autonomy-status" class="text-xs text-tertiary"></span>
                     </label>
                 </div>
-                <div id="autonomous-fields" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem">
+                <div id="autonomous-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem">
                     <div id="autonomy-field-trials">
                         <label><span id="autonomy-label-trials">Max trials</span> <span class="text-xs text-tertiary">1-5</span></label>
                         <input type="number" name="max_trials" id="max-trials" min="1" max="5" value="{{ agent.governance_config.get('max_trials', 3) if agent and agent.governance_config else 3 }}" class="input">
@@ -319,8 +319,21 @@ async function verifyFromDetail(btn){
                         <input type="number" name="hitl_discount_threshold" id="hitl-discount" min="0" max="100" value="{{ agent.governance_config.get('hitl_discount_threshold', 10) if agent and agent.governance_config else 10 }}" class="input">
                         <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">≥% desconto → HITL</p>
                     </div>
+                    <div id="autonomy-field-level">
+                        <label>Autonomia de operações</label>
+                        <select name="autonomy_level" id="autonomy-level" class="input">
+                            <option value="1" {% if not agent or not agent.governance_config or agent.governance_config.get('autonomy_level', 1) != 2 %}selected{% endif %}>Nível 1 · baixo risco</option>
+                            <option value="2" {% if agent and agent.governance_config and agent.governance_config.get('autonomy_level', 1) == 2 %}selected{% endif %}>Nível 2 · rotina com teto</option>
+                        </select>
+                        <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Nível 2 + teto positivo libera ações médias; CRM financeiro respeita o teto</p>
+                    </div>
+                    <div id="autonomy-field-cap">
+                        <label>Teto financeiro de autonomia (R$)</label>
+                        <input type="number" name="autonomy_financial_limit_brl" id="autonomy-cap" min="0" step="100" value="{{ agent.governance_config.get('autonomy_financial_limit_brl', 0) if agent and agent.governance_config else 0 }}" class="input">
+                        <p class="text-xs text-tertiary" style="margin:0.25rem 0 0">Zero mantém ações médias em HITL; limita valores de negócios no CRM</p>
+                    </div>
                 </div>
-                <p id="autonomy-note" class="text-xs text-secondary" style="margin:0.5rem 0 0;background:var(--bg-hover);padding:0.5rem;border-radius:4px">Loop: <code>Thought → Action → Observation → Evaluator → Reflection</code> até 3 trials. HITL só se <code>≥R$</code>, <code>≥% desconto</code>, <code>delete</code> ou <code>não consegue resolver</code>.</p>
+                <p id="autonomy-note" class="text-xs text-secondary" style="margin:0.5rem 0 0;background:var(--bg-hover);padding:0.5rem;border-radius:4px">Loop: <code>Thought → Action → Observation → Evaluator → Reflection</code> até 3 trials. Ações médias só rodam sem humano no nível 2 com teto positivo. Ações externas, destrutivas e desconhecidas continuam pedindo aprovação.</p>
                 <script>function toggleAutonomous(v){ document.getElementById('autonomous-fields').style.opacity=v?1:0.4; document.getElementById('autonomous-fields').style.pointerEvents=v?'auto':'none'; }</script>
             </div>
 
@@ -744,6 +757,8 @@ async function verifyFromDetail(btn){
         showField('autonomy-field-trials','max-trials', fields.indexOf('max_trials') >= 0);
         showField('autonomy-field-value','hitl-threshold', fields.indexOf('value') >= 0);
         showField('autonomy-field-discount','hitl-discount', fields.indexOf('discount') >= 0);
+        showField('autonomy-field-level','autonomy-level', !locked);
+        showField('autonomy-field-cap','autonomy-cap', !locked);
         var tog = document.getElementById('autonomous-toggle');
         if(tog){
             tog.disabled = locked;
@@ -767,6 +782,10 @@ async function verifyFromDetail(btn){
         if(ht && gov.hitl_value_threshold != null) ht.value = gov.hitl_value_threshold;
         var hd = document.getElementById('hitl-discount');
         if(hd && gov.hitl_discount_threshold != null) hd.value = gov.hitl_discount_threshold;
+        var al = document.getElementById('autonomy-level');
+        if(al && gov.autonomy_level != null) al.value = gov.autonomy_level == 2 ? '2' : '1';
+        var ac = document.getElementById('autonomy-cap');
+        if(ac && gov.autonomy_financial_limit_brl != null) ac.value = gov.autonomy_financial_limit_brl;
     }
     document.addEventListener('DOMContentLoaded', function(){
         var sel = document.getElementById('agent_type');

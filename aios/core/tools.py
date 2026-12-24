@@ -208,6 +208,7 @@ class ToolEngine:
         mission_id: str | None = None,
         autonomy_level: int = 1,
         financial_limit_brl: float = 0.0,
+        decision_level: int | None = None,
         hitl_value_threshold: float | None = None,
         db=None,
     ) -> str:
@@ -316,6 +317,7 @@ class ToolEngine:
                 budget_impact_brl=_impact,
                 spent_brl=_spent,
                 financial_limit_brl=financial_limit_brl,
+                decision_level=decision_level,
             )
             if approval_proof is None and verdict["decision"] == "allow":
                 # Deterministic autonomy policy permits autonomous execution here.

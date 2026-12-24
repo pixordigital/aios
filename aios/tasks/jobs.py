@@ -4077,21 +4077,19 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
             d = await db.get(CrmDeal, deal.id)
             if d is None:
                 continue
-            if best_email:
-                d.lead_email = best_email.get("value") or d.lead_email
+            d.lead_email = (best_email.get("value") or "") if best_email else ""
             if phone_contact:
-                d.lead_phone = phone_contact.get("value") or d.lead_phone
+                d.lead_phone = phone_contact.get("value") or ""
             else:
                 d.lead_phone = ""  # no validated phone: show nothing
-            d.score = score
             ex2 = dict(d.extra_data or {})
             ex2["br_contatos"] = [
                 {k: c.get(k) for k in ("kind", "value", "confidence", "source_url", "validated", "whatsapp", "whatsapp_business", "whatsapp_label")}
                 for c in contacts
             ]
             ex2["socios"] = [{"nome": s.get("nome"), "qualificacao": s.get("qualificacao")} for s in socios]
-            if website:
-                ex2["website"] = website
+            ex2["website"] = website
+            ex2["research_completeness_score"] = score
             ex2["enriched_at"] = _now().isoformat()
             ex2["enrichment_source"] = "br_enrich_job"
             evidence = {
@@ -4133,17 +4131,24 @@ async def br_enrich_leads_job(ctx, payload: dict | None = None):
             {"org_id": org_id, "batch": batch,
              "agent_id": payload.get("agent_id") or "", "user_id": payload.get("user_id") or ""},
         )
-        return {"partial": True, "completed": completed, "failed": failed, "remaining": len(retry_pending)}
+        return {"partial": True, "processed": completed, "completed": completed,
+                "failed": failed, "total": len(deals), "remaining": len(retry_pending)}
     # Deterministic enrichment complete: hand off to the LLM deep-dive turn
     # (web signals, decision-makers, score refinement) via a chained turn.
     if deals:
         if any((d.extra_data or {}).get("enrichment", {}).get("status") not in ("complete", "failed") for d in current):
-            return {"partial": True, "completed": completed, "failed": failed}
+            return {"partial": True, "processed": completed, "completed": completed,
+                    "failed": failed, "total": len(deals)}
         try:
-            await _enqueue_prospect_deep_dive(org_id, payload, batch, deals)
+            enriched_deals = [
+                d for d in current
+                if (d.extra_data or {}).get("enrichment", {}).get("status") == "complete"
+            ]
+            if enriched_deals:
+                await _enqueue_prospect_deep_dive(org_id, payload, batch, enriched_deals)
         except Exception:
             logger.exception("br_enrich_leads_job: deep-dive enqueue failed batch=%s", batch)
-    return {"completed": completed, "failed": failed, "total": len(deals)}
+    return {"processed": completed, "completed": completed, "failed": failed, "total": len(deals)}
 
 
 async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, deals) -> None:
@@ -4199,24 +4204,43 @@ async def _enqueue_prospect_deep_dive(org_id: str, payload: dict, batch: str, de
             )
             db.add(conv)
             await db.flush()
-        already_started = (await db.execute(
-            select(Message.id).where(
+        existing_user_message = (await db.execute(
+            select(Message).where(
                 Message.conversation_id == conv.id,
                 Message.role == "user",
+            ).order_by(Message.created_at.desc()).limit(1)
+        )).scalars().first()
+        assistant_exists = (await db.execute(
+            select(Message.id).where(
+                Message.conversation_id == conv.id,
+                Message.role == "assistant",
             ).limit(1)
         )).scalar_one_or_none()
-        if already_started:
+        if assistant_exists:
             return
-        msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
-        db.add(msg)
-        await db.commit()
-        await db.refresh(msg)
+        if existing_user_message is None:
+            msg = Message(conversation_id=conv.id, role="user", content=text, org_id=org_id)
+            db.add(msg)
+            await db.commit()
+            await db.refresh(msg)
+        else:
+            msg = existing_user_message
         conv_id, msg_id = conv.id, msg.id
     turn = {
         "message_id": msg_id, "conversation_id": conv_id, "text": text,
         "org_id": org_id, "user_id": str(payload.get("user_id") or ""),
     }
-    await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn, _job_id=f"conv-turn:{msg_id}")
+    job = await enqueue_task("aios.tasks.jobs.conversation_turn_job", turn)
+    if job is None:
+        from aios.core.dead_letter import write_dlq
+
+        await write_dlq(
+            direction="outbound", channel_type="api",
+            job_name="aios.tasks.jobs.conversation_turn_job",
+            payload={"args": [turn], "kwargs": {}},
+            error="prospect deep-dive enqueue failed: redis unavailable",
+            org_id=org_id, conversation_id=conv_id,
+        )
 
 
 FUNCTIONS = [

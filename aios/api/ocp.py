@@ -699,8 +699,9 @@ async def run_task(
         raise HTTPException(400, f"task must be ready, got {task.status}")
     if task.owner_type == "human":
         raise HTTPException(400, "task is owned by a human")
-    await _dispatch_task_if_agent(task, org_id)
-    return {"queued": True, "task_id": task.id}
+    queued = await _dispatch_task_if_agent(task, org_id)
+    return {"queued": queued, "task_id": task.id,
+            "error": None if queued else "worker queue unavailable; task remains ready"}
 
 
 @router.get("/tasks/{task_id}/approval-links")

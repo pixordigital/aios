@@ -87,6 +87,12 @@ def evaluate_autonomy(
     if not is_side_effect:
         outcome = "allow"
         reason = "read-only action"
+    elif str(action_class or "") == ActionClass.UNKNOWN_SIDE_EFFECT.value:
+        # Unknown integrations are explicitly fail-closed in action_policy.
+        # A numeric autonomy grant or financial cap cannot make an unclassified
+        # side effect safe; require a human decision for each call.
+        outcome = "require_approval"
+        reason = "unknown side effects always require human approval"
     elif lvl < 1:
         outcome = "require_approval"
         reason = "autonomy level 0 requires human approval"
@@ -100,7 +106,9 @@ def evaluate_autonomy(
     else:
         # rank == 2 (high risk): autonomous only at level 4 within financial cap,
         # and only with authority at/above the Founder decision level.
-        authority = int(decision_level) if decision_level is not None else ESCALATION_DECISION_LEVEL
+        # Missing authority is not founder authorization. Callers must provide
+        # explicit evidence that this action is being decided at that level.
+        authority = int(decision_level) if decision_level is not None else 0
         limit = float(financial_limit_brl or 0)
         over_limit = limit <= 0 or (float(spent_brl or 0) + float(budget_impact_brl or 0)) > limit
         if over_limit:

@@ -412,6 +412,13 @@ class AgentRuntime:
         else:
             self._autonomy_level = 1
         self._autonomy_financial_limit = float(gov.get("autonomy_financial_limit_brl", 0) or 0)
+        # Explicit founder authority for L4 high-risk; missing stays None
+        # (fail-closed in evaluate_autonomy, never an implied grant).
+        _dl = gov.get("autonomy_decision_level")
+        try:
+            self._autonomy_decision_level = int(_dl) if _dl is not None else None
+        except (TypeError, ValueError):
+            self._autonomy_decision_level = None
 
         # ICM-X stage binding: opt-in via extra_data["icm"]. The manifest's
         # allowlist narrows the agent's tools and its timeout caps the run.
@@ -1232,6 +1239,7 @@ class AgentRuntime:
                                                     approval_proof=evidence.proof,
                                                     autonomy_level=getattr(self, "_autonomy_level", 1),
                                                     financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+                                                    decision_level=getattr(self, "_autonomy_decision_level", None),
                                                     hitl_value_threshold=getattr(self, "_hitl_value_threshold", None),
                                                 )
                                                 tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
@@ -1257,6 +1265,7 @@ class AgentRuntime:
                                             fn_name, fn_args, db=db,
                                             autonomy_level=getattr(self, "_autonomy_level", 1),
                                             financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+                                            decision_level=getattr(self, "_autonomy_decision_level", None),
                                             hitl_value_threshold=getattr(self, "_hitl_value_threshold", None),
                                         )
                                         tool_cache.set(fn_name, fn_args, result, self.agent.org_id)
@@ -1585,6 +1594,7 @@ class AgentRuntime:
                 budget_impact_brl=_impact,
                 spent_brl=0.0,
                 financial_limit_brl=getattr(self, "_autonomy_financial_limit", 0.0),
+                decision_level=getattr(self, "_autonomy_decision_level", None),
             )
             if _verdict.get("decision") == "allow":
                 return ""

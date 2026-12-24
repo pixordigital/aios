@@ -64,7 +64,7 @@ TOOL_DESCRIPTIONS = {
     "lead_score": "Score BANT + qualificação",
     "lead_save": "Salvar lead pesquisado (Prospector)",
     "lead_list": "Listar leads por lote/status/score",
-    "lead_review": "Aprovar, rejeitar ou mandar lead ao SDR",
+    "lead_review": "Aprovar ou rejeitar lead (handoff ao SDR é pelo dashboard)",
     "read_emails": "Ler e-mails da conta Gmail conectada",
     "draft_email_reply": "Rascunhar resposta a um e-mail Gmail (não envia)",
     "list_unanswered_whatsapp": "Listar WhatsApp pendentes (sem resposta do assistente)",
@@ -2296,6 +2296,8 @@ async def agent_save(
     long_term_enabled: bool = Form(False),
     episodic_enabled: bool = Form(False),
     autonomous: str = Form(None),
+    autonomy_level: int = Form(1),
+    autonomy_financial_limit_brl: float = Form(0),
     max_trials: int = Form(3),
     hitl_threshold: int = Form(5000),
     hitl_discount_threshold: int = Form(10),
@@ -2411,9 +2413,22 @@ async def agent_save(
             "episodic": {"enabled": episodic_enabled, "summarize_after": 10},
         }
         is_autonomous = autonomous is not None and autonomous in ("1", "on", "true", "True", "autonomous")
+        # Dashboard exposes only level 1 (low risk) and level 2 (routine
+        # operations within an explicit cap). High-risk level 4 remains an
+        # API/governance decision and cannot be granted by this form.
+        autonomy_level = 2 if autonomy_level == 2 else 1
+        import math as _math
+        try:
+            autonomy_financial_limit_brl = float(autonomy_financial_limit_brl or 0)
+        except (TypeError, ValueError):
+            autonomy_financial_limit_brl = 0.0
+        if not _math.isfinite(autonomy_financial_limit_brl) or autonomy_financial_limit_brl < 0:
+            autonomy_financial_limit_brl = 0.0
         governance_config: dict = {
             "autonomous": is_autonomous,
             "autonomy": "autonomous" if is_autonomous else "draft",
+            "autonomy_level": autonomy_level,
+            "autonomy_financial_limit_brl": autonomy_financial_limit_brl,
             "max_trials": max(1, min(5, int(max_trials or 3))),
             "hitl_enabled": True,
             "hitl_value_threshold": max(0, int(hitl_threshold or 5000)),
@@ -6594,9 +6609,14 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
         _wa = next((c for c in phones if getattr(c, "whatsapp", None) is True), None)
         if _wa is not None:
             wa_note = " WhatsApp ativo" + (" (Business)" if getattr(_wa, "whatsapp_business", None) else "") + "."
-        tier = _rank_key(r)[0]
-        score = 50 + (10 if muni_q else 0) + (20 if tier == 3 else 5 if tier == 2 else 0) + (10 if _wa is not None else 5 if phone else 0)
-        score = min(100, score)
+        # Fit score reflects only the deterministic ICP filters that matched.
+        # Contact availability is tracked separately so a reachable company
+        # cannot look like a stronger ICP fit merely because it has more data.
+        score = 30 + (15 if muni_q else 0) + (20 if porte else 0)
+        research_completeness = min(
+            100, (25 if website else 0) + (25 if email else 0)
+            + (30 if phone else 0) + (20 if contatos else 0)
+        )
         deal = CrmDeal(
             org_id=org_id, lead_name=r.razao_social, lead_email=email or "", lead_phone=phone or "",
             stage="prospection", score=score, source=LEAD_SOURCE, agent_id=agent_id,
@@ -6611,6 +6631,7 @@ async def _seed_prospect_deals(db, org_id, agent_id, *, area="", cnae="", uf="PB
                 "capital_social_cents": int(r.capital_social_cents or 0),
                 "cnae_principal": r.cnae_principal, "cnaes_secundarios": list(r.cnaes_secundarios or []),
                 "situacao": r.situacao,
+                "research_completeness_score": research_completeness,
                 "enrichment": {"status": "pending", "attempts": 0},
                 "br_contatos": [
                     {
@@ -6687,6 +6708,8 @@ async def leads_send(request: Request, ids: str = Form(""), sdr_agent_id: str = 
                 _Ag.org_id == org_id, _Ag.agent_type == "sdr", _Ag.status == "active"
             ).order_by(_Ag.name, _Ag.id)
         )).scalars().all()
+        from aios.core.orchestrator import _agent_has_model
+        sdr_rows = [agent for agent in sdr_rows if _agent_has_model(agent)]
         sdr_by_id = {a.id: a for a in sdr_rows}
         selected_sdr = sdr_by_id.get(sdr_agent_id) if sdr_agent_id else None
         if sdr_agent_id and selected_sdr is None:
@@ -6696,6 +6719,8 @@ async def leads_send(request: Request, ids: str = Form(""), sdr_agent_id: str = 
                                   CrmDeal.source == LEAD_SOURCE,
                                   CrmDeal.id.in_(wanted)).with_for_update()
         )).scalars().all()
+        if {d.id for d in rows} != wanted:
+            return RedirectResponse("/dashboard/leads?handoff=missing-lead", status_code=303)
 
         # Resolve every owner before changing any lead. An omitted SDR is only
         # unambiguous when the lead already has an active SDR or this org has
@@ -6706,7 +6731,19 @@ async def leads_send(request: Request, ids: str = Form(""), sdr_agent_id: str = 
             if extra.get("lead_status") == "rejected":
                 return RedirectResponse("/dashboard/leads?handoff=rejected-lead", status_code=303)
             if extra.get("lead_status") == "sent_to_sdr" and extra.get("sdr_task_id"):
-                continue  # replay of the same handoff is a no-op
+                existing_task = await db.get(SharedTask, str(extra["sdr_task_id"]))
+                if existing_task and str(existing_task.org_id) == str(org_id):
+                    if existing_task.status == "ready" and existing_task.owner_type == "agent":
+                        # Same durable task, retry dispatch after a Redis outage.
+                        tasks_to_dispatch.append((existing_task, org_id))
+                    continue
+                # The lead points to a task that no longer exists. Recreate it
+                # below and replace the stale task id in the same DB transaction.
+                extra["lead_status"] = "approved"
+                extra.pop("sdr_task_id", None)
+                deal.extra_data = extra
+            if extra.get("lead_status") != "approved":
+                return RedirectResponse("/dashboard/leads?handoff=needs-approval", status_code=303)
             sdr = selected_sdr or sdr_by_id.get(str(deal.agent_id or ""))
             if sdr is None and len(sdr_rows) == 1:
                 sdr = sdr_rows[0]
@@ -6729,6 +6766,7 @@ async def leads_send(request: Request, ids: str = Form(""), sdr_agent_id: str = 
                 "icp": extra.get("icp", ""),
                 "batch": extra.get("batch", ""),
                 "source_url": extra.get("source_url", ""),
+                "field_evidence": extra.get("field_evidence", {}),
                 "research_notes": extra.get("notes", ""),
             }
             task = SharedTask(
@@ -6857,13 +6895,14 @@ async def leads_export(request: Request, q: str = "", status: str = "",
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["id", "name", "company", "email", "phone", "website", "industry",
-                "location", "company_size", "fit_score", "status", "batch", "icp",
+                "location", "company_size", "fit_score", "research_completeness_score", "status", "batch", "icp",
                 "source_url", "notes", "created_at"])
     for d in leads:
         ex = d.extra_data or {}
         w.writerow([d.id, d.lead_name, ex.get("company", ""), d.lead_email,
                     d.lead_phone, ex.get("website", ""), ex.get("industry", ""),
                     ex.get("location", ""), ex.get("company_size", ""), d.score,
+                    ex.get("research_completeness_score", ""),
                     ex.get("lead_status", "new"), ex.get("batch", ""), ex.get("icp", ""),
                     ex.get("source_url", ""), ex.get("notes", ""),
                     d.created_at.isoformat() if d.created_at else ""])
@@ -6951,10 +6990,12 @@ async def leads_prospect(request: Request, area: list[str] = Form([]), cnae: str
         orch = (
             await db.execute(
                 select(_Ag).where(
-                    _Ag.org_id == org_id, _Ag.agent_type == "orchestrator", _Ag.status != "archived"
-                ).order_by(_Ag.created_at).limit(1)
+                    _Ag.org_id == org_id, _Ag.agent_type == "orchestrator", _Ag.status == "active"
+                ).order_by(_Ag.created_at)
             )
-        ).scalars().first()
+        ).scalars().all()
+        from aios.core.orchestrator import _agent_has_model
+        orch = next((agent for agent in orch if _agent_has_model(agent)), None)
         if orch is None:
             return RedirectResponse("/dashboard/leads?prospect=error-no-orchestrator", status_code=303)
         seeded = await _seed_prospect_deals(
@@ -6998,6 +7039,7 @@ async def leads_prospect(request: Request, area: list[str] = Form([]), cnae: str
                             job_name="aios.tasks.jobs.conversation_turn_job",
                             payload={"args": [turn], "kwargs": {}}, error="enqueue failed: redis unavailable",
                             org_id=org_id, conversation_id=conv.id)
+    prospect_queued = True
     if seeded:
         try:
             from aios.tasks.queue import enqueue_job
@@ -7006,9 +7048,22 @@ async def leads_prospect(request: Request, area: list[str] = Form([]), cnae: str
                 "org_id": org_id, "batch": batch, "agent_id": orch.id,
                 "user_id": getattr(request.state, "user_id", "") or "",
             })
-        except Exception:
-            pass
-    return RedirectResponse(f"/dashboard/leads?batch={batch}&prospect=started", status_code=303)
+        except Exception as exc:
+            prospect_queued = False
+            from aios.core.dead_letter import write_dlq
+
+            await write_dlq(
+                direction="outbound", channel_type="prospect_enrichment",
+                job_name="br_enrich_leads_job",
+                payload={"args": [{
+                    "org_id": org_id, "batch": batch, "agent_id": orch.id,
+                    "user_id": getattr(request.state, "user_id", "") or "",
+                }], "kwargs": {}},
+                error=f"prospect enrichment enqueue failed: {str(exc)[:400]}",
+                org_id=org_id,
+            )
+    state = "started" if prospect_queued else "queue-unavailable"
+    return RedirectResponse(f"/dashboard/leads?batch={batch}&prospect={state}", status_code=303)
 
 
 @router.get("/leads/prospect-status")

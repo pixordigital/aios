@@ -1141,7 +1141,8 @@ class TestEnrichLeadsJob:
         assert row.extra_data["socios"][0]["nome"] == "João Silva"
         assert row.extra_data["website"] == "https://x.example.com"
         assert "WhatsApp ativo (Business)" in row.extra_data["notes"]
-        assert row.score == 100
+        assert row.score == 50  # ICP fit score is not overwritten by enrichment
+        assert row.extra_data["research_completeness_score"] == 100
 
 
 class TestPhoneValidation:

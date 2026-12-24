@@ -7,7 +7,9 @@ store. The research-only fields (ICP, website, evidence) live in `extra_data`;
 """
 
 import logging
+import re
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -19,6 +21,28 @@ logger = logging.getLogger(__name__)
 
 LEAD_SOURCE = "lead_finder"
 LEAD_STATUSES = ("new", "approved", "rejected", "sent_to_sdr")
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+
+
+def _public_url(value: str) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "https://" + raw
+    try:
+        parsed = urlsplit(raw)
+        _ = parsed.port
+    except ValueError:
+        return ""
+    if (parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname
+            or parsed.username is not None or parsed.password is not None):
+        return ""
+    return raw
+
+
+def _phone_digits(value: str) -> str:
+    return re.sub(r"\D", "", str(value or ""))
 
 
 def _now() -> datetime:
@@ -42,6 +66,7 @@ def _out(d) -> dict:
         "icp": ex.get("icp", ""),
         "batch": ex.get("batch", ""),
         "source_url": ex.get("source_url", ""),
+        "field_evidence": ex.get("field_evidence", {}),
         "notes": ex.get("notes", ""),
         "stage": d.stage,
         "assigned_agent_id": d.agent_id,
@@ -101,7 +126,7 @@ class LeadSaveInput(BaseModel):
     fit_score: int = Field(default=0, ge=0, le=100, description="Aderência ao ICP, 0-100")
     icp: str = Field(description="Perfil de cliente ideal que originou esta busca")
     batch: str = Field(default="", description="Nome do lote/busca (default: o ICP)")
-    source_url: str = Field(default="", description="URL pública onde os dados foram encontrados")
+    source_url: str = Field(description="URL pública http(s) da evidência usada na revisão")
     notes: str = Field(default="", description="Evidência curta: por que este lead adere ao ICP")
 
 
@@ -141,6 +166,21 @@ class LeadSaveTool(BaseTool):
         if not (icp or "").strip():
             return {"ok": False, "error": "icp é obrigatório"}
 
+        email = (email or "").strip()
+        phone = (phone or "").strip()
+        website_raw = (website or "").strip()
+        website = _public_url(website_raw)
+        source_url = _public_url(source_url)
+        if not source_url:
+            return {"ok": False, "error": "source_url pública http(s) é obrigatória para revisão"}
+        if website_raw and not website:
+            return {"ok": False, "error": "website deve ser uma URL pública http(s) válida"}
+        if email and not _EMAIL_RE.fullmatch(email):
+            return {"ok": False, "error": "email inválido"}
+        digits = _phone_digits(phone)
+        if phone and not 8 <= len(digits) <= 15:
+            return {"ok": False, "error": "telefone inválido: use de 8 a 15 dígitos"}
+
         from aios.db.engine import async_session
         from aios.db.models import CrmDeal
 
@@ -158,11 +198,11 @@ class LeadSaveTool(BaseTool):
             ).scalars().all()
             for d in existing:
                 ex = d.extra_data or {}
-                same_email = bool(email_l) and (d.lead_email or "").lower() == email_l
+                same_email = bool(email_l) and (d.lead_email or "").strip().lower() == email_l
                 same_site = (
                     bool(website_l)
                     and (ex.get("website", "") or "").lower().rstrip("/") == website_l
-                    and (d.lead_name or "").lower() == name.lower()
+                    and (d.lead_name or "").strip().casefold() == name.casefold()
                 )
                 if same_email or same_site:
                     return {"ok": True, "duplicate": True, "lead": _out(d)}
@@ -186,6 +226,14 @@ class LeadSaveTool(BaseTool):
                     "icp": icp.strip(),
                     "batch": (batch or icp).strip(),
                     "source_url": source_url,
+                    "field_evidence": {
+                        "email": ({"status": "source_cited_unverified", "source": source_url}
+                                  if email else {"status": "missing"}),
+                        "phone": ({"status": "source_cited_unverified", "source": source_url}
+                                  if phone else {"status": "missing"}),
+                        "website": ({"status": "source_cited_unverified", "source": source_url}
+                                    if website else {"status": "missing"}),
+                    },
                     "notes": notes,
                     "lead_status": "new",
                     "found_at": _now().isoformat(),
@@ -235,16 +283,16 @@ class LeadListTool(BaseTool):
 
 class LeadReviewInput(BaseModel):
     lead_ids: list[str] = Field(description="IDs retornados por lead_list/lead_save")
-    status: str = Field(description="approved|rejected|sent_to_sdr")
-    sdr_agent_id: str = Field(default="", description="Agente SDR que assume (só em sent_to_sdr)")
+    status: str = Field(description="approved|rejected; o dashboard cria a tarefa auditável de handoff")
+    sdr_agent_id: str = Field(default="", description="Compatibilidade; encaminhamento agora é feito pelo dashboard")
     reason: str = Field(default="", description="Motivo da decisão, para a trilha")
 
 
 class LeadReviewTool(BaseTool):
     name = "lead_review"
     description = (
-        "Gerente de vendas aprova, rejeita ou manda um lote para o SDR. "
-        "Aprovar não contata ninguém; sent_to_sdr move o lead para MQL."
+        "Gerente de vendas aprova ou rejeita leads. O handoff para SDR é feito "
+        "pela ação humana do dashboard, que cria uma tarefa auditável."
     )
     input_model = LeadReviewInput
 
@@ -258,7 +306,9 @@ class LeadReviewTool(BaseTool):
         org_id = _org(self)
         if not org_id:
             return {"ok": False, "error": "sem org no contexto (agente sem org_id)"}
-        if status not in LEAD_STATUSES:
+        if status == "sent_to_sdr":
+            return {"ok": False, "error": "use a revisão do dashboard para encaminhar ao SDR; ela cria a tarefa auditável"}
+        if status not in ("approved", "rejected"):
             return {"ok": False, "error": f"status inválido: {status}"}
         ids = {i for i in (lead_ids or []) if i}
         if not ids:
@@ -286,17 +336,15 @@ class LeadReviewTool(BaseTool):
                     return {"ok": False, "error": "SDR não existe nesta org"}
             for d in rows:
                 ex = dict(d.extra_data or {})
+                if ex.get("lead_status") == "sent_to_sdr":
+                    skipped.append(d.id)  # handoff already created its SDR task
+                    continue
                 ex["lead_status"] = status
                 ex["reviewed_by_agent_id"] = getattr(self, "_agent_id", "") or ""
                 ex["reviewed_at"] = _now().isoformat()
                 if reason:
                     ex["review_reason"] = reason
                 d.extra_data = ex
-                if status == "sent_to_sdr":
-                    d.stage = "mql"
-                    if sdr_agent_id:
-                        d.agent_id = sdr_agent_id
-                        ex["assigned_at"] = _now().isoformat()
                 changed.append(d.id)
             await s.commit()
         return {"ok": True, "changed": changed, "skipped": skipped, "status": status}

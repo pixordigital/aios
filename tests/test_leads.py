@@ -55,8 +55,8 @@ class TestLeadSave:
         org = await _org(test_session)
         await test_session.commit()
         tool = _lead_tool("save", org.id)
-        first = await tool.run(name="A", email="a@x.com", icp=ICP)
-        second = await tool.run(name="A clone", email="A@X.com", icp=ICP)
+        first = await tool.run(name="A", email="a@x.com", icp=ICP, source_url="https://a.example/contato")
+        second = await tool.run(name="A clone", email="A@X.com", icp=ICP, source_url="https://a.example/contato")
         assert first["ok"] and second["duplicate"] is True
         assert second["lead"]["lead_id"] == first["lead"]["lead_id"]
 
@@ -66,14 +66,26 @@ class TestLeadSave:
         res = await _lead_tool("save", org.id).run(name="No contact", icp=ICP)
         assert res["ok"] is False and "email" in res["error"]
 
+    async def test_requires_public_source_and_valid_contact_format(self, test_session):
+        org = await _org(test_session)
+        await test_session.commit()
+        tool = _lead_tool("save", org.id)
+        missing_source = await tool.run(name="L", email="l@x.com", icp=ICP)
+        malformed = await tool.run(
+            name="L", email="not-an-email", icp=ICP,
+            source_url="https://example.com/contact",
+        )
+        assert missing_source["ok"] is False and "source_url" in missing_source["error"]
+        assert malformed["ok"] is False and "email inválido" in malformed["error"]
+
 
 class TestOrgIsolation:
     async def test_list_never_crosses_org(self, test_session):
         a = await _org(test_session, "Org A")
         b = await _org(test_session, "Org B")
         await test_session.commit()
-        await _lead_tool("save", a.id).run(name="Lead A", email="a@a.com", icp=ICP)
-        await _lead_tool("save", b.id).run(name="Lead B", email="b@b.com", icp=ICP)
+        await _lead_tool("save", a.id).run(name="Lead A", email="a@a.com", icp=ICP, source_url="https://a.example/contact")
+        await _lead_tool("save", b.id).run(name="Lead B", email="b@b.com", icp=ICP, source_url="https://b.example/contact")
 
         out = await _lead_tool("list", a.id).run()
         assert [lead["name"] for lead in out["leads"]] == ["Lead A"]
@@ -82,7 +94,7 @@ class TestOrgIsolation:
         a = await _org(test_session, "Org A")
         b = await _org(test_session, "Org B")
         await test_session.commit()
-        saved = await _lead_tool("save", b.id).run(name="B", email="b@b.com", icp=ICP)
+        saved = await _lead_tool("save", b.id).run(name="B", email="b@b.com", icp=ICP, source_url="https://b.example/contact")
 
         res = await _lead_tool("review", a.id).run(
             lead_ids=[saved["lead"]["lead_id"]], status="approved"
@@ -92,31 +104,30 @@ class TestOrgIsolation:
 
 
 class TestReviewAndHandoff:
-    async def test_send_to_sdr_moves_to_mql_and_assigns(self, test_session):
+    async def test_agent_review_cannot_bypass_auditable_sdr_handoff(self, test_session):
         org = await _org(test_session)
         sdr = Agent(org_id=org.id, name="SDR 1", agent_type="sdr", status="active")
         test_session.add(sdr)
         await test_session.commit()
         saved = await _lead_tool("save", org.id).run(
-            name="Lead", email="l@x.com", icp=ICP
+            name="Lead", email="l@x.com", icp=ICP, source_url="https://lead.example/contact"
         )
 
         res = await _lead_tool("review", org.id).run(
             lead_ids=[saved["lead"]["lead_id"]], status="sent_to_sdr",
             sdr_agent_id=sdr.id, reason="ICP ok",
         )
-        assert res["ok"] and res["changed"] == [saved["lead"]["lead_id"]]
+        assert res["ok"] is False and "dashboard" in res["error"]
         row = (await test_session.execute(
             select(CrmDeal).where(CrmDeal.id == saved["lead"]["lead_id"])
         )).scalar_one()
-        assert row.stage == "mql"
-        assert row.agent_id == sdr.id
-        assert row.extra_data["lead_status"] == "sent_to_sdr"
+        assert row.stage == "prospection"
+        assert row.extra_data["lead_status"] == "new"
 
     async def test_reject_keeps_stage(self, test_session):
         org = await _org(test_session)
         await test_session.commit()
-        saved = await _lead_tool("save", org.id).run(name="L", email="l@x.com", icp=ICP)
+        saved = await _lead_tool("save", org.id).run(name="L", email="l@x.com", icp=ICP, source_url="https://l.example/contact")
         await _lead_tool("review", org.id).run(
             lead_ids=[saved["lead"]["lead_id"]], status="rejected"
         )
@@ -160,10 +171,11 @@ class TestTemplate:
         import aios.dashboard.app as app_mod
 
         org = await _org(test_session, "Send Org")
-        sdr = Agent(org_id=org.id, name="SDR", agent_type="sdr", status="active")
+        sdr = Agent(org_id=org.id, name="SDR", agent_type="sdr", status="active", llm_config={"model": "test-model"})
         test_session.add(sdr)
         await test_session.commit()
-        saved = await _lead_tool("save", org.id).run(name="L", email="l@x.com", icp=ICP)
+        saved = await _lead_tool("save", org.id).run(name="L", email="l@x.com", icp=ICP, source_url="https://l.example/contact")
+        await _lead_tool("review", org.id).run(lead_ids=[saved["lead"]["lead_id"]], status="approved")
 
         req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
         await app_mod.leads_send(req, ids=saved["lead"]["lead_id"], sdr_agent_id=sdr.id)
@@ -172,6 +184,22 @@ class TestTemplate:
             select(CrmDeal).where(CrmDeal.id == saved["lead"]["lead_id"])
         )).scalar_one()
         assert row.stage == "mql" and row.agent_id == sdr.id
+
+    async def test_dashboard_handoff_requires_explicit_approval(self, test_session):
+        import aios.dashboard.app as app_mod
+
+        org = await _org(test_session, "Unapproved Send Org")
+        sdr = Agent(org_id=org.id, name="SDR", agent_type="sdr", status="active", llm_config={"model": "test-model"})
+        test_session.add(sdr)
+        await test_session.commit()
+        saved = await _lead_tool("save", org.id).run(
+            name="L", email="l@x.com", icp=ICP, source_url="https://l.example/contact"
+        )
+        req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
+        response = await app_mod.leads_send(req, ids=saved["lead"]["lead_id"], sdr_agent_id=sdr.id)
+        assert "needs-approval" in response.headers["location"]
+        row = await test_session.get(CrmDeal, saved["lead"]["lead_id"])
+        assert row.stage == "prospection" and row.extra_data["lead_status"] == "new"
 
     async def test_seed_prospect_deals_from_base(self, test_session):
         import aios.dashboard.app as app_mod
@@ -628,7 +656,7 @@ class TestTemplate:
         from aios.db.backends.sqlalchemy_backend import SQLAlchemyBackend
 
         org = await _org(test_session, "Route Org")
-        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active")
+        agent = Agent(org_id=org.id, name="Orch", agent_type="orchestrator", status="active", llm_config={"model": "test-model"})
         test_session.add(agent)
         test_session.add(BrEmpresa(
             cnpj_raiz="12121212", razao_social="ROUTE SEED LTDA", porte="DEMAIS",
@@ -718,9 +746,9 @@ class TestTemplate:
         org = await _org(test_session, "Delete Org")
         other = await _org(test_session, "Other Org")
         await test_session.commit()
-        a = await _lead_tool("save", org.id).run(name="A", email="a@x.com", icp=ICP)
-        b = await _lead_tool("save", org.id).run(name="B", email="b@x.com", icp=ICP)
-        foreign = await _lead_tool("save", other.id).run(name="F", email="f@x.com", icp=ICP)
+        a = await _lead_tool("save", org.id).run(name="A", email="a@x.com", icp=ICP, source_url="https://a.example/contact")
+        b = await _lead_tool("save", org.id).run(name="B", email="b@x.com", icp=ICP, source_url="https://b.example/contact")
+        foreign = await _lead_tool("save", other.id).run(name="F", email="f@x.com", icp=ICP, source_url="https://f.example/contact")
 
         req = types.SimpleNamespace(state=types.SimpleNamespace(org_id=org.id))
         await app_mod.leads_delete(
