@@ -240,6 +240,7 @@
         #bottom-nav-more-panel { position:fixed;left:.5rem;right:.5rem;bottom:calc(3.5rem + env(safe-area-inset-bottom,0px));z-index:101;max-height:60vh;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem;padding:.5rem;background:var(--bg-elevated);border:1px solid var(--border-hover);border-radius:var(--radius);box-shadow:var(--shadow-lg); }
         #bottom-nav-more-panel[hidden] { display:none; }
         #bottom-nav-more-panel a { display:flex;min-height:44px;flex-direction:row;justify-content:flex-start;gap:.65rem;padding:.6rem .75rem;font-size:.8125rem; }
+        #bottom-nav-more-panel svg { width:20px;height:20px;flex:0 0 20px;stroke-width:1.5; }
         #bottom-nav-more-panel a.active { color:var(--accent);background:var(--accent-subtle);border-radius:var(--radius-sm); }
         #bottom-nav-more-panel .label { max-width:none;text-align:left; }
         .bottom-nav .bn-more.has-active::after { content:"";position:absolute;top:.35rem;right:calc(50% - 1.05rem);width:.4rem;height:.4rem;border-radius:50%;background:var(--accent); }

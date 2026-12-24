@@ -1866,9 +1866,9 @@
     "semantic_hash": ""
   },
   "aios/dashboard/templates/base.html": {
-    "mtime": 1798111092.822108,
-    "seen": 1798111164.4425824,
-    "ast_hash": "1db6c514c14be58fe3bc0a1f37de7635",
+    "mtime": 1798117304.391095,
+    "seen": 1798117334.3243337,
+    "ast_hash": "607bdd62487df1647fc1821cace59b5f",
     "semantic_hash": ""
   },
   "aios/dashboard/templates/billing.html": {
